@@ -1,0 +1,55 @@
+# --- dependencies & build output ---
+node_modules/
+dist/
+*.log
+.DS_Store
+.env
+*.env
+
+# --- regenerable generated pages (includes copied font binaries) ---
+src/generated/
+
+# --- heavy per-site capture assets; traces/specs/manifests stay tracked ---
+runs/bench/*/screenshots/
+runs/bench/*/assets/fonts/
+runs/bench/*/assets/models/
+runs/bench2/*/screenshots/
+runs/bench2/*/assets/fonts/
+runs/bench2/*/assets/models/
+
+# --- evaluation artifacts: summaries/aggregation tracked, per-site dirs ignored ---
+/runs/*/
+!/runs/bench/
+!/runs/bench2/
+!/runs/eval-v2/
+!/runs/eval-direct/
+!/runs/eval-generic/
+!/runs/eval-samevisit/
+!/runs/r3f-proof/
+!/runs/direct-baseline/
+/runs/eval-v2/*/
+/runs/eval-direct/*/candidate*/
+/runs/eval-generic/*/candidate*/
+/runs/eval-samevisit/*/candidate*/
+!/runs/eval-v2/summary-*.json
+!/runs/eval-v2/bench93-aggregation.md
+!/runs/eval-v2/fase46-report.md
+/runs/eval-v2/**/candidate*/
+
+# --- scratch playground shards (auto-created by bench93) ---
+playground-*/
+playground-direct/
+!playground-r3f/
+
+# --- evaluator transients written into the shared playground ---
+playground/dist/
+playground/public/fonts/
+playground/src/GeneratedPage.tsx
+playground/src/fonts.css
+
+# --- 3D proof asset is small enough to keep, but its build output is not ---
+playground-r3f/node_modules/
+playground-r3f/dist/
+
+# --- transient scratch ---
+/tmp/

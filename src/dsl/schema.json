@@ -1,0 +1,375 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OpenCodeSpatiotemporalWebSpecV2",
+  "type": "object",
+  "required": [
+    "version",
+    "theme",
+    "root",
+    "kinetics"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "enum": [
+        "2.0"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "viewport": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "totalScrollHeight": {
+          "type": "number"
+        },
+        "renderingParadigm": {
+          "type": "string",
+          "enum": [
+            "dom",
+            "webgl-canvas",
+            "hybrid"
+          ]
+        },
+        "sampledAt": {
+          "type": "string"
+        },
+        "generatedBy": {
+          "type": "string",
+          "enum": [
+            "deterministic",
+            "llm"
+          ]
+        }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "required": [
+        "colors",
+        "typography",
+        "scaleRange"
+      ],
+      "properties": {
+        "colors": {
+          "type": "object",
+          "required": [
+            "ground",
+            "ink",
+            "accent"
+          ],
+          "properties": {
+            "ground": {
+              "type": "string"
+            },
+            "ink": {
+              "type": "string"
+            },
+            "accent": {
+              "type": "string"
+            }
+          }
+        },
+        "typography": {
+          "type": "object",
+          "required": [
+            "displayFamily",
+            "bodyFamily",
+            "typeScale"
+          ],
+          "properties": {
+            "displayFamily": {
+              "type": "string"
+            },
+            "bodyFamily": {
+              "type": "string"
+            },
+            "typeScale": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "scaleRange": {
+          "type": "number",
+          "minimum": 10.0
+        }
+      }
+    },
+    "root": {
+      "$ref": "#/definitions/ASTNode"
+    },
+    "kinetics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ScrollTimeline"
+      }
+    }
+  },
+  "definitions": {
+    "ASTNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "visual": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string"
+            },
+            "background": {
+              "type": "string"
+            }
+          }
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "container",
+            "leaf"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "section",
+            "grid",
+            "hero",
+            "card",
+            "text",
+            "media",
+            "button"
+          ]
+        },
+        "layout": {
+          "type": "object",
+          "properties": {
+            "display": {
+              "type": "string",
+              "enum": [
+                "flex",
+                "grid",
+                "flow"
+              ]
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "row",
+                "col"
+              ]
+            },
+            "columns": {
+              "type": "string"
+            },
+            "gap": {
+              "type": "string"
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "stretch"
+              ]
+            },
+            "justify": {
+              "type": "string",
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "between",
+                "around"
+              ]
+            }
+          }
+        },
+        "sizing": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "string"
+            },
+            "maxWidth": {
+              "type": "string"
+            },
+            "minHeight": {
+              "type": "string"
+            },
+            "containerType": {
+              "type": "string",
+              "enum": [
+                "inline-size",
+                "normal"
+              ]
+            },
+            "offsetX": {
+              "type": "string",
+              "pattern": "^[0-9]+px$"
+            },
+            "offsetY": {
+              "type": "string",
+              "pattern": "^[0-9]+px$"
+            }
+          }
+        },
+        "typography": {
+          "type": "object",
+          "properties": {
+            "fontRole": {
+              "type": "string",
+              "enum": [
+                "display",
+                "body",
+                "mono"
+              ]
+            },
+            "fluidClamp": {
+              "type": "string"
+            },
+            "fontWeight": {
+              "type": "number"
+            },
+            "lineHeight": {
+              "type": "number"
+            },
+            "letterSpacing": {
+              "type": "number",
+              "description": "Letter-spacing in em (captured px / font-size). Echo trace style.ls when present."
+            },
+            "textTransform": {
+              "type": "string",
+              "enum": [
+                "uppercase",
+                "lowercase",
+                "capitalize"
+              ],
+              "description": "Echo trace style.tt (upper|lower|cap) when present."
+            }
+          }
+        },
+        "content": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ASTNode"
+          }
+        }
+      }
+    },
+    "ScrollTimeline": {
+      "type": "object",
+      "required": [
+        "id",
+        "triggerId",
+        "start",
+        "end",
+        "tracks"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "triggerId": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "pin": {
+          "type": "boolean"
+        },
+        "anticipatePin": {
+          "type": "number"
+        },
+        "scrub": {
+          "type": [
+            "boolean",
+            "number"
+          ]
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "targetId",
+              "property",
+              "pivots"
+            ],
+            "properties": {
+              "targetId": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string",
+                "enum": [
+                  "translateY",
+                  "translateX",
+                  "scale",
+                  "opacity",
+                  "rotate"
+                ]
+              },
+              "pivots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "progress",
+                    "value"
+                  ],
+                  "properties": {
+                    "progress": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "string"
+                      ]
+                    },
+                    "ease": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
