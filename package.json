@@ -13,7 +13,8 @@
     "llm:waves": "node scripts/llm-waves.mjs",
     "reproduce:bench": "node scripts/reproduce-bench.mjs",
     "r3f:proof": "node scripts/r3f-proof.mjs",
-    "analyze:fase46": "node scripts/analyze-fase46.mjs"
+    "analyze:fase46": "node scripts/analyze-fase46.mjs",
+    "demo:run": "tsx scripts/demo-run.ts"
   },
   "dependencies": {
     "commander": "^13.1.0",

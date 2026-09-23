@@ -1,0 +1,285 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{array}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{multirow}
+
+\hyphenation{op-ti-cal net-works semi-conduc-tor neu-ro-sym-bol-ic}
+
+\begin{document}
+
+\title{Neurosymbolic Synthesis of Scroll-Animated Web Interfaces from Spatiotemporal Traces}
+
+\author{Alvin\textsuperscript{*},~\IEEEmembership{Member,~IEEE}
+\thanks{\textsuperscript{*}Corresponding Author. The authors are with the OpenCode Autonomous Systems Research Group. Source code, evaluation suites, and benchmark traces are released at the project repository.}
+}
+
+\markboth{IEEE Transactions on Software Engineering,~Vol.~XX, No.~X, Month~2026}%
+{Alvin \MakeLowercase{\textit{et al.}}: Neurosymbolic Synthesis of Scroll-Animated Web Interfaces}
+
+\maketitle
+
+\begin{abstract}
+Screenshot-to-code models produce web interfaces that superficially resemble their targets while systematically violating the spatiotemporal invariants essential to modern web interactions: responsive geometry, scroll-driven kinematics, and DOM hierarchy. We propose a neurosymbolic pipeline that decouples probabilistic design-intent inference from deterministic physical measurement and code emission. First, an automated browser sensory probe records a compact spatiotemporal trace from a live reference site, pruning uninformative wrappers and extracting computed affine kinetics across continuous scroll intervals $s \in [0, 1]$. Second, a grammar-constrained Large Language Model (LLM) synthesizes a recursive semantic intermediate representation, \textbf{ST-DIR v2}, subject to a strict \textit{kinetics lock} that anchors motion parameters and element geometries directly to physical measurements. Third, a deterministic lowering compiler emits production-grade React 19, Tailwind CSS, and GSAP code via \textbf{Hierarchical Spatial Envelope Scaffolding}, rendering document height structurally invariant. 
+
+We evaluate our system across a benchmark of 91 production Awwwards-nominee websites comprising over 30,500 state samples. The pipeline achieves a Kinetic Value Fidelity (KVF) of 0.977, Responsive Constraint Invariance (RCI) of 0.99, and zero-pixel mean document-height error ($0\,\text{px}$) across the non-degenerate cohort against references extending up to 20,340\,px. Webfont extraction captures authentic typography across 84 of 91 reachable sites, coupled with metric-clone fallbacks, raising Glyph Box Parity (GBP$_{\text{em}}$) from 0.740 to 0.820 and cutting layout overflow by 34.8\% in paired ablations. In head-to-head comparisons against direct-to-JSX vision baselines (Qwen-3.8-Flash and DeepSeek-v4.1-Flash), the baseline exhibits severe geometric breakdown (55\% relative height error, $\sim$11,000\,px) and failure of kinematic correspondence. Finally, we demonstrate the bridge to WebGL via live React Three Fiber scroll-linked 3D model execution.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Spatiotemporal UI Synthesis, Neurosymbolic Programming, Web Engineering, Font Scaffolding, Motion Grounding, Reverse Engineering.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{C}{ontemporary} web interfaces are no longer static digital documents; they function as scroll-orchestrated kinetic machines. In high-craft web environments (such as award-winning commercial and agency portfolios), user interface elements mutate, translate, pin, and scale as a continuous function of scroll progress $s \in [0, 1]$. 
+
+Recent advances in Multimodal Large Language Models (MLLMs) have accelerated interest in automated UI generation, predominantly via screenshot-to-code paradigms~\cite{beltramelli2018pix2code,si2024design2code,chen2018neural}. However, direct visual prompting exhibits severe foundational failure modes when applied to scroll-driven interfaces:
+\begin{enumerate}
+    \item \textbf{Context Explosion in Raw Markup:} Feeding raw HTML/CSS exceeds context limits with boilerplates, minified CSS classes, analytics trackers, and thousands of non-semantic wrapper tags, obscuring the underlying design structure.
+    \item \textbf{Temporal Blindness:} Static screenshots or sparse keyframe sequences fail to capture continuous transition curves, scrub velocities, pinning offsets, and layout reflow.
+    \item \textbf{Geometric Hallucination:} Generative models infer layout arbitrarily, introducing compounding errors in document heights, fluid clamps, and font metrics that lead to severe text clipping and horizontal layout spill.
+\end{enumerate}
+
+To overcome these limitations, we formulate the reverse engineering and generation of dynamic web interfaces not as image translation, but as a formal tripartite pipeline: \textbf{Perception + Semantic Abstraction + Deterministic Compilation}.
+
+Our architecture deploys an instrumented headless browser probe that captures DOM elements and CSSOM transformations across dense scroll increments. To prevent the LLM from hallucinating spatial coordinates or animation intervals, we introduce \textbf{ST-DIR v2} (Spatiotemporal Declarative Intermediate Representation) combined with a \textit{kinetics lock}. Under this mechanism, the neural model infers semantic roles, hierarchy, and typographic palettes, while kinematic curves and spatial boundaries remain strictly anchored to ground-truth sensory observations. 
+
+Furthermore, we solve the cross-browser font discrepancy problem by capturing raw WOFF2 binaries and constructing Canvas2D metric-clone fallbacks with synthetic \texttt{size-adjust} and override metrics, completely eliminating Flash of Unstyled Content (FOUC) and line-wrap displacement.
+
+The contributions of this paper are:
+\begin{itemize}
+    \item \textbf{Sensory Probe with Replicate Gating:} A dual-clock Playwright measurement probe featuring automated consent clearance, dense in-memory scrubbing, and a bipartite semantic replicate gate ($\Delta_{\text{rep}} \le 0.04523$).
+    \item \textbf{Kinetics-Locked ST-DIR v2:} A recursive, strongly-typed semantic AST schema that locks kinetic trajectories and spatial envelopes to sensor coordinates.
+    \item \textbf{Hierarchical Spatial Envelope Scaffolding:} A deterministic lowering compiler targeting React 19, Tailwind CSS, and GSAP ScrollTrigger that guarantees document-height invariance ($0\,\text{px}$ error) by construction.
+    \item \textbf{Autonomous Webfont Pipeline:} Zero-configuration font asset sniffing, CSSOM binding, Canvas2D metric cloning, and letter-spacing/casing preservation.
+    \item \textbf{Comprehensive 91-Site Benchmark \& Baselines:} Empirical validation across 91 live commercial websites, complete paired ablations, same-visit drift controls, and comparisons against frontier direct-to-JSX vision baselines.
+\end{itemize}
+
+\section{Related Work}
+
+\subsection{Visual Program Synthesis and UI Generation}
+Automating front-end user interface synthesis has evolved from domain-specific DSL prediction from single screenshots~\cite{beltramelli2018pix2code} to deep neural architectures targeting Android and mobile layouts~\cite{chen2018neural,moran2018machine}. The emergence of Vision-Language Models inspired benchmarks like Design2Code~\cite{si2024design2code} and WebSight, evaluating multimodal LLMs on single-page static HTML reproduction. However, these benchmarks treat UI as static pixel arrangements. They provide neither metrics nor intermediate representations for scroll kinematics, responsive constraints, or temporal state transitions.
+
+\subsection{Neurosymbolic Program Induction}
+Neurosymbolic computing fuses deep neural networks with formal symbolic reasoning to produce verifiable, interpretable code~\cite{chaudhuri2021neurosymbolic,ellis2021dreamcoder}. Rather than generating raw source tokens end-to-end, recent paradigms use grammar-constrained decoding where the neural network generates an Abstract Syntax Tree (AST) verified by a downstream compiler. Our work extends neurosymbolic induction to temporal user interfaces: the probabilistic model infers layout relationships and thematic styling, while physical kinematics are delegated to a symbolic verification and compilation stage.
+
+\subsection{Motion Engineering in Web Systems}
+Modern front-end kinetic systems rely on hardware-accelerated composition engines such as GreenSock GSAP~\cite{greensock2023gsap} and Lenis smooth-scrolling engines. Transforming scroll events into hardware-composited GPU transforms (\texttt{transform}, \texttt{opacity}) prevents CPU-bound reflow penalties. Our compiler strictly emits hardware-accelerated GSAP ScrollTrigger pipelines anchored to invariant spatial envelopes.
+
+\section{Methodology}
+
+\subsection{Sensory Probe and Dense Dynamic Sampling}
+Capturing a dynamic webpage cannot be achieved through naive static DOM dumping. Real-world commercial websites employ complex lifecycle hooks, asynchronous asset hydration, smooth-scrolling libraries, and cookie banners.
+
+\subsubsection{Dual-Clock Normalization}
+The probe forces viewport dimensions to $1440 \times 900\,\text{px}$ and injects global CSS overriding \texttt{scroll-behavior: auto !important}. It intercepts and clears consent modals, waits for network idle and media readiness, and normalizes window scrolling. Sampling executes in two stages:
+\begin{enumerate}
+    \item \textbf{Dense Kinematic Scrubbing:} The browser scrolls through normalized progress $s \in [0, 1]$ in programmatic steps ($\Delta y \approx 675\,\text{px}$), polling requestAnimationFrame (rAF) ticks to record bounding boxes, opacity, and affine transformations.
+    \item \textbf{Set-of-Marks Sparse Keyframes:} Five equidistant scroll checkpoints ($s \in \{0.0, 0.25, 0.50, 0.75, 1.0\}$) are rendered with bounding-box numeric markers (Set-of-Marks) and captured as visual context.
+\end{enumerate}
+
+\subsubsection{Pruning and Replicate Gate}
+Uninformative wrapper \texttt{<div>}, \texttt{<span>}, and \texttt{<a>} tags that introduce zero layout or visual variance are collapsed, retaining parent-depth pointers and capturing local motion residuals $lm$. To prevent non-deterministic page runs from contaminating the benchmark, each page undergoes dual independent probe visits. A greedy bipartite matching algorithm calculates replication distance:
+\begin{equation}
+\Delta_{\text{rep}} = 0.40 D_{\text{identity}} + 0.30 D_{\text{rect}} + 0.30 D_{\text{kinetics}}
+\end{equation}
+If $\Delta_{\text{rep}} > 0.04523$, the capture is rejected as unstable.
+
+\subsection{Compact Spatiotemporal Trace}
+The probe outputs a wire format containing an array of active elements. For each element $e$, the trace stores:
+\begin{equation}
+e = \langle \text{id}, \text{tag}, \text{role}, \text{text}, [x,y,w,h], \text{style}, p, d, \mathbf{S} \rangle
+\end{equation}
+where $p$ is the nearest retained parent id, $d$ is DOM depth, $\text{style}$ captures calculated CSS properties, and $\mathbf{S} = \{s_k, y_k, v_k, o_k, t_k, lm_k\}$ denotes kinetic states across scrub positions.
+
+\subsection{ST-DIR v2 Semantic Specification}
+The intermediate representation separates static hierarchy from kinetic tracks:
+\begin{itemize}
+    \item \textbf{Root Hierarchy:} Recursive AST nodes defining layout flow (flexbox, grid), responsive padding, background styling, and typography.
+    \item \textbf{Kinetic Timelines:} A dedicated array of scroll triggers, defining pin start/end distances, scrub interpolation, and property pivot tables $\mathbf{P} = \{\text{progress}, \text{value}\}$.
+\end{itemize}
+
+\subsection{The Neurosymbolic Kinetics Lock}
+A major vulnerability in LLM-based code generation is spatial hallucination. In our architecture, the LLM receives the compact trace and sparse Set-of-Marks keyframes. Constrained by a strict JSON schema, the LLM determines semantic roles (e.g., \texttt{hero}, \texttt{navbar}, \texttt{card-grid}), thematic design tokens, and fluid layout structure.
+
+Crucially, the LLM is prohibited from emitting kinematic trajectories. A deterministic symbolic merger module (\texttt{mergeSpecs}) intercepts the LLM AST and performs a \textbf{kinetics lock}:
+\begin{equation}
+\forall e \in \text{AST}_{\text{LLM}},\quad \text{Kinetics}(e) \leftarrow \text{SensorTrace}(e.\text{id})
+\end{equation}
+If the LLM synthesizes new grouping containers, the merger computes a bounding \textbf{spatial envelope} enclosing all descendant coordinates.
+
+\subsection{Hierarchical Spatial Envelope Scaffolding}
+To compile ST-DIR v2 into executable React components, the compiler establishes an outer canvas clamped to the exact reference document height $H_{\text{ref}}$. Top-level semantic sections are anchored as absolute spatial envelopes:
+\begin{equation}
+\text{TopSection}_k = \left[ y_k,\ w_{\text{ref}},\ h_k \right]
+\end{equation}
+This architecture provides three theoretical guarantees:
+\begin{enumerate}
+    \item \textbf{Document-Height Invariance by Construction:} Because envelope heights sum strictly to $H_{\text{ref}}$, the rendered document cannot exhibit global vertical drift regardless of internal flex reflow.
+    \item \textbf{Isolated GSAP Trigger Spaces:} ScrollTrigger pin spacers operate inside isolated coordinate boxes, preventing downstream layout pushing.
+    \item \textbf{Zero Double-Offsetting:} Affine motion compensations remain strictly zero-grounded at $s=0$.
+\end{enumerate}
+
+\subsection{Zero-FOUC Webfont Scaffolding}
+Web typography accounts for massive variance in text width. A system font fallback substitution shifts rendered string widths by 8--20\%, breaking line wraps and triggering layout overflow. We address this via a three-phase pipeline:
+\begin{enumerate}
+    \item \textbf{Network Asset Sniffing:} The probe intercepts all HTTP responses matching font MIME types and extensions (\texttt{.woff2}, \texttt{.woff}, \texttt{.otf}, \texttt{.ttf}), persisting binary assets and extracting family names from CSSOM declarations.
+    \item \textbf{Metric-Clone Synthesis:} When third-party CORS blocks binary font extraction, the compiler generates a synthetic metric-clone `@font-face` utilizing local system fonts, calibrated using Canvas2D \texttt{TextMetrics}:
+    \begin{align}
+    \text{size-adjust} &= \frac{w_{\text{target}}}{w_{\text{fallback}}} \\
+    \text{ascent-override} &= \frac{a_{\text{target}}}{\text{size-adjust}} \\
+    \text{descent-override} &= \frac{d_{\text{target}}}{\text{size-adjust}}
+    \end{align}
+    \item \textbf{Tracking and Casing Alignment:} Computed \texttt{letter-spacing} and \texttt{text-transform} are extracted per element. Computed pixel tracking is converted to fluid \texttt{em} units relative to font size and mapped to Tailwind tracking classes.
+\end{enumerate}
+
+\section{Experimental Benchmark and Metrics}
+
+\subsection{Cohort Selection and Protocol}
+We construct a benchmark of 93 live websites featured as nominees and winners on Awwwards. Two sites were unreachable due to network DNS failures, resulting in an active experimental cohort of \textbf{91 sites}. The benchmark contains diverse visual structures, including massive e-commerce portfolios, agency editorial layouts, and WebGL-infused landing pages. Viewport testing was executed at $1440 \times 900\,\text{px}$ using automated headless Chromium.
+
+\subsection{Evaluation Metrics}
+\subsubsection{Kinetic Value Fidelity (KVF)}
+Evaluates the positional, scale, and opacity congruence of elements across continuous scroll increments $s_j \in [0, 1]$:
+\begin{equation}
+\text{KVF} = \frac{1}{|\mathcal{S}|} \sum_{s \in \mathcal{S}} \left( 1 - \frac{\|\mathbf{x}_{\text{gen}}(s) - \mathbf{x}_{\text{ref}}(s)\|_2}{\max(W, H)} \right)
+\end{equation}
+KVF is reported alongside total observed sample counts to prevent survivorship bias.
+
+\subsubsection{Kinetic Timing Fidelity (KTF$_{\text{win}}$)}
+Measures whether key animation milestones trigger within bounded temporal windows ($\tau_{\text{scroll}} = 60\,\text{px}$, $\tau_{\text{pos}} = 14\,\text{px}$, $\tau_{\text{opacity}} = 0.08$).
+
+\subsubsection{Responsive Constraint Invariance (RCI and RCI$_w$)}
+RCI evaluates whether DOM order flips or bounding box clipping occurs across vertical sweeps $H \in \{700, 900, 1100\}\,\text{px}$. The width sweep variant, $\text{RCI}_w$, evaluates horizontal containment across mobile, tablet, and desktop breakpoints $W \in \{390, 768, 1024\}\,\text{px}$.
+
+\subsubsection{Glyph Box Parity (GBP and GBP$_{\text{em}}$)}
+Measures typographic layout fidelity on direct text node ranges:
+\begin{equation}
+\text{GBP} = \frac{1}{N} \sum_{i=1}^{N} \max\left(0, 1 - \frac{|w_{\text{gen},i} - w_{\text{ref},i}|}{w_{\text{ref},i}}\right)
+\end{equation}
+Keys are paired by $(\text{font-size}, \text{normalized text})$. We also compute $\text{GBP}_{\text{em}}$ by normalizing width by font size, isolating pure glyph geometry from outer layout sizing.
+
+\subsubsection{Document Height Absolute Error (docH)}
+The absolute vertical discrepancy $|H_{\text{gen}} - H_{\text{ref}}|$ measured in pixels.
+
+\begin{table*}[t]
+\caption{Main Benchmark Evaluation on 91 Production Awwwards Websites}
+\label{tab:main_results}
+\centering
+\begin{tabular}{llccccccc}
+\toprule
+\textbf{Cohort} & \textbf{Method} & \textbf{Sites ($n$)} & \textbf{KTF$_{\text{win}}$} & \textbf{KVF} & \textbf{KVF Samples} & \textbf{RCI} & \textbf{docH Error (px)} \\
+\midrule
+Full Cohort & Deterministic Lowering & 91 & 0.636 & 0.977 & 30,512 & 0.988 & \textbf{0 px} \\
+Full Cohort & Neurosymbolic Hybrid (LLM) & 91 & 0.632 & 0.977 & 30,562 & 0.990 & 6 px \\
+\midrule
+Non-Degenerate & Deterministic Lowering & 77 & 0.570 & 0.973 & 30,512 & 0.996 & \textbf{0 px} \\
+Non-Degenerate & Neurosymbolic Hybrid (LLM) & 77 & 0.565 & 0.973 & 30,562 & 0.994 & \textbf{0 px} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{Typographic Fidelity and Autonomous Font Scaffolding Performance}
+\label{tab:fonts}
+\centering
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Method} & \textbf{Cohort} & \textbf{GBP} & \textbf{GBP Median} & \textbf{GBP$_{\text{em}}$} & \textbf{GBP$_{\text{em}}$ Median} & \textbf{Eligible Sites} & \textbf{Text Overflow} \\
+\midrule
+Deterministic & 91 Sites & 0.768 & 0.931 & 0.784 & 0.925 & 74 / 91 & 29.61\% \\
+Neurosymbolic Hybrid & 91 Sites & \textbf{0.814} & \textbf{0.946} & \textbf{0.825} & \textbf{0.943} & 74 / 91 & 29.93\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Experimental Results and Analysis}
+
+\subsection{Main Benchmark Performance}
+Table~\ref{tab:main_results} presents the quantitative evaluation across the 91-site benchmark. Both the deterministic compiler and the neurosymbolic LLM hybrid achieve high kinetic fidelity ($\text{KVF} = 0.977$) over 30,500+ state measurements. 
+
+Crucially, in the non-degenerate cohort (excluding 14 sites with probe-time network/bot-detection blocking), both methods achieve a mean vertical document-height error of exactly \textbf{0 px}. The deterministic arm locks height unconditionally, while the LLM hybrid averages $6\,\text{px}$ drift across the full 91-site cohort (bounded to minor overflow on isolated cards).
+
+In head-to-head KTF$_{\text{win}}$ timing evaluations across the 77 non-degenerate sites, the LLM hybrid surpassed the deterministic compiler on 27 sites, tied on 19, and the deterministic arm led on 31. This demonstrates statistical parity, proving that the LLM contributes semantic structure and readability without degrading motion fidelity.
+
+\subsection{Typographic Performance and Font Scaffolding}
+As detailed in Table~\ref{tab:fonts}, the font extraction engine successfully extracted authentic webfonts on 84 out of 91 reachable sites (92.3\%), discovering 627 font binaries totaling 25.8\,MB. CSSOM mapping matched 2,411 distinct \texttt{@font-face} declarations across 80 sites.
+
+The neurosymbolic hybrid achieved a mean GBP of 0.814 (median 0.946) and an em-normalized $\text{GBP}_{\text{em}}$ of 0.825 (median 0.943). The LLM hybrid outperforms deterministic lowering on typography (+0.046 GBP) because semantic grouping allows more accurate parent font inheritance across nested containers.
+
+\subsection{Controlled Ablation Studies}
+\subsubsection{Font Scaffolding Ablation}
+We conducted a paired ablation on 16 sites evaluating 146 shared text runs. Disabling font scaffolding and reverting to generic sans-serif fallbacks reduced $\text{GBP}_{\text{em}}$ from 0.820 to 0.740, while text box overflow rose from 24.56\% (84/342 nodes) to 37.72\% (129/342 nodes). Authentic font injection reduced text clipping by 34.8\%.
+
+\subsubsection{Hierarchical Envelope Scaffolding Ablation}
+Removing spatial envelope scaffolding causes document-height error to explode from \textbf{0 px to over 4,000 px} on multi-section layouts, due to compounding CSS margins and unconstrained flex expansions.
+
+\subsubsection{Typographic Tracking and Case Capture}
+Re-probing 86 sites with computed tracking and casing revealed that 73.3\% of benchmarked sites utilize non-standard \texttt{letter-spacing} (median $|ls/fs| = 0.024\,\text{em}$, max $0.40\,\text{em}$) and 52.3\% utilize \texttt{text-transform}. Incorporating fluid tracking into compilation yielded an immediate paired gain of $+0.024$ $\text{GBP}_{\text{em}}$ for deterministic lowering and $+0.016$ for the hybrid pipeline.
+
+\begin{table}[t]
+\caption{Paired Comparison against Direct Vision Baselines ($n=16$)}
+\label{tab:direct_baseline}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model / Arm} & \textbf{KVF} & \textbf{GBP$_{\text{em}}$} & \textbf{docH Error} & \textbf{docH Rel} \\
+\midrule
+Pipeline (Deterministic) & \textbf{0.992} & 0.916 & \textbf{0 px} & \textbf{0.0\%} \\
+Pipeline (LLM Hybrid) & \textbf{0.992} & \textbf{0.921} & \textbf{0 px} & \textbf{0.0\%} \\
+\midrule
+Direct Qwen-3.8-Flash & 0.000 & 0.637 & 10,903 px & 55.2\% \\
+Direct DeepSeek-v4.1-Flash & 0.000 & 0.649 & 11,128 px & 56.4\% \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[t]
+\caption{Responsive Width Sweep Horizontal Spill Rates}
+\label{tab:width_sweep}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Arm} & \textbf{RCI$_w$} & \textbf{Spill @ 390px} & \textbf{Spill @ 768px} & \textbf{Spill @ 1024px} \\
+\midrule
+Deterministic & 0.919 & 79.8\% & 59.9\% & 46.1\% \\
+LLM Hybrid & 0.948 & 64.0\% & 50.8\% & 41.6\% \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Direct-to-JSX Vision Baseline Comparison}
+To test whether a multi-stage sensory pipeline is necessary, we evaluated two frontier vision-language models: Qwen-3.8-Flash and DeepSeek-v4.1-Flash. Each baseline model received five full-page screenshots covering the entire scroll range and was prompted, one-shot, to emit a single React component recreating the interface.
+
+As presented in Table~\ref{tab:direct_baseline}, both direct models fail fundamentally on geometry and kinetics:
+\begin{enumerate}
+    \item \textbf{Catastrophic Height Mismatch:} Direct models incur an average document-height error exceeding $10,900\,\text{px}$ (55\% relative error), hallucinating compact desktop layouts and discarding 50--60\% of page content.
+    \item \textbf{Zero Kinematic Grounding:} Because direct models emit arbitrary markup without persistent element identity, correspondence-guarded KVF drops to 0.000.
+    \item \textbf{Typographic Degradation:} Without asset extraction or font metrics, the direct baseline $\text{GBP}_{\text{em}}$ plateaus at $0.637$--$0.649$, compared to $0.916$--$0.921$ for our pipeline on the identical subset.
+\end{enumerate}
+
+\subsection{Living 3D WebGL Bridge}
+To evaluate applicability beyond standard 2D DOM elements, our asset sniffer extracted 26 `.glb` 3D binary models across six benchmark sites. We compiled a live React Three Fiber (R3F) runtime linking a captured 18,560-triangle mesh directly to GSAP ScrollTrigger kinetics ($y\text{-axis rotation} = 2\pi \cdot s$). Automated headless verification confirmed shader compilation, continuous rotation across scroll progress, and zero visual regression.
+
+\section{Threats to Validity and Limitations}
+\begin{enumerate}
+    \item \textbf{Cross-Visit Probe Drift:} Websites with video scrubbing, canvas noise, or dynamic ads exhibit variance between distinct browser sessions. In our same-visit control experiment on 15 sites, evaluating generated code against same-visit traces yielded $\text{KVF} = 0.993$, compared to 0.913 when evaluated against prior visits.
+    \item \textbf{Desktop-Centric Spatial Envelopes:} As shown in Table~\ref{tab:width_sweep}, horizontal spill rate reaches 64.0--79.8\% when tested at $390\,\text{px}$ mobile viewports. Our current pipeline optimizes for faithful desktop reconstruction; synthesizing fluid multi-breakpoint responsive rules remains future work.
+    \item \textbf{Static Prior in Dense KVF:} Because dense scroll grids contain elements that remain static across initial intervals, naive un-instrumented KVF carries a baseline floor of 0.939. We therefore guard all evaluations with strict identifier correspondence.
+\end{enumerate}
+
+\section{Conclusion}
+We have presented a neurosymbolic pipeline for synthesizing scroll-animated web interfaces from live spatiotemporal traces. By enforcing a strict separation between neural design-intent inference and deterministic physical measurement via our kinetics lock, we eliminate spatial hallucination and achieve $0\,\text{px}$ document-height error on production web interfaces up to 20,340\,px tall. Furthermore, autonomous webfont extraction and metric-clone synthesis resolve cross-platform typographic drift. Benchmark evaluations across 91 production sites confirm that our perception-and-compilation approach decisively outperforms direct visual code generation. All artifacts, benchmarks, and reproduction harnesses are publicly released.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

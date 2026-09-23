@@ -60,6 +60,24 @@ npm run ablation:fonts                          # paired font-scaffold ablation
 npm run r3f:proof                               # live React-Three-Fiber render of a captured .glb
 ```
 
+### Produce and run a website (live demo)
+
+```bash
+# 1. probe any live URL (or reuse a committed trace)
+npx tsx src/probe/run.ts --url https://example.com --out runs/demo/example --channel chrome
+# 2. build the ST-DIR spec and lower it to React
+npx tsx src/dsl/run.ts --trace runs/demo/example/trace.json
+npx tsx src/compiler/run.ts --spec runs/demo/example/stdir.json --out src/generated/example-det
+# 3. build + serve + verify (screenshots, console errors) — server stays up
+npm run demo:run -- --spec-dir runs/demo/example --slug example-det --suffix "" --port 4190
+```
+
+Live-run proofs from this environment (`runs/demo/*/proof/`): `numa` (product
+landing, cohort trace), `wearecollins` → `collins-demo` (fresh probe of a site
+outside the benchmark), `14islands` (WebGL-canvas hero), `format` (image-card
+portfolio). All served pages report zero console errors and document heights
+matching the reference traces exactly.
+
 LLM extraction waves follow `docs/AGENT_POLICY.md` (schema-constrained, kinetics
 omitted by the model, wave size 4–5 sites per subagent, raw JSON only).
 

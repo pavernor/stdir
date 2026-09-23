@@ -27,6 +27,8 @@ runs/bench2/*/assets/models/
 !/runs/eval-samevisit/
 !/runs/r3f-proof/
 !/runs/direct-baseline/
+!/runs/demo/
+/runs/demo/*/assets/fonts/
 /runs/eval-v2/*/
 /runs/eval-direct/*/candidate*/
 /runs/eval-generic/*/candidate*/
