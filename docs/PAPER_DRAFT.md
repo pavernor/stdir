@@ -128,7 +128,7 @@ Mini-benchmark (6 curated sites, both methods): KTF parity 0.596 vs 0.587 after 
 - Font capture: 84/93 sweep targets (90.3%) yielded ≥1 binary (92.3% of the 91 reachable cohort); reference glyph widths were measured on 91/93 sites (9,055 single-line keys) and readable CSSOM `@font-face` mappings on 80/93 (2,411 rules), which is what allows obfuscated font file names to be bound to their real families.
 - The LLM hybrid leads deterministic by +0.046 GBP / +0.041 GBPem on identical keys, and its kinematics are untouched (KVF 0.977 both; 30,512 vs 30,562 samples), confirming that authentic font binding is orthogonal to the kinetics lock.
 - Document height is unchanged by scaffolding for the deterministic arm (0px, all 91) and mean 6px for the LLM arm (max 540px on text-overflow pages).
-- **Instrument revision (Fase 4.6).** The numbers above use the Fase 4.5 pairing (exact-key). Case-folded pairing (Chrome bakes `text-transform` case into `innerText`, while the reference sweep keys raw text nodes) recovers 252 further keys; re-measuring the *same* legacy arms with the revised instrument gives det GBP 0.791 / GBPem 0.811 over 1,119 keys. The refreshed-trace arms with tracking capture are reported in §4.6; the v1 numbers remain here for provenance.
+- **Instrument revision (Fase 4.6).** The numbers above use the Fase 4.5 pairing (exact-key). Case-folded pairing (Chrome bakes `text-transform` case into `innerText`, while the reference sweep keys raw text nodes) recovers 247 further keys; re-measuring the *same* legacy arms with the revised instrument gives det GBP 0.791 / GBPem 0.811 over 1,119 keys. The refreshed-trace arms with tracking capture are reported in §4.6; the v1 numbers remain here for provenance.
 
 ### 4.4 Ablations
 
