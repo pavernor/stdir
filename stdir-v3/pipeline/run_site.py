@@ -40,6 +40,7 @@ class Conductor:
         self.frames = 0
         self.dropped = 0
         self.failed = None
+        self.last_route_error = None
         self._parts: dict[int, dict] = {}
         self.chrome_ready = threading.Event()
         self.pilot_done = threading.Event()
@@ -84,12 +85,15 @@ class Conductor:
                     self.dropped += 1
                 del self._parts[msg["fid"]]
         elif t == "DONE":
+            self.last_route_error = None
             self.finished.set()
         elif t == "ERROR":
-            # Error routeToTab setelah ekstraksi selesai = kosmetik (tab ditutup
-            # saat penutupan) — jangan menandai run gagal bila frame sudah ada.
-            if self.frames == 0:
-                self.failed = f"{msg.get('where')}: {msg.get('message')}"
+            # routeToTab bisa error SEBELUM frame (race injeksi content script:
+            # BEGIN_EXTRACTION diantre lalu ditembak ulang, percobaan pertama
+            # jatuh) maupun SESUDAH ekstraksi (tab ditutup saat finalisasi).
+            # Keduanya kosmetik bila run akhirnya selesai — simpan dulu,
+            # putuskan saat finalisasi (DONE membersihkannya).
+            self.last_route_error = f"{msg.get('where')}: {msg.get('message')}"
 
     def _write(self, head: dict, nodes: list):
         rec = {k: head[k] for k in
@@ -150,8 +154,10 @@ def launch_chrome(cfg: Config, disp: VirtualDisplay, out_dir: str, url: str,
         f"--load-extension={cfg.extension_arg()}",
         url,
     ]
+    import tempfile
+    logf = open(os.path.join(out_dir, 'chrome-stderr.log'), 'w')
     return subprocess.Popen(cmd, env=env,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            stdout=logf, stderr=logf)
 
 
 def load_actions(spec: str | None, cfg: Config) -> list:
@@ -184,7 +190,10 @@ def main() -> int:
     os.makedirs(out_dir, exist_ok=True)
 
     started = time.time()
-    sock_path = os.path.join(out_dir, "conductor.sock")
+    # Wajib absolut: host NM di-spawn Chrome dengan CWD berbeda — path
+    # relatif membuat sock.connect jatuh ENOENT dan HELLO tak pernah datang
+    # (terdiagnosis dari chrome-stderr.log: "Host has exited").
+    sock_path = os.path.abspath(os.path.join(out_dir, "conductor.sock"))
     trace_path = os.path.join(out_dir, "trace-v3.jsonl")
     if os.path.exists(trace_path):
         os.unlink(trace_path)
@@ -258,6 +267,10 @@ def main() -> int:
             status = "timeout"
         if conductor.failed and status != "error":
             status = "error"
+        # Error route yang tak pernah dibersihkan DONE = run memang tak selesai.
+        if conductor.last_route_error and status == "timeout":
+            status = "error"
+            conductor.failed = conductor.last_route_error
     except Exception as exc:
         conductor.failed = str(exc)
         status = "abort"

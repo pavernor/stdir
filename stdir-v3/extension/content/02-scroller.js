@@ -54,6 +54,12 @@
     let fid = base;  // lanjutkan penomoran: fid unik lintas FRAME/HFRAME
     for (let i = 0; i < scrollers.length; i++) {
       const sc = scrollers[i];
+      // Neutralkan scroll-behavior:smooth selama sweep. Di bawah time-freeze,
+      // animasi smooth menggantung renderer -> tab mati pada HFRAME#2
+      // (terdiagnosis: scroller situs ber-behavior 'smooth', snap 'none';
+      // di luar freeze scrollLeft=25 settle normal).
+      const prevBehavior = sc.style.scrollBehavior;
+      sc.style.scrollBehavior = 'auto';
       sc.scrollLeft = 0;
       for (let x = 0; x <= sc.scrollWidth; x += (cfg.step || 25)) {
         sc.scrollLeft = x;
@@ -69,6 +75,7 @@
         if (actual < x - 0.5) break;  // rentang habis (satu frame ter-clamp dicatat)
       }
       sc.scrollLeft = 0;
+      sc.style.scrollBehavior = prevBehavior;
     }
     return fid;
   }

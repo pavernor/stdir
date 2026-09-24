@@ -1,0 +1,5 @@
+# Override run-site: Chrome stabil ≥136 (di sini v149) mengabaikan
+# --load-extension secara diam-diam → ekstensi tak termuat → HELLO timeout.
+# Chrome for Testing (bundel Playwright) masih mendukung flag tersebut
+# (diverifikasi empiris: extension ID termuat di Preferences).
+chrome_bin: /home/alvn/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome
