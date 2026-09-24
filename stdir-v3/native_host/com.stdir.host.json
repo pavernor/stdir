@@ -1,0 +1,7 @@
+{
+  "name": "com.stdir.host",
+  "description": "ST-DIR v3 native messaging host (sensor ekstraksi)",
+  "path": "@HOST_PATH@",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://@EXT_ID@/"]
+}

@@ -1,0 +1,17 @@
+# Daftar situs kohor untuk run_cohort / run_site.
+# Nilai boleh string URL sederhana, atau dict {url, actions} untuk pilot
+# per-situs (docs/03 §3).
+
+example: https://example.com
+wearecollins: https://www.wearecollins.com/
+
+# Situs ber-challenge: berikan aksi klik anti-bot secara eksplisit.
+# Koordinat click_page = koordinat HALAMAN (bukan layar) — dikoreksi otomatis.
+#
+# turnstile-site:
+#   url: https://example.org/
+#   actions:
+#     - {do: wait,         ms: 10000}
+#     - {do: locate_click, img: assets/turnstile.png, confidence: 0.8}
+#     - {do: wait,         ms: 5000}
+#     - {do: click_page,   x: 360, y: 320}

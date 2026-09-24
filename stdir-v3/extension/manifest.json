@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "ST-DIR v3 Sensor & Stealth",
+  "version": "3.0.0",
+  "description": "Fase 2-4: WebGL spoof, time-freeze, sensor DOM 4-atribut, scroller 25px",
+  "minimum_chrome_version": "111",
+  "permissions": ["nativeMessaging", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background/service-worker.js" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": ["content/00-timefreeze.js", "stealth/90-webgl-spoof.js"]
+    },
+    {
+      "matches": ["<all_urls>"],
+      "run_at": "document_idle",
+      "js": ["content/01-sensor.js", "content/02-scroller.js"]
+    }
+  ]
+}

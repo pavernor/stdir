@@ -1,0 +1,5 @@
+# PyAutoGUI: input OS-level (klik Bézier pilot). PIL/opencv menyusul otomatis
+# sebagai dependensi (opencv dibutuhkan locateOnScreen confidence).
+PyAutoGUI>=0.9.54
+opencv-python>=4.8
+PyYAML>=6.0

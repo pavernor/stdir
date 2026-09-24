@@ -1,0 +1,30 @@
+# Konfigurasi global ST-DIR v3 — Fase 1..4
+# Dioverride per-situs di config/sites.yaml, per-run lewat CLI.
+
+# ── Fase 1: isolasi display ─────────────────────────────────────────
+driver: xvfb            # xvfb = produksi buta | xephyr = dev (lihat jendela di :0)
+base_display: 10        # worker i → DISPLAY=:10+i
+screen: [1920, 1080, 24]
+wm: fluxbox             # WAJIB ada WM per display (docs/01 §2)
+
+chrome_bin: google-chrome
+# CATATAN: Chrome branded ≥136 mengabaikan --load-extension.
+# Gunakan chromium distro / Chrome for Testing bila ekstensi tak termuat.
+
+# ── Fase 3: hybrid ──────────────────────────────────────────────────
+scroll_step: 25         # Δy kalibrasi ST-DIR — JANGAN diubah sembarangan
+pilot_timeout: 180      # detik menunggu PILOT_DONE
+frame_s: 0.9            # estimasi detik/frame untuk timeout scrub
+pilot_actions:          # aksi default bila situs tak mendefinisikan
+  - {do: wait, ms: 9000}
+
+# ── Fase 4: sensor & time-freeze ────────────────────────────────────
+pump_ms: 16             # langkah jam virtual per frame (≈1 tick rAF 60Hz)
+node_cap: 2500          # maks node per snapshot (trace utuh > kap → truncated)
+max_frames: null        # null = sampai docHeight habis
+
+# ── Fase 2: Bézier (pilot/bezier.py) ────────────────────────────────
+bezier:
+  jitter: 0.7           # σ piksel micro-jitter per titik
+  spread: 0.30          # sebaran titik kontrol (fraksi jarak)
+  overshoot_prob: 0.07  # peluang overshoot+koreksi (jarak >60px)
