@@ -64,3 +64,4 @@ paper/*.out
 /runs/site/*/conductor.sock
 /runs/site/*/chrome-stderr.log
 /runs/site/*/trace-v3.jsonl
+!/runs/site/

@@ -866,3 +866,31 @@ Artifak: `proof/fit-{1536,1366}.png`.
 
 Catatan: scale-to-fit adalah jembatan, bukan pengganti C1 — referensi
 sesungguhnya reflow responsif (bukan sekadar diskala).
+
+
+### 9u. Rekaman ulang referensi v3 — VALID_UNVERIFIED → VALID (2026-09-25)
+
+Empat blocker diruntuhkan berurutan (semua terdiagnosis dari bukti, bukan tebakan):
+
+| # | Gejala | Akar | Fix |
+|---|---|---|---|
+| 1 | `HELLO tak datang ≤60s` | Chrome stabil **149** mengabaikan `--load-extension` **diam-diam** (kebijakan branded ≥136; `defaults.yaml` sudah memperingatkan). Uji 3 workaround flag gagal; **Chrome for Testing 153** (bundel Playwright) memuat ekstensi — terbukti: ID di Preferences = ID manifest NM | `config/cft.yaml` (override `chrome_bin`) + dokumentasi |
+| 2 | HELLO masih timeout (ekstensi termuat) | `STDIR_SOCKET` **relatif**; host NM di-spawn Chrome dengan CWD berbeda → `sock.connect` ENOENT (`chrome-stderr.log: "Host has exited"`) | `sock_path = os.path.abspath(...)` di `run_site.py` |
+| 3 | Tab mati di HFRAME#2, deterministik | Scroller situs ber-`scroll-behavior: smooth`; di bawah time-freeze animasi smooth menggantung renderer → content script hilang (`Receiving end does not exist`) | `02-scroller.js`: netralkan `scrollBehavior` selama sweep (restore setelahnya) → h-pass tuntas 87 frame |
+| 4 | status=error padahal frames 314 + DONE tiba | ERROR `routeToTab` dari **race injeksi awal** (frames==0) menandai gagal di awal; guard lama salah waktu | `run_site.py`: tunda keputusan route-error ke finalisasi (DONE membersihkan; hanya menandai error bila run tak selesai) |
+
+**Hasil rekaman** (`runs/site/wearecollins/`): `status=done · frames=314 (227 FRAME + 87 HFRAME) · dropped=0 · 32,2s`.
+Bridge: **308/308 elemen, parent-linked 307** (re-parenting A3 bekerja di trace baru),
+`clipTrajectory 15`, `hscroll 1`, media 21.
+
+**Lingkungan referensi kini lengkap** (sebelumnya *kosong*): viewport 1911×988,
+layoutWidth **1896** (gutter-aware), DPR 1, UA X11 Chrome/153, locale en-US,
+colorScheme light, reducedMotion, protokol font (Graphik + Portrait Text) & media.
+
+**Kanal hx**: 65 elemen dengan seri penuh 87 titik, scrollLeft max **2142**
+(rentang shelf sejati — mengonfirmasi angka yang diperdebatkan di laporan P4).
+
+**Verifikasi konteks**: probe kandidat dengan `candidateProbeSettings(refEnv)`
+menghasilkan **status VALID — 10/10 field match** (`/tmp/opencode/ctx-verify3.ts`).
+Artefak: `runs/demo/wearecollins-v3/trace-v3.json` (bridged, 4,1 MB) +
+`runs/site/wearecollins/meta.json`; raw jsonl 42 MB di-ignore (regenerable, 32 detik).
