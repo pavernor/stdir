@@ -55,3 +55,6 @@ playground-r3f/dist/
 
 # --- transient scratch ---
 /tmp/
+# --- latex build transients ---
+paper/*.aux
+paper/*.out

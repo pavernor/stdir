@@ -1,0 +1,184 @@
+digraph SystemArchitecture {
+    graph [
+        rankdir=TB,
+        splines=polyline,
+        nodesep=0.42,
+        ranksep=0.5,
+        fontname="Helvetica",
+        fontsize=11,
+        bgcolor="white"
+    ];
+
+    node [
+        fontname="Helvetica",
+        fontsize=9.5,
+        shape=box,
+        style="rounded,filled",
+        fillcolor="#FFFFFF",
+        color="#9AA3AB",
+        fontcolor="#212930",
+        penwidth=0.9,
+        margin="0.24,0.16"
+    ];
+
+    edge [
+        fontname="Helvetica",
+        fontsize=8,
+        color="#7C93A3",
+        fontcolor="#5B6670",
+        penwidth=0.9,
+        arrowsize=0.65
+    ];
+
+    // Inputs
+    subgraph cluster_0 {
+        label = "TARGET ENVIRONMENT";
+        style = "dashed,rounded";
+        color = "#CDD3D8";
+        fontcolor = "#5B6670";
+        fontsize = 9;
+        bgcolor = "";
+
+        url_input [
+            label = "Live scroll-animated webpage\n(continuous dynamical system, s in [0, 1])",
+            fillcolor = "#212930",
+            fontcolor = "#FFFFFF",
+            shape = box,
+            penwidth = 0
+        ];
+    }
+
+    // Stage 1: Sensory Perception
+    subgraph cluster_1 {
+        label = "STAGE 1 · SENSORY PERCEPTION";
+        style = "rounded";
+        color = "#DDE2E6";
+        fontcolor = "#5B6670";
+        fontsize = 9;
+        bgcolor = "#F7F8F9";
+
+        probe_engine [
+            label = "Headless sensory probe (Playwright)\l· dual-clock normalization, cookie clearance\l· dense in-memory scrubbing (dy = 675 px)\l· Canvas2D font metric probing, CSSOM mapping\l"
+        ];
+
+        asset_sniffer [
+            label = "Asset sniffer\l· intercepts WOFF2 / OTF font binaries\l· intercepts .glb 3D mesh assets\l"
+        ];
+
+        gate_pruner [
+            label = "Pruner and replicate gate\l· flatten 95% redundant wrapper tags\l· bipartite verification: D_rep <= 0.04523\l"
+        ];
+
+        trace_output [
+            label = "Compact spatiotemporal trace (T_sensor)\l· active element bounding boxes and styles\l· dense kinetic trajectories\l· Set-of-Marks keyframes (s in {0, .25, .5, .75, 1})\l",
+            fillcolor = "#EDF1F4",
+            color = "#16425B"
+        ];
+    }
+
+    // Stage 2: Neurosymbolic Specification
+    subgraph cluster_2 {
+        label = "STAGE 2 · NEUROSYMBOLIC SPECIFICATION (ST-DIR v2)";
+        style = "rounded";
+        color = "#DDE2E6";
+        fontcolor = "#5B6670";
+        fontsize = 9;
+        bgcolor = "";
+
+        llm_engine [
+            label = "Schema-constrained LLM stage\l· receives compact trace + keyframes\l· infers hierarchy, semantic roles, theme\l· strict JSON grammar bars motion output\l"
+        ];
+
+        stdir_ast [
+            label = "Semantic AST (A_LLM)\l· roles: hero, navbar, card-grid, section\l· fluid layout rules (flex, grid, clamp)\l· kinetics intentionally omitted by the LLM\l",
+            fillcolor = "#EDF1F4",
+            color = "#16425B"
+        ];
+    }
+
+    // Stage 3: Kinetics Lock
+    subgraph cluster_3 {
+        label = "STAGE 3 · THE KINETICS LOCK";
+        style = "rounded";
+        color = "#16425B";
+        fontcolor = "#16425B";
+        fontsize = 9;
+        bgcolor = "";
+
+        merger_engine [
+            label = "Symbolic merger (kinetics lock engine)\l· enforces Kinetics(e) = T_sensor(e.id)\l· locks pivot tables to sensor measurements\l· synthesizes spatial envelopes E(P)\l",
+            fillcolor = "#EDF1F4",
+            color = "#16425B"
+        ];
+
+        locked_ir [
+            label = "Kinetics-locked ST-DIR v2 specification\l· semantic AST + physical timelines\l· strict spatial containment, zero double-offset\l",
+            fillcolor = "#16425B",
+            fontcolor = "#FFFFFF",
+            color = "#16425B",
+            penwidth = 0
+        ];
+    }
+
+    // Stage 4: Deterministic Lowering Compiler
+    subgraph cluster_4 {
+        label = "STAGE 4 · DETERMINISTIC LOWERING COMPILER";
+        style = "rounded";
+        color = "#DDE2E6";
+        fontcolor = "#5B6670";
+        fontsize = 9;
+        bgcolor = "#F7F8F9";
+
+        spatial_scaffold [
+            label = "Spatial envelope scaffolding\l· outer canvas clamped to H_ref\l· absolutely anchored section envelopes\l· guarantees 0 px document-height error\l"
+        ];
+
+        font_pipeline [
+            label = "Autonomous webfont scaffolding\l· embeds captured WOFF2 @font-face rules\l· synthesizes Canvas2D metric clones\l· zero FOUC, zero wrap displacement\l"
+        ];
+
+        gsap_builder [
+            label = "GSAP motion lowering engine\l· hardware-accelerated transforms only\l· isolated ScrollTrigger scrub and pin\l"
+        ];
+    }
+
+    // Output Artifact
+    subgraph cluster_5 {
+        label = "VERIFIED OUTPUT ARTIFACT";
+        style = "dashed,rounded";
+        color = "#CDD3D8";
+        fontcolor = "#5B6670";
+        fontsize = 9;
+        bgcolor = "";
+
+        final_code [
+            label = "Production React 19 + Tailwind CSS + GSAP\l0 px document-height error (vs. 11,000 px baseline)\lKVF 0.977 across 30,500+ state measurements\l60 fps GPU-composited motion, zero FOUC reflow\l",
+            fillcolor = "#212930",
+            fontcolor = "#FFFFFF",
+            shape = box,
+            penwidth = 0
+        ];
+    }
+
+    // Data Connections
+    url_input -> probe_engine [label="live HTTP navigation"];
+    probe_engine -> asset_sniffer [label="network interception"];
+    probe_engine -> gate_pruner [label="raw DOM, kinematics"];
+    asset_sniffer -> trace_output [label="WOFF2 / 3D assets"];
+    gate_pruner -> trace_output [label="filtered observations"];
+
+    trace_output -> llm_engine [label="compact trace + marks"];
+    llm_engine -> stdir_ast [label="grammar decoding"];
+
+    trace_output -> merger_engine [label="sensor ground truth"];
+    stdir_ast -> merger_engine [label="semantic AST"];
+    merger_engine -> locked_ir [label="deterministic merge"];
+
+    locked_ir -> spatial_scaffold [label="spatial bounds"];
+    locked_ir -> font_pipeline [label="typography specs"];
+    locked_ir -> gsap_builder [label="kinetic tracks"];
+
+    spatial_scaffold -> final_code [label="envelope structure"];
+    font_pipeline -> final_code [label="fonts.css, metrics"];
+    gsap_builder -> final_code [label="ScrollTrigger timelines"];
+}
