@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { coalesceTextStacks } from './react-generator.js';
-import type { STDIRNode } from '../dsl/types.js';
+import { coalesceTextStacks, compileReact } from './react-generator.js';
+import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 
 console.log('[test] Starting react-generator.test.ts...');
 
@@ -114,6 +114,227 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   };
   const coalesced = coalesceTextStacks(root);
   assert.equal(coalesced.children.length, 2, 'left and right anchored text must not stack vertically');
+}
+
+// -------------------------------------------------------------
+// Test 6: Mux HLS video element emits live video with MP4 fallback & hls.js player
+// -------------------------------------------------------------
+{
+  const muxVideo: STDIRNode = {
+    id: 'hero_video',
+    tag: 'mux-video',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8.m3u8?redundant_streams=true',
+      mediaType: 'video',
+    },
+    layout: { position: 'absolute', inset: 'top-[100px] left-[50px]' },
+    sizing: { width: '1200px' },
+    children: [],
+  };
+
+  const spec: STDIRSpec = {
+    version: '2.0',
+    metadata: {
+      layoutMode: 'measured',
+    },
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Portrait Text', bodyFamily: 'Graphik', typeScale: [16, 24, 72] },
+      scaleRange: 4.5,
+    },
+    root: {
+      id: 'root',
+      tag: 'div',
+      kind: 'container',
+      role: 'section',
+      children: [muxVideo],
+    },
+    kinetics: [],
+  };
+
+  const compiled = compileReact(spec);
+  assert.ok(compiled.source.includes('<video'), 'video tag must be emitted');
+  assert.ok(compiled.source.includes('autoPlay loop muted playsInline'), 'video must have autoplay attributes');
+  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8.m3u8'), 'video must have data-hls attribute');
+  assert.ok(compiled.source.includes('poster="https://image.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/thumbnail.webp?width=1200"'), 'poster must be derived for Mux video');
+  assert.ok(compiled.source.includes('https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/high.mp4'), 'MP4 rendition fallback must be included');
+  assert.ok(compiled.source.includes('https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/medium.mp4'), 'Medium MP4 rendition fallback must be included');
+  assert.ok(compiled.source.includes('hls.js'), 'hls.js runtime script loader must be included in component');
+}
+
+// ── Test 7: Multi-video HLS initialization and lifecycle cleanup ──────────────
+{
+  const video1: STDIRNode = {
+    id: 'hero-video',
+    tag: 'mux-video',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://stream.mux.com/videoA123.m3u8',
+      mediaType: 'video',
+    },
+    layout: { position: 'relative' },
+    children: [],
+  };
+
+  const video2: STDIRNode = {
+    id: 'footer-video',
+    tag: 'video',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://stream.mux.com/videoB456.m3u8',
+      mediaType: 'video',
+    },
+    layout: { position: 'relative' },
+    children: [],
+  };
+
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: {
+      id: 'root',
+      tag: 'main',
+      kind: 'container',
+      role: 'section',
+      children: [video1, video2],
+    },
+    kinetics: [],
+  };
+
+  const compiled = compileReact(spec);
+  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/videoA123.m3u8"'), 'Video 1 HLS attribute emitted');
+  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/videoB456.m3u8"'), 'Video 2 HLS attribute emitted');
+  assert.ok(compiled.source.includes('hlsInstances.forEach'), 'Cleanup destroy hook emitted on unmount');
+  assert.ok(compiled.source.includes('video.muted = true'), 'Autoplay policy explicitly sets muted on video DOM');
+  console.log('  ✓ Test 7: Multi-video HLS stream isolation, cleanup hooks, and autoplay compliance verified');
+}
+
+// ── Test 8: Single unified style attribute (no duplicate JSX style keys) ─────
+{
+  const nodeWithBoth: STDIRNode = {
+    id: 'display-title',
+    tag: 'h1',
+    kind: 'leaf',
+    role: 'text',
+    content: 'Hero Title',
+    visual: {
+      opacity: 0.8,
+      transform: 'translateY(10px)',
+    },
+    typography: {
+      fontRole: 'display',
+    },
+    layout: { position: 'relative' },
+    children: [],
+  };
+
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#000000', ink: '#ffffff', accent: '#3b82f6' },
+      typography: { displayFamily: 'Portrait Text', bodyFamily: 'Graphik', typeScale: [16, 72] },
+      scaleRange: 1,
+    },
+    root: {
+      id: 'root',
+      tag: 'div',
+      kind: 'container',
+      role: 'section',
+      children: [nodeWithBoth],
+    },
+    kinetics: [],
+  };
+
+  const compiled = compileReact(spec);
+  // Must not have two style attributes on the same tag
+  assert.ok(!compiled.source.includes('style={{') || !compiled.source.includes('}} style={{'), 'Duplicate style attributes forbidden in JSX');
+  assert.ok(compiled.source.includes("fontFamily: \"'Portrait Text', system-ui, sans-serif\""), 'Display family emitted inside style');
+  assert.ok(compiled.source.includes('opacity: 0.8'), 'Opacity emitted inside unified style');
+  assert.ok(compiled.source.includes("transform: 'translateY(10px)'"), 'Transform emitted inside unified style');
+  console.log('  ✓ Test 8: Single unified style attribute verified without duplicate JSX style keys');
+}
+
+// ── Test 9: Video node with image.mux.com URL derives .m3u8 stream and poster ─
+{
+  const muxThumbNode: STDIRNode = {
+    id: 'video-thumb-source',
+    tag: 'video',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://image.mux.com/abc123XYZ/thumbnail.webp',
+      mediaType: 'video',
+    },
+    layout: { position: 'relative' },
+    children: [],
+  };
+
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] },
+      scaleRange: 1,
+    },
+    root: {
+      id: 'root',
+      tag: 'div',
+      kind: 'container',
+      role: 'section',
+      children: [muxThumbNode],
+    },
+    kinetics: [],
+  };
+
+  const compiled = compileReact(spec);
+  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/abc123XYZ.m3u8?redundant_streams=true"'), 'Derived .m3u8 stream from image.mux.com URL');
+  assert.ok(compiled.source.includes('poster="https://image.mux.com/abc123XYZ/thumbnail.webp?width=1200"'), 'Derived thumbnail poster');
+  assert.ok(!compiled.source.includes('type="application/x-mpegURL" src="https://image.mux.com'), 'Must not emit image URL as application/x-mpegURL');
+  console.log('  ✓ Test 9: Video node with image.mux.com properly derives HLS stream and poster');
+}
+
+// ── Test 10: Chromium HlsClass priority over canPlayType ──────────────────────
+{
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] },
+      scaleRange: 1,
+    },
+    root: {
+      id: 'root',
+      tag: 'div',
+      kind: 'container',
+      role: 'section',
+      children: [
+        {
+          id: 'v1',
+          tag: 'video',
+          kind: 'leaf',
+          role: 'media',
+          visual: { src: 'https://stream.mux.com/test.m3u8', mediaType: 'video' },
+          layout: { position: 'relative' },
+          children: [],
+        },
+      ],
+    },
+    kinetics: [],
+  };
+
+  const compiled = compileReact(spec);
+  const hlsPos = compiled.source.indexOf('if (HlsClass && HlsClass.isSupported())');
+  const canPlayPos = compiled.source.indexOf('else if (video.canPlayType("application/vnd.apple.mpegurl"))');
+  assert.ok(hlsPos > 0 && canPlayPos > 0 && hlsPos < canPlayPos, 'HlsClass.isSupported() must precede canPlayType for Chromium MSE');
+  console.log('  ✓ Test 10: HlsClass.isSupported() precedes canPlayType, guaranteeing Chromium Hls.js initialization');
 }
 
 console.log('[test] All react-generator tests passed successfully!');

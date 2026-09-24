@@ -3,9 +3,21 @@ import type { STDIRScrollTimeline, STDIRSpec } from '../dsl/types.js';
 const PROPERTY_MAP: Record<string, string> = {
   translateY: 'y',
   translateX: 'x',
+  translateZ: 'z',
   scale: 'scale',
+  scaleX: 'scaleX',
+  scaleY: 'scaleY',
+  scaleZ: 'scaleZ',
   rotate: 'rotation',
+  rotateX: 'rotationX',
+  rotateY: 'rotationY',
+  rotateZ: 'rotationZ',
+  skewX: 'skewX',
+  skewY: 'skewY',
   opacity: 'opacity',
+  // CSS interpolarsi kompleks (inset 4-sisi hasil kanonikalisasi bridge):
+  // GSAP men-tween string dengan struktur angka sepadan.
+  clipPath: 'clipPath',
 };
 
 export interface KineticsModule {
@@ -18,7 +30,7 @@ export interface KineticsModule {
 interface RuntimeTrack {
   targetId: string;
   property: string;
-  pivots: Array<{ progress: number; value: number }>;
+  pivots: Array<{ progress: number; value: number | string }>;
 }
 
 interface RuntimeTimeline {
@@ -30,7 +42,28 @@ interface RuntimeTimeline {
   pinSpacing: boolean;
   scrub: boolean | number;
   anticipatePin: number;
+  isTrigger?: boolean;
+  triggerData?: { duration: number; ease: string; delay: number };
   tracks: RuntimeTrack[];
+}
+
+// Peta easing CSS → GSAP. GSAP tak mengenal 'cubic-bezier(...)' tanpa plugin
+// CustomEase; kurva yang kita punya dipetakan ke ekuivalen terdekat.
+function mapEase(ease: string): string {
+  const key = ease.replace(/\s+/g, '').toLowerCase();
+  const table: Record<string, string> = {
+    'cubic-bezier(0.19,1,0.22,1)': 'expo.out',
+    'cubic-bezier(0.445,0.05,0.55,0.95)': 'power1.inOut',
+    'cubic-bezier(0.25,0.1,0.25,1)': 'power1.out',
+    'cubic-bezier(0.4,0,0.2,1)': 'power2.out',
+    'cubic-bezier(0,0,0.2,1)': 'power2.out',
+    'ease': 'power1.out',
+    'ease-in': 'power1.in',
+    'ease-out': 'power1.out',
+    'ease-in-out': 'power1.inOut',
+    'linear': 'none',
+  };
+  return table[key] ?? (ease.startsWith('cubic-bezier') ? 'power2.out' : ease);
 }
 
 function toRuntimeTimeline(timeline: STDIRScrollTimeline, fixedTriggerIds: Set<string>): RuntimeTimeline {
@@ -49,19 +82,23 @@ function toRuntimeTimeline(timeline: STDIRScrollTimeline, fixedTriggerIds: Set<s
     pinSpacing: !fixedTriggerIds.has(timeline.triggerId),
     scrub: timeline.scrub ?? true,
     anticipatePin: timeline.anticipatePin ?? 1,
+    ...(timeline.isTrigger ? { isTrigger: true } : {}),
+    ...(timeline.triggerData
+      ? { triggerData: { ...timeline.triggerData, ease: mapEase(timeline.triggerData.ease) } }
+      : {}),
     tracks: timeline.tracks.map((track) => ({
       targetId: track.targetId,
-      property: PROPERTY_MAP[track.property] ?? 'y',
+      property: PROPERTY_MAP[track.property] ?? track.property,
       pivots: track.pivots.map((pivot) => ({
         progress: pinned ? Math.min(1, Math.max(0, (pivot.progress - startProgress) / span)) : pivot.progress,
-        value: typeof pivot.value === 'number' ? pivot.value : Number.parseFloat(pivot.value) || 0,
+        value: typeof pivot.value === 'number' ? pivot.value : (Number.isNaN(Number(pivot.value)) ? pivot.value : Number.parseFloat(pivot.value) || 0),
       })),
     })),
   };
 }
 
 const RUNTIME_SOURCE = `
-type KinematicsPivot = { progress: number; value: number };
+type KinematicsPivot = { progress: number; value: number | string };
 type KinematicsTrack = { targetId: string; property: string; pivots: KinematicsPivot[] };
 type KinematicsTimeline = {
   id: string;
@@ -72,6 +109,8 @@ type KinematicsTimeline = {
   pinSpacing: boolean;
   scrub: boolean | number;
   anticipatePin: number;
+  isTrigger?: boolean;
+  triggerData?: { duration: number; ease: string; delay: number };
   tracks: KinematicsTrack[];
 };
 
@@ -86,51 +125,77 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
     const tl = gsap.timeline({
       scrollTrigger: {
         trigger,
-        start: () => (timeline.pin ? timeline.startProgress * scrollSpan() : 0),
+        start: () => (timeline.isTrigger ? timeline.startProgress * scrollSpan() : (timeline.pin ? timeline.startProgress * scrollSpan() : 0)),
         end: () =>
-          timeline.pin
+          timeline.isTrigger ? timeline.endProgress * scrollSpan() : (timeline.pin
             ? Math.max(timeline.startProgress * scrollSpan() + 1, timeline.endProgress * scrollSpan())
-            : scrollSpan(),
+            : scrollSpan()),
         pin: timeline.pin,
         pinSpacing: timeline.pinSpacing,
-        scrub: timeline.scrub,
+        scrub: timeline.isTrigger ? false : timeline.scrub,
         anticipatePin: timeline.anticipatePin,
+        ...(timeline.isTrigger ? { toggleActions: 'play none none none', once: true } : {}),
       },
     });
     for (const track of timeline.tracks) {
       const target = scope.querySelector<HTMLElement>('[data-node="' + track.targetId + '"]');
       if (!target) continue;
       const first = track.pivots[0];
+      const last = track.pivots[track.pivots.length - 1];
       if (!first) continue;
-      tl.set(target, { [track.property]: first.value }, 0);
-      let previousProgress = first.progress;
-      for (let index = 1; index < track.pivots.length; index += 1) {
-        const pivot = track.pivots[index];
-        if (!pivot) continue;
-        tl.to(
+      if (timeline.isTrigger && last) {
+        tl.fromTo(
           target,
-          { [track.property]: pivot.value, ease: 'none', duration: Math.max(0.0001, pivot.progress - previousProgress) },
-          previousProgress,
+          { [track.property]: first.value },
+          { 
+            [track.property]: last.value, 
+            duration: (timeline.triggerData?.duration || 800) / 1000, 
+            ease: timeline.triggerData?.ease || "power2.out", 
+            delay: (timeline.triggerData?.delay || 0) / 1000,
+            // Nilai from hanya berlaku SAAT PICU. Tanpa ini GSAP menerapkannya
+            // sejak halaman dimuat (hero COLLINS: skala 1,0665 menempel di
+            // scroll 0 -> drift tepi kiri 59 px, 3 diagnosis alignment).
+            immediateRender: false
+          },
+          0
         );
-        previousProgress = pivot.progress;
+      } else {
+        tl.set(target, { [track.property]: first.value }, 0);
+        let previousProgress = first.progress;
+        for (let index = 1; index < track.pivots.length; index += 1) {
+          const pivot = track.pivots[index];
+          if (!pivot) continue;
+          tl.to(
+            target,
+            { [track.property]: pivot.value, ease: 'none', duration: Math.max(0.0001, pivot.progress - previousProgress) },
+            previousProgress,
+          );
+          previousProgress = pivot.progress;
+        }
       }
     }
-    tl.set({ __durationPad: 0 }, { __durationPad: 1 }, 1);
+    if (!timeline.isTrigger) {
+      tl.set({ __durationPad: 0 }, { __durationPad: 1 }, 1);
+      // Render awal: terapkan pivot pertama SEBELUM scroll pertama. Tanpa ini
+      // GSAP menampilkan elemen tanpa transform di progress 0 (F4: kartu
+      // COLLINS tampil rata 0° padahal referensi 50°).
+      tl.progress(0);
+    }
     triggerById[timeline.id] = tl.scrollTrigger;
   }
   (window as unknown as { __kineticTriggers?: unknown }).__kineticTriggers = triggerById;
 }
 `.trim();
 
-export function buildKineticsModule(spec: STDIRSpec): KineticsModule {
+export function buildKineticsModule(spec: STDIRSpec) {
   const fixedTriggerIds = new Set<string>();
+  const timelines = spec.kinetics.map((timeline) => toRuntimeTimeline(timeline, fixedTriggerIds));
+
   const walk = (node: STDIRSpec['root']): void => {
     if (node.layout?.position === 'fixed') fixedTriggerIds.add(node.id);
     for (const child of node.children ?? []) walk(child);
   };
   walk(spec.root);
-
-  const timelines = spec.kinetics.map((timeline) => toRuntimeTimeline(timeline, fixedTriggerIds));
   const wrapIds = new Set<string>();
   let trackCount = 0;
 
@@ -141,16 +206,20 @@ export function buildKineticsModule(spec: STDIRSpec): KineticsModule {
     }
   }
 
+  // C5: payload kinetics dipisah ke kinetics.json — komponen TSX kini ramping
+  // (<1000 baris, sebelumnya 206 ribu) dan motion payload bisa dimuat/diaudit
+  // terpisah dari pohon DOM.
   const source = [
     'import gsap from "gsap";',
     'import { ScrollTrigger } from "gsap/ScrollTrigger";',
+    'import KINETICS_RAW from "./kinetics.json";',
     '',
     'gsap.registerPlugin(ScrollTrigger);',
     '',
-    'export const KINETICS: KinematicsTimeline[] = ' + JSON.stringify(timelines, null, 2) + ';',
+    'const KINETICS = KINETICS_RAW as unknown as KinematicsTimeline[];',
     '',
     RUNTIME_SOURCE,
   ].join('\n');
 
-  return { source, timelineCount: timelines.length, trackCount, wrapIds };
+  return { source, kineticsJson: JSON.stringify(timelines), timelineCount: timelines.length, trackCount, wrapIds };
 }

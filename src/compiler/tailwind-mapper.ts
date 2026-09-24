@@ -31,6 +31,11 @@ export function mapTypography(typography: STDIRTypography | undefined): string[]
   if (typography.textTransform) {
     classes.push(typography.textTransform);
   }
+  if (typography.textAlign) {
+    if (['left', 'center', 'right', 'justify', 'start', 'end'].includes(typography.textAlign)) {
+      classes.push(`text-${typography.textAlign}`);
+    }
+  }
 
   if (typography.fontRole === 'mono') classes.push('font-mono');
 
@@ -60,6 +65,7 @@ export function mapLayout(layout: STDIRLayout | undefined): string[] {
 
   if (layout.inset) classes.push(layout.inset);
   if (layout.zIndex !== undefined) classes.push(`z-[${layout.zIndex}]`);
+  if (layout.overflowX === 'auto') classes.push('overflow-x-auto');
 
   if (layout.display === 'flex') {
     classes.push('flex', layout.direction === 'row' ? 'flex-row' : 'flex-col');
@@ -97,13 +103,24 @@ const SAFE_TAGS = new Set([
 ]);
 const VOID_TAGS = new Set(['img']);
 
+// Tag yang model kontennya hanya phrasing content — anak block (div) di
+// dalamnya invalid; browser menutup paksa tag tersebut dan merusak hidrasi
+// React (ditemukan di GeneratedPage.tsx:206365: <p> membungkus __wrap div).
+const NO_BLOCK_CHILD_TAGS = new Set(['p', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
 export function resolveTag(node: STDIRNode): string {
   const tag = node.tag?.toLowerCase() ?? '';
-  if (node.children.length > 0 && (tag === 'img' || tag === 'video')) return 'div';
+  if (node.children.length > 0 && (tag === 'img' || tag === 'video' || tag === 'mux-video' || tag === 'mux-player')) return 'div';
+  if (node.children.length > 0 && NO_BLOCK_CHILD_TAGS.has(tag)) return 'div';
+  if (tag === 'video' || tag === 'mux-video' || tag === 'mux-player') return 'video';
+  if (node.visual?.mediaType === 'video') return 'video';
+  if (node.visual?.src && (node.visual.src.includes('.m3u8') || node.visual.src.includes('.mp4') || node.visual.src.includes('stream.mux.com'))) {
+    return 'video';
+  }
   if (tag && SAFE_TAGS.has(tag)) return tag;
   if (node.role === 'button') return 'button';
   if (node.role === 'media') return 'img';
-  if (node.role === 'text') return 'p';
+  if (node.role === 'text') return node.children.length > 0 ? 'div' : 'p';
   return 'div';
 }
 
@@ -116,12 +133,21 @@ export function mapVisual(visual: STDIRNode['visual'], theme: STDIRTheme): strin
   const classes: string[] = [];
   const color = visual.color ?? theme.colors.ink;
   const background = visual.background;
-  classes.push(`text-[${color}]`);
-  if (background) classes.push(`bg-[${background}]`);
+  // Nilai arbitrary Tailwind tidak boleh mengandung spasi (scanner memecah
+  // token) → underscore, seperti clip-path/transform. Tanpa ini
+  // `bg-[rgb(20, 7, 0)]` tak pernah digenerate (seksi gelap jadi putih).
+  classes.push(`text-[${color.replace(/ /g, '_')}]`);
+  if (background) classes.push(`bg-[${background.replace(/ /g, '_')}]`);
+  if (visual.clipPath) classes.push(`[clip-path:${visual.clipPath.replace(/ /g, '_')}]`);
+  // transform awal TIDAK lewat kelas: `transform-gpu` (properti sama) akan
+  // menimpanya. Generator mengemitnya sebagai inline style (menang, dan tetap
+  // bisa ditimpa GSAP saat scrub berjalan).
   return classes;
 }
 
 export function rootClasses(theme: STDIRTheme): string[] {
-  return ['relative', 'overflow-hidden', 'min-h-screen', 'w-full', `bg-[${theme.colors.ground}]`, `text-[${theme.colors.ink}]`];
+  const ground = theme.colors.ground.replace(/ /g, '_');
+  const ink = theme.colors.ink.replace(/ /g, '_');
+  return ['relative', 'overflow-hidden', 'min-h-screen', 'w-full', `bg-[${ground}]`, `text-[${ink}]`];
 }
 

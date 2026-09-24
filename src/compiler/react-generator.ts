@@ -5,6 +5,7 @@ import { buildKineticsModule } from './gsap-builder.js';
 
 export interface CompileResult {
   source: string;
+  kineticsJson: string;
   nodeCount: number;
   wrapperCount: number;
   timelineCount: number;
@@ -123,27 +124,56 @@ export function coalesceTextStacks(node: STDIRNode): STDIRNode {
   return { ...node, children: output };
 }
 
-function mediaClasses(tag: string, role: string, spec: STDIRSpec): string[] {
+function mediaClasses(tag: string, role: string, spec: STDIRSpec, objectFit?: string): string[] {
   const isDarkGround = spec.theme.colors.ground ? relativeLuminance(spec.theme.colors.ground) < 0.5 : true;
+  const fit = objectFit ? `object-${objectFit}` : 'object-cover';
   if (tag === 'video') {
     if (role === 'media' && !isDarkGround) {
-      return ['bg-gradient-to-br', 'from-slate-900', 'via-neutral-900', 'to-indigo-950', 'border', 'border-white/10', 'rounded-3xl', 'shadow-2xl', 'object-cover'];
+      return ['bg-gradient-to-br', 'from-slate-900', 'via-neutral-900', 'to-indigo-950', 'border', 'border-white/10', 'rounded-3xl', 'shadow-2xl', fit];
     }
     return isDarkGround
-      ? ['bg-gradient-to-br', 'from-neutral-800', 'to-neutral-900', 'border', 'border-white/15', 'rounded-2xl', 'shadow-xl', 'object-cover']
-      : ['bg-gradient-to-br', 'from-slate-100', 'to-slate-200', 'border', 'border-slate-300/60', 'rounded-2xl', 'shadow-md', 'object-cover'];
+      ? ['bg-gradient-to-br', 'from-neutral-800', 'to-neutral-900', 'border', 'border-white/15', 'rounded-2xl', 'shadow-xl', fit]
+      : ['bg-gradient-to-br', 'from-slate-100', 'to-slate-200', 'border', 'border-slate-300/60', 'rounded-2xl', 'shadow-md', fit];
   }
   if (isVoidTag(tag)) {
     return isDarkGround
-      ? ['bg-gradient-to-br', 'from-neutral-800', 'to-neutral-900', 'border', 'border-white/10', 'rounded-2xl', 'shadow-lg', 'object-cover']
-      : ['bg-gradient-to-br', 'from-neutral-100', 'to-neutral-200', 'border', 'border-neutral-200', 'rounded-2xl', 'shadow-sm', 'object-cover'];
+      ? ['bg-gradient-to-br', 'from-neutral-800', 'to-neutral-900', 'border', 'border-white/10', 'rounded-2xl', 'shadow-lg', fit]
+      : ['bg-gradient-to-br', 'from-neutral-100', 'to-neutral-200', 'border', 'border-neutral-200', 'rounded-2xl', 'shadow-sm', fit];
   }
   return [];
 }
 
+// Kolaps internal shadow-root pemutar media (mux-player) pada level spec —
+// id bershadow-segment ("q0…0s.1.0s.1.0") adalah anak shadow root yang
+// ditangkap sensor demi src video (docs/07 §9k). Chrome internalnya
+// (media-theme/controller/track/media-poster-image) tidak boleh dirender:
+// poster-image ber-gradient z-10 menutupi <video> asli (bukti:
+// proof/wave1-gen-showreel.png). Poster resmi disintesis ulang dari muxId.
+const isShadowNodeId = (id: string): boolean =>
+  id.replace(/^q/, '').split('.').some((seg) => /^\d+s$/.test(seg));
+
+export const nodeCarriesVideo = (node: STDIRNode): boolean =>
+  node.tag === 'video' || node.tag === 'mux-video' || node.tag === 'mux-player' ||
+  node.visual?.mediaType === 'video' ||
+  (node.visual?.src ?? '').match(/stream\.mux\.com|\.m3u8|\.mp4$/) !== null ||
+  node.children.some(nodeCarriesVideo);
+
+export function collapsePlayerShadow(node: STDIRNode): STDIRNode {
+  // Selalu rekonstruksi: mengembalikan `node` asli saat tak ada yang difilter
+  // akan membuang hasil .map() rekursif — kolaps level dalam hilang diam-diam.
+  const kept = node.children
+    .filter((child) => !isShadowNodeId(child.id) || nodeCarriesVideo(child))
+    .map(collapsePlayerShadow);
+  return { ...node, children: kept };
+}
+
 export function compileReact(spec: STDIRSpec): CompileResult {
   const kinetics = buildKineticsModule(spec);
-  const root = coalesceTextStacks(spec.root);
+  // Mode measured: posisi sudah absolut parent-relative. Wrapper animasi WAJIB
+  // pass-through ber-posisi (absolute left-0 top-0), kalau tidak ia jadi
+  // containing block pada posisi flow-nya sendiri → offset ganda (F1: +1911 px).
+  const measured = spec.metadata?.layoutMode === 'measured';
+  const root = measured ? collapsePlayerShadow(spec.root) : coalesceTextStacks(collapsePlayerShadow(spec.root));
   const wrapIds = kinetics.wrapIds;
   let wrapperCount = 0;
 
@@ -159,33 +189,84 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       ...mapLayout(node.layout),
       ...mapSizing(node.sizing),
       ...mapTypography(node.typography),
-      ...mediaClasses(tag, node.role, spec),
+      ...(mediaClasses(tag, node.role, spec, node.visual?.objectFit)),
       ...(node.role === 'button' && node.children.length === 0 ? ['rounded-full', 'flex', 'items-center', 'justify-center'] : []),
       ...(animated ? ['transform-gpu', 'will-change-transform'] : []),
+      // Mode measured: lebar terukur otoritatif — preflight Tailwind
+      // (img{max-width:100%}) akan mengempiskan media di dalam wrapper 0-lebar.
+      ...(measured && node.sizing?.width ? ['max-w-none'] : []),
     ]);
     const classAttr = classes.length > 0 ? ` className="${classes}"` : '';
     const dataAttr = ` data-node="${node.id}"`;
+    // F4 progress 0: transform awal sebagai inline style (kelas kalah oleh
+    // `transform-gpu`; inline menang dan GSAP tetap bisa menimpanya).
+    const inlineStyle: string[] = [];
+    if (node.visual?.transform) inlineStyle.push(`transform: '${node.visual.transform.replace(/'/g, "\\'")}'`);
+    if (node.visual?.opacity !== undefined) inlineStyle.push(`opacity: ${node.visual.opacity}`);
     // Fase 4.5: display runs must use the authentic display family, not the body
     // stack (condensed/display faces are up to 2x narrower - see GBP ablation).
     const displayFamily = spec.theme.typography.displayFamily;
-    const fontFamilyStyle = node.typography?.fontRole === 'display' && displayFamily
-      ? ` style={{ fontFamily: "'${displayFamily.replace(/'/g, '')}', system-ui, sans-serif" }}`
-      : node.typography?.fontRole === 'mono'
-        ? ' style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}'
-        : '';
+    if (node.typography?.fontRole === 'display' && displayFamily) {
+      inlineStyle.push(`fontFamily: "'${displayFamily.replace(/'/g, '')}', system-ui, sans-serif"`);
+    } else if (node.typography?.fontRole === 'mono') {
+      inlineStyle.push('fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"');
+    }
+    // Kontainer non-void ber-media (mis. div penampung video + poster blur-up):
+    // resolveTag mengubah img ber-anak menjadi div, jadi visual.src tak pernah
+    // ter-emit — poster hilang dan bg kontainer (rgb 204) tersingkap sebagai
+    // sliver abu-abu 89px di lipang bawah hero. Emisi sebagai background-image.
+    if (!isVoidTag(tag) && tag !== 'video' && node.visual?.src && node.visual.mediaType !== 'video') {
+      const bgSrc = node.visual.src.trim().split(/\s+/)[0]!;
+      inlineStyle.push(`backgroundImage: "url('${bgSrc.replace(/'/g, '')}')"`);
+      inlineStyle.push('backgroundSize: "cover"');
+      inlineStyle.push('backgroundPosition: "center"');
+    }
+    const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>
-      `${pad}<${tag}${dataAttr}${classAttr}${tag === 'button' ? ' type="button"' : ''}${fontFamilyStyle}${extra}`;
+      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
     const childrenJsx = node.children.map((child) => renderNode(child, depth + 1)).join('\n');
     const altAttr = ` alt=${escapeContent(node.content ?? '')}`;
     const contentLine = node.content ? `${innerPad}${escapeContent(node.content)}` : '';
 
+    // URL media bersih tanpa descriptor srcset ("... 525w") — cegah 404
+    const cleanSrc = (raw: string): string => raw.trim().split(/\s+/)[0] ?? raw;
+
     let element: string;
     if (isVoidTag(tag)) {
-      const srcAttr = ` src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E"`;
+      const srcAttr = node.visual?.src
+        ? ` src=${escapeContent(cleanSrc(node.visual.src))}`
+        : ` src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E"`;
       element = `${openTag(srcAttr + altAttr)} />`;
     } else if (tag === 'video') {
-      element = `${openTag(' muted playsInline')} />`;
+      const src = node.visual?.src ? cleanSrc(node.visual.src) : '';
+      const isMux = src.includes('stream.mux.com') || src.includes('image.mux.com');
+      const muxId = isMux ? /(?:image|stream)\.mux\.com\/([A-Za-z0-9]+)/.exec(src)?.[1] : null;
+      const isHls = src.includes('.m3u8') || isMux;
+      const poster = node.visual?.poster || (muxId ? `https://image.mux.com/${muxId}/thumbnail.webp?width=1200` : undefined);
+      const posterAttr = poster ? ` poster=${escapeContent(poster)}` : '';
+      const hlsStreamUrl = muxId ? (src.includes('.m3u8') ? src : `https://stream.mux.com/${muxId}.m3u8?redundant_streams=true`) : src;
+      const hlsAttr = isHls ? ` data-hls=${escapeContent(hlsStreamUrl)}` : '';
+      const mp4Fallback = muxId ? `https://stream.mux.com/${muxId}/high.mp4` : (src.endsWith('.mp4') ? src : undefined);
+      const mp4MediumFallback = muxId ? `https://stream.mux.com/${muxId}/medium.mp4` : undefined;
+
+      const sources: string[] = [];
+      if (mp4Fallback) {
+        sources.push(`${innerPad}<source src=${escapeContent(mp4Fallback)} type="video/mp4" />`);
+      }
+      if (mp4MediumFallback) {
+        sources.push(`${innerPad}<source src=${escapeContent(mp4MediumFallback)} type="video/mp4" />`);
+      }
+      if (hlsStreamUrl && !hlsStreamUrl.endsWith('.mp4')) {
+        sources.push(`${innerPad}<source src=${escapeContent(hlsStreamUrl)} type="application/x-mpegURL" />`);
+      }
+
+      if (sources.length > 0) {
+        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${hlsAttr}`)}>\n${sources.join('\n')}\n${pad}</video>`;
+      } else {
+        const srcAttr = src ? ` src=${escapeContent(src)}` : '';
+        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${srcAttr}`)} />`;
+      }
     } else if (node.children.length > 0 && contentLine) {
       element = `${openTag('')}>\n${contentLine}\n${childrenJsx}\n${pad}</${tag}>`;
     } else if (node.children.length > 0) {
@@ -198,7 +279,16 @@ export function compileReact(spec: STDIRSpec): CompileResult {
 
     if (wrapIds.has(node.id)) {
       wrapperCount += 1;
-      return `${pad}<div data-node="${node.id}__wrap" className="transform-gpu will-change-transform">\n${element}\n${pad}</div>`;
+      // C2: transform-gpu/will-change pada wrapper menciptakan stacking context
+      // baru — zIndex di elemen anak terkurung di dalamnya sehingga urutan
+      // visual jatuh ke urutan DOM. Pindahkan z-[N] ke wrapper terluar.
+      const zMatch = / z-\[(\d+)\]/.exec(element);
+      const zClass = zMatch ? ` z-[${zMatch[1]}]` : '';
+      if (zMatch) element = element.replace(` z-[${zMatch[1]}]`, '');
+      const wrapClass = (measured
+        ? 'absolute left-0 top-0 transform-gpu will-change-transform'
+        : 'transform-gpu will-change-transform') + zClass;
+      return `${pad}<div data-node="${node.id}__wrap" className="${wrapClass}">\n${element}\n${pad}</div>`;
     }
     return element;
   };
@@ -225,6 +315,115 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     '',
     '  useEffect(() => {',
     '    applyKinetics(scopeRef.current, KINETICS);',
+    '',
+    '    // Autoplay compliance: ensure muted and start playback',
+    '    const allVideos = scopeRef.current?.querySelectorAll<HTMLVideoElement>("video");',
+    '    allVideos?.forEach((video) => {',
+    '      video.muted = true;',
+    '      (video as any).defaultMuted = true;',
+    '      video.play().catch(() => {});',
+    '    });',
+    '',
+    '    // HLS video player initialization for live stream playback',
+    '    const hlsVideos = scopeRef.current?.querySelectorAll<HTMLVideoElement>("video[data-hls]");',
+    '    const hlsInstances: any[] = [];',
+    '    if (hlsVideos && hlsVideos.length > 0) {',
+    '      const attachVideo = (video: HTMLVideoElement, HlsClass: any) => {',
+    '        const hlsUrl = video.getAttribute("data-hls");',
+    '        if (!hlsUrl) return;',
+    '        video.muted = true;',
+    '        (video as any).defaultMuted = true;',
+    '        if (HlsClass && HlsClass.isSupported()) {',
+    '          const hls = new HlsClass({ enableWorker: false });',
+    '          hlsInstances.push(hls);',
+    '          hls.loadSource(hlsUrl);',
+    '          hls.attachMedia(video);',
+    '          hls.on(HlsClass.Events.MANIFEST_PARSED, () => {',
+    '            video.muted = true;',
+    '            video.play().catch(() => {});',
+    '          });',
+    '          hls.on(HlsClass.Events.ERROR, (_event: any, data: any) => {',
+    '            if (data?.fatal) {',
+    '              try { hls.destroy(); } catch {}',
+    '              const mp4 = video.querySelector<HTMLSourceElement>(\'source[type="video/mp4"]\')?.src;',
+    '              if (mp4) {',
+    '                video.src = mp4;',
+    '                video.load();',
+    '                video.play().catch(() => {});',
+    '              }',
+    '            }',
+    '          });',
+    '        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {',
+    '          video.src = hlsUrl;',
+    '          video.play().catch(() => {});',
+    '        }',
+    '      };',
+    '',
+    '      const HlsClass = (window as any).Hls;',
+    '      if (HlsClass) {',
+    '        hlsVideos.forEach((v) => attachVideo(v, HlsClass));',
+    '      } else {',
+    '        const existingScript = document.querySelector(\'script[src*="hls.js"]\');',
+    '        if (existingScript) {',
+    '          existingScript.addEventListener("load", () => {',
+    '            const LoadedHls = (window as any).Hls;',
+    '            hlsVideos.forEach((v) => attachVideo(v, LoadedHls));',
+    '          });',
+    '        } else {',
+    '          const s = document.createElement("script");',
+    '          s.src = "https://cdn.jsdelivr.net/npm/hls.js@1";',
+    '          s.async = true;',
+    '          s.onload = () => {',
+    '            const LoadedHls = (window as any).Hls;',
+    '            hlsVideos.forEach((v) => attachVideo(v, LoadedHls));',
+    '          };',
+    '          s.onerror = () => {',
+    '            hlsVideos.forEach((v) => {',
+    '              const mp4 = v.querySelector<HTMLSourceElement>(\'source[type="video/mp4"]\')?.src;',
+    '              if (mp4 && !v.src) {',
+    '                v.src = mp4;',
+    '                v.load();',
+    '                v.play().catch(() => {});',
+    '              }',
+    '            });',
+    '          };',
+    '          document.head.appendChild(s);',
+    '        }',
+    '      }',
+    '    }',
+    '    return () => {',
+    '      hlsInstances.forEach((hls) => {',
+    '        try { hls.destroy(); } catch {}',
+    '      });',
+    '    };',
+    '  }, []);',
+    '',
+    '  // Scale-to-fit: kanvas measured dirancang untuk lebar viewport trace',
+    '  // (mis. 1911px). Pada jendela lebih sempit elemen absolut tergeser keluar',
+    '  // layar (logo x=-41 pada 1536px) — skalakan kanvas proporsional dan jaga',
+    '  // tinggi dokumen agar scrub ScrollTrigger tetap proporsional.',
+    '  useEffect(() => {',
+    '    const DESIGN_W = ' + JSON.stringify(spec.metadata?.viewport?.[0] ?? 1911) + ';',
+    '    const fit = () => {',
+    '      const scope = scopeRef.current;',
+    '      if (!scope) return;',
+    '      const s = Math.min(1, window.innerWidth / DESIGN_W);',
+    '      if (s < 1) {',
+    '        scope.style.transform = `scale(${s})`;',
+    '        scope.style.transformOrigin = "top left";',
+    '        scope.style.width = `${DESIGN_W}px`;',
+    '        document.body.style.height = `${Math.ceil(scope.offsetHeight * s)}px`;',
+    '      } else {',
+    '        scope.style.transform = "";',
+    '        scope.style.width = "";',
+    '        document.body.style.height = "";',
+    '      }',
+    '      const ST = (window as any).ScrollTrigger;',
+    '      if (ST?.refresh) ST.refresh();',
+    '    };',
+    '    fit();',
+    '    window.addEventListener("resize", fit);',
+    '    return () => window.removeEventListener("resize", fit);',
     '  }, []);',
     '',
     '  return (',
@@ -238,6 +437,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
 
   return {
     source,
+    kineticsJson: kinetics.kineticsJson,
     nodeCount: countNodes(root),
     wrapperCount,
     timelineCount: kinetics.timelineCount,

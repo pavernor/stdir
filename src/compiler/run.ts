@@ -34,6 +34,9 @@ async function main(): Promise<void> {
   await fs.ensureDir(outDir);
   const componentPath = path.join(outDir, 'GeneratedPage.tsx');
   await fs.writeFile(componentPath, result.source, 'utf8');
+  // C5: payload motion terpisah dari komponen
+  const kineticsPath = path.join(outDir, 'kinetics.json');
+  await fs.writeFile(kineticsPath, result.kineticsJson, 'utf8');
 
   // Fase 4.5 Tahap 2: the generated artifact is self-contained - captured web
   // fonts are copied next to the component and bound to the theme families.
@@ -53,6 +56,7 @@ async function main(): Promise<void> {
 
   console.log(`[lower] spec    : ${options.spec}`);
   console.log(`[lower] wrote   : ${componentPath}`);
+  console.log(`[lower] motion  : ${kineticsPath} (${(result.kineticsJson.length / 1e6).toFixed(1)} MB)`);
   console.log(
     `[lower] tree    : nodes=${result.nodeCount} wrappers=${result.wrapperCount} timelines=${result.timelineCount} tracks=${result.trackCount}`,
   );
