@@ -116,6 +116,10 @@ export function computeKTFwin(reference: ProbeOutput, candidate: DenseScrollSamp
   return { score: pivots === 0 ? 1 : hits / pivots, samples: pivots, hits };
 }
 
+/**
+ * @deprecated Replaced by evaluateSpatiotemporalV3 (Fase 5) which uses ST-DTW and DSRG
+ * to prevent blind spots with anisotropic scale collapse and frozen scroll containers.
+ */
 export function computeKVF(reference: ProbeOutput, candidate: DenseScrollSample[]): MetricResult {
   const byId = new Map(reference.elements.map((element) => [element.id, toKinematicStates(element.states)]));
   let checked = 0;

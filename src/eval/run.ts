@@ -5,7 +5,11 @@ import path from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { Command } from 'commander';
 import { createConfig, runProbe } from '../probe/extractor.js';
-import { computeGBP, computeGBPEm, computeKTFwin, computeKVF, computeRCI, computeTCA, type PageNodeMetric } from './metrics.js';
+import { waitForMeasurementProtocol } from '../probe/protocol.js';
+import { computeGBP, computeGBPEm, computeKTFwin, computeRCI, computeTCA, type PageNodeMetric } from './metrics.js';
+import { evaluateV3 } from './v3-adapter.js';
+import type { EvaluationReportV3 } from './metrics-v3.js';
+import { candidateProbeSettings, referenceEnvironment } from './protocol.js';
 import { buildFontScaffold } from '../compiler/font-scaffold.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { ProbeOutput } from '../probe/types.js';
@@ -184,7 +188,12 @@ async function readReferenceTextWidths(refDir: string, slug: string): Promise<Re
   }
 }
 
-async function writeCandidateTextWidths(slug: string, textWidths: Record<string, number>, candidateDir: string): Promise<void> {
+async function writeCandidateTextWidths(
+  slug: string,
+  textWidths: Record<string, number>,
+  candidateDir: string,
+  viewport: [number, number],
+): Promise<void> {
   const manifestPath = path.join(candidateDir, 'assets', 'manifest.json');
   const existing = (await fs.pathExists(manifestPath))
     ? ((await fs.readJson(manifestPath)) as Record<string, unknown>)
@@ -197,7 +206,7 @@ async function writeCandidateTextWidths(slug: string, textWidths: Record<string,
       generatedAt: new Date().toISOString(),
       source: 'eval-candidate',
       textWidths,
-      textWidthsMeta: { measuredAt: new Date().toISOString(), viewport: [1440, 900] },
+      textWidthsMeta: { measuredAt: new Date().toISOString(), viewport },
     },
     { spaces: 2 },
   );
@@ -207,11 +216,13 @@ interface VariantReport {
   slug: string;
   ktfWin: number;
   ktfPivots: number;
-  kvf: number;
-  kvfSamples: number;
+  fidelityV3: number;
+  dtwCostV3: number;
+  eprV3: number;
+  dtwExceededV3: boolean;
   /** Raw id-collision values, recorded only for uninstrumented candidates (upper bounds). */
   ktfWinRaw?: number;
-  kvfRaw?: number;
+  fidelityV3Raw?: number;
   rci: number;
   rciWidths?: number;
   instrumented?: boolean;
@@ -241,6 +252,19 @@ interface VariantReport {
   textNodes?: number;
   textOverflowNodes?: number;
   textOverflowRate?: number;
+  /** P0: status kesetaraan kondisi pengukuran referensi ↔ kandidat. */
+  contextStatus?: string;
+  contextMismatches?: string[];
+  /** P1/P3: ringkasan observabilitas (textAlign, data-node, kanal horizontal). */
+  textAlignCoverage?: number;
+  dataNodesDom?: number;
+  dataNodesTraced?: number;
+  horizontalStatus?: string;
+  missingPrimary?: number;
+  /** Pilar 4: pelanggaran diagnostik evaluator (untuk loop kritik LLM). */
+  v3Violations?: Array<{ type: string; target: string; severity: string }>;
+  /** Pilar 4: bukti visual multi-fase (scroll 0/400/1000) untuk kritik multimodal. */
+  phaseProofs?: string[];
   errors: string[];
 }
 
@@ -256,12 +280,27 @@ async function evaluateVariant(
 ): Promise<VariantReport> {
   const errors: string[] = [];
   const reference: ProbeOutput = await fs.readJson(path.join(refDir, slug, 'trace.json'));
+  // P0: kandidat diukur pada kondisi referensi (viewport, gutter scrollbar,
+  // DPR, UA, locale, skema warna) — bukan 1440×900 tetap.
+  const refEnv = referenceEnvironment(reference);
+  const probeSettings = candidateProbeSettings(refEnv);
+  const viewport = probeSettings.viewport ?? { width: 1440, height: 900 };
 
   await fs.remove(path.join(PLAYGROUND, 'dist'));
+  const componentDir = path.join('src/generated', `${slug}${suffix}`);
   await fs.copyFile(
-    path.join('src/generated', `${slug}${suffix}`, 'GeneratedPage.tsx'),
+    path.join(componentDir, 'GeneratedPage.tsx'),
     path.join(PLAYGROUND, 'src', 'GeneratedPage.tsx'),
   );
+  // C5: payload kinetika dipisah ke kinetics.json — tanpa menyalinnya build
+  // kandidat gagal ("Could not resolve ./kinetics.json") dan tidak ada arm
+  // evaluator yang bisa berjalan pada komponen ST-DIR modern.
+  const kineticsFile = path.join(componentDir, 'kinetics.json');
+  if (await fs.pathExists(kineticsFile)) {
+    await fs.copyFile(kineticsFile, path.join(PLAYGROUND, 'src', 'kinetics.json'));
+  } else {
+    await fs.remove(path.join(PLAYGROUND, 'src', 'kinetics.json'));
+  }
 
   const specFile = suffix.endsWith('llm') ? 'stdir-llm.json' : 'stdir.json';
   const specPath = path.join(specRefDir, slug, specFile);
@@ -301,19 +340,40 @@ async function evaluateVariant(
           denseScan: true,
           denseStepPx: denseStep,
           denseSettleMs: 60,
+          // Paritas budget node dengan referensi: tanpa ini pruner kandidat
+          // (default 40) membuang simpul heuristik yang justru dinilai. Simpul
+          // data-node selalu dipertahankan terlepas dari budget ini.
+          maxElements: Math.max(200, (reference.metadata.elementCount ?? 40) + 60),
+          ...probeSettings,
+          // P3: stimulus horizontal yang sama dengan scrubH referensi.
+          hpass: true,
+          hStepPx: 25,
         }),
       );
     }
 
-    const browser = await chromium.launch({ headless: true, args: ['--hide-scrollbars'] });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const browser = await chromium.launch({
+      headless: true,
+      args: probeSettings.showScrollbars ? [] : ['--hide-scrollbars'],
+      ...(probeSettings.showScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
+    });
+    const page = await browser.newPage({
+      viewport,
+      deviceScaleFactor: probeSettings.deviceScaleFactor ?? 1,
+      ...(probeSettings.userAgent ? { userAgent: probeSettings.userAgent } : {}),
+      ...(probeSettings.locale ? { locale: probeSettings.locale } : {}),
+      colorScheme: probeSettings.colorScheme ?? 'light',
+      reducedMotion: probeSettings.reducedMotion ?? 'no-preference',
+    });
     // esbuild keepNames emits __name(...) inside evaluated functions; provide the
     // same shim the probe installs, or page.evaluate throws ReferenceError.
     await page.addInitScript({ content: 'globalThis.__name = globalThis.__name || ((fn) => fn);' });
-    await page.goto(BASE, { waitUntil: 'networkidle', timeout: 30000 });
+    // P0: protokol tunggu yang sama dengan probe (font + predikat media), bukan
+    // 'networkidle' — stream HLS terus mengambil segmen sehingga networkidle
+    // tak pernah tercapai dan varian gagal secara acak.
+    await page.goto(BASE, { waitUntil: 'load', timeout: 30000 });
+    await waitForMeasurementProtocol(page, { mediaTimeoutMs: 8000 });
     await page.waitForTimeout(600);
-    // Ensure webfonts are settled before any glyph measurement.
-    await page.evaluate(() => document.fonts.ready).catch(() => undefined);
     // Instrumentation check: pipeline pages emit data-node; the direct baseline
     // does not. Determines which metrics are meaningful for this candidate.
     const instrumented = await page.evaluate(() => document.querySelectorAll('[data-node]').length > 0);
@@ -326,14 +386,14 @@ async function evaluateVariant(
       const baseline = await collectPageMetrics(page);
       const sweeps: Array<{ height: number; nodes: PageNodeMetric[]; viewportWidth: number }> = [];
       for (const height of SWEEP_HEIGHTS) {
-        await page.setViewportSize({ width: 1440, height });
+        await page.setViewportSize({ width: viewport.width, height });
         await page.waitForTimeout(500);
-        sweeps.push({ height, nodes: await collectPageMetrics(page), viewportWidth: 1440 });
+        sweeps.push({ height, nodes: await collectPageMetrics(page), viewportWidth: viewport.width });
       }
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.setViewportSize(viewport);
       await page.waitForTimeout(400);
       rci = computeRCI(baseline, sweeps);
-      const tcaMetric = computeTCA(baseline, 1440);
+      const tcaMetric = computeTCA(baseline, viewport.width);
       tca = { scaleRange: tcaMetric.scaleRange, asymmetry: tcaMetric.asymmetry, pass: tcaMetric.score === 1 };
 
       // Fase 4.6: mobile/tablet/desktop width sweep. `rciWidths` reuses the
@@ -356,7 +416,7 @@ async function evaluateVariant(
         };
       }
       rciWidths = Math.round(computeRCI(baseline, widthSweeps).score * 1000) / 1000;
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.setViewportSize(viewport);
       await page.waitForTimeout(400);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(300);
@@ -384,9 +444,29 @@ async function evaluateVariant(
     const candidateDocHeight = textWidthsOnly
       ? await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0)
       : (candidate?.metadata.totalScrollHeight ?? 0);
+
+    // Pilar 4: bukti visual multi-fase (Frame 0 / 400 px / 1000 px) supaya loop
+    // kritik LLM dapat "melihat" reveal yang membeku, header yang meluncur, dan
+    // layer media bertumpuk, bukan hanya membaca JSON yang sudah dipangkas.
+    const phaseProofs: string[] = [];
+    try {
+      const proofDir = path.join(OUT_DIR, slug, 'proof');
+      await fs.ensureDir(proofDir);
+      for (const phase of [0, 400, 1000]) {
+        await page.evaluate((y) => window.scrollTo(0, y), phase);
+        await page.waitForTimeout(450);
+        const file = path.join(proofDir, `generated_scroll_${phase}${suffix || ''}.png`);
+        await page.screenshot({ path: file });
+        phaseProofs.push(file);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+    } catch (error) {
+      errors.push(`phaseProofs: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
     await browser.close();
 
-    await writeCandidateTextWidths(slug, candidateTextWidths, candidateDir);
+    await writeCandidateTextWidths(slug, candidateTextWidths, candidateDir, [viewport.width, viewport.height]);
 
     const referenceTextWidths = await readReferenceTextWidths(refDir, slug);
     // GBP (primary) is evaluated on the texts the pipeline actually models, i.e.
@@ -413,25 +493,83 @@ async function evaluateVariant(
     const gbpEmAll = computeGBPEm(referenceTextWidths, candidateTextWidths, { foldCase: true });
 
     const ktfRaw = candidate ? computeKTFwin(reference, candidate.denseSamples) : { score: 0, samples: 0, hits: 0 };
-    const kvfRaw = candidate ? computeKVF(reference, candidate.denseSamples) : { score: 0, samples: 0, hits: 0 };
-    const motionElementCount = reference.elements.filter((element) => element.states.length >= 2).length;
+    const EMPTY_V3_REPORT: EvaluationReportV3 = {
+      fidelity_score: 0,
+      topological_evaluation: { epr: 0, total_edges: 0, preserved_edges: 0, broken_count: 0, violations: [] },
+      kinematic_evaluation: { dtw_cost: 999, corridor_exceeded: true, violations: [] },
+      appearance_evaluation: { color_fidelity: 0, elements_evaluated: 0, violations: [] },
+      verdict: 'NO_DATA',
+    };
+    const v3ReportRaw: EvaluationReportV3 = candidate ? evaluateV3(reference, candidate) : EMPTY_V3_REPORT;
+    if (v3ReportRaw.evaluation_context?.status === 'INVALID_EVALUATION_CONTEXT') {
+      errors.push(`INVALID_EVALUATION_CONTEXT: ${v3ReportRaw.evaluation_context.mismatches.join(', ')}`);
+    }
+    
     // Uninstrumented candidates (direct baseline) carry positional ids with no
     // correspondence to the reference element ids; keeping the raw values would
     // grant coincidental credit. Score 0 with reference-side denominators, but
     // record the raw value as an upper bound for transparency.
     const ktf = candidate && !instrumented ? { score: 0, samples: ktfRaw.samples, hits: 0 } : ktfRaw;
-    let kvf = kvfRaw;
+    let v3Report = v3ReportRaw;
     if (candidate && !instrumented) {
-      kvf = { score: 0, samples: motionElementCount, hits: 0 };
+      v3Report = {
+        ...EMPTY_V3_REPORT,
+        kinematic_evaluation: { ...EMPTY_V3_REPORT.kinematic_evaluation, dtw_cost: 999, corridor_exceeded: true },
+      };
+    }
+    const v3Violations = [
+      ...(v3Report.topological_evaluation?.violations ?? []),
+      ...(v3Report.kinematic_evaluation?.violations ?? []),
+      ...(v3Report.appearance_evaluation?.violations ?? []),
+    ].map((violation) => ({ type: violation.type, target: violation.target, severity: violation.severity }));
+
+    // Pilar 4: laporan v3 mentah + bukti visual = input `stdir-llm --feedback`.
+    if (candidate && instrumented) {
+      const referenceShots = (() => {
+        try {
+          const dir = path.join(refDir, slug, 'screenshots');
+          return fs.existsSync(dir)
+            ? fs.readdirSync(dir).filter((file) => file.endsWith('.png')).sort().slice(0, 6)
+                .map((file) => path.join(dir, file))
+            : [];
+        } catch {
+          return [];
+        }
+      })();
+      await fs.writeJson(
+        path.join(OUT_DIR, slug, `report-v3${suffix || ''}.json`),
+        { ...v3Report, visualDiffImages: phaseProofs, referenceImages: referenceShots },
+        { spaces: 2 },
+      );
     }
 
     const report: VariantReport = {
       slug,
       ktfWin: Math.round(ktf.score * 1000) / 1000,
       ktfPivots: ktf.samples,
-      kvf: Math.round(kvf.score * 1000) / 1000,
-      kvfSamples: kvf.samples,
-      ...(instrumented ? {} : { ktfWinRaw: Math.round(ktfRaw.score * 1000) / 1000, kvfRaw: Math.round(kvfRaw.score * 1000) / 1000 }),
+      fidelityV3: v3Report.fidelity_score,
+      dtwCostV3: v3Report.kinematic_evaluation.dtw_cost,
+      eprV3: v3Report.topological_evaluation.epr,
+      dtwExceededV3: v3Report.kinematic_evaluation.corridor_exceeded,
+      ...(instrumented ? {} : { ktfWinRaw: Math.round(ktfRaw.score * 1000) / 1000, fidelityV3Raw: v3ReportRaw.fidelity_score }),
+      ...(v3ReportRaw.evaluation_context
+        ? {
+            contextStatus: v3ReportRaw.evaluation_context.status,
+            contextMismatches: v3ReportRaw.evaluation_context.mismatches,
+          }
+        : {}),
+      ...(v3ReportRaw.observability
+        ? {
+            textAlignCoverage: v3ReportRaw.observability.textAlign.coverage,
+            dataNodesDom: v3ReportRaw.observability.dataNodes?.semantic_dom,
+            dataNodesTraced: v3ReportRaw.observability.dataNodes?.semantic_traced,
+            missingPrimary: v3ReportRaw.observability.missing.filter(
+              (entry) => entry.class === 'semantic' || entry.class === 'media-host',
+            ).length,
+          }
+        : {}),
+      horizontalStatus: v3ReportRaw.kinematic_evaluation.horizontal?.status,
+
       rci: Math.round(rci.score * 1000) / 1000,
       rciWidths,
       instrumented,
@@ -463,6 +601,8 @@ async function evaluateVariant(
       textOverflowRate: overflow.textNodes === 0
         ? 0
         : Math.round((overflow.overflowing / overflow.textNodes) * 1000) / 1000,
+      ...(v3Violations.length > 0 ? { v3Violations } : {}),
+      ...(phaseProofs.length > 0 ? { phaseProofs } : {}),
       errors,
     };
     await fs.ensureDir(path.join(OUT_DIR, slug));
@@ -510,12 +650,16 @@ async function main(): Promise<void> {
       reports.push(report);
       console.log(
         `[eval] ${slug.padEnd(14)} KTFwin=${report.ktfWin.toFixed(3)} (${report.ktfPivots} pivots) ` +
-          `KVF=${report.kvf.toFixed(3)} (${report.kvfSamples} samples) RCI=${report.rci.toFixed(3)} ` +
+          `FidelityV3=${report.fidelityV3.toFixed(3)} (DTW=${report.dtwCostV3.toFixed(2)}, EPR=${report.eprV3.toFixed(3)}) RCI=${report.rci.toFixed(3)} ` +
           `RCIw=${report.rciWidths !== undefined ? report.rciWidths.toFixed(3) : 'n/a'} ` +
           `TCA=${report.tca.scaleRange}x/asym=${report.tca.asymmetry} ${report.tca.pass ? 'PASS' : 'FAIL'} ` +
           `GBP=${report.gbp?.toFixed(3)} (${report.gbpMatches ?? 0}/${report.gbpSamples ?? 0} keys, cov=${report.gbpCoverage ?? 0}) ` +
           `GBPem=${report.gbpEm?.toFixed(3)} (${report.gbpEmMatches ?? 0}/${report.gbpEmSamples ?? 0}) ` +
           `fonts=${report.fonts ?? 0}+${report.fontsFallback ?? 0}fb overflow=${report.textOverflowNodes ?? 0}/${report.textNodes ?? 0} ` +
+          `v3violations=${report.v3Violations?.length ?? 0} ` +
+          `context=${report.contextStatus ?? 'n/a'}${report.contextMismatches?.length ? `(${report.contextMismatches.join(',')})` : ''} ` +
+          `taCov=${report.textAlignCoverage ?? 'n/a'} semanticDataNode=${report.dataNodesTraced ?? 0}/${report.dataNodesDom ?? 0} ` +
+          `hpass=${report.horizontalStatus ?? 'n/a'} missingPrimary=${report.missingPrimary ?? 'n/a'} ` +
           `docH ${report.referenceDocHeight}->${report.candidateDocHeight}`,
       );
     } catch (error) {
@@ -523,7 +667,7 @@ async function main(): Promise<void> {
       console.log(`[eval] ${slug.padEnd(14)} ERROR: ${message}`);
       reports.push({
         slug,
-        ktfWin: 0, ktfPivots: 0, kvf: 0, kvfSamples: 0, rci: 0,
+        ktfWin: 0, ktfPivots: 0, fidelityV3: 0, dtwCostV3: 999, eprV3: 0, dtwExceededV3: true, rci: 0,
         tca: { scaleRange: 0, asymmetry: 0, pass: false },
         candidateDocHeight: 0, referenceDocHeight: 0,
         errors: [message],
