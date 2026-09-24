@@ -26,6 +26,8 @@ export interface ComputedStyles {
   letterSpacing: string;
   /** Computed `text-transform` ('none' | 'uppercase' | 'lowercase' | 'capitalize' | ...). */
   textTransform: string;
+  /** Computed `text-align` (raw: 'start' | 'center' | ...); normalized by the evaluator. */
+  textAlign: string;
 }
 
 export interface ScrollState {
@@ -38,6 +40,8 @@ export interface ScrollState {
   transformMatrix: string | null;
   isPinned: boolean;
   isVisible: boolean;
+  /** Computed `clip-path` (null bila 'none'): kanal reveal (F5/Pilar 3). */
+  clipPath?: string | null;
 }
 
 export interface PrunedElement {
@@ -63,6 +67,14 @@ export interface CompactScrollState {
   t?: string;
   p?: 1;
   lm?: [number, number];
+  ax?: { t?: [number, number, number]; s?: [number, number, number]; r?: [number, number, number]; k?: [number, number, number]; p?: 1 };
+  clip?: string;
+  /** Ukuran terukur per-state (sparse): desain = maksimum (animasi "membesar" F4). */
+  sz?: [number, number];
+  /** Latar beranimasi per-state (sparse): warna kanvas berubah saat scroll. */
+  bg?: string;
+  /** Warna teks beranimasi per-state (sparse). */
+  col?: string;
 }
 
 export interface CompactStyle {
@@ -76,6 +88,8 @@ export interface CompactStyle {
   ls?: number;
   /** text-transform: upper | lower | cap (omitted when none). */
   tt?: 'upper' | 'lower' | 'cap';
+  /** object-fit kanonik pemutar media (omitted when default 'fill'). */
+  of?: 'cover' | 'contain' | 'none' | 'scale-down';
 }
 
 export interface CompactElement {
@@ -88,6 +102,109 @@ export interface CompactElement {
   p?: string;
   d?: number;
   states: CompactScrollState[];
+  ta?: string;
+  clip?: string;
+  trans?: string;
+  media?: number;
+  shadow?: number;
+  /** Atomic Compound Media Boundary (sensor v3): pemutar media ber-shadow video
+   *  yang sub-pohon internalnya sudah di-prune di sumber. */
+  atomic?: number;
+  src?: string;
+  mediaType?: string;
+  poster?: string;
+  ax?: { t?: [number, number, number]; s?: [number, number, number]; r?: [number, number, number]; k?: [number, number, number]; p?: 1 };
+  trig?: { at: number; atStart?: number; durMs: number; ease: string; delayMs: number; prop: string; clipFrom?: string; clipTo?: string;
+           props?: Record<string, { durMs: number; ease: string; delayMs: number }>;
+           fromTo?: Record<string, [number, number]> };
+  /** Kontainer scroll horizontal: scrollWidth, clientWidth, scrollLeft saat diamati. */
+  hscroll?: HScrollInfo;
+  /** Markup <svg> inline (F2/F3: wordmark/ikon) — max 4KB dari sensor. */
+  svg?: string;
+  /** Respons H-pass: indeks scroller → seri [scrollLeft, x] (dicatat saat x berubah). */
+  hx?: Record<string, [number, number][]>;
+}
+
+export interface HScrollInfo {
+  sw: number;
+  cw: number;
+  sl: number;
+}
+
+/**
+ * Kondisi pengukuran satu arm (P0). Kedua arm wajib identik pada setiap
+ * field yang diketahui; field yang tidak direkam referensi = "unverified".
+ */
+export interface EvaluationEnvironment {
+  /** window.innerWidth × window.innerHeight (termasuk gutter scrollbar). */
+  viewport: [number, number];
+  /** document.documentElement.clientWidth — lebar layout setelah scrollbar. */
+  layoutWidth?: number;
+  deviceScaleFactor?: number;
+  userAgent?: string;
+  locale?: string;
+  colorScheme?: 'light' | 'dark';
+  reducedMotion?: 'reduce' | 'no-preference';
+  fonts?: { waited: boolean; status: string; loaded: number; families: string[] };
+  media?: {
+    waited: boolean;
+    timedOut: boolean;
+    videos: number;
+    videosReady: number;
+    images: number;
+    imagesComplete: number;
+  };
+}
+
+export interface DataNodeRejection {
+  id: string;
+  /** Aturan paritas sensor yang menolak simpul (display-none, zero-box, ...). */
+  reason: string;
+}
+
+/** Audit kontrak instrumentasi `data-node` (P1). */
+export interface DataNodeAudit {
+  /** Jumlah elemen DOM yang membawa atribut data-node. */
+  domCount: number;
+  /** Id data-node unik di DOM (urutan dokumen). */
+  domIds: string[];
+  /** Id yang masuk trace sebagai simpul eksplisit. */
+  traced: number;
+  /** Id yang muncul di >1 elemen DOM (hanya satu yang kanonik). */
+  duplicates: string[];
+  /** Id unik yang TIDAK masuk trace, beserta alasannya. */
+  rejected: DataNodeRejection[];
+}
+
+export interface HPassScroller {
+  /** Id simpul trace milik elemen scroller (null bila tak terlacak). */
+  id: string | null;
+  index: number;
+  sw: number;
+  cw: number;
+  maxScrollLeft: number;
+  frames: number;
+  /** Id simpul trace yang berada di dalam scroller (containment DOM). */
+  contains: string[];
+}
+
+/** Stimulus horizontal (P3): scrollLeft 0→maks per scroller. */
+export interface HPassRecord {
+  executed: boolean;
+  stepPx: number;
+  /** window.scrollY saat stimulus (paritas: referensi di ujung V-pass). */
+  windowScrollY: number;
+  scrollers: HPassScroller[];
+}
+
+export interface TraceObservability {
+  /**
+   * 'all' = setiap simpul membawa text-align terukur; simpul tanpa `ta`
+   * bernilai 'start' (kontrak sensor v3 yang memfilter 'start' sebagai noise).
+   */
+  textAlign?: 'all' | 'explicit' | 'none';
+  dataNodes?: DataNodeAudit;
+  hpass?: HPassRecord;
 }
 
 export interface TraceMetadata {
@@ -106,9 +223,15 @@ export interface TraceMetadata {
   estimatedTokens: number;
   renderingParadigm: RenderingParadigm;
   dominantFontFamily: string;
-  capturedAssets?: { fonts: number; models: number };
+  capturedAssets?: { fonts: number; models: number; media?: number };
   consentDismissed: string | null;
   userAgent: string;
+  /** Asal trace (mis. 'st-dir v3 (trace-v3.jsonl)' untuk trace hasil bridge). */
+  source?: string;
+  /** Kondisi pengukuran terukur (P0). */
+  environment?: EvaluationEnvironment;
+  /** Deklarasi kanal yang benar-benar diamati (P1/P3). */
+  observability?: TraceObservability;
 }
 
 export interface ProbeOutput {
@@ -140,6 +263,18 @@ export interface ProbeConfig {
   deviceScaleFactor: number;
   dismissCookies: boolean;
   userAgent: string;
+  locale: string;
+  colorScheme: 'light' | 'dark';
+  reducedMotion: 'reduce' | 'no-preference';
+  /**
+   * Tampilkan scrollbar klasik (lepas `--hide-scrollbars`). Wajib saat
+   * referensi punya gutter scrollbar (innerWidth > clientWidth), kalau tidak
+   * lebar layout kandidat tidak sama dengan referensi.
+   */
+  showScrollbars: boolean;
+  /** Jalankan stimulus horizontal (H-pass) setelah V-pass. */
+  hpass: boolean;
+  hStepPx: number;
 }
 
 export interface DenseScrollSample {
@@ -176,8 +311,16 @@ export interface BrowserPrunedElement {
 
 export interface ProbeBridge {
   prune(options: PruneOptions): BrowserPrunedElement[];
+  /** Audit data-node dari prune() terakhir (null pada halaman tanpa instrumentasi). */
+  pruneAudit: DataNodeAudit | null;
   elements: HTMLElement[];
   elementIds: string[];
+  /** Scroller horizontal (predikat sensor v3) dalam urutan dokumen. */
+  listHScrollers(): Array<Omit<HPassScroller, 'frames' | 'maxScrollLeft'>>;
+  /** Setel scrollLeft scroller ke-i; mengembalikan nilai aktual (setelah clamp). */
+  setHScroll(index: number, left: number): number;
+  /** x viewport (px, 0,1) setiap simpul terlacak. */
+  readX(): Record<string, number>;
   injectOverlay(elements?: HTMLElement[]): void;
   removeOverlay(): void;
   prepareScroll(): void;

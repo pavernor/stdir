@@ -4,7 +4,8 @@ import fs from 'fs-extra';
 import { chromium, type Browser, type Page } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
 import { installSomOverlay } from './som-overlay.js';
-import { installScrollSampler, parseMatrixNumbers, sampleScrollStates } from './scroll-sampler.js';
+import { installScrollSampler, parseMatrixNumbers, sampleHorizontalPass, sampleScrollStates } from './scroll-sampler.js';
+import { captureEnvironment, waitForMeasurementProtocol } from './protocol.js';
 import { inverse, isPureTranslation, parseMatrix2D, withOrigin } from './matrix.js';
 import type {
   BrowserPrunedElement,
@@ -118,6 +119,12 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     deviceScaleFactor: partial.deviceScaleFactor ?? 1,
     dismissCookies: partial.dismissCookies ?? true,
     userAgent: partial.userAgent ?? DEFAULT_USER_AGENT,
+    locale: partial.locale ?? 'en-US',
+    colorScheme: partial.colorScheme ?? 'light',
+    reducedMotion: partial.reducedMotion ?? 'no-preference',
+    showScrollbars: partial.showScrollbars ?? false,
+    hpass: partial.hpass ?? false,
+    hStepPx: partial.hStepPx ?? 25,
   };
 }
 
@@ -195,6 +202,7 @@ interface CapturedAsset {
 
 const FONT_URL_RE = /\.(woff2|woff|otf|ttf)(\?.*)?$/i;
 const MODEL_URL_RE = /\.(glb|gltf|splat|obj|fbx)(\?.*)?$/i;
+const MEDIA_URL_RE = /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|m4v|ogv)(\?.*)?$/i;
 const MAX_ASSET_BYTES = 30 * 1024 * 1024;
 
 function sanitizeAssetName(url: string, existing: Set<string>): string {
@@ -210,18 +218,27 @@ function sanitizeAssetName(url: string, existing: Set<string>): string {
   return name;
 }
 
-function captureNetworkAssets(page: Page, outDir: string): { fonts: CapturedAsset[]; models: CapturedAsset[] } {
+function captureNetworkAssets(page: Page, outDir: string): { fonts: CapturedAsset[]; models: CapturedAsset[]; media: CapturedAsset[] } {
   const fonts: CapturedAsset[] = [];
   const models: CapturedAsset[] = [];
+  const media: CapturedAsset[] = [];
   const seen = new Set<string>();
   const fontNames = new Set<string>();
   const modelNames = new Set<string>();
+  const mediaNames = new Set<string>();
 
   page.on('response', (response) => {
     const url = response.url();
-    const isFont = FONT_URL_RE.test(url);
+    // Playwright tahu pasti: resourceType 'font' juga menangkap font dari CDN
+    // yang URL-nya tanpa ekstensi (.woff2/.ttf) — regex saja buta.
+    const resourceType = (() => {
+      try { return response.request().resourceType(); } catch { return ''; }
+    })();
+    const contentType = response.headers()['content-type'] ?? '';
+    const isFont = resourceType === 'font' || FONT_URL_RE.test(url);
     const isModel = MODEL_URL_RE.test(url);
-    if (!isFont && !isModel) return;
+    const isMedia = resourceType === 'image' || resourceType === 'media' || contentType.startsWith('image/') || contentType.startsWith('video/') || MEDIA_URL_RE.test(url);
+    if (!isFont && !isModel && !isMedia) return;
     if (seen.has(url)) return;
     seen.add(url);
 
@@ -232,8 +249,8 @@ function captureNetworkAssets(page: Page, outDir: string): { fonts: CapturedAsse
         if (Number.isFinite(length) && length > MAX_ASSET_BYTES) return;
         const body = await response.body();
         if (!body || body.byteLength === 0 || body.byteLength > MAX_ASSET_BYTES) return;
-        const folder = isFont ? 'fonts' : 'models';
-        const name = sanitizeAssetName(url, isFont ? fontNames : modelNames);
+        const folder = isFont ? 'fonts' : isModel ? 'models' : 'media';
+        const name = sanitizeAssetName(url, isFont ? fontNames : isModel ? modelNames : mediaNames);
         const absolute = path.join(outDir, 'assets', folder, name);
         await fs.ensureDir(path.dirname(absolute));
         await fs.writeFile(absolute, body);
@@ -243,14 +260,15 @@ function captureNetworkAssets(page: Page, outDir: string): { fonts: CapturedAsse
           bytes: body.byteLength,
         };
         if (isFont) fonts.push(record);
-        else models.push(record);
+        else if (isModel) models.push(record);
+        else media.push(record);
       } catch {
         /* an asset capture failure must never fail the probe */
       }
     })();
   });
 
-  return { fonts, models };
+  return { fonts, models, media };
 }
 
 async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
@@ -277,21 +295,6 @@ async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
     if (ratio >= 0.9) return 'webgl-canvas';
     return 'hybrid';
   });
-}
-
-async function waitForVisualReady(page: Page, mediaTimeoutMs: number): Promise<void> {
-  if (mediaTimeoutMs <= 0) return;
-  await page
-    .waitForFunction(
-      () => {
-        const videos = Array.from(document.querySelectorAll('video'));
-        if (videos.length === 0) return true;
-        return videos.some((video) => video.readyState >= 2 && video.videoWidth > 0);
-      },
-      null,
-      { timeout: mediaTimeoutMs, polling: 250 },
-    )
-    .catch(() => undefined);
 }
 
 async function hideConsentResidue(page: Page): Promise<number> {
@@ -505,6 +508,7 @@ function buildKeyframeStates(
     };
     if (state.opacity !== 1) compact.o = state.opacity;
     if (state.transformMatrix) compact.t = state.transformMatrix;
+    if (state.clipPath) compact.clip = state.clipPath;
     if (state.isPinned) compact.p = 1;
     const residual = residuals?.get(index);
     if (residual && (Math.abs(residual[0]) > LM_THRESHOLD_PX || Math.abs(residual[1]) > LM_THRESHOLD_PX)) {
@@ -575,6 +579,9 @@ function toCompactElement(
     rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height],
     states: buildKeyframeStates(item.id, item.parentRef, samples, maxKeyframes),
   };
+  // P1: text-align terukur untuk SETIAP simpul (nilai computed mentah;
+  // normalisasi start/end → left/right dilakukan evaluator).
+  if (item.styles.textAlign) compact.ta = item.styles.textAlign;
   if (item.text) compact.text = item.text;
   if (Object.keys(style).length > 0) compact.style = style;
   if (item.parentRef) compact.p = item.parentRef;
@@ -591,10 +598,14 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
   const screenshotsDirAbs = path.join(config.outDir, 'screenshots');
   await fs.ensureDir(screenshotsDirAbs);
 
+  // Playwright menambahkan --hide-scrollbars secara default pada headless;
+  // referensi dengan gutter scrollbar (innerWidth > clientWidth) hanya bisa
+  // direproduksi bila flag itu dilepas (P0: lebar layout harus identik).
   const browser = await chromium.launch({
     headless: config.headless,
     channel: config.channel ?? undefined,
-    args: ['--hide-scrollbars', '--disable-dev-shm-usage'],
+    args: config.showScrollbars ? ['--disable-dev-shm-usage'] : ['--hide-scrollbars', '--disable-dev-shm-usage'],
+    ...(config.showScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
   });
   activeBrowsers.add(browser);
 
@@ -603,9 +614,9 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       viewport: config.viewport,
       deviceScaleFactor: config.deviceScaleFactor,
       userAgent: config.userAgent,
-      locale: 'en-US',
-      reducedMotion: 'no-preference',
-      colorScheme: 'light',
+      locale: config.locale,
+      reducedMotion: config.reducedMotion,
+      colorScheme: config.colorScheme,
     });
     context.setDefaultTimeout(15000);
     await context.addInitScript({
@@ -621,8 +632,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs });
     await page.waitForLoadState('load').catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
-    await page.evaluate(() => document.fonts.ready).catch(() => undefined);
-    await waitForVisualReady(page, config.mediaTimeoutMs);
+    // P0: protokol font/media bersama dengan sensor referensi.
+    const protocol = await waitForMeasurementProtocol(page, { mediaTimeoutMs: config.mediaTimeoutMs });
     await page.waitForTimeout(config.warmupMs);
 
     const title = (await page.title()).trim();
@@ -652,6 +663,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     await page.evaluate(installDomPruner);
     await page.evaluate(installSomOverlay);
     await page.evaluate(installScrollSampler);
+    const environment = await captureEnvironment(page, protocol);
 
     const rawDomNodeCount = await page.evaluate(() => document.querySelectorAll('*').length);
     const domHtmlLength = await page.evaluate(() => document.documentElement.outerHTML.length);
@@ -680,6 +692,13 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       screenshotsDirAbs,
     });
 
+    // P3: stimulus horizontal — sama dengan scrubH referensi, dijalankan di
+    // ujung V-pass (window di bawah) dengan langkah yang sama.
+    const hpass = config.hpass
+      ? await sampleHorizontalPass(page, { stepPx: config.hStepPx, settleMs: config.denseSettleMs })
+      : null;
+    const pruneAudit = await page.evaluate(() => window.__PROBE__!.pruneAudit ?? null);
+
     const fontFamilyCounts = new Map<string, number>();
     for (const item of pruned) {
       const family = item.styles.fontFamily;
@@ -697,6 +716,17 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     const elements = pruned.map((item) =>
       toCompactElement(item, dense, config.maxKeyframes, dominantFontFamily),
     );
+    if (hpass) {
+      const scrollerById = new Map(
+        hpass.record.scrollers.filter((scroller) => scroller.id).map((scroller) => [scroller.id!, scroller]),
+      );
+      for (const element of elements) {
+        const scroller = scrollerById.get(element.id);
+        if (scroller) element.hscroll = { sw: scroller.sw, cw: scroller.cw, sl: 0 };
+        const series = hpass.hx[element.id];
+        if (series) element.hx = series;
+      }
+    }
 
     await page.waitForTimeout(150);
     await fs.ensureDir(path.join(config.outDir, 'assets'));
@@ -706,6 +736,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         generatedAt: new Date().toISOString(),
         fonts: capturedAssets.fonts,
         models: capturedAssets.models,
+        media: capturedAssets.media,
       },
       { spaces: 2 },
     );
@@ -733,9 +764,16 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         capturedAssets: {
           fonts: capturedAssets.fonts.length,
           models: capturedAssets.models.length,
+          media: capturedAssets.media.length,
         },
         consentDismissed,
         userAgent: config.userAgent,
+        environment,
+        observability: {
+          textAlign: 'explicit',
+          ...(pruneAudit ? { dataNodes: pruneAudit } : {}),
+          ...(hpass ? { hpass: hpass.record } : {}),
+        },
       },
       legend: TRACE_LEGEND,
       elements,

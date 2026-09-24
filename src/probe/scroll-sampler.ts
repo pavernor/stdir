@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from 'playwright';
-import type { DenseScrollSample, ProbeBridge, ScrollState } from './types.js';
+import type { DenseScrollSample, HPassRecord, ProbeBridge, ScrollState } from './types.js';
 
 export interface ScrollSample {
   progress: number;
@@ -181,10 +181,119 @@ export function installScrollSampler(): void {
         transformMatrix: roundMatrix(cs.transform),
         isPinned: pinned,
         isVisible: visible,
+        clipPath: cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null,
       };
     }
     return out;
   };
+
+  // ── Kanal horizontal (P3) ────────────────────────────────────────────────
+  // Predikat scroller = sensor v3 (`hScrollers` di 01-sensor.js): overflow-x
+  // auto|scroll dengan scrollWidth > clientWidth + 1, urutan dokumen.
+  let hScrollerEls: HTMLElement[] = [];
+  bridge.listHScrollers = () => {
+    const list = bridge.elements ?? [];
+    const ids = bridge.elementIds ?? [];
+    const idOf = new Map<Element, string>();
+    list.forEach((el, index) => idOf.set(el, ids[index] ?? `elem_${index}`));
+    hScrollerEls = Array.from(document.querySelectorAll<HTMLElement>('*')).filter((el) => {
+      const cs = getComputedStyle(el);
+      return (cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1;
+    });
+    return hScrollerEls.map((el, index) => ({
+      id: idOf.get(el) ?? null,
+      index,
+      sw: el.scrollWidth,
+      cw: el.clientWidth,
+      contains: list.filter((child) => child !== el && el.contains(child)).map((child) => idOf.get(child)!),
+    }));
+  };
+
+  bridge.setHScroll = (index: number, left: number): number => {
+    const el = hScrollerEls[index];
+    if (!el) return 0;
+    el.style.setProperty('scroll-behavior', 'auto', 'important');
+    el.scrollLeft = left;
+    return el.scrollLeft;
+  };
+
+  bridge.readX = (): Record<string, number> => {
+    const out: Record<string, number> = {};
+    const list = bridge.elements ?? [];
+    const ids = bridge.elementIds ?? [];
+    for (let index = 0; index < list.length; index += 1) {
+      const el = list[index];
+      if (!el || !el.isConnected) continue;
+      out[ids[index] ?? `elem_${index}`] = Math.round(el.getBoundingClientRect().left * 10) / 10;
+    }
+    return out;
+  };
+}
+
+export interface HorizontalPassOptions {
+  stepPx: number;
+  settleMs: number;
+  maxFramesPerScroller?: number;
+}
+
+/**
+ * H-pass (P3): stimulus horizontal yang sama dengan `scrubH` sensor v3 —
+ * setiap scroller digeser scrollLeft 0→maks dengan langkah tetap, posisi x
+ * setiap simpul dicatat saat berubah ([scrollLeft aktual, x]). Dijalankan
+ * setelah V-pass (window di ujung bawah), sama seperti referensi.
+ */
+export async function sampleHorizontalPass(
+  page: Page,
+  options: HorizontalPassOptions,
+): Promise<{ record: HPassRecord; hx: Record<string, Record<string, [number, number][]>> }> {
+  const stepPx = Math.max(1, options.stepPx);
+  const maxFrames = options.maxFramesPerScroller ?? 400;
+  const scrollers = await page.evaluate(() => window.__PROBE__!.listHScrollers());
+  const windowScrollY = await page.evaluate(() => Math.round(window.scrollY));
+  const series: Record<string, Record<string, [number, number][]>> = {};
+  const record: HPassRecord = { executed: true, stepPx, windowScrollY, scrollers: [] };
+
+  const settle = async (): Promise<void> => {
+    await page.waitForTimeout(options.settleMs);
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+  };
+
+  for (const scroller of scrollers) {
+    const key = String(scroller.index);
+    await page.evaluate((index) => window.__PROBE__!.setHScroll(index, 0), scroller.index);
+    let frames = 0;
+    let maxScrollLeft = 0;
+    for (let requested = 0; frames < maxFrames; requested += stepPx) {
+      const actual = await page.evaluate(
+        ({ index, left }) => window.__PROBE__!.setHScroll(index, left),
+        { index: scroller.index, left: requested },
+      );
+      await settle();
+      const positions = await page.evaluate(() => window.__PROBE__!.readX());
+      frames += 1;
+      maxScrollLeft = Math.max(maxScrollLeft, actual);
+      for (const [id, x] of Object.entries(positions)) {
+        const perScroller = (series[id] ??= {});
+        const points = (perScroller[key] ??= []);
+        const last = points[points.length - 1];
+        if (!last || last[1] !== x) points.push([actual, x]);
+      }
+      // scrollLeft ter-clamp → rentang habis (satu frame ter-clamp dicatat).
+      if (actual < requested - 0.5) break;
+    }
+    await page.evaluate((index) => window.__PROBE__!.setHScroll(index, 0), scroller.index);
+    record.scrollers.push({ ...scroller, frames, maxScrollLeft });
+  }
+
+  // Paritas bridge: hanya seri yang bergerak (>1 titik) yang dipancarkan.
+  const hx: Record<string, Record<string, [number, number][]>> = {};
+  for (const [id, perScroller] of Object.entries(series)) {
+    const moving = Object.fromEntries(Object.entries(perScroller).filter(([, points]) => points.length > 1));
+    if (Object.keys(moving).length > 0) hx[id] = moving;
+  }
+  return { record, hx };
 }
 
 export async function sampleScrollStates(
