@@ -18,7 +18,7 @@ export function buildSystemPrompt(schemaJson: string): string {
     '3. Group elements into semantic sections (hero, feature grid, gallery, footer). Prefer compact, deep-enough hierarchy; do not emit a flat list.',
     '4. theme.scaleRange (max font-size / min font-size) MUST be >= 10.0. Preserve extreme typographic contrast from the trace typeScale.',
     '5. layout: infer display/direction/gap/align/justify from sibling rects and the screenshots. Use grid for card matrices, flex-col for stacked stages.',
-    '6. kinetics: copy the trace motion semantics only where you are certain; the downstream compiler re-locks kinetics from the sensor, so prefer omitting kinetics you cannot justify.',
+    '6. kinetics: copy the trace motion semantics only where you are certain; the downstream compiler re-locks kinetics from the sensor. EXCEPTION: node ids listed in a DIAGNOSTIC FEEDBACK message have their kinetics/AST lock OPEN — for those ids you must emit corrected tracks (e.g. a scroll-driven clipPath channel for a frozen reveal) and corrected visual fields.',
     '7. Do not invent elements absent from the trace; do not drop visible elements.',
     '8. sizing/visual fields: echo the trace values (widths, minHeight, colors) rather than guessing.',
     '9. typography: theme.typography.displayFamily and bodyFamily MUST be the authentic font families of the reference page (trace metadata.dominantFontFamily and the "Target authentic web fonts detected" list). Never substitute generic families like Inter/Arial/Roboto when an authentic family is known.',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { synthesizeEnvelope, mergeSpecs, normalizeSTDIR } from './generator.js';
+import { buildDiagnosticPrompt, feedbackFromReport, violationTargetIds } from './feedback.js';
 import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 import type { ProbeOutput } from '../probe/types.js';
 
@@ -361,6 +362,155 @@ console.log('[test] Starting generator.test.ts...');
   assert.equal(anchor.layout?.inset, 'top-[2000px] left-[0px]', 'Zero-height element must be clamped to documentHeight');
 
   console.log('  ✓ Test 5: Zero-height root element correctly clamped to documentHeight');
+}
+
+// -------------------------------------------------------------
+// Test 6 (Pilar 4): diagnostic feedback → critique prompt + unlocked kinetics
+// -------------------------------------------------------------
+{
+  const report: import('../eval/metrics-v3.js').EvaluationReportV3 = {
+    fidelity_score: 0.62,
+    verdict: 'FAIL',
+    topological_evaluation: {
+      epr: 0.7,
+      total_edges: 10,
+      preserved_edges: 7,
+      broken_count: 3,
+      violations: [
+        {
+          type: 'COMPOUND_MEDIA_COLLISION',
+          target: 'img#q0.1.0',
+          expected: 'one canonical media node',
+          actual: 'img @y=889 and mux-player @y=979 overlap 87%',
+          diagnosis: 'Compound media layers stacked at the same coordinates.',
+          severity: 'HIGH',
+        },
+      ],
+    },
+    kinematic_evaluation: {
+      dtw_cost: 1.4,
+      corridor_exceeded: false,
+      violations: [
+        {
+          type: 'FROZEN_REVEAL_ANOMALY',
+          target: 'div#q0.1.0',
+          expected: 'clip-path reveal animates over 32% of the box area',
+          actual: 'clip-path static',
+          diagnosis: 'Scroll-driven clip-path reveal was frozen.',
+          severity: 'HIGH',
+        },
+      ],
+    },
+    appearance_evaluation: { color_fidelity: 1, elements_evaluated: 1, violations: [] },
+    evaluation_context: {
+      status: 'VALID', reference: { viewport: [1440, 900] }, candidate: { viewport: [1440, 900] },
+      fields: [], mismatches: [], unverified: [],
+    },
+    observability: { textAlign: { evaluated: 1, reference_measured: 1, candidate_measured: 1, coverage: 1 }, missing: [] },
+  };
+
+  const feedback = feedbackFromReport(report, { visualDiffImages: ['proof/scroll_0.png', 'proof/scroll_400.png'] });
+  assert.equal(feedback.violations.length, 2, 'both violations must be carried');
+  assert.deepEqual(violationTargetIds(feedback), ['q0.1.0'], 'duplicate targets collapse to unique ids');
+
+  const prompt = buildDiagnosticPrompt(feedback);
+  assert.ok(prompt.includes('COMPOUND_MEDIA_COLLISION'), 'critique prompt names the violation type');
+  assert.ok(prompt.includes('target=img#q0.1.0'), 'critique prompt carries the violation target with its tag');
+  assert.ok(prompt.includes('lock is OPEN'), 'critique prompt states the kinetics unlock');
+
+  // LLM kinetics for an unlocked target replace the deterministic timeline …
+  const theme = {
+    colors: { ground: '#ffffff', ink: '#000000', accent: '#0000ff' },
+    typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24, 32] },
+    scaleRange: 10,
+  };
+  const detSpec: STDIRSpec = {
+    version: '2.0',
+    theme,
+    root: { id: 'root', kind: 'container', role: 'section', children: [{ id: 'q0.1.0', tag: 'div', kind: 'container', role: 'section', children: [] }] },
+    kinetics: [
+      { id: 'tl_q0.1.0', triggerId: 'q0.1.0', start: 'top bottom', end: 'bottom top', scrub: true, tracks: [{ targetId: 'q0.1.0', property: 'translateY', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: 50 }] }] },
+      { id: 'tl_q0.2', triggerId: 'q0.2', start: 'top bottom', end: 'bottom top', scrub: true, tracks: [{ targetId: 'q0.2', property: 'opacity', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: 1 }] }] },
+    ],
+    metadata: { totalScrollHeight: 2000 },
+  };
+  const llmSpec: STDIRSpec = {
+    version: '2.0',
+    theme,
+    root: { id: 'root', kind: 'container', role: 'section', children: [{ id: 'q0.1.0', tag: 'div', kind: 'container', role: 'section', children: [] }] },
+    kinetics: [
+      { id: 'tl_q0.1.0', triggerId: 'q0.1.0', start: 'top bottom', end: 'bottom top', scrub: true, tracks: [{ targetId: 'q0.1.0', property: 'clipPath', pivots: [{ progress: 0, value: 'inset(0% 10% 15% 10% round 16px)' }, { progress: 1, value: 'inset(0% 0% 0% 0% round 16px)' }] }] },
+      { id: 'tl_q0.2', triggerId: 'q0.2', start: 'top bottom', end: 'bottom top', scrub: true, tracks: [{ targetId: 'q0.2', property: 'opacity', pivots: [{ progress: 0, value: 0.5 }, { progress: 1, value: 0.5 }] }] },
+    ],
+    metadata: { totalScrollHeight: 2000 },
+  };
+  const trace = { metadata: { totalScrollHeight: 2000 }, elements: [] } as unknown as ProbeOutput;
+
+  const merged = mergeSpecs(llmSpec, detSpec, trace, { unlocked: new Set(violationTargetIds(feedback)) });
+  const unlockedTimeline = merged.kinetics.find((timeline) => timeline.id === 'tl_q0.1.0')!;
+  assert.equal(unlockedTimeline.tracks[0]?.property, 'clipPath', 'unlocked target keeps the LLM-corrected kinetics');
+  const lockedTimeline = merged.kinetics.find((timeline) => timeline.id === 'tl_q0.2')!;
+  assert.equal(lockedTimeline.tracks[0]?.pivots[0]?.value, 0, 'locked target keeps sensor kinetics (LLM ignored)');
+
+  // … but without the unlock the old saturating behaviour must be preserved.
+  const lockedMerge = mergeSpecs(llmSpec, detSpec, trace);
+  assert.equal(lockedMerge.kinetics.find((timeline) => timeline.id === 'tl_q0.1.0')?.tracks[0]?.property, 'translateY', 'kinetics stay sensor-locked without a violation flag');
+
+  console.log('  ✓ Test 6: diagnostic feedback converts to a critique prompt and opens kinetics only for violated targets');
+}
+
+// -------------------------------------------------------------
+// Test 7 (P5): the critique loop only consumes valid, observed measurements
+// -------------------------------------------------------------
+{
+  type Report = import('../eval/metrics-v3.js').EvaluationReportV3;
+  const violation = (type: string, target: string, severity: 'FATAL' | 'HIGH' | 'MEDIUM') =>
+    ({ type, target, expected: '', actual: '', diagnosis: type, severity }) as Report['topological_evaluation']['violations'][number];
+  const base = (overrides: Partial<Report>): Report => ({
+    fidelity_score: 0.7,
+    verdict: 'FAIL',
+    topological_evaluation: {
+      epr: 0.8, total_edges: 10, preserved_edges: 8, broken_count: 2,
+      violations: [violation('ALIGNMENT_INVERSION', 'h1#q0.1', 'HIGH'), violation('MISSING_SEMANTIC_NODE', 'p#q0.2', 'FATAL')],
+    },
+    kinematic_evaluation: {
+      dtw_cost: 0.5, corridor_exceeded: false,
+      violations: [violation('FROZEN_CONTAINER_F6', 'q0.3', 'FATAL')],
+      horizontal: { status: 'UNMEASURED', stimulus_coverage: 0, scrollers: [] },
+    },
+    appearance_evaluation: { color_fidelity: 1, elements_evaluated: 1, violations: [violation('TYPOGRAPHY_MISMATCH', 'h1#q0.1', 'MEDIUM')] },
+    evaluation_context: { status: 'VALID', reference: { viewport: [1911, 988] }, candidate: { viewport: [1911, 988] }, fields: [], mismatches: [], unverified: [] },
+    observability: {
+      textAlign: { evaluated: 10, reference_measured: 10, candidate_measured: 5, coverage: 0.5 },
+      missing: [{ id: 'q0.2', tag: 'p', class: 'semantic', cause: 'pruner:display-none' }],
+    },
+    ...overrides,
+  });
+
+  assert.throws(
+    () => feedbackFromReport(base({
+      verdict: 'INVALID_EVALUATION_CONTEXT',
+      evaluation_context: { status: 'INVALID_EVALUATION_CONTEXT', reference: { viewport: [1911, 988] }, candidate: { viewport: [1440, 900] }, fields: [], mismatches: ['viewport.width', 'viewport.height'], unverified: [] },
+    })),
+    /INVALID_EVALUATION_CONTEXT \(viewport.width, viewport.height\)/,
+    'an invalid measurement context must never reach the LLM',
+  );
+  assert.throws(() => feedbackFromReport(base({ evaluation_context: undefined })), /MISSING_EVALUATION_CONTEXT/, 'pre-P0 reports are refused');
+
+  const gated = feedbackFromReport(base({}));
+  assert.deepEqual(gated.violations.map((item) => item.type), ['MISSING_SEMANTIC_NODE', 'TYPOGRAPHY_MISMATCH'],
+    'unobserved channels (textAlign 50%, no H-pass) are dropped; FATAL sorts first');
+  assert.deepEqual(violationTargetIds(gated), ['q0.2', 'q0.1'], 'only genuinely failing nodes are unlocked');
+  assert.ok(gated.violations[0]!.message.includes('candidate: pruner:display-none'), 'the candidate-side cause is carried to the LLM');
+  assert.ok(gated.summary?.includes('excluded=2'), 'the summary states how many symptoms were withheld');
+
+  const observed = feedbackFromReport(base({
+    kinematic_evaluation: { ...base({}).kinematic_evaluation, horizontal: { status: 'OBSERVED', stimulus_coverage: 1, score: 0, scrollers: [] } },
+    observability: { textAlign: { evaluated: 10, reference_measured: 10, candidate_measured: 10, coverage: 1 }, missing: [] },
+  }));
+  assert.deepEqual(observed.violations.map((item) => item.type), ['MISSING_SEMANTIC_NODE', 'FROZEN_CONTAINER_F6', 'ALIGNMENT_INVERSION', 'TYPOGRAPHY_MISMATCH'],
+    'once observed, alignment and F6 violations are forwarded');
+  console.log('  ✓ Test 7: critique loop refuses invalid/pre-P0 reports and withholds unobserved-channel symptoms');
 }
 
 console.log('\n[test] All generator tests passed successfully!\n');

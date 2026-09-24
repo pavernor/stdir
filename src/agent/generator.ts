@@ -6,6 +6,11 @@ import type { ProbeOutput } from '../probe/types.js';
 import { parseMatrix2D } from '../probe/matrix.js';
 import { buildRepairPrompt, buildSystemPrompt, buildUserPrompt } from './prompt-templates.js';
 import {
+  buildDiagnosticPrompt,
+  violationTargetIds,
+  type DiagnosticFeedback,
+} from './feedback.js';
+import {
   chatCompletion,
   healthProbe,
   imageDataUrl,
@@ -27,6 +32,13 @@ export interface GenerateOptions {
   envFile?: string;
   temperature?: number;
   maxRepairAttempts?: number;
+  /**
+   * Umpan balik evaluator v3 (Pilar 4): pelanggaran konkret + bukti visual
+   * multi-fase. Target yang terkena membuka kunci kinetika/AST-nya untuk LLM.
+   */
+  feedback?: DiagnosticFeedback;
+  /** Override daftar node id yang kunci kinetikanya dibuka (default: dari feedback). */
+  unlockedKinetics?: string[];
 }
 
 export interface GenerateResult {
@@ -152,7 +164,43 @@ export function synthesizeEnvelope(
   return box;
 }
 
-export function mergeSpecs(llm: STDIRSpec, det: STDIRSpec, trace?: ProbeOutput): STDIRSpec {
+export interface MergeSpecsOptions {
+  /**
+   * Node id yang kunci kinetika/AST-nya dibuka (target pelanggaran evaluator).
+   * Untuk id ini LLM menang atas sensor pada field yang ia emisi; di luar itu
+   * perilaku lama dipertahankan (sensor menang).
+   */
+  unlocked?: Set<string>;
+}
+
+/**
+ * Kinetics: default tetap terkunci ke sensor (det.kinetics). Untuk node yang
+ * kuncinya dibuka, timeline LLM menggantikan timeline deterministik dengan id
+ * yang sama (atau ditambahkan bila belum ada).
+ */
+function mergeKinetics(
+  det: STDIRSpec['kinetics'],
+  llm: STDIRSpec['kinetics'] | undefined,
+  unlocked: Set<string>,
+): STDIRSpec['kinetics'] {
+  if (!llm || llm.length === 0 || unlocked.size === 0) return det;
+  const byId = new Map(det.map((timeline) => [timeline.id, timeline]));
+  const order = det.map((timeline) => timeline.id);
+  for (const timeline of llm) {
+    const owner = timeline.triggerId?.replace(/__wrap$/, '');
+    if (!owner || !unlocked.has(owner)) continue;
+    if (!byId.has(timeline.id)) order.push(timeline.id);
+    byId.set(timeline.id, timeline);
+  }
+  return order.map((id) => byId.get(id)!).filter(Boolean);
+}
+
+export function mergeSpecs(
+  llm: STDIRSpec,
+  det: STDIRSpec,
+  trace?: ProbeOutput,
+  options: MergeSpecsOptions = {},
+): STDIRSpec {
   const detById = new Map<string, STDIRNode>();
   const detParent = new Map<string, string>();
   indexDetTree(det.root, detById, detParent);
@@ -209,13 +257,20 @@ export function mergeSpecs(llm: STDIRSpec, det: STDIRSpec, trace?: ProbeOutput):
   const enrich = (node: STDIRNode): STDIRNode => {
     placed.add(node.id);
     const source = detById.get(node.id);
+    const unlockedNode = options.unlocked?.has(node.id) ?? false;
     const merged: STDIRNode = {
       ...node,
       ...(source
         ? {
             tag: source.tag ?? node.tag,
-            sizing: source.sizing ?? node.sizing,
-            visual: source.visual ?? node.visual,
+            // Kunci dibuka: field yang diemisikan LLM menang untuk simpul yang
+            // terkena pelanggaran; di luar itu sensor tetap otoritatif.
+            sizing: unlockedNode
+              ? { ...source.sizing, ...node.sizing }
+              : (source.sizing ?? node.sizing),
+            visual: unlockedNode
+              ? { ...source.visual, ...node.visual }
+              : (source.visual ?? node.visual),
             // Fase 4.6: superset merge - the sensor wins on every field it
             // models, but LLM-authored typography fields the sensor does not
             // model (e.g. fontRole on text nodes) are preserved.
@@ -227,6 +282,12 @@ export function mergeSpecs(llm: STDIRSpec, det: STDIRSpec, trace?: ProbeOutput):
                     position: source.layout.position,
                     inset: source.layout.inset,
                     zIndex: source.layout.zIndex,
+                    ...(unlockedNode
+                      ? {
+                          ...(node.layout?.display !== undefined ? { display: node.layout.display } : {}),
+                          ...(node.layout?.direction !== undefined ? { direction: node.layout.direction } : {}),
+                        }
+                      : {}),
                   },
                 }
               : {}),
@@ -325,7 +386,7 @@ export function mergeSpecs(llm: STDIRSpec, det: STDIRSpec, trace?: ProbeOutput):
     version: '2.0',
     theme: llm.theme ?? det.theme,
     root,
-    kinetics: det.kinetics,
+    kinetics: mergeKinetics(det.kinetics, llm.kinetics, options.unlocked ?? new Set()),
     metadata: { ...det.metadata, generatedBy: 'llm' },
   };
 }
@@ -380,6 +441,23 @@ export async function generateSTDIR(trace: ProbeOutput, options: GenerateOptions
     },
   ];
 
+  // Pilar 4: ronde kritik multimodal. Bukti visual fase-kunci + pelanggaran
+  // konkret dikirim sebagai pesan tersendiri; target pelanggaran membuka kunci.
+  const unlocked = new Set(
+    options.unlockedKinetics ?? violationTargetIds(options.feedback),
+  );
+  if (options.feedback) {
+    messages.push({
+      role: 'user',
+      content: [
+        ...(options.feedback.visualDiffImages ?? [])
+          .slice(0, 6)
+          .map((file) => ({ type: 'image_url' as const, image_url: { url: imageDataUrl(file) } })),
+        { type: 'text' as const, text: buildDiagnosticPrompt(options.feedback) },
+      ],
+    });
+  }
+
   const maxAttempts = 1 + (options.maxRepairAttempts ?? 2);
   let lastErrors: string[] = [];
 
@@ -414,7 +492,7 @@ export async function generateSTDIR(trace: ProbeOutput, options: GenerateOptions
           };
         }
         const det = buildSTDIR(trace);
-        const merged = mergeSpecs(llmSpec, det.spec, trace);
+        const merged = mergeSpecs(llmSpec, det.spec, trace, { unlocked });
         const mergedValidation = validateSTDIR(merged);
         return {
           spec: merged,
