@@ -141,6 +141,35 @@
             },
             "background": {
               "type": "string"
+            },
+            "clipPath": {
+              "type": "string",
+              "description": "Static initial clip-path; scroll-driven reveals belong to a clipPath kinetics track instead."
+            },
+            "transform": {
+              "type": "string"
+            },
+            "opacity": {
+              "type": "number"
+            },
+            "src": {
+              "type": "string"
+            },
+            "mediaType": {
+              "type": "string"
+            },
+            "poster": {
+              "type": "string"
+            },
+            "objectFit": {
+              "type": "string",
+              "enum": [
+                "cover",
+                "contain",
+                "none",
+                "scale-down"
+              ],
+              "description": "Canonical media box fit for an Atomic Compound Media node."
             }
           }
         },
@@ -335,9 +364,21 @@
                 "enum": [
                   "translateY",
                   "translateX",
+                  "translateZ",
                   "scale",
+                  "scaleX",
+                  "scaleY",
+                  "scaleZ",
                   "opacity",
-                  "rotate"
+                  "rotate",
+                  "rotateX",
+                  "rotateY",
+                  "rotateZ",
+                  "skewX",
+                  "skewY",
+                  "clipPath",
+                  "backgroundColor",
+                  "color"
                 ]
               },
               "pivots": {

@@ -8,7 +8,7 @@ export interface ValidationResult {
 
 const ROLES = new Set(['section', 'grid', 'hero', 'card', 'text', 'media', 'button']);
 const KINDS = new Set(['container', 'leaf']);
-const TRACK_PROPERTIES = new Set(['translateY', 'translateX', 'scale', 'opacity', 'rotate']);
+const TRACK_PROPERTIES = new Set(['translateY', 'translateX', 'translateZ', 'scale', 'scaleX', 'scaleY', 'scaleZ', 'opacity', 'rotate', 'rotateX', 'rotateY', 'rotateZ', 'skewX', 'skewY', 'clipPath', 'backgroundColor', 'color']);
 
 function collectIds(node: STDIRSpec['root'], ids: Set<string>, path: string, errors: string[]): void {
   if (!node || typeof node !== 'object') {

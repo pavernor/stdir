@@ -10,6 +10,7 @@ interface CliOptions {
   trace?: string;
   out?: string;
   validate?: string;
+  layout?: string;
 }
 
 const program = new Command()
@@ -17,7 +18,8 @@ const program = new Command()
   .description('Build and validate ST-DIR v2 specs from Playwright probe traces')
   .option('--trace <path>', 'probe trace.json to convert into an ST-DIR v2 spec')
   .option('--out <path>', 'output spec path (default: alongside the trace as stdir.json)')
-  .option('--validate <path>', 'validate an existing ST-DIR v2 spec JSON and exit');
+  .option('--validate <path>', 'validate an existing ST-DIR v2 spec JSON and exit')
+  .option('--layout <mode>', "layout mode: 'measured' (absolute dari rect trace, default) | 'flow' (lama)", 'measured');
 
 program.parse(process.argv);
 const options = program.opts<CliOptions>();
@@ -39,7 +41,8 @@ async function main(): Promise<void> {
   }
 
   const trace: ProbeOutput = await fs.readJson(options.trace);
-  const { spec, report } = buildSTDIR(trace, { slugDir: path.dirname(options.trace) });
+  const layoutMode = options.layout === 'flow' ? 'flow' : 'measured';
+  const { spec, report } = buildSTDIR(trace, { slugDir: path.dirname(options.trace), layoutMode });
 
   const outPath = options.out ?? path.join(path.dirname(options.trace), 'stdir.json');
   await fs.writeJson(outPath, spec, { spaces: 2 });

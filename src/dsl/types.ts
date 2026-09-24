@@ -25,6 +25,9 @@ export interface STDIRLayout {
   position?: 'relative' | 'absolute' | 'fixed' | 'sticky';
   inset?: string;
   zIndex?: number;
+  /** Kontainer scroll horizontal native (h-pass sensor) — shelf terlepas
+   *  dari scroll vertikal; pengguna menscrollnya secara horizontal (F6). */
+  overflowX?: 'auto';
 }
 
 export interface STDIRSizing {
@@ -45,11 +48,32 @@ export interface STDIRTypography {
   letterSpacing?: number;
   /** Text-transform captured from the reference computed style. */
   textTransform?: 'uppercase' | 'lowercase' | 'capitalize';
+  textAlign?: string;
 }
 
 export interface STDIRVisual {
   color?: string;
   background?: string;
+  clipPath?: string;
+  /** Transform awal (pra-scroll) dari state-0 trace — F4 progress 0. */
+  transform?: string;
+  /** Opacity awal pra-trigger (kanal scrub-nya dibuang saat ditangani trigger). */
+  opacity?: number;
+  src?: string;
+  mediaType?: string;
+  poster?: string;
+  /** object-fit kanonik pemutar media (kontrak Atomic Compound Media). */
+  objectFit?: 'cover' | 'contain' | 'none' | 'scale-down';
+}
+
+export interface STDIRTransitionTrigger {
+  at: number;
+  durMs: number;
+  ease: string;
+  delayMs: number;
+  prop: string;
+  clipFrom?: string;
+  clipTo?: string;
 }
 
 export interface STDIRNode {
@@ -62,10 +86,11 @@ export interface STDIRNode {
   sizing?: STDIRSizing;
   typography?: STDIRTypography;
   content?: string;
+  trigger?: STDIRTransitionTrigger;
   children: STDIRNode[];
 }
 
-export type STDIRTrackProperty = 'translateY' | 'translateX' | 'scale' | 'opacity' | 'rotate';
+export type STDIRTrackProperty = 'translateY' | 'translateX' | 'translateZ' | 'scale' | 'scaleX' | 'scaleY' | 'scaleZ' | 'opacity' | 'rotate' | 'rotateX' | 'rotateY' | 'rotateZ' | 'skewX' | 'skewY' | 'clipPath' | 'backgroundColor' | 'color';
 
 export interface STDIRPivot {
   progress: number;
@@ -87,6 +112,9 @@ export interface STDIRScrollTimeline {
   pin?: boolean;
   anticipatePin?: number;
   scrub?: boolean | number;
+  /** Transisi terpicu (bukan scrub): mainkan sekali saat ambang tercapai. */
+  isTrigger?: boolean;
+  triggerData?: { duration: number; ease: string; delay: number };
   tracks: STDIRTrack[];
 }
 
@@ -98,6 +126,8 @@ export interface STDIRSpecMetadata {
   renderingParadigm?: 'dom' | 'webgl-canvas' | 'hybrid';
   sampledAt?: string;
   generatedBy?: 'deterministic' | 'llm';
+  /** Mode layout spec: 'measured' = posisi absolut dari rect trace (default). */
+  layoutMode?: 'flow' | 'measured';
 }
 
 export interface STDIRSpec {
