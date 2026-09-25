@@ -89,6 +89,8 @@ function main(): void {
           sites: Object.keys(heldOut.sites),
           identityProblems: heldOut.identityProblems.length,
           recommendations: heldOut.promotionRecommendations,
+          finalDecisions: heldOut.finalDecisions ?? null,
+          independentReplay: heldOut.independentReplay ?? null,
         }
       : null,
     thresholds: {
