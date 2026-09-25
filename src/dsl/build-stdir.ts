@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parseMatrix2D } from '../probe/matrix.js';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
 import { clipRevealScalar } from './clip.js';
-import { coalesceMediaClusters } from './media-coalesce.js';
+import { buildCanonicalMediaGraph } from './media-canonical.js';
 import { familiesMatch, isGenericFamily, rankCapturedFamilies } from './font-family.js';
 import type {
   STDIRLayout,
@@ -846,7 +846,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     el.mediaType === 'video' ||
     (childrenOf.get(el.id) ?? []).some(carriesVideo);
 
-  const { droppedIds: coalescedDropped } = coalesceMediaClusters(elements);
+  // Tahap 3: graf media kanonik (peran + geometri per-fase per-slot).
+  // `ready` adalah otoritas layout; `loading` hanya bukti paint. Konsumen
+  // evaluator memakai hasil koalesensi yang sama (`atomic`) agar simetris.
+  const mediaGraph = buildCanonicalMediaGraph(elements);
+  const canonicalByHost = new Map(mediaGraph.media.map((entry) => [entry.hostId, entry]));
 
   const pruneElements = (ids: Set<string>): void => {
     if (ids.size === 0) return;
@@ -860,7 +864,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (ids.has(elements[i]!.id)) elements.splice(i, 1);
     }
   };
-  pruneElements(coalescedDropped);
+  pruneElements(mediaGraph.droppedIds);
 
   // Kolaps internal shadow-root pemutar media (mux-player). Sensor menembus
   // element.shadowRoot demi menangkap src video (docs/07 §9k), tetapi chrome
@@ -1270,6 +1274,16 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (element.mediaType) visual.mediaType = element.mediaType;
       if (element.style?.of) visual.objectFit = element.style.of;
       if (element.poster) visual.poster = element.poster.trim().split(/\s+/)[0]!;
+      // Tahap 4: kontrak lifecycle eksplisit dari graf kanonik. Host
+      // menentukan posisi & clip; layer hanya paint. `mediaPhases` menyimpan
+      // bukti geometri per-fase (loading vs ready) supaya hilir tidak pernah
+      // mencampur keduanya (koreksi 84 px/11 px COLLINS).
+      const canonicalMedia = canonicalByHost.get(element.id);
+      if (canonicalMedia?.lifecycle) {
+        visual.mediaHost = true;
+        visual.mediaLifecycle = canonicalMedia.lifecycle;
+        visual.mediaPhases = canonicalMedia.phases;
+      }
       return Object.keys(visual).length > 0 ? visual : undefined;
     })();
 

@@ -174,6 +174,39 @@
                 "scale-down"
               ],
               "description": "Canonical media box fit for an Atomic Compound Media node."
+            },
+            "mediaHost": {
+              "type": "boolean",
+              "description": "Canonical media host: one media box = one node (Stage 3). Host owns position and clip."
+            },
+            "mediaLifecycle": {
+              "type": "object",
+              "description": "Paint lifecycle contract (Stage 4). Host owns layout; layers only paint.",
+              "required": [
+                "initial",
+                "ready",
+                "timeout",
+                "error",
+                "readyRule"
+              ],
+              "properties": {
+                "initial": { "type": "string", "enum": ["poster", "content", "fallback"] },
+                "ready": { "type": "string", "enum": ["content", "poster", "fallback"] },
+                "timeout": { "type": "string", "enum": ["poster", "fallback"] },
+                "error": { "type": "string", "enum": ["poster", "fallback"] },
+                "readyRule": { "type": "string", "enum": ["fill-host"] },
+                "fallbackColor": { "type": "string" }
+              }
+            },
+            "mediaPhases": {
+              "type": "object",
+              "description": "Per-phase geometry evidence for one slot; `ready` is authoritative for layout.",
+              "required": ["loading", "ready", "delta"],
+              "properties": {
+                "loading": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                "ready": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                "delta": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+              }
             }
           }
         },

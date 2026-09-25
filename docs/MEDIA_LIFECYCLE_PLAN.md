@@ -19,8 +19,8 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 0 | Bekukan baseline | **SELESAI (2026-09-25)** — PASS, 2× evaluasi identik, manifest beku (§3.0) |
 | 1 | Media evidence packet | **SELESAI (2026-09-25)** — gate 6/6 OPEN; tooling read-only, 0 perubahan pipeline (§3.1) |
 | 2 | Fixture media minimal | **SELESAI (2026-09-25)** — 5 fixture, semua PASS 2×, replikasi identik (§3.2) |
-| 3 | Canonical media graph | **BISA** — `media-coalesce.ts` tinggal dinaikkan perannya |
-| 4 | STDIR lifecycle fields | **BISA** — pola penambahan field + sinkron schema sudah mapan |
+| 3 | Canonical media graph | **SELESAI (2026-09-25)** — `media-canonical.ts`, fase per-slot, nol node transien (§3.3) |
+| 4 | STDIR lifecycle fields | **SELESAI (2026-09-25)** — `mediaHost`/`mediaLifecycle`/`mediaPhases`, schema VALID, komponen byte-identik (§3.4) |
 | 5 | Generator host/layer | **BISA** — patch P0 menjadi kasus khusus dari aturan umum |
 | 6 | Validasi lifecycle | **BISA** — mesin violation v3 sudah ada; metrik baru = diagnostic dulu |
 | 7 | Generalisasi | **BISA** — kohor 103 situs (`runs/bench2`) + `run_cohort.py` tersedia |
@@ -381,6 +381,27 @@ posisi.
 pengelompokan; `build-stdir.ts` sudah memanggilnya; tinggal mengangkat
 "drop" menjadi "graf berperan".
 
+**STATUS: SELESAI 2026-09-25.**
+
+- Modul baru `src/dsl/media-canonical.ts` (`buildCanonicalMediaGraph`):
+  peran eksplisit (host/poster/content/shadow-internal), `lifecycle`,
+  `geometryRule`, `playbackId`, `byNodeId`/`hostIds`/`droppedIds`, dan
+  `phases {loading, ready, delta}`.
+- **Aturan fase (koreksi Tahap 1) diterapkan:** `ready = settledBox(rep)`
+  adalah otoritas layout; `loading` diambil dari poster di q-path yang sama
+  (first-seen) dan hanya menjadi bukti paint. Shadow internal tidak pernah
+  menentukan layout final.
+- `build-stdir.ts` mengonsumsi graf (bukan koalesensi mentah);
+  `v3-adapter.ts` memakai fungsi yang sama sehingga kontrak referensi↔kandidat
+  simetris (nilai `droppedIds` identik dengan sebelumnya — nol perubahan
+  perilaku evaluator).
+- Test baru `src/dsl/media-canonical.test.ts` (3 test) masuk `npm test`.
+- **Verifikasi COLLINS:** 2 host kanonik; hero `delta = [−11.47, +84.09, …]`;
+  kartu shelf `delta = [0, −172.17, 0, +173.77]` (reveal F4 terekam sebagai
+  fase, bukan layout); **nol node transien** (poster loading & internal shadow
+  tidak lolos ke STDIR); `schema VALID`. Artefak:
+  `runs/demo/wearecollins-v3/stage3-verification.json`.
+
 ---
 
 ### Tahap 4 — STDIR lifecycle-aware
@@ -414,6 +435,19 @@ baru di `src/dsl/build-stdir.test.ts` mengunci bentuk field.
 **Verdict: BISA.** Pola penambahan field + sinkron schema + test sudah
 dilakukan berkali-kali (`scrollExtent`, `fontFamily`, `suppressColor`,
 `clipPath`).
+
+**STATUS: SELESAI 2026-09-25.**
+
+- `src/dsl/types.ts`: `STDIRMediaLifecycle`, `STDIRMediaPhases` dan field
+  `visual.mediaHost` / `mediaLifecycle` / `mediaPhases`.
+- `src/dsl/schema.json` disinkronkan (objek lifecycle + fase array 4 angka).
+- `build-stdir.ts` mengemit field hanya untuk host kanonik (2 di COLLINS);
+  spec lama tanpa lifecycle tetap valid (field opsional).
+- **Bukti tidak ada regresi visual:** komponen hasil build ulang
+  **byte-identik** dengan baseline beku —
+  `GeneratedPage.tsx sha256 ddf63f1f…`, `kinetics.json e277d6de…` — sehingga
+  report-v3 PASS yang dibekukan tetap sah. Generator baru akan mulai memakai
+  field ini di Tahap 5.
 
 ---
 

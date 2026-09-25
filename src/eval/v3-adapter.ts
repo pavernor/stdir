@@ -11,7 +11,7 @@ import type {
 import { evaluateSpatiotemporalV3, isTextBearingNode, normalizeTextAlign, SVG_INTERNAL_TAGS } from './metrics-v3.js';
 import { candidateEnvironment, compareEvaluationContext, referenceEnvironment } from './protocol.js';
 import { clipRevealScalar } from '../dsl/clip.js';
-import { coalesceMediaClusters } from '../dsl/media-coalesce.js';
+import { buildCanonicalMediaGraph } from '../dsl/media-canonical.js';
 
 function decompose(m: number[]): { t: number[]; s: number[]; r: number[] } {
   const R = [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => m[c * 4 + r]!));
@@ -262,10 +262,11 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
     fontWeight: e.style?.fw !== undefined ? String(e.style.fw) : undefined,
   }));
 
-  // Kontrak AST yang sama dengan builder (Pilar 2): node media yang menempati
-  // kotak visual sama dilebur ke satu representatif; anggota yang dilebur
-  // adalah internal atomik, bukan simpul yang hilang.
-  const { droppedIds: coalescedRefIds } = coalesceMediaClusters(reference.elements);
+  // Kontrak AST yang sama dengan builder (Pilar 2 + Tahap 3): node media yang
+  // menempati kotak visual sama dilebur ke satu representatif; anggota yang
+  // dilebur adalah internal atomik, bukan simpul yang hilang. Graf kanonik
+  // membungkus koalesensi yang sama, jadi nilai droppedIds identik.
+  const { droppedIds: coalescedRefIds } = buildCanonicalMediaGraph(reference.elements);
 
   const classById = new Map<string, CanonicalClass>();
   const alignCoverage = { evaluated: 0, reference: 0, candidate: 0, both: 0 };

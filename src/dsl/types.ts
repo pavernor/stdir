@@ -55,6 +55,24 @@ export interface STDIRTypography {
   textAlign?: string;
 }
 
+/** Geometri per-fase satu slot media (Tahap 3); `ready` otoritas layout. */
+export interface STDIRMediaPhases {
+  loading: [number, number, number, number];
+  ready: [number, number, number, number];
+  delta: [number, number, number, number];
+}
+
+/** Kontrak paint lifecycle (Tahap 4) — host menentukan posisi & clip. */
+export interface STDIRMediaLifecycle {
+  initial: 'poster' | 'content' | 'fallback';
+  ready: 'content' | 'poster' | 'fallback';
+  timeout: 'poster' | 'fallback';
+  error: 'poster' | 'fallback';
+  readyRule: 'fill-host';
+  /** Warna host terukur (bukan repaint baru). */
+  fallbackColor?: string;
+}
+
 export interface STDIRVisual {
   color?: string;
   /** Do not lower inherited CSS color as a painted text-color utility. */
@@ -70,6 +88,12 @@ export interface STDIRVisual {
   poster?: string;
   /** object-fit kanonik pemutar media (kontrak Atomic Compound Media). */
   objectFit?: 'cover' | 'contain' | 'none' | 'scale-down';
+  /** Host media kanonik: satu kotak media = satu simpul (Tahap 3). */
+  mediaHost?: boolean;
+  /** Lifecycle paint host (Tahap 4). */
+  mediaLifecycle?: STDIRMediaLifecycle;
+  /** Bukti geometri per-fase per-slot; `ready` otoritatif untuk layout. */
+  mediaPhases?: STDIRMediaPhases;
 }
 
 export interface STDIRTransitionTrigger {

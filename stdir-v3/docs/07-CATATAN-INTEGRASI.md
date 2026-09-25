@@ -966,3 +966,22 @@ sehingga dua fase tampak sebagai dua node. Live corrob: 0 video pra-hidrasi,
 `readyState 4/networkState 2` setelah 4,4 dtk. Konsekuensi Tahap 3: canonical
 media graph harus mengikat geometri **per-fase per-slot**; "inset 0" saja
 tidak cukup. Detail: `docs/MEDIA_LIFECYCLE_PLAN.md` §3.1–§3.2 + Gate.
+
+**Tahap 3+4 selesai — graf kanonik + lifecycle STDIR (2026-09-25).** Modul
+`src/dsl/media-canonical.ts` (`buildCanonicalMediaGraph`) mengangkat koalesensi
+Pilar 2 menjadi peran eksplisit (host/poster/content/shadow-internal) +
+`phases {loading, ready, delta}` dengan aturan: **`ready` (= `settledBox`
+representatif) otoritas layout; `loading` hanya bukti paint**. `build-stdir.ts`
+dan `v3-adapter.ts` memakai graf yang sama (kontrak simetris). Field STDIR baru:
+`visual.mediaHost`, `mediaLifecycle` (initial/ready/timeout/error/readyRule/
+fallbackColor), `mediaPhases` — tersinkron ke `schema.json`, opsional
+(backward-compatible), diuji `src/dsl/media-canonical.test.ts`.
+
+Verifikasi COLLINS (`runs/demo/wearecollins-v3/stage3-verification.json`):
+2 host kanonik; hero delta `[−11,47, +84,09, +22,93, +12,90]` (offset 84/11
+kini metadata fase, bukan dua posisi layout); kartu shelf delta
+`[0, −172,17, 0, +173,77]` (reveal F4); **nol node transien** lolos ke STDIR;
+`schema VALID`; **komponen build ulang byte-identik dengan baseline beku**
+(`GeneratedPage.tsx ddf63f1f…`, `kinetics.json e277d6de…`) → report-v3 PASS
+tetap sah. Berikutnya Tahap 5: generator host/layer mulai membaca kontrak
+lifecycle ini.
