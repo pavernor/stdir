@@ -373,8 +373,15 @@ function main(): void {
 
   const replayPath = path.join(OUT, 'replay.json');
   const replay = fs.existsSync(replayPath) ? read(replayPath) : null;
+  // Cakupan motion dev dibaca dari kalibrasi terkini (bukan konstanta) —
+  // angka hard-coded di artefak adalah cacat audit 7.3.
+  const calibrationPath = path.join(ROOT, 'runs/stage72/calibration.json');
+  const foodniaCoverage = fs.existsSync(calibrationPath)
+    ? (read(calibrationPath).sources ?? []).find((run: any) => run.name === 'foodnia' && run.arm === 'canonical')?.coverage?.motion
+    : undefined;
+  const motionNote = `dev coverage foodnia ${foodniaCoverage ?? '?'} < 0.8`;
   const payload = {
-    stage: '7.2 Fase C (held-out, 7.3 refresh)',
+    stage: '7.2 Fase C (held-out; 7.4 readiness refresh)',
     date: new Date().toISOString(),
     lock: read(path.join(ROOT, 'runs/stage72/protocol-lock.json')).version,
     identityProblems,
@@ -386,7 +393,7 @@ function main(): void {
       MEDIA_HOST_MISALIGNMENT: 'GATE (maintained)',
       MEDIA_CONTENT_MISSING: 'GATE (maintained)',
       MEDIA_PHASE_CONFLATION: 'DIAGNOSTIC (held-out UNMEASURED)',
-      MEDIA_MOTION_DECOUPLING: 'DIAGNOSTIC (dev coverage 0.214 < 0.8; lock rule)',
+      MEDIA_MOTION_DECOUPLING: `DIAGNOSTIC (${motionNote}; lock rule)`,
       MEDIA_FALLBACK_UNAVAILABLE: replay && replay.allContentEqual === true
         ? 'PROMOTED (dev + held-out met; replay deterministic)'
         : 'PROMOTION_REVOKED (independent replay non-deterministic; back to DIAGNOSTIC)',
@@ -395,7 +402,7 @@ function main(): void {
       ? { contentEqual: replay.allContentEqual, evidence: 'runs/stage72/heldout/replay.json' }
       : null,
     notes: [
-      'motion stays diagnostic (dev coverage foodnia 0.214 < 0.8) regardless of held-out results',
+      `motion stays diagnostic (${motionNote}) regardless of held-out results`,
       'fallback promotion was revoked after independent replay showed probe non-determinism (media asset count and a few element heights differ between full runs); the channel is diagnostic again',
       'full SHA-256 digests + commit/lock provenance are recorded per site/arm in the identity files',
       'collision residuals are classified by a measured predicate; REVIEW_REQUIRED is not auto-accepted',
