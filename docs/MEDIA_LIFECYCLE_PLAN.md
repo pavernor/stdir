@@ -1,0 +1,511 @@
+# Media Lifecycle-Aware Reconstruction — Rencana Implementasi & Audit Kelayakan
+
+**Tanggal:** 2026-09-25
+**Status:** Terobosan dicatat; rencana siap dieksekusi — Tahap 0 belum boleh dilewati
+**Pendamping:** `docs/COLLINS_DIAGNOSIS.md`, `docs/COLLINS_REMEDIATION.md`,
+`stdir-v3/docs/07-CATATAN-INTEGRASI.md` §9r–§9u
+
+**Tesis.** Masalah utama bukan "mata" browser gagal melihat, melainkan **hilangnya
+makna lifecycle media saat observasi diterjemahkan dari trace → STDIR → React/CSS**.
+Perbaikan CSS P0 yang sekarang ada di working tree adalah mitigasi; target
+sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
+
+---
+
+## 0. Verdict kelayakan (ringkas)
+
+| Tahap | Isi | Verdict |
+|---|---|---|
+| 0 | Bekukan baseline | **BISA — 2 prasyarat administratif belum terpenuhi** (lihat §3.0) |
+| 1 | Media evidence packet | **BISA** — 70% bahan sudah terekam; phase hanya perlu diberi nama eksplisit |
+| 2 | Fixture media minimal | **BISA** — tidak ada blocker; 6 halaman HTML + 1 runner |
+| 3 | Canonical media graph | **BISA** — `media-coalesce.ts` tinggal dinaikkan perannya |
+| 4 | STDIR lifecycle fields | **BISA** — pola penambahan field + sinkron schema sudah mapan |
+| 5 | Generator host/layer | **BISA** — patch P0 menjadi kasus khusus dari aturan umum |
+| 6 | Validasi lifecycle | **BISA** — mesin violation v3 sudah ada; metrik baru = diagnostic dulu |
+| 7 | Generalisasi | **BISA** — kohor 103 situs (`runs/bench2`) + `run_cohort.py` tersedia |
+
+**Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
+
+1. **Dua probe, satu kontrak.** Referensi direkam ekstensi Chrome
+   (`stdir-v3/extension/content/01-sensor.js`), kandidat direkam Playwright
+   (`src/probe/`). Setiap field lifecycle harus dicerminkan di kedua arm —
+   pola ini sudah tertulis di kepala `src/probe/protocol.ts`
+   ("ubah keduanya bersamaan").
+2. **Readiness protocol bisa vakum.** `runs/site/wearecollins/meta.json` mencatat
+   `media: {waited: true, videos: 0, images: 1}` — waiting berjalan **sebelum**
+   pemutar mux ter-hidrasi, jadi "media siap" tidak pernah benar-benar diuji
+   untuk shadow player. Ini bukan bug fatal, tetapi bukti langsung bahwa
+   lifecycle belum menjadi dimensi observasi.
+3. **Jangan langsung memasukkan metrik lifecycle ke skor gate.** Usulan
+   pengguna benar: diagnostic channel dulu; promosi ke gate hanya setelah lulus
+   di ≥2 situs non-COLLINS tanpa regresi.
+
+---
+
+## 1. Bukti baseline kuantitatif (dari artefak yang ada)
+
+Referensi segar (commit `8370a65`): `runs/site/wearecollins/` — status `done`,
+314 frame (227 FRAME + 87 HFRAME), `dropped=0`, konteks **VALID 10/10**,
+viewport 1911×988, layoutWidth 1896, DPR 1, font Graphik + Portrait Text.
+
+Trace bridged terbaru: `runs/demo/wearecollins-v3/trace-v3.json` — 308 elemen,
+21 node media, 12 di antaranya terkait mux, 1 scroller horizontal
+(`sw=4053`, `cw=1911`, `scrollLeft max 2142`).
+
+**Offset transient masih hidup di dalam trace** (konfirmasi persis angka di
+laporan investigasi):
+
+| Node | Peran | Rect (x, y, w, h) | Δ terhadap host |
+|---|---|---|---|
+| `q0.1.0.0.1.0.1.0.0.0` | poster img (light DOM) | `[345, 903, 1206, 678]` | Δx **+11**, Δy **−84** |
+| `q0.1.0.0.1.0.1.0.0.0#1` | mux-player (host) | `[334, 987, 1229, 691]` | — |
+| `...0#1s.1.0` | mux-video (shadow, `atomic=1`) | `[334, 987, 1229, 691]` | 0 |
+| `...0#1s.1.1.0` | media-poster-image (shadow) | `[334, 987, 1229, 691]` | 0 |
+| `...0#1s.1.1.0s.1` | img poster (shadow) | `[334, 987, 1229, 691]` | 0 |
+
+Pola yang sama muncul di kartu shelf mux (`y≈3242` vs `y≈3243`). Artinya:
+**dua keadaan media (pra-settle dan settled) masih hadir bersamaan di trace**;
+`media-coalesce.ts` baru menggabungkannya di hilir. Kontrak "1 kotak media =
+1 simpul kanonik" belum berlaku di titik observasi — persis akar yang
+dirumuskan.
+
+Catatan tambahan: `metadata.media` di trace bridged **null**, sedangkan
+`meta.json` hanya menyimpan agregat lingkungan. Tidak ada satu pun tempat di
+pipeline yang menyimpan *per-node* phase, host, atau relasi poster↔content.
+
+**Status P0 di working tree** (`git diff --stat`: 16 file, +471/−48) sudah
+memuat:
+
+- `react-generator.ts` — `isMuxPlayerNode()` snap `top/left → 0`,
+  `videoPoster()` fallback poster + warna gelap, `data-media-layer` pada wrapper;
+- `gsap-builder.ts` — track `x`/`y` untuk `data-media-layer` **dilewati**;
+- `build-stdir.ts` — `suppressColor` untuk media, `fontFamily` terukur,
+  `scrollExtent`;
+- `legacy_bridge.py` — buang `color` warisan pada media host, inventaris
+  scroller H-pass;
+- `v3-adapter.ts` — `measuredPaintedColor()`.
+
+Ini berarti **Baseline "raw media nodes + current generator" (pra-P0) sudah
+tidak sama dengan working tree sekarang**. Rekonsiliasi varian ablasi ada di §4.
+
+---
+
+## 2. Yang sudah ada vs yang hilang (gap analysis)
+
+| Kapabilitas | Sudah ada | Lokasi | Yang masih hilang |
+|---|---|---|---|
+| Atomic media boundary | ✅ | `01-sensor.js` `atomicMediaHost`/`mediaMeta` (L68–99) | phase, relasi host→layer |
+| Metadata media (src/poster/objectFit) | ✅ | `src/probe/types.ts` L108–115 | `mediaHost`, `readyState`, `networkState`, `isShadowInternal` eksplisit |
+| Coalescing media (IoU ≥ 0.6) | ✅ | `src/dsl/media-coalesce.ts` | output graf, bukan sekadar `droppedIds` |
+| Deteksi shadow internal | ✅ | `isShadowNodeId()` | peran semantik (`poster`/`content`/`internal`) |
+| Clip reveal channel | ✅ | `build-stdir.ts`, `legacy_bridge.py` | — |
+| Kinetics sanitasi track ke node mati | ✅ | `build-stdir.ts` | aturan host-owned motion eksplisit |
+| Violation media collision | ✅ | `metrics-v3.ts` (L470–536, L1340) | HCError, motion coupling, fallback exposure |
+| Readiness protocol | ⚠️ vakum utk shadow | `protocol.ts`, `01-sensor.js` L231–251 | observer lifecycle, bukan snapshot tunggal |
+| Fixture media minimal | ❌ | — | 6 fixture + ground truth |
+| Per-node phase di trace | ❌ | — | `loading/ready/timeout/error` |
+| Tipe canonical media | ❌ | — | host/poster/content/internal |
+| Field lifecycle di STDIR | ❌ | `STDIRVisual` L66–70 hanya `src/mediaType/poster` | `mediaHost`, `mediaLifecycle`, `readyRule` |
+| Host/layer di generator | ⚠️ khusus mux | `react-generator.ts` | struktur umum `[data-media-host] > poster + content` |
+| Motion host-owned | ⚠️ skip x/y | `gsap-builder.ts` | pemetaan layer→host, bukan skip |
+| Baseline eval v3 utk referensi baru | ❌ | `runs/eval/wearecollins-v3/report.json` masih v2 (24 Sep) | report-v3 PASS |
+
+---
+
+## 3. Rencana per tahap
+
+### Tahap 0 — Bekukan baseline
+
+**Tujuan.** Baseline reproducible sebelum satu baris perubahan berikutnya.
+
+**Langkah.**
+1. Commit/perlakukan P0 yang ada di working tree sebagai **bagian dari
+   baseline** (jangan campur dengan perubahan lifecycle nanti). Kalau ragu,
+   simpan diff-nya: `git diff > /tmp/opencode/p0.diff`.
+2. Rekam baseline 2× untuk uji reproduksibilitas:
+   ```bash
+   # rekam referensi (32 dtk/run) — pola §9u
+   python3 stdir-v3/pipeline/run_site.py --site wearecollins --out runs/site
+   # bandingkan Δrep terhadap ambang 0.04523
+   ```
+3. Regenerasi rantai penuh untuk referensi segar dan **simpan report-v3 pertama**:
+   ```bash
+   python3 stdir-v3/pipeline/legacy_bridge.py runs/site/wearecollins/trace-v3.jsonl \
+     -o runs/demo/wearecollins-v3/trace.json --meta runs/site/wearecollins/meta.json
+   npx tsx src/dsl/run.ts --trace runs/demo/wearecollins-v3/trace.json \
+     --out runs/demo/wearecollins-v3/stdir.json
+   npx tsx src/compiler/run.ts --spec runs/demo/wearecollins-v3/stdir.json \
+     --out src/generated/wearecollins-v3
+   EVAL_OUT_DIR=runs/eval-v3 npx tsx src/eval/run.ts --variants wearecollins-v3
+   ```
+4. Tulis manifest baseline ke `runs/baseline-2026-09-25/manifest.json`:
+   commit hash, `git diff` hash, env meta, report-v3, screenshots 0/400/1000,
+   trace bridged + stdir + component path.
+
+**Kriteria selesai.** Dua rekaman baseline berturut-turut berbeda ≤ toleransi
+rep; report-v3 tersimpan dengan verdict + diagnosis; manifest lengkap.
+
+**Verdict: BISA — dengan 2 prasyarat.** (a) P0 harus di-commit/dibekukan lebih
+dulu; (b) report-v3 untuk referensi segar belum ada dan harus dibuat sekarang,
+bukan setelah perubahan lifecycle.
+
+**Risiko.** `runs/site/wearecollins/trace-v3.jsonl` (42 MB) di-ignore git —
+regenerable 32 dtk, jadi baseline yang diarsipkan adalah trace bridged (4 MB) +
+meta + report, bukan raw.
+
+---
+
+### Tahap 1 — Media evidence packet (diagnostik, tanpa perubahan visual)
+
+**Tujuan.** Setiap node media punya phase, peran, dan host candidate; nol node
+tanpa klasifikasi.
+
+**Langkah.**
+1. Definisikan tipe `MediaObservation` (usulan pengguna, disesuaikan dengan
+   field yang sudah ada) di `src/probe/types.ts` — sebagai **turunan**, bukan
+   pengganti `CompactElement`.
+2. Klasifikasi fase di dua tempat:
+   - **Sensor ekstensi** (`01-sensor.js`): tambahkan `MutationObserver`/
+     re-cek ringan saat SCAN untuk membedakan pemutar yang belum ter-hidrasi
+     (`videos: 0` → catat `phase: 'unmounted' | 'loading'`), plus snapshot
+     `readyState`/`networkState` saat frame pertama.
+   - **Playwright** (`src/probe/extractor.ts` + `protocol.ts`): cermin yang sama
+     (komentar kontrak sudah ada di kepala `protocol.ts`).
+3. Petakan peran di bridge (`legacy_bridge.py`): tandai `mediaHost`,
+   `isShadowInternal`, `posterRef`, `contentRef` berdasarkan `atomic`,
+   `shadow`, dan `carriesVideo` — supaya hilir tidak menebak dari pola id.
+4. Tulis laporan diagnostik `runs/demo/wearecollins-v3/media-evidence.json`
+   (skrip baru `stdir-v3/scripts/media_evidence.py`, pola `evidence_collins.py`).
+
+**Output yang diharapkan (COLLINS).**
+```
+logical media: hero
+  host:    q0.1.0.0.1.0.1.0.0.0#1        phase=ready   rect=[334,987,1229,691]
+  poster:  q0.1.0.0.1.0.1.0.0.0          phase=loading rect=[345,903,1206,678]
+  content: ...#1s.1.0 (mux-video)       phase=ready   rect=[334,987,1229,691]
+  shadow:  ...#1s.1.1.0, ...#1s.1.1.0s.1   role=internal
+```
+
+**Kriteria selesai.** 100% node media punya phase + peran; tidak ada node media
+tanpa host candidate; tidak ada perubahan visual/kinetik pada halaman generated
+(tahap ini murni observasi).
+
+**Verdict: BISA.** Bukti pendukung: 21 node media sudah membawa `atomic`,
+`shadow`, `src`, `poster`, `objectFit`; yang kurang hanya penamaan eksplisit.
+
+**Risiko.** Menambah snapshot pra-ready berpotensi mengganggu determinisme
+time-freeze. Mitigasi: ambil phase **sekali di SCAN**, bukan per frame; jangan
+ubah urutan frame.
+
+---
+
+### Tahap 2 — Fixture media minimal
+
+**Tujuan.** Memisahkan akar di probe vs bridge vs STDIR vs generator vs runtime
+tanpa selalu menguji situs kompleks.
+
+**Langkah.**
+1. Buat `fixtures/media/` berisi 6 halaman HTML mandiri dengan
+   `data-testid` dan **ground truth tertulis** di `fixtures/media/GROUND_TRUTH.md`:
+   | # | Fixture | Kasus |
+   |---|---|---|
+   | 1 | `native-video.html` | `<video>` polos, autoplay muted loop |
+   | 2 | `poster-video.html` | poster + video, poster terekam pra-settle |
+   | 3 | `mux-like.html` | custom element ber-shadow, poster + video di dalam shadow |
+   | 4 | `shadow-widget.html` | web component shadow, konten bukan media (kontrol negatif) |
+   | 5 | `late-ready.html` | video baru `src` setelah 800 ms (lifecycle loading→ready) |
+   | 6 | `error-poster.html` | `src` 404 + poster valid (fallback) |
+2. Runner: `scripts/media-fixture-probe.mjs` (Playwright, pola
+   `stdir-v3/scripts/mux_probe.cjs`) — probe rect/phase per fixture, output
+   `runs/fixtures/<name>/observation.json`, lalu bandingkan ke ground truth.
+3. Jalankan juga rantai penuh (bridge → build → compile → eval) untuk fixture
+   1–3; fixture 4–6 cukup sampai evidence packet (belum perlu generate).
+
+**Ground truth contoh** (fixture 2):
+```
+hostRect    = [0, 0, 1200, 680]
+posterRect  = [0, 0, 1200, 680]      # pra-settle boleh berbeda; settled harus sama
+contentRect = [0, 0, 1200, 680]      # ready
+shadowInternals = non-primary
+```
+
+**Kriteria selesai.** Setiap fixture menjawab: stage mana yang kehilangan
+informasi? (probe → bridge → STDIR → generator → runtime).
+
+**Verdict: BISA.** Tidak ada dependensi jaringan eksternal; semua file lokal.
+
+---
+
+### Tahap 3 — Canonical media graph
+
+**Tujuan.** Satu simpul kanonik per kotak media, dengan peran eksplisit.
+
+**Langkah.**
+1. Modul baru `src/dsl/media-canonical.ts` (murni seperti `media-coalesce.ts`):
+   ```ts
+   export interface CanonicalMedia {
+     id: string;                 // simpul host
+     hostId: string;
+     kind: 'image' | 'video' | 'mux-player' | 'canvas';
+     poster?: { src: string; rect?: Box };
+     content?: { src?: string; rect?: Box; mediaType: 'image' | 'video' };
+     lifecycle: {
+       initial: 'poster' | 'content' | 'fallback';
+       ready:   'content' | 'poster' | 'fallback';
+       timeout: 'poster' | 'fallback';
+       error:   'poster' | 'fallback';
+     };
+     geometryRule: 'fill-host' | 'preserve-inset';
+     shadowInternalIds: string[];
+   }
+   ```
+2. `buildCanonicalMediaGraph(elements)` = pemanfaatan ulang
+   `coalesceMediaClusters()` + klasifikasi peran dari Tahap 1
+   (`mediaHost`, `isShadowInternal`, `posterRef`, `contentRef`), **bukan**
+   heuristik baru.
+3. Konsumen: `build-stdir.ts` memakai graf ini untuk memilih simpul yang
+   dirender (host) dan menandai anak-anaknya; `v3-adapter.ts` memakai graf yang
+   sama untuk sisi referensi (kontrak simetris — sudah jadi pola di
+   `media-coalesce.ts`).
+4. Aturan keras: **host menentukan posisi & clip; poster/content hanya paint
+   layer; shadow internal tidak pernah menentukan layout final.**
+
+**Kriteria selesai.** Untuk COLLINS, jumlah simpul media kanonik = jumlah kotak
+media visual (perkiraan: hero 1 + kartu shelf 6 + section images N); nol node
+transien lolos ke STDIR; offset 84 px tidak lagi direpresentasikan sebagai dua
+posisi.
+
+**Verdict: BISA.** `media-coalesce.ts` sudah melakukan 90% pekerjaan
+pengelompokan; `build-stdir.ts` sudah memanggilnya; tinggal mengangkat
+"drop" menjadi "graf berperan".
+
+---
+
+### Tahap 4 — STDIR lifecycle-aware
+
+**Tujuan.** Skema dapat mengekspresikan lifecycle secara eksplisit.
+
+**Langkah.**
+1. `src/dsl/types.ts` → `STDIRVisual`:
+   ```ts
+   mediaHost?: boolean;
+   mediaLifecycle?: {
+     initial: 'poster' | 'content' | 'fallback';
+     ready: 'content' | 'poster' | 'fallback';
+     readyRule: 'fill-host';
+     fallbackColor?: string;
+   };
+   ```
+   (`src`, `mediaType`, `poster` sudah ada di L66–70.)
+2. `src/dsl/schema.json` — tambah field opsional; jaga `additionalProperties`
+   tetap seperti sekarang; jalankan `npx tsx scripts/validate-specs.ts`.
+3. `src/dsl/build-stdir.ts` — emisi field dari graf kanonik; `fallbackColor`
+   dari `bg` host hanya bila berbeda dari ground (pola `suppressColor` yang
+   sudah ada).
+4. Field lama tetap dipertahankan (backward-compatible): spec lama tanpa
+   lifecycle harus tetap valid dan tetap render.
+
+**Kriteria selesai.** `schema VALID` untuk spec baru & lama; spec COLLINS
+memuat `mediaHost` + `mediaLifecycle` untuk hero dan kartu shelf; unit test
+baru di `src/dsl/build-stdir.test.ts` mengunci bentuk field.
+
+**Verdict: BISA.** Pola penambahan field + sinkron schema + test sudah
+dilakukan berkali-kali (`scrollExtent`, `fontFamily`, `suppressColor`,
+`clipPath`).
+
+---
+
+### Tahap 5 — Generator host & layer
+
+**Tujuan.** Struktur yang diminta pengguna menjadi aturan umum:
+```
+<div data-media-host>
+  <img data-media-poster />
+  <video data-media-content />
+</div>
+```
+**Aturan layout:** host `relative overflow-hidden`; poster & content
+`absolute inset-0 w-full h-full object-cover` (object-fit dari trace).
+**Aturan motion:** GSAP hanya pada host; transform wrapper shadow transien
+tidak pernah diterapkan.
+
+**Langkah.**
+1. `src/compiler/react-generator.ts`: emisi host/layer bila
+   `visual.mediaHost` + `mediaLifecycle` ada. Patch P0 (`isMuxPlayerNode`
+   snap `top/left 0`, `videoPoster`) menjadi **fallback** untuk spec lama
+   (tanpa lifecycle), bukan jalur utama.
+2. Peta `layerToHost: Map<string, string>` dari graf kanonik; diteruskan ke
+   builder runtime.
+3. `src/compiler/gsap-builder.ts`: ganti "skip x/y untuk `data-media-layer`"
+   menjadi "retarget track layer → host" (opacity/color tetap di layer bila
+   memang miliknya). Ini hipotesis H3.
+4. Unit test: struktur JSX host/layer, tidak ada node media ganda, motion
+   tidak diterapkan ke internal.
+
+**Kriteria selesai.** Di browser, `videoRect ≈ hostRect` untuk semua media di
+semua state scroll; GSAP timeline tidak memuat target ber-id shadow yang
+terbuang; 0 error konsol.
+
+**Verdict: BISA — dengan catatan.** Mode *measured* membuat tiap node
+`absolute left-0 top-0` dengan rect terukur; layer harus **mengalahkan**
+posisi terukur itu (`inset: 0`) tanpa mengubah posisi host. Interaksi ini harus
+diuji di fixture 2 & 3 lebih dulu (Tahap 2) sebelum COLLINS. Inilah alasan
+Tahap 2 tidak boleh dilewati.
+
+---
+
+### Tahap 6 — Validasi lifecycle
+
+**Tujuan.** Gejala tidak bisa lagi lolos tanpa terdeteksi.
+
+**Metrik (diagnostic channel dulu):**
+```
+HCError      = max(|Δhost.x|, |Δhost.y|, |Δhost.w|, |Δhost.h|)   # host vs content
+MotionError  = mean(|Δhost.x − Δcontent.x| + |Δhost.y − Δcontent.y|)  # antar-frame
+Fallback     = durasi/eksposur fallback abu + apakah poster tetap ada saat error
+Collision    = sudah ada: COMPOUND_MEDIA_COLLISION
+```
+Usulan nama violation (konsisten dengan gaya yang ada):
+`MEDIA_HOST_MISALIGNMENT`, `MEDIA_MOTION_DECOUPLING`,
+`MEDIA_FALLBACK_EXPOSURE`, `MEDIA_PHASE_CONFLATION`.
+
+**Langkah.**
+1. `src/eval/metrics-v3.ts` + `v3-adapter.ts`: hitung 4 kanal di atas per
+   logical media (dari graf kanonik kedua arm); masukkan ke report sebagai
+   `mediaDiagnostics` — **belum** ke `score`/`verdict`.
+2. `src/eval/metrics-v3.test.ts`: test sintetis (host=content → 0; offset 84 px
+   → violation; motion berbeda → coupling error).
+3. Setelah fixture + COLLINS lulus: promosikan `MEDIA_HOST_MISALIGNMENT` dan
+   `COMPOUND_MEDIA_COLLISION` sebagai HIGH (memblokir PASS) — mekanisme verdict
+   anti-regresi sudah ada; kanal lain tetap diagnostic sampai ada 2 situs
+   non-COLLINS.
+
+**Kriteria selesai.** Baseline pra-perbaikan **terdeteksi** (metrik menyala),
+pasca-perbaikan **senyap**, tanpa menaikkan false positive di situs tanpa media.
+
+**Verdict: BISA.** Integrasi violation v3 sudah mapan; yang baru hanya
+perhitungan.
+
+---
+
+### Tahap 7 — Evaluasi generalisasi
+
+**Langkah.**
+1. Pilih kohor media dari `runs/bench2` (103 situs): skrip seleksi
+   `scripts/select-media-cohort.mjs` (cari `video`/`mux`/`shadow` di trace).
+   Target: 2 native video, 2 custom media, 1 shadow DOM, 1 image-heavy,
+   1 scroll-animation, 1 static (kontrol negatif).
+2. Urutan: fixture → COLLINS → native video → custom media → shadow → held-out.
+3. Aturan penerimaan (ditetapkan sebelum evaluasi):
+   - perbaikan COLLINS tetap bekerja; verdict v3 PASS tidak regresi;
+   - semantic coverage tidak turun; missing primary nodes tidak naik;
+   - overflow tidak naik;
+   - `HCError ≤ 2 px` (DPR 1, keadaan settled);
+   - `MotionError ≤ noise floor` yang diukur dari 2× baseline catch
+     (usulan awal ≤ 1 px mean; diperketat bila noise floor lebih rendah);
+   - nol `COMPOUND_MEDIA_COLLISION`.
+
+**Verdict: BISA.** Biaya ± 2–3 menit/situs (rekam 32 dtk + rantai penuh);
+kohor dan runner tersedia.
+
+---
+
+## 4. Rekonsiliasi varian ablasi A–F dengan P0 yang sudah ada
+
+Rencana awal mendefinisikan `Baseline: raw media nodes + current generator`,
+lalu varian A (hapus x/y transient), C (poster fallback). **Kenyataan repo:**
+A dan C sudah ada di working tree (bagian P0). Maka ablasi harus dijalankan
+dengan definisi yang dapat direproduksi:
+
+| Arm | Isi | Cara reproduksi |
+|---|---|---|
+| **B0 — baseline mentah** | sebelum P0 | `git worktree add /tmp/opencode/baseline 8370a65` |
+| **B1 — baseline P0** | working tree sekarang (beku Tahap 0) | commit baseline |
+| **A** | B1 tanpa snap `top/left 0` | flag build/compile |
+| **B** | paksa layer `inset: 0` | flag generator |
+| **C** | tambah poster fallback (sudah di B1) | — (terukur oleh B0 vs B1) |
+| **D** | canonical media graph (Tahap 3–4) | spec ber-lifecycle |
+| **E** | lifecycle loading/ready (Tahap 1) | trace ber-phase |
+| **F** | D+E+B+host-owned motion (Tahap 5) | spec kanonik + generator baru |
+
+Prinsip: **setiap arm menghasilkan `stdir.json` + `GeneratedPage.tsx` yang
+berbeda** — evaluator membandingkan semua ke referensi yang sama. Tidak perlu
+mengubah kode saat evaluasi; cukup variasi artefak. Ini menjaga eksperimen
+deterministik dan menghindari risiko "mengubah probe, bridge, generator, dan
+evaluator sekaligus" yang diperingatkan pengguna.
+
+**Verdict: BISA.** Biaya waktu: 8 arm × (build+compile+probe+eval) ≈ 30–40
+menit; dapat dibatasi ke arm kunci (B0, B1, D, F) untuk iterasi pertama.
+
+---
+
+## 5. Kriteria konfirmasi akar masalah (dari usulan, dipertahankan utuh)
+
+1. Gejala dapat direproduksi pada baseline. → B0/B1 + fixture 2 `poster-video`.
+2. Masalah dapat diisolasi via fixture minimal. → `fixtures/media/` Tahap 2.
+3. Intervensi pada canonicalization menghilangkan gejala. → arm D.
+4. Intervensi tidak memerlukan offset khusus COLLINS. → arm D/F tidak memuat
+   `#1`, `mux`, atau koordinat 84 px hardcoded.
+5. Berlaku di ≥1 situs lain. → Tahap 7, minimal 1 native video + 1 custom media.
+6. Metrik lifecycle mendeteksi otomatis. → Tahap 6 (baseline menyala, perbaikan
+   senyap).
+7. Gate v3 lama tetap lulus. → verdict PASS + diagnosis 0 + 8 suite test.
+
+Jika hanya 1–3: **local bug fix**. Jika 1–7: **general method improvement**.
+
+---
+
+## 6. Urutan eksekusi & dependency
+
+```
+Tahap 0 (freeze) ──► Tahap 1 (evidence) ──► Tahap 2 (fixture)
+                                              │
+                                              ▼
+                        Tahap 3 (canonical graph) ──► Tahap 4 (STDIR)
+                                              │
+                                              ▼
+                        Tahap 5 (generator host/layer) ──► Tahap 6 (validasi)
+                                              │
+                                              ▼
+                        Tahap 7 (generalisasi) ──► klaim kontribusi riset
+```
+
+Tahap 1 dan 2 dapat berjalan paralel. Tahap 3 tidak boleh mulai sebelum fixture
+2 & 3 memberi jawaban "stage mana yang kehilangan informasi".
+
+**Kontribusi riset yang akan diklaim (setelah tinjauan pustaka):**
+(1) lifecycle-aware browser observation, (2) canonical media graph,
+(3) host-owned motion reconstruction, (4) phase-aware fidelity evaluation —
+semuanya harus menunggu bukti Tahap 6–7, bukan diklaim dari perbaikan COLLINS
+semata.
+
+---
+
+## 7. Di luar scope (sengaja)
+
+WebGL/canvas rendering, konten terpersonalisasi, animasi acak, dan playback
+stream HLS sebagai *gate* — observability-nya berbeda dan harus menjadi
+penelitian terpisah. Untuk stream: gunakan poster + geometri sebagai objek
+evaluasi; status `readyState` hanya diagnostik.
+
+---
+
+## Lampiran — perintah kunci
+
+```bash
+# Test suite (kontrak regresi)
+npm test && npm run typecheck
+
+# Rantai COLLINS penuh
+python3 stdir-v3/pipeline/legacy_bridge.py runs/site/wearecollins/trace-v3.jsonl \
+  -o runs/demo/wearecollins-v3/trace.json --meta runs/site/wearecollins/meta.json
+npx tsx src/dsl/run.ts --trace runs/demo/wearecollins-v3/trace.json \
+  --out runs/demo/wearecollins-v3/stdir.json
+npx tsx src/compiler/run.ts --spec runs/demo/wearecollins-v3/stdir.json \
+  --out src/generated/wearecollins-v3
+EVAL_OUT_DIR=runs/eval-v3 npx tsx src/eval/run.ts --variants wearecollins-v3
+
+# Bridge selftest
+python3 stdir-v3/pipeline/legacy_bridge.py --selftest
+```

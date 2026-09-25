@@ -894,3 +894,32 @@ colorScheme light, reducedMotion, protokol font (Graphik + Portrait Text) & medi
 menghasilkan **status VALID — 10/10 field match** (`/tmp/opencode/ctx-verify3.ts`).
 Artefak: `runs/demo/wearecollins-v3/trace-v3.json` (bridged, 4,1 MB) +
 `runs/site/wearecollins/meta.json`; raw jsonl 42 MB di-ignore (regenerable, 32 detik).
+
+### 9v. Terobosan: akar masalah media = lifecycle representation, bukan CSS (2026-09-25)
+
+**Tesis baru (naik dari mitigasi P0 menjadi model umum).** Masalah utama bukan
+"mata" browser gagal melihat, melainkan **hilangnya makna lifecycle media saat
+observasi diterjemahkan trace → STDIR → React/CSS**. Perbaikan CSS P0 adalah
+mitigasi; target riset = **media lifecycle-aware reconstruction**
+(loading/ready/timeout/error × host/poster/content/shadow-internal ×
+host-owned motion).
+
+**Bukti offset masih in-data pada trace segar** (`trace-v3.json`, 308 elemen,
+21 media, 12 terkait mux): poster light-DOM `q0.1.0.0.1.0.1.0.0.0`
+`[345,903,1206,678]` vs host mux-player `...#1` `[334,987,1229,691]` →
+**Δx 11 px, Δy 84 px**, dengan shadow internals (`...s.1.0`, `...s.1.1.0`,
+`...s.1.1.0s.1`) semua di rect host. Dua keadaan media hadir bersamaan di
+trace; `media-coalesce.ts` baru menggabungkannya di hilir. Bonus temuan:
+`meta.json` mencatat `media: {waited: true, videos: 0}` — readiness protocol
+**vakum** karena berjalan sebelum pemutar mux ter-hidrasi.
+
+**Audit kelayakan lengkap** → `docs/MEDIA_LIFECYCLE_PLAN.md` (Tahap 0–7,
+verdict per tahap, rekonsiliasi ablasi P0–F, kriteria konfirmasi 1–7, kohor
+generalisasi `runs/bench2` 103 situs). Verdict ringkas: **semua tahap BISA**,
+dengan 2 prasyarat baseline (commit P0 + report-v3 referensi segar) dan 3
+catatan arsitektur (paritas dua probe; readiness vakum; metrik lifecycle =
+diagnostic dulu, jangan langsung gate).
+
+**Kontribusi riset berpotensi** (belum boleh diklaim sebelum tinjauan pustaka +
+Tahap 6–7): lifecycle-aware browser observation, canonical media graph,
+host-owned motion reconstruction, phase-aware fidelity evaluation.
