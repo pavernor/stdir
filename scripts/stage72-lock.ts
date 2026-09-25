@@ -39,8 +39,11 @@ const HASHED = [
   'stdir-v3/pipeline/legacy_bridge.py',
   'scripts/stage72-calibrate.ts',
   'scripts/stage72-heldout.ts',
+  'scripts/stage72-motion-mutation.ts',
+  'scripts/stage72-motion-mutation.test.ts',
   'scripts/stage72-lock.ts',
   'scripts/stage72-replay-check.py',
+  'scripts/stage74-dev-rerecord.sh',
   'package.json',
   'package-lock.json',
 ];

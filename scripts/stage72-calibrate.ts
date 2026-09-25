@@ -17,6 +17,7 @@ import { buildCanonicalMediaGraph } from '../src/dsl/media-canonical.js';
 import { buildMediaChannelInput } from '../src/eval/v3-adapter.js';
 import { evaluateMediaChannel } from '../src/eval/metrics-v3.js';
 import type { CompactElement, ProbeOutput } from '../src/probe/types.js';
+import { assessMotionMutation, injectIndependentMotion, type MotionMutationEvidence } from './stage72-motion-mutation.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -83,10 +84,23 @@ function runSource(source: (typeof SOURCES)[number], mutateForReal = true) {
   const videoMedia = graph.media.filter((media) => media.lifecycle);
   const entries = buildMediaChannelInput(ref, cand.elements).entries;
   const baseline = evaluate(ref, cand.elements);
-  const results: Array<{ code: string; channel: Channel; expected: 'FIRE' | 'SILENT' | 'UNMEASURED'; observed: Observation; detail: string }> = [];
+  const results: Array<{
+    code: string;
+    channel: Channel;
+    expected: 'FIRE' | 'SILENT' | 'UNMEASURED';
+    observed: Observation;
+    detail: string;
+    mutation?: MotionMutationEvidence;
+  }> = [];
 
-  const push = (code: string, channel: Channel, expected: 'FIRE' | 'SILENT' | 'UNMEASURED', observed: Observation, detail = '') =>
-    results.push({ code, channel, expected, observed, detail });
+  const push = (
+    code: string,
+    channel: Channel,
+    expected: 'FIRE' | 'SILENT' | 'UNMEASURED',
+    observed: Observation,
+    detail = '',
+    mutation?: MotionMutationEvidence,
+  ) => results.push({ code, channel, expected, observed, detail, ...(mutation ? { mutation } : {}) });
 
   // C0 control
   {
@@ -172,37 +186,22 @@ function runSource(source: (typeof SOURCES)[number], mutateForReal = true) {
       push('M5a', 'MEDIA_MOTION_DECOUPLING', 'FIRE', 'N/A', 'no content pair');
     } else {
       const hostId = target.hostId;
-      const contentEl = cand.elements.find((element) => element.id === target.contentId);
-      const hostEl = cand.elements.find((element) => element.id === hostId);
-      const addIndependentMotion = (gain: number) => withMutation(cand.elements, (replace, byId) => {
-        const content = byId.get(target.contentId!);
-        if (!content) return;
-        // Bangun states sekali: gerak independen ditambahkan pada lm yang ada,
-        // atau dibuat linear pada rentang progress bila lm belum terekam.
-        const states = content.states;
-        const mutatedStates = states.length >= 2
-          ? (() => {
-              const first = states[0]!.s;
-              const last = states[states.length - 1]!.s;
-              const span = last - first || 1;
-              return states.map((state) => ({
-                ...state,
-                lm: [
-                  state.lm?.[0] ?? 0,
-                  (state.lm?.[1] ?? 0) + gain * ((state.s - first) / span),
-                ] as [number, number],
-              }));
-            })()
-          : [
-              { s: 0, y: 0, v: 1 as const, lm: [0, 0] as [number, number] },
-              { s: 1, y: 0, v: 1 as const, lm: [0, gain] as [number, number] },
-            ];
-        replace(target.contentId!, { states: mutatedStates });
-        void hostEl;
-      });
-      const decoupled = addIndependentMotion(60);
+      // M5a guard: the registered stimulus is only a case-benar when the
+      // target exists exactly once and its serialized trajectory changes.
+      // Otherwise it is UNMEASURED, never a sensitivity miss.
+      const attempt = injectIndependentMotion(cand.elements, target.contentId, 60);
+      const decoupled = attempt.elements;
       const decoupledEval = evaluate(ref, decoupled);
-      push('M5a', 'MEDIA_MOTION_DECOUPLING', 'FIRE', classify('MEDIA_MOTION_DECOUPLING', decoupledEval.fired, motionUnmeasured(decoupledEval.result, hostId)), 'content +60px independent motion');
+      const decoupledEntry = buildMediaChannelInput(ref, decoupled).entries.find((entry) => entry.hostId === hostId);
+      const m5a = assessMotionMutation(target, decoupledEntry, attempt, decoupledEval.result.violations, 60);
+      push(
+        'M5a',
+        'MEDIA_MOTION_DECOUPLING',
+        'FIRE',
+        m5a.observed,
+        'content +60px independent motion',
+        m5a.evidence,
+      );
 
       const constant = withMutation(cand.elements, (replace, byId) => {
         const content = byId.get(target.contentId!);
@@ -271,9 +270,10 @@ function main() {
       run.results.filter((result) => result.channel === channel && result.observed !== 'N/A'),
     );
     const injected = relevant.filter((result) => result.expected === 'FIRE');
+    const applied = injected.filter((result) => result.observed !== 'UNMEASURED' && result.mutation?.applied !== false);
     const controls = relevant.filter((result) => result.expected === 'SILENT');
-    const detected = injected.filter((result) => result.observed === 'FIRE').length;
-    const missed = injected.length - detected;
+    const detected = applied.filter((result) => result.observed === 'FIRE').length;
+    const missed = applied.filter((result) => result.observed === 'SILENT').length;
     const falsePositives = controls.filter((result) => result.observed === 'FIRE');
     const unmeasured = relevant.filter((result) => result.observed === 'UNMEASURED');
     const na = runs.flatMap((run) => run.results).filter((result) => result.channel === channel && result.observed === 'N/A').length;
@@ -289,7 +289,9 @@ function main() {
       falsePositives: falsePositives.length,
       unmeasured: unmeasured.length,
       notApplicable: na,
-      sensitivity: injected.length ? Math.round((detected / injected.length) * 1000) / 1000 : null,
+      applied: applied.length,
+      mutationUnmeasured: injected.length - applied.length,
+      sensitivity: applied.length ? Math.round((detected / applied.length) * 1000) / 1000 : null,
       falsePositiveRate: controls.length ? Math.round((falsePositives.length / controls.length) * 1000) / 1000 : null,
       coveragePass,
       falsePositiveDetails: falsePositives.map((result) => `${result.code}@${result.detail}`),
@@ -302,6 +304,7 @@ function main() {
     const sensitivityOk = stats.sensitivity !== null && stats.sensitivity >= 0.9;
     const specificityOk = stats.falsePositives === 0;
     const coverageOk = stats.coveragePass === true;
+    const mutationApplicationOk = stats.mutationUnmeasured === 0;
     let decision = 'RETAIN_DIAGNOSTIC';
     let reason = '';
     if (high) {
@@ -310,6 +313,9 @@ function main() {
     } else if (!coverageOk) {
       decision = 'BLOCKED_UNMEASURED';
       reason = 'coverage below pre-registered minimum (0.8 motion / 1.0 hc) on canonical dev sources';
+    } else if (!mutationApplicationOk) {
+      decision = 'BLOCKED_UNMEASURED';
+      reason = `${stats.mutationUnmeasured} FIRE mutation case(s) were not applied; excluded from sensitivity`;
     } else if (sensitivityOk && specificityOk) {
       decision = 'PROMOTE_CANDIDATE';
       reason = 'dev-set criteria met; held-out still required before promotion';

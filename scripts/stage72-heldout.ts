@@ -18,6 +18,7 @@ import { buildCanonicalMediaGraph } from '../src/dsl/media-canonical.js';
 import { buildMediaChannelInput, canonicalClassOf } from '../src/eval/v3-adapter.js';
 import { evaluateMediaChannel } from '../src/eval/metrics-v3.js';
 import type { CompactElement, ProbeOutput } from '../src/probe/types.js';
+import { assessMotionMutation, injectIndependentMotion, type MotionMutationEvidence } from './stage72-motion-mutation.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -118,7 +119,14 @@ function withMutation(elements: CompactElement[], mutate: (replace: (id: string,
 function mutationSuite(ref: ProbeOutput, candElements: CompactElement[], arm: 'canonical' | 'legacy') {
   const entries = buildMediaChannelInput(ref, candElements).entries;
   const base = evaluateMediaChannel(buildMediaChannelInput(ref, candElements));
-  const results: Array<{ code: string; channel: Channel; expected: string; observed: Observation; detail: string }> = [];
+  const results: Array<{
+    code: string;
+    channel: Channel;
+    expected: string;
+    observed: Observation;
+    detail: string;
+    mutation?: MotionMutationEvidence;
+  }> = [];
   const classify = (channel: Channel, fired: Set<string>, unmeasured: boolean): Observation =>
     fired.has(channel) ? 'FIRE' : unmeasured ? 'UNMEASURED' : 'SILENT';
   const run = (elements: CompactElement[]) => {
@@ -174,21 +182,13 @@ function mutationSuite(ref: ProbeOutput, candElements: CompactElement[], arm: 'c
     results.push({ code: 'M5a', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'FIRE', observed: 'N/A', detail: 'no content pair' });
   } else {
     const hostId = target.hostId;
-    const decoupled = withMutation(candElements, (replace, byId) => {
-      const content = byId.get(target.contentId!);
-      if (!content) return;
-      const states = content.states;
-      const mutated = states.length >= 2
-        ? (() => {
-            const first = states[0]!.s;
-            const span = (states[states.length - 1]!.s - first) || 1;
-            return states.map((state) => ({ ...state, lm: [state.lm?.[0] ?? 0, (state.lm?.[1] ?? 0) + 60 * ((state.s - first) / span)] as [number, number] }));
-          })()
-        : [{ s: 0, y: 0, v: 1 as const, lm: [0, 0] as [number, number] }, { s: 1, y: 0, v: 1 as const, lm: [0, 60] as [number, number] }];
-      replace(target.contentId!, { states: mutated });
-    });
+    // M5a guard: an unapplied mutation is UNMEASURED, not a sensitivity miss.
+    const attempt = injectIndependentMotion(candElements, target.contentId, 60);
+    const decoupled = attempt.elements;
     const decoupledEval = run(decoupled);
-    results.push({ code: 'M5a', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'FIRE', observed: classify('MEDIA_MOTION_DECOUPLING', decoupledEval.fired, motionUnmeasured(decoupledEval.result, hostId)), detail: 'content +60px' });
+    const decoupledEntry = buildMediaChannelInput(ref, decoupled).entries.find((entry) => entry.hostId === hostId);
+    const m5a = assessMotionMutation(target, decoupledEntry, attempt, decoupledEval.result.violations, 60);
+    results.push({ code: 'M5a', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'FIRE', observed: m5a.observed, detail: 'content +60px', mutation: m5a.evidence });
 
     const constant = withMutation(candElements, (replace, byId) => {
       const content = byId.get(target.contentId!);
@@ -324,9 +324,16 @@ function main(): void {
     };
     for (const channel of ['MEDIA_HOST_MISALIGNMENT', 'MEDIA_CONTENT_MISSING', 'MEDIA_PHASE_CONFLATION', 'MEDIA_MOTION_DECOUPLING', 'MEDIA_FALLBACK_UNAVAILABLE'] as Channel[]) {
       const rows = suiteA.filter((row) => row.channel === channel && row.observed !== 'N/A');
-      const bucket = channelStats[channel] ?? { injected: 0, detected: 0, missed: 0, controls: 0, falsePositives: 0, unmeasured: 0 };
+      const bucket = channelStats[channel] ?? { injected: 0, applied: 0, detected: 0, missed: 0, controls: 0, falsePositives: 0, unmeasured: 0 };
       for (const row of rows) {
-        if (row.expected === 'FIRE') { bucket.injected += 1; if (row.observed === 'FIRE') bucket.detected += 1; else if (row.observed !== 'UNMEASURED') bucket.missed += 1; }
+        if (row.expected === 'FIRE') {
+          bucket.injected += 1;
+          if (row.observed !== 'UNMEASURED' && row.mutation?.applied !== false) {
+            bucket.applied += 1;
+            if (row.observed === 'FIRE') bucket.detected += 1;
+            else bucket.missed += 1;
+          }
+        }
         if (row.expected === 'SILENT') { bucket.controls += 1; if (row.observed === 'FIRE') bucket.falsePositives += 1; }
         if (row.observed === 'UNMEASURED') bucket.unmeasured += 1;
       }
@@ -335,7 +342,9 @@ function main(): void {
   }
 
   for (const [channel, stats] of Object.entries(channelStats)) {
-    (stats as any).sensitivity = stats.injected ? Math.round((stats.detected / stats.injected) * 1000) / 1000 : null;
+    (stats as any).applied ??= 0;
+    (stats as any).mutationUnmeasured = stats.injected - stats.applied;
+    (stats as any).sensitivity = stats.applied ? Math.round((stats.detected / stats.applied) * 1000) / 1000 : null;
   }
 
   const verdicts: Record<string, string> = {};
@@ -346,6 +355,8 @@ function main(): void {
     } else if (s.falsePositives > 0) {
       verdicts[channel] = 'FAIL_SPECIFICITY';
     } else if (s.injected === 0) {
+      verdicts[channel] = 'UNMEASURED';
+    } else if (s.mutationUnmeasured > 0) {
       verdicts[channel] = 'UNMEASURED';
     } else if (s.sensitivity >= 0.9) {
       verdicts[channel] = channel === 'MEDIA_HOST_MISALIGNMENT' || channel === 'MEDIA_CONTENT_MISSING' ? 'MAINTAIN_GATE' : 'PROMOTE_CANDIDATE';
