@@ -14,10 +14,13 @@ export interface ProviderPreset {
 export const PROVIDERS: Record<ProviderId, ProviderPreset> = {
   qwen: {
     id: 'qwen',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    // Alibaba Qwen Token Plan uses a separate compatible endpoint from the
+    // standard DashScope API. Token-plan keys are rejected by the DashScope
+    // host even when the key is active in the Qwen Cloud console.
+    baseUrl: 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1',
     envKey: 'ALIBABA_TOKEN_PLAN_API_KEY',
-    visionModel: 'qwen-vl-max-latest',
-    textModel: 'qwen-max-latest',
+    visionModel: 'qwen3.8-max',
+    textModel: 'qwen3.8-max',
   },
   zai: {
     id: 'zai',
@@ -69,6 +72,8 @@ export interface ChatOptions {
   jsonMode: boolean;
   temperature?: number;
   maxTokens?: number;
+  /** Qwen3-compatible endpoints can disable extended reasoning for bounded extraction calls. */
+  enableThinking?: boolean;
   /** Request timeout in ms (default 180000). Vision payloads are large; keep this generous but bounded. */
   timeoutMs?: number;
 }
@@ -84,6 +89,7 @@ export async function chatCompletion(options: ChatOptions): Promise<string> {
         model: options.model,
         temperature: options.temperature ?? 0.2,
         max_tokens: options.maxTokens ?? 16000,
+        ...(options.enableThinking === undefined ? {} : { enable_thinking: options.enableThinking }),
         ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
         messages: options.messages,
       }),
