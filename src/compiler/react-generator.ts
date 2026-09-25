@@ -277,11 +277,11 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     ) ? poster : undefined;
     if (posterSurface) {
       const safePoster = posterSurface.replace(/'/g, '');
-      // Mux thumbnails are remote and can take longer than the first paint.
-      // Use the dark video tone as the image-load fallback; exposing the
-      // measured neutral host (`rgb(204, 204, 204)`) is the gray flash this
-      // reconstruction is intended to avoid.
-      inlineStyle.push('backgroundColor: "rgb(12, 10, 10)"');
+      // The poster is a paint *layer*, not a repaint of the host. Keep the
+      // measured host background: the reference itself shows its loading tone
+      // (rgb 204 host / transparent video) until the remote thumbnail arrives.
+      // Overriding it with a dark tone is a HIGH paint deviation the appearance
+      // channel correctly flags (COLLINS baseline: 3 x APPEARANCE_MISMATCH).
       inlineStyle.push(`backgroundImage: "url('${safePoster}')"`);
       inlineStyle.push('backgroundSize: "cover"');
       inlineStyle.push('backgroundPosition: "center"');

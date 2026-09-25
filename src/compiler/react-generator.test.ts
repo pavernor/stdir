@@ -407,9 +407,9 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   };
   const compiled = compileReact(spec);
   assert.ok(compiled.source.includes(`backgroundImage: "url('${poster}')"`), 'video poster must paint the media host while HLS loads');
-  assert.ok(compiled.source.includes('backgroundColor: "rgb(12, 10, 10)"'), 'remote poster must have a dark first-paint fallback');
+  assert.ok(!compiled.source.includes('backgroundColor: "rgb(12, 10, 10)"'), 'poster layer must not override the measured host background');
   assert.ok(compiled.source.includes('backgroundSize: "cover"'), 'poster fallback must cover the measured media surface');
-  console.log('  ✓ Test 12: HLS poster fallback covers the measured media host');
+  console.log('  ✓ Test 12: HLS poster fallback covers the measured media host without overriding its measured paint');
 }
 
 // ── Test 13: transparent/empty SVG fallbacks must not become gray placeholders
