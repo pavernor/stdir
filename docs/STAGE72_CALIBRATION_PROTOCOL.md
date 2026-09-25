@@ -186,7 +186,47 @@ Promosi diformalkan sebagai lock v2 (`runs/stage72/protocol-lock.json`,
 tetap sah. Perubahan severity `MEDIA_FALLBACK_UNAVAILABLE` memblokir PASS
 hanya bila readiness referensi teramati (gate_eligible).
 
-## 8. Yang TIDAK diklaim protokol ini
+## 8. Tahap 7.3 — audit hardening (setelah audit eksternal Fase C/D)
+
+**Determinisme = dua eksekusi PENUH, bukan dua panggilan fungsi.**
+`scripts/stage72-replay-check.py` menjalankan ulang rantai penuh (recompile →
+probe → evaluate) dan membandingkan hash konten (field volatil dibuang).
+Hasil: **generator deterministik** (komponen & kinetics byte-identik di semua
+arm/situs) tetapi **probe tidak** — candidate trace berbeda pada jumlah aset
+media (124 vs 121), tinggi beberapa elemen, dan EPR edges; laporan/summary ikut
+berbeda. Menurut kriteria §4.4, **promosi `MEDIA_FALLBACK_UNAVAILABLE`
+DICABUT** (kembali MEDIUM diagnostik). Artefak: `runs/stage72/heldout/replay.json`.
+
+**Collision = identitas pasangan + predikat terukur.** Target collision kini
+`tag#idA+tag#idB` (urutan diabaikan). Klasifikasi residual tidak lagi berupa
+string tetap: `classifyCollision()` memakai predikat terukur — kedua node
+referensi elemen tergantikan (svg/canvas/picture), kandidat merender keduanya
+sebagai img, rasio aspek berubah >0,5, dan kedua id ada di arm legacy. Selain
+itu → `REVIEW_REQUIRED` (tidak dianggap F2 otomatis). Hasil held-out:
+`q0.1.3.3.0+q0.1.3.4.0` → `F2_REPLACED_ASPECT`; `reviewRequired = 0`.
+
+**Arm eksplisit.** `evaluateV3(ref, cand, { expectedArm })` (env `EVAL_ARM`) —
+kandidat arm kanonik tanpa marker `data-media-host` memunculkan
+`MEDIA_ARM_INVALID` (HIGH), bukan jatuh ke jalur legacy yang tidak dihukum.
+Test 30 mengunci perilaku ini.
+
+**Motion mencakup transform.** `motionCouplingOf` kini menambahkan `ax.t`
+elemen sendiri di atas akumulasi `lm` leluhur; Test 29 memastikan decoupling
+transform-only menyala dan ax yang sama tetap senyap. `media-poster-image`
+diakui sebagai poster layer (Test 7).
+
+**Lock v3:** SHA-256 penuh (bukan prefiks), cakupan berkas diperluas (probe,
+sensor, bridge, runner replay/held-out, package-lock), versi runtime dicatat,
+dan guard monotonis menolak penulisan versi lebih rendah tanpa `--force`.
+Identitas held-out membawa provenance commit + lock version per arm.
+
+**Ditunda (langkah berikutnya, di luar 7.3):** (a) readiness per-media
+(`vr/vn/ic`) + default trace lama `UNOBSERVED` — butuh re-record referensi;
+(b) situs held-out tambahan termasuk custom media non-Mux dan situs dengan
+geometri loading ≠ ready; (c) perbaikan kanal report-quality
+(VIEWPORT_ANCHOR_INVERSION, ALIGNMENT_DRIFT, appearance, F2).
+
+## 9. Yang TIDAK diklaim protokol ini
 
 - `MEDIA_FALLBACK_UNAVAILABLE` tidak mengukur durasi/opasitas eksposur maupun
   keberhasilan pemuatan poster (butuh sinyal probe baru: `naturalWidth`/

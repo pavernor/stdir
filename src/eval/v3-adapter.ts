@@ -279,9 +279,35 @@ function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?
     return last.lm;
   };
 
+  // Tahap 7.3: gerak elemen sendiri = lm + ax.t (transform terdekomposisi);
+  // leluhur menyumbang lm. Mutasi yang hanya memakai transform CSS (ax) kini
+  // terdeteksi, bukan hanya wrapper local-motion.
+  const axSeries = (element: CompactElement): Array<{ progress: number; t: [number, number] }> =>
+    element.states
+      .map((state) => ({ progress: state.s, t: [state.ax?.t?.[0] ?? 0, state.ax?.t?.[1] ?? 0] as [number, number] }))
+      .sort((a, b) => a.progress - b.progress);
+  const axAt = (element: CompactElement, progress: number): [number, number] => {
+    const points = axSeries(element);
+    if (points.length === 0) return [0, 0];
+    if (progress <= points[0]!.progress) return points[0]!.t;
+    const last = points[points.length - 1]!;
+    if (progress >= last.progress) return last.t;
+    for (let index = 1; index < points.length; index += 1) {
+      const a = points[index - 1]!;
+      const b = points[index]!;
+      if (progress <= b.progress) {
+        const span = b.progress - a.progress;
+        const t = span > 0 ? (progress - a.progress) / span : 0;
+        return [a.t[0] + (b.t[0] - a.t[0]) * t, a.t[1] + (b.t[1] - a.t[1]) * t];
+      }
+    }
+    return last.t;
+  };
+
   const absoluteLmAt = (element: CompactElement, progress: number): [number, number] => {
-    let x = 0;
-    let y = 0;
+    const ownAx = axAt(element, progress);
+    let x = ownAx[0];
+    let y = ownAx[1];
     let current: CompactElement | undefined = element;
     let depth = 0;
     while (current && depth < 64) {
@@ -327,7 +353,11 @@ function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?
  * entri palsu. Bila kandidat tidak merender layer content (jalur legacy:
  * host = media), host dipakai sebagai content — delta 0, bukan false positive.
  */
-export function buildMediaChannelInput(reference: ProbeOutput, candidateElements: CompactElement[]): MediaChannelInput {
+export function buildMediaChannelInput(
+  reference: ProbeOutput,
+  candidateElements: CompactElement[],
+  options: { expectedArm?: 'canonical' | 'legacy' } = {},
+): MediaChannelInput {
   const refMediaGraph = buildCanonicalMediaGraph(reference.elements);
   const genById = new Map(candidateElements.map((element) => [element.id, element]));
   const refById = new Map(reference.elements.map((element) => [element.id, element]));
@@ -348,6 +378,7 @@ export function buildMediaChannelInput(reference: ProbeOutput, candidateElements
 
   return {
     referenceReadiness,
+    ...(options.expectedArm ? { expectedArm: options.expectedArm } : {}),
     entries: refMediaGraph.media
       .filter((entry) => entry.lifecycle)
       .map((entry) => {
@@ -407,7 +438,11 @@ export function buildMediaChannelInput(reference: ProbeOutput, candidateElements
   };
 }
 
-export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): EvaluationReportV3 {
+export function evaluateV3(
+  reference: ProbeOutput,
+  candidate: ProbeRunResult,
+  options: { expectedArm?: 'canonical' | 'legacy' } = {},
+): EvaluationReportV3 {
   const refNodes: SpatialNode[] = [];
   const genNodes: SpatialNode[] = [];
   const refTraj: TrajectorySample[] = [];
@@ -444,7 +479,7 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
   // membungkus koalesensi yang sama, jadi nilai droppedIds identik.
   const refMediaGraph = buildCanonicalMediaGraph(reference.elements);
   const coalescedRefIds = refMediaGraph.droppedIds;
-  const mediaInput = buildMediaChannelInput(reference, candidate.elements);
+  const mediaInput = buildMediaChannelInput(reference, candidate.elements, options);
 
   const classById = new Map<string, CanonicalClass>();
   const alignCoverage = { evaluated: 0, reference: 0, candidate: 0, both: 0 };

@@ -481,7 +481,13 @@ async function evaluateVariant(
       appearance_evaluation: { color_fidelity: 0, elements_evaluated: 0, violations: [] },
       verdict: 'NO_DATA',
     };
-    const v3ReportRaw: EvaluationReportV3 = candidate ? evaluateV3(reference, candidate) : EMPTY_V3_REPORT;
+    // Tahap 7.3: arm eksplisit dari pemanggil (env), bukan inferensi marker.
+    const expectedArm = process.env.EVAL_ARM === 'canonical' || process.env.EVAL_ARM === 'legacy'
+      ? process.env.EVAL_ARM
+      : undefined;
+    const v3ReportRaw: EvaluationReportV3 = candidate
+      ? evaluateV3(reference, candidate, expectedArm ? { expectedArm } : {})
+      : EMPTY_V3_REPORT;
     if (v3ReportRaw.evaluation_context?.status === 'INVALID_EVALUATION_CONTEXT') {
       errors.push(`INVALID_EVALUATION_CONTEXT: ${v3ReportRaw.evaluation_context.mismatches.join(', ')}`);
     }

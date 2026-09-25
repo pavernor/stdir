@@ -265,4 +265,43 @@ function element(
   console.log('  ✓ Test 6: content member equal to the representative gets a unique layer id');
 }
 
+// ── Test 7 (7.3): poster via media-poster-image (custom/mux shadow) ─────────
+{
+  const host = element({
+    id: 'q10.0',
+    tag: 'mux-player',
+    rect: [0, 0, 800, 450],
+    src: 'https://stream.mux.com/POSTER1.m3u8',
+    media: 1,
+    mediaType: 'video',
+    atomic: 1,
+    shadow: 1,
+  });
+  const content = element({
+    id: 'q10.0s.1.0',
+    tag: 'mux-video',
+    rect: [0, 0, 800, 450],
+    src: 'https://stream.mux.com/POSTER1.m3u8',
+    media: 1,
+    mediaType: 'video',
+    atomic: 1,
+    shadow: 1,
+  });
+  const posterImage = element({
+    id: 'q10.0s.1.1.0',
+    tag: 'media-poster-image',
+    rect: [0, 0, 800, 450],
+    src: 'https://image.mux.com/POSTER1/thumbnail.webp',
+    media: 1,
+    shadow: 1,
+  });
+  const graph = buildCanonicalMediaGraph([host, content, posterImage]);
+  assert.equal(graph.media.length, 1, 'media-poster-image must not become an independent media');
+  const entry = graph.media[0]!;
+  assert.ok(entry.poster, 'media-poster-image must be recognized as the poster layer');
+  assert.equal(entry.poster?.nodeId, posterImage.id);
+  assert.equal(entry.content?.nodeId, content.id);
+  console.log('  ✓ Test 7: media-poster-image is recognized as a poster layer, not a separate media');
+}
+
 console.log('[test] All media-canonical tests passed successfully!\n');

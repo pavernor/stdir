@@ -24,19 +24,42 @@ const versionIndex = argv.indexOf('--version');
 const version = versionIndex >= 0 && argv[versionIndex + 1] ? Number.parseInt(argv[versionIndex + 1]!, 10) : 1;
 
 const sha256 = (p: string): string => createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-const short = (p: string): string => sha256(p).slice(0, 16);
 
 const HASHED = [
   'docs/STAGE72_CALIBRATION_PROTOCOL.md',
   'src/eval/metrics-v3.ts',
   'src/eval/v3-adapter.ts',
+  'src/eval/run.ts',
   'src/dsl/media-canonical.ts',
   'src/compiler/react-generator.ts',
+  'src/probe/extractor.ts',
+  'src/probe/types.ts',
+  'src/probe/dom-pruner.ts',
+  'stdir-v3/extension/content/01-sensor.js',
+  'stdir-v3/pipeline/legacy_bridge.py',
   'scripts/stage72-calibrate.ts',
+  'scripts/stage72-heldout.ts',
+  'scripts/stage72-lock.ts',
+  'scripts/stage72-replay-check.py',
+  'package.json',
+  'package-lock.json',
 ];
 
 function main(): void {
+  // Monotonic guard: jangan menimpa lock dengan versi lebih rendah tanpa --force.
+  const force = argv.includes('--force');
+  if (fs.existsSync(OUT) && !force) {
+    const existing = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+    if (typeof existing.version === 'number' && existing.version >= version) {
+      console.error(`[7.2-lock] refused: existing lock v${existing.version} >= requested v${version} (use --force to override)`);
+      process.exit(1);
+    }
+  }
   const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+  const cftConfig = fs.existsSync(path.join(ROOT, 'stdir-v3/config/cft.yaml'))
+    ? fs.readFileSync(path.join(ROOT, 'stdir-v3/config/cft.yaml'), 'utf8')
+    : '';
+  const chromeBin = /chrome_bin:\s*(\S+)/.exec(cftConfig)?.[1] ?? null;
   const calibrationPath = path.join(ROOT, 'runs/stage72/calibration.json');
   const calibration = fs.existsSync(calibrationPath) ? JSON.parse(fs.readFileSync(calibrationPath, 'utf8')) : null;
   const heldOutPath = path.join(ROOT, 'runs/stage72/heldout/verification.json');
@@ -47,13 +70,18 @@ function main(): void {
     frozenAt: new Date().toISOString(),
     commit,
     protocol: 'docs/STAGE72_CALIBRATION_PROTOCOL.md',
-    hashes: Object.fromEntries(HASHED.map((p) => [p, short(path.join(ROOT, p))])),
+    hashes: Object.fromEntries(HASHED.map((p) => [p, sha256(path.join(ROOT, p))])),
+    runtime: {
+      node: process.version,
+      playwright: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).dependencies?.playwright ?? null,
+      chrome_bin: chromeBin,
+    },
     promotionDecisions: {
       MEDIA_HOST_MISALIGNMENT: 'gate (unchanged; dev 3/3 + held-out 2/2, FP 0)',
       MEDIA_CONTENT_MISSING: 'gate (unchanged; dev 3/3 + held-out 2/2, FP 0)',
       MEDIA_PHASE_CONFLATION: 'diagnostic (held-out UNMEASURED: no distinct loading/ready geometry in held-out sites)',
       MEDIA_MOTION_DECOUPLING: 'diagnostic (dev-set coverage foodnia 0.214 < 0.8; retained per protocol §4.6)',
-      MEDIA_FALLBACK_UNAVAILABLE: 'PROMOTED to gate (dev 2/2, held-out 2/2, FP 0/2, coverage 1.0, deterministic; severity MEDIUM -> HIGH)',
+      MEDIA_FALLBACK_UNAVAILABLE: 'PROMOTION REVOKED (v3): independent replay showed probe non-determinism (media asset count and element heights differ between full runs) -> back to MEDIUM diagnostic',
     },
     heldOut: heldOut
       ? {

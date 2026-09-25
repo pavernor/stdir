@@ -180,11 +180,13 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
     // img thumbnail non-shadow mana pun.  Di COLLINS hero ini `…0.0.0`
     // (y=903 saat loading) sedangkan `#1` host adalah slot yang sama setelah
     // morf img→mux-player (y=987).
+    // Poster: img di slot yang sama → img/media-poster-image ber-thumbnail →
+    // media-poster-image apa pun (representasi poster custom/mux-shadow).
     const posterMember = cluster.members.find(
       (member) => member.tag === 'img' && qpathOf(member.id) === hostQ,
     ) ?? cluster.members.find(
-      (member) => member.tag === 'img' && THUMBNAIL_RE.test(member.src ?? ''),
-    );
+      (member) => (member.tag === 'img' || member.tag === 'media-poster-image') && THUMBNAIL_RE.test(member.src ?? ''),
+    ) ?? cluster.members.find((member) => member.tag === 'media-poster-image');
     const contentMember = cluster.members.find(
       (member) => (member.tag === 'video' || member.tag === 'mux-video') && STREAM_SRC_RE.test(member.src ?? ''),
     ) ?? cluster.members.find((member) => member.tag === 'video' || member.tag === 'mux-video');

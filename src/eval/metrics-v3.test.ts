@@ -1233,9 +1233,9 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
   if (!posterViolation) {
     throw new Error(`Test 27F Failed: canonical poster layer missing must fire MEDIA_FALLBACK_UNAVAILABLE, got ${JSON.stringify(mediaViolations(posterMissing))}`);
   }
-  // Fase D 7.2: dipromosikan HIGH → memblokir PASS (readiness referensi teramati).
-  if (posterViolation.severity !== 'HIGH' || posterMissing.verdict === 'PASS') {
-    throw new Error(`Test 27F Failed: promoted fallback channel must be HIGH and block PASS, got severity=${posterViolation.severity} verdict=${posterMissing.verdict}`);
+  // Fase 7.3: promosi dicabut (replay nondeterminism) → kembali diagnostik MEDIUM.
+  if (posterViolation.severity !== 'MEDIUM') {
+    throw new Error(`Test 27F Failed: fallback channel must be back to MEDIUM (diagnostic), got severity=${posterViolation.severity}`);
   }
   if (mediaViolations(posterMissing).includes('MEDIA_CONTENT_MISSING')) {
     throw new Error('Test 27F Failed: present content layer must not report content missing');
@@ -1328,6 +1328,62 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
     throw new Error(`Test 28c Failed: layers of one logical media must be skipped (got ${collisions(sameMedia)})`);
   }
   console.log('  ✓ Test 28: collision detector normalizes layer ids — reference layering suppresses, genuine stacks fire, same-media layers skipped');
+}
+
+// ── Test 29 (7.3): motion via ax.t (transform-only) ────────────────────────
+{
+  const H: [number, number, number, number] = [0, 0, 800, 450];
+  const cluster = (hostStates: any[], contentStates: any[]): CompactElement[] => [
+    el('q0.1.0', 'mux-player', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/X.m3u8', mh: 1, states: hostStates }),
+    el('q0.1.0s.1', 'mux-video', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/X.m3u8', mc: 1, states: contentStates }),
+  ];
+  const lm = (v: number) => [{ s: 0, y: 0, v: 1 as const, lm: [0, 0] }, { s: 1, y: 1000, v: 1 as const, lm: [0, v] }];
+  const ax = (v: number) => [{ s: 0, y: 0, v: 1 as const, ax: { t: [0, 0, 0] } }, { s: 1, y: 1000, v: 1 as const, ax: { t: [0, v, 0] } }];
+  const base = [el('q0', 'html', [0, 0, 1911, 3000])];
+  const refCluster = cluster([{ s: 0, y: 0, v: 1 }], [{ s: 0, y: 0, v: 1 }]);
+
+  // (a) content bergerak lewat ax.t, host diam → decoupling.
+  const axDecoupled = evaluateV3(refTrace([...base, ...refCluster]), candTrace([...base, ...cluster(lm(100), ax(160))]));
+  if (!(axDecoupled.media_evaluation?.violations ?? []).some((v) => v.type === 'MEDIA_MOTION_DECOUPLING')) {
+    throw new Error(`Test 29a Failed: transform-only (ax) content motion must fire MEDIA_MOTION_DECOUPLING, got ${JSON.stringify((axDecoupled.media_evaluation?.violations ?? []).map((v) => v.type))}`);
+  }
+  // (b) ax yang sama pada keduanya → senyap.
+  const axEqual = evaluateV3(refTrace([...base, ...refCluster]), candTrace([...base, ...cluster(ax(120), ax(120))]));
+  if ((axEqual.media_evaluation?.violations ?? []).some((v) => v.type === 'MEDIA_MOTION_DECOUPLING')) {
+    throw new Error('Test 29b Failed: equal ax motion must stay coupled');
+  }
+  console.log('  ✓ Test 29: motion coupling includes ax.t — transform-only decoupling fires, equal ax stays silent');
+}
+
+// ── Test 30 (7.3): expectedArm eksplisit (canonical tanpa marker = invalid) ─
+{
+  const H: [number, number, number, number] = [0, 0, 800, 450];
+  const mkCluster = (): CompactElement[] => [
+    el('q5.0.0.0', 'img', H, { role: 'media', media: 1, mediaType: 'image', src: 'https://image.mux.com/ABC123/thumbnail.webp', mp: 1 }),
+    el('q5.0.0.0#1', 'mux-player', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/ABC123.m3u8', mh: 1 }),
+    el('q5.0.0.0s.1.0', 'mux-video', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/ABC123.m3u8', mc: 1 }),
+  ];
+  const ref = refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mkCluster()]);
+  const canonical = candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mkCluster()]);
+  const markerStripped = candTrace([
+    el('q0', 'html', [0, 0, 1911, 3000]),
+    el('q5.0.0.0#1', 'mux-player', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/ABC123.m3u8' }),
+    el('q5.0.0.0s.1.0', 'mux-video', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/ABC123.m3u8' }),
+  ]);
+
+  const invalid = evaluateV3(ref, markerStripped, { expectedArm: 'canonical' });
+  if (!(invalid.media_evaluation?.violations ?? []).some((v) => v.type === 'MEDIA_ARM_INVALID' && v.severity === 'HIGH')) {
+    throw new Error(`Test 30 Failed: canonical arm without host marker must fire MEDIA_ARM_INVALID, got ${JSON.stringify((invalid.media_evaluation?.violations ?? []).map((v) => v.type))}`);
+  }
+  const legacyOk = evaluateV3(ref, markerStripped, { expectedArm: 'legacy' });
+  if ((legacyOk.media_evaluation?.violations ?? []).some((v) => v.type === 'MEDIA_ARM_INVALID')) {
+    throw new Error('Test 30 Failed: legacy arm without marker must stay valid');
+  }
+  const canonicalOk = evaluateV3(ref, canonical, { expectedArm: 'canonical' });
+  if ((canonicalOk.media_evaluation?.violations ?? []).some((v) => v.type === 'MEDIA_ARM_INVALID')) {
+    throw new Error('Test 30 Failed: canonical arm with marker must not report ARM_INVALID');
+  }
+  console.log('  ✓ Test 30: expectedArm is explicit — canonical without host marker is invalid, legacy exempt');
 }
 
 console.log('[test] All metrics-v3 tests passed successfully!\n');

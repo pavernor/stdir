@@ -540,6 +540,7 @@ export interface DiagnosticViolation {
     | 'MEDIA_PHASE_CONFLATION'
     | 'MEDIA_CONTENT_MISSING'
     | 'MEDIA_FALLBACK_UNAVAILABLE'
+    | 'MEDIA_ARM_INVALID'
     | 'VIEWPORT_ANCHOR_INVERSION';
   target: string;
   expected: string | Record<string, unknown>;
@@ -615,6 +616,11 @@ export interface MediaChannelInput {
    * memblokir PASS) — trace v3 COLLINS punya videos:0 saat readiness berjalan.
    */
   referenceReadiness?: 'OBSERVED' | 'UNOBSERVED' | 'TIMEOUT';
+  /**
+   * Tahap 7.3: arm yang dievaluasi diberikan EKSPLISIT oleh pemanggil.
+   * 'canonical' tanpa marker host = output kanonik rusak (bukan legacy sah).
+   */
+  expectedArm?: 'canonical' | 'legacy';
 }
 
 export interface MediaDiagnosticEntry {
@@ -698,6 +704,22 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
   const entries: MediaDiagnosticEntry[] = [];
   const referenceReadiness = input.referenceReadiness ?? 'OBSERVED';
   const gateEligible = referenceReadiness === 'OBSERVED';
+  // Tahap 7.3: arm eksplisit. Kandidat canonical tanpa marker host berarti
+  // output kanonik rusak — jangan jatuh ke jalur legacy yang tidak dihukum.
+  if (input.expectedArm === 'canonical') {
+    for (const entry of input.entries) {
+      if (!entry.gen.hostRect || entry.gen.mode === 'absent' || entry.gen.mode === 'legacy') {
+        violations.push({
+          type: 'MEDIA_ARM_INVALID',
+          target: entry.hostId,
+          expected: "arm 'canonical' dengan marker data-media-host pada host",
+          actual: `mode teramati: ${entry.gen.mode ?? 'absent'} (marker host hilang / host tidak dirender)`,
+          diagnosis: 'Output kanonik kehilangan marker host; layer yang hilang tidak boleh disamarkan sebagai jalur legacy yang sah.',
+          severity: 'HIGH',
+        });
+      }
+    }
+  }
 
   for (const entry of input.entries) {
     // Offset host→content, bukan posisi absolut: inset yang memang terukur di
@@ -783,16 +805,17 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
     if (posterMissing) {
       // Nomenklatur jujur (Tahap 6.1): kanal ini mengukur KETIADAAN layer
       // fallback, bukan durasi/opasitas eksposur (belum diukur).
-      // Tahap 7.2 Fase D: dipromosikan MEDIUM → HIGH setelah protokol
-      // pra-registrasi terpenuhi (dev 2/2 + held-out 2/2, FP 0, cakupan 1,
-      // determinisme) — sekarang memblokir PASS bila readiness teramati.
+      // Tahap 7.3: promosi Fase D DICABUT — replay independen menemukan
+      // nondeterminisme probe (jumlah aset media 124 vs 121, tinggi beberapa
+      // elemen), sehingga kriteria determinisme protokol tidak terpenuhi.
+      // Kanal kembali diagnostik sampai replay deterministik terbukti.
       violations.push({
         type: 'MEDIA_FALLBACK_UNAVAILABLE',
         target: entry.hostId,
         expected: 'layer poster tersedia sebagai fallback loading/error',
         actual: 'poster layer tidak dirender pada kandidat kanonik',
         diagnosis: 'Host dapat tersingkap sebagai permukaan kosong (gray/fallback) saat media belum siap.',
-        severity: 'HIGH',
+        severity: 'MEDIUM',
       });
     }
   }
@@ -1618,8 +1641,15 @@ export function evaluateSpatiotemporalV3(params: {
     // dari satu logical media tidak dianggap tabrakan, dan (b) bukti layering
     // referensi tetap terbaca untuk pasangan host yang sama.
     const normalizeLayerId = (id: string): string => id.replace(/__(content|poster)$/, '');
+    // Tahap 7.3: identitas collision = PASANGAN logical media (id kedua node
+    // ikut menjadi bagian target), bukan hanya node pertama.
+    const pairKey = (a: { tag: string; id: string }, b: { tag: string; id: string }): string => {
+      const left = `${a.tag}#${a.id}`;
+      const right = `${b.tag}#${b.id}`;
+      return [left, right].sort().join('+');
+    };
     for (const { a, b, overlap } of collisions) {
-      const key = [a.id, b.id].sort().join('|');
+      const key = pairKey(a, b);
       if (reported.has(key)) continue;
       reported.add(key);
       if (normalizeLayerId(a.id) === normalizeLayerId(b.id)) continue; // satu logical media
@@ -1634,9 +1664,9 @@ export function evaluateSpatiotemporalV3(params: {
       if (expectedInReference) continue;
       topoViolations.push({
         type: 'COMPOUND_MEDIA_COLLISION',
-        target: `${a.tag}#${a.id}`,
+        target: pairKey(a, b),
         expected: 'one canonical media node per visual box (poster merged into <video poster>)',
-        actual: `${a.tag} @y=${Math.round(a.y)} and ${b.tag} @y=${Math.round(b.y)} overlap ${Math.round(overlap * 100)}% of the smaller box`,
+        actual: `${a.tag}#${a.id} @y=${Math.round(a.y)} and ${b.tag}#${b.id} @y=${Math.round(b.y)} overlap ${Math.round(overlap * 100)}% of the smaller box`,
         diagnosis: 'Compound media layers are stacked at the same coordinates (collapsed shadow/fallback nodes leaked into the render).',
         severity: 'HIGH',
       });

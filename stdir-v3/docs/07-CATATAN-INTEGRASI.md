@@ -1113,3 +1113,18 @@ dipromosikan MEDIUM → HIGH** (dev 2/2 + held-out 2/2, FP 0, cakupan 1,0);
 loading≠ready) → tetap diagnostik; `MEDIA_MOTION_DECOUPLING` tetap diagnostik
 (aturan lock v1). Lock v2 terbit. Artefak:
 `runs/stage72/heldout/{selection,verification,summary}.md|json`.
+
+**Tahap 7.3 selesai — audit hardening, promosi fallback dicabut (2026-09-25).**
+Audit eksternal menemukan: determinisme baru diuji dua panggilan fungsi (bukan
+dua eksekusi penuh), collision hanya memakai node pertama, arm disimpulkan dari
+marker DOM, motion mengabaikan `ax.t`, dan lock masih prefiks 16 karakter.
+Perbaikan: `scripts/stage72-replay-check.py` menjalankan rantai penuh dua kali →
+**generator deterministik, probe tidak** (aset media 124 vs 121, tinggi elemen,
+EPR edges) ⇒ kriteria determinisme gagal ⇒ **promosi fallback dicabut** (kembali
+MEDIUM). Collision kini pair-identity dengan predikat F2 terukur
+(`F2_REPLACED_ASPECT`, reviewRequired=0). `expectedArm` eksplisit
+(`MEDIA_ARM_INVALID` bila marker hilang; Test 30). Motion menyertakan `ax.t`
+(Test 29) dan `media-poster-image` diakui poster (Test 7). Lock v3: SHA-256
+penuh + probe/sensor/bridge/runner/package-lock + versi runtime + guard
+monotonis. Ditunda: readiness per-media (butuh re-record), situs held-out
+tambahan, kanal report-quality (viewport anchor/drift/appearance/F2).

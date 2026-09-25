@@ -28,13 +28,51 @@ const read = (p: string): any => JSON.parse(fs.readFileSync(p, 'utf8'));
  * Audit normalization (bukan perubahan evaluator):
  * - tag-insensitive: jalur kanonik merender host media sebagai div sementara
  *   legacy sebagai video — id logisnya sama;
- * - layer sintetis __content/__poster kembali ke host.
+ * - layer sintetis __content/__poster kembali ke host;
+ * - collision memakai identitas PASANGAN (dua logical media, urutan diabaikan).
  */
 const normalizeTarget = (target: string): string => {
-  const hashIndex = target.indexOf('#');
-  const id = hashIndex >= 0 ? target.slice(hashIndex + 1) : target;
-  return id.replace(/__(?:content|poster)$/, '');
+  const parts = target.split('+').map((part) => {
+    const hashIndex = part.indexOf('#');
+    const id = hashIndex >= 0 ? part.slice(hashIndex + 1) : part;
+    return id.replace(/__(?:content|poster)$/, '');
+  });
+  return parts.sort().join('+');
 };
+
+/**
+ * Predikat F2 terukur (Tahap 7.3): collision baru diklasifikasi F2 hanya bila
+ * (a) kedua node referensi adalah elemen tergantikan (svg/canvas/picture),
+ * (b) kandidat merender keduanya sebagai img, (c) rasio aspek berubah
+ * signifikan, dan (d) kedua id node sudah ada di arm legacy (defek lama).
+ * Selain itu → REVIEW_REQUIRED (tidak boleh otomatis dianggap F2).
+ */
+function classifyCollision(
+  pairKey: string,
+  context: { refById: Map<string, CompactElement>; canById: Map<string, CompactElement>; legacyById: Map<string, CompactElement> },
+): { classification: string; evidence: Record<string, unknown> } {
+  const ids = pairKey.split('+');
+  const refNodes = ids.map((id) => context.refById.get(id));
+  const canNodes = ids.map((id) => context.canById.get(id));
+  const legacyPresent = ids.every((id) => context.legacyById.has(id));
+  const replaced = new Set(['svg', 'canvas', 'picture']);
+  const aspect = (rect: number[]): number => rect[2]! / Math.max(1, rect[3]!);
+  const bothReplacedRef = refNodes.every((node) => node && replaced.has(node.tag));
+  const bothImgs = canNodes.every((node) => node && node.tag === 'img');
+  const aspectEvidence = ids.map((id, index) => ({
+    id,
+    ref: refNodes[index] ? { tag: refNodes[index]!.tag, aspect: Math.round(aspect(refNodes[index]!.rect) * 100) / 100 } : null,
+    gen: canNodes[index] ? { tag: canNodes[index]!.tag, aspect: Math.round(aspect(canNodes[index]!.rect) * 100) / 100 } : null,
+  }));
+  const aspectMismatch = aspectEvidence.every(
+    (entry) => entry.ref && entry.gen && Math.abs(entry.ref.aspect - entry.gen.aspect) > 0.5,
+  );
+  const evidence = { ids, bothReplacedRef, bothImgs, aspectMismatch, legacyPresent, aspect: aspectEvidence };
+  if (bothReplacedRef && bothImgs && aspectMismatch && legacyPresent) {
+    return { classification: 'F2_REPLACED_ASPECT', evidence };
+  }
+  return { classification: 'REVIEW_REQUIRED', evidence };
+}
 
 type Channel = 'MEDIA_HOST_MISALIGNMENT' | 'MEDIA_CONTENT_MISSING' | 'MEDIA_PHASE_CONFLATION' | 'MEDIA_MOTION_DECOUPLING' | 'MEDIA_FALLBACK_UNAVAILABLE';
 type Observation = 'FIRE' | 'SILENT' | 'UNMEASURED' | 'N/A';
@@ -238,10 +276,25 @@ function main(): void {
     const newTargets = canonical && legacy
       ? [...canonical.normalizedKeys].filter((key: string) => !legacy.normalizedKeys.has(key)).filter((key: string) => !key.includes('COMPOUND_MEDIA_COLLISION'))
       : ['missing arm'];
+    const refById = new Map(ref.elements.map((element) => [element.id, element]));
+    const canById = new Map(
+      (read(path.join(ROOT, read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)) as ProbeOutput)
+        .elements.map((element) => [element.id, element]),
+    );
+    const legacyById = new Map(
+      (read(path.join(ROOT, read(path.join(OUT, `${slug}-legacy-identity.json`)).digests_full.candidate_trace.path)) as ProbeOutput)
+        .elements.map((element) => [element.id, element]),
+    );
     const newCollisions = canonical
-      ? canonical.collisions.filter((collision: any) =>
-          !legacy?.collisions.some((other: any) => normalizeTarget(other.target) === normalizeTarget(collision.target)))
+      ? canonical.collisions
+          .filter((collision: any) =>
+            !legacy?.collisions.some((other: any) => normalizeTarget(other.target) === normalizeTarget(collision.target)))
+          .map((collision: any) => ({
+            ...collision,
+            ...classifyCollision(normalizeTarget(collision.target), { refById, canById, legacyById }),
+          }))
       : [];
+    const collisionReviewRequired = newCollisions.filter((collision: any) => collision.classification === 'REVIEW_REQUIRED');
 
     const suiteA = mutationSuite(ref, read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[], 'canonical');
     const suiteB = mutationSuite(ref, read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[], 'canonical');
@@ -252,9 +305,16 @@ function main(): void {
       referenceTrace: `runs/demo-stage7c/${slug}/trace.json`,
       arms,
       newNormalizedTargets: newTargets,
-      newCollisions: newCollisions.map((collision: any) => ({ target: collision.target, normalized: normalizeTarget(collision.target), actual: collision.actual })),
+      newCollisions: newCollisions.map((collision: any) => ({
+        target: collision.target,
+        normalized: normalizeTarget(collision.target),
+        actual: collision.actual,
+        classification: collision.classification,
+        evidence: collision.evidence,
+      })),
+      collisionReviewRequired: collisionReviewRequired.length,
       mutations: suiteA,
-      deterministic,
+      mutationRepeatConsistent: deterministic,
     };
     for (const channel of ['MEDIA_HOST_MISALIGNMENT', 'MEDIA_CONTENT_MISSING', 'MEDIA_PHASE_CONFLATION', 'MEDIA_MOTION_DECOUPLING', 'MEDIA_FALLBACK_UNAVAILABLE'] as Channel[]) {
       const rows = suiteA.filter((row) => row.channel === channel && row.observed !== 'N/A');
@@ -296,13 +356,19 @@ function main(): void {
         channel: 'COMPOUND_MEDIA_COLLISION',
         canonical: collision.target,
         legacy: ((site as any).arms.legacy.collisions[0]?.target) ?? 'none',
-        classification: 'pre-existing class (F2 replaced-element aspect loss: svg/canvas rendered as square imgs; both arms carry the same square nodes, the detector reports different pairs per arm). Not a media-lifecycle regression; an F2 fix is outside the frozen lock scope.',
+        classification: collision.classification,
+        evidence: collision.evidence,
+        note: collision.classification === 'F2_REPLACED_ASPECT'
+          ? 'measured predicate: both reference nodes are replaced elements, the candidate renders them as square imgs, and both ids exist in the legacy arm'
+          : 'insufficient evidence for an automatic classification — requires human review',
       });
     }
   }
 
+  const replayPath = path.join(OUT, 'replay.json');
+  const replay = fs.existsSync(replayPath) ? read(replayPath) : null;
   const payload = {
-    stage: '7.2 Fase C (held-out)',
+    stage: '7.2 Fase C (held-out, 7.3 refresh)',
     date: new Date().toISOString(),
     lock: read(path.join(ROOT, 'runs/stage72/protocol-lock.json')).version,
     identityProblems,
@@ -310,10 +376,23 @@ function main(): void {
     channelStats,
     residuals,
     promotionRecommendations: verdicts,
+    finalDecisions: {
+      MEDIA_HOST_MISALIGNMENT: 'GATE (maintained)',
+      MEDIA_CONTENT_MISSING: 'GATE (maintained)',
+      MEDIA_PHASE_CONFLATION: 'DIAGNOSTIC (held-out UNMEASURED)',
+      MEDIA_MOTION_DECOUPLING: 'DIAGNOSTIC (dev coverage 0.214 < 0.8; lock rule)',
+      MEDIA_FALLBACK_UNAVAILABLE: replay && replay.allContentEqual === true
+        ? 'PROMOTED (dev + held-out met; replay deterministic)'
+        : 'PROMOTION_REVOKED (independent replay non-deterministic; back to DIAGNOSTIC)',
+    },
+    independentReplay: replay
+      ? { contentEqual: replay.allContentEqual, evidence: 'runs/stage72/heldout/replay.json' }
+      : null,
     notes: [
-      'motion stays diagnostic on lock v1 (dev coverage foodnia 0.214 < 0.8) regardless of held-out results',
-      'full SHA-256 digests are recorded per site/arm in the identity files',
-      'sites requiring code fixes would move to the development set; none required so far',
+      'motion stays diagnostic (dev coverage foodnia 0.214 < 0.8) regardless of held-out results',
+      'fallback promotion was revoked after independent replay showed probe non-determinism (media asset count and a few element heights differ between full runs); the channel is diagnostic again',
+      'full SHA-256 digests + commit/lock provenance are recorded per site/arm in the identity files',
+      'collision residuals are classified by a measured predicate; REVIEW_REQUIRED is not auto-accepted',
     ],
   };
   fs.writeFileSync(path.join(OUT, 'verification.json'), JSON.stringify(payload, null, 2));
@@ -335,7 +414,8 @@ function main(): void {
   fs.writeFileSync(path.join(OUT, 'summary.md'), lines.join('\n'));
   console.log(`[heldout] identity problems: ${identityProblems.length}`);
   for (const [channel, verdict] of Object.entries(verdicts)) console.log(`[heldout] ${channel}: ${verdict}`);
-  for (const [slug, site] of Object.entries(sites)) console.log(`[heldout] ${slug}: newTargets=${(site as any).newNormalizedTargets.length} newCollisions=${(site as any).newCollisions.length} deterministic=${(site as any).deterministic}`);
+  for (const [slug, site] of Object.entries(sites)) console.log(`[heldout] ${slug}: newTargets=${(site as any).newNormalizedTargets.length} newCollisions=${(site as any).newCollisions.length} reviewRequired=${(site as any).collisionReviewRequired} mutationRepeat=${(site as any).mutationRepeatConsistent}`);
+  console.log(`[heldout] final: ${JSON.stringify(payload.finalDecisions)}`);
 }
 
 main();

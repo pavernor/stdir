@@ -27,6 +27,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 7 | Generalisasi | **SELESAI (2026-09-25)** — kohor 177 trace, 2 situs native dev-set; audit 7.1: 12 PASS + 1 UNMEASURED (§3.7) |
 | 7.1 | Rekonsiliasi bukti | **SELESAI (2026-09-25)** — collision per-target, motion coverage, identitas artefak, coverage semantik set referensi (§3.7) |
 | 7.2 | Kalibrasi promosi kanal | **KERANGKA + DEV SELESAI (2026-09-25)** — protokol pra-registrasi, mutation runner, kalibrasi 5 kanal, lock v1; motion `BLOCKED_UNMEASURED` (§3.7b) |
+| 7.3 | Audit hardening | **SELESAI (2026-09-25)** — replay penuh: generator deterministik, probe tidak → promosi fallback DICABUT; collision pair + predikat F2; arm eksplisit; motion `ax.t`; lock v3 (§3.7d) |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
 
@@ -826,6 +827,33 @@ dirender kotak; node yang sama ada di kedua arm; bukan regresi lifecycle).
 Lock v2: `runs/stage72/protocol-lock.json`. Draft metode/arsitektur/protokol
 eksperimen paper boleh ditulis sekarang; bagian hasil mengacu pada tabel di
 atas setelah finalisasi.
+
+**AUDIT 7.3 (setelah audit eksternal Fase C/D).** Enam koreksi dieksekusi:
+
+1. **Replay penuh** (`scripts/stage72-replay-check.py`): generator deterministik
+   (komponen/kinetics byte-identik), tetapi **probe tidak** — jumlah aset media
+   124 vs 121, tinggi beberapa elemen, EPR edges berbeda antar-run. Kriteria
+   determinisme §4.4 gagal ⇒ **promosi `MEDIA_FALLBACK_UNAVAILABLE` dicabut**
+   (kembali MEDIUM diagnostik). Bukti: `runs/stage72/heldout/replay.json`.
+2. **Collision pair-identity**: target `tag#idA+tag#idB`; klasifikasi residual
+   memakai predikat terukur (ref elemen tergantikan + kandidat img + rasio
+   aspek berubah + id ada di legacy). Residual written-in-the-stars →
+   `F2_REPLACED_ASPECT`; `reviewRequired = 0`.
+3. **Arm eksplisit**: `expectedArm` (env `EVAL_ARM`); kanonik tanpa marker →
+   `MEDIA_ARM_INVALID` HIGH (Test 30), bukan legacy yang tidak dihukum.
+4. **Motion `ax.t`**: gerak transform-only kini terdeteksi (Test 29);
+   `media-poster-image` diakui sebagai poster layer (Test 7).
+5. **Lock v3**: SHA-256 penuh, cakupan file diperluas (probe/sensor/bridge/
+   runner/package-lock), versi runtime, guard monotonis; identitas held-out
+   dengan provenance commit + lock version.
+6. **Ditunda eksplisit:** readiness per-media (`vr/vn/ic`) + default trace lama
+   `UNOBSERVED` (butuh re-record referensi); situs held-out tambahan (custom
+   non-Mux, geometri loading≠ready); kanal report-quality (viewport anchor,
+   drift, appearance, F2).
+
+**Status kanal setelah 7.3:** HIGH gates dipertahankan; `PHASE_CONFLATION`
+diagnostik (UNMEASURED di held-out); `MOTION_DECOUPLING` diagnostik (cakupan
+dev 0,214); `FALLBACK_UNAVAILABLE` diagnostik (promosi dicabut karena replay).
 
 ---
 
