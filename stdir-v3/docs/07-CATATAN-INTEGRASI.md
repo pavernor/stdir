@@ -1142,3 +1142,14 @@ mux-home 13 OBSERVED/3 UNOBSERVED, written 10 OBSERVED, `newTargets=0`,
 berubah. Catatan: dev references (COLLINS/foodnia/moremedia) belum direkam
 ulang sehingga pasangan dev UNMEASURED (ungated) — re-record dev langkah
 berikutnya.
+**Tahap 7.4-dev — re-record dev references (2026-09-25).** COLLINS/foodnia/
+moremedia-r direkam ulang dengan sensor readiness via
+`scripts/stage74-dev-rerecord.sh` (cft.yaml + venv `stdir-v3/.venv` untuk
+pilot pyautogui; arm legacy dibangun dari spec yang di-strip field kanoniknya
+oleh `scripts/strip-canonical-media.mjs`). 5/5 sumber OBSERVED (collins 2,
+foodnia 16, moremedia-r 5 pasangan) → gate dev aktif kembali; kalibrasi:
+2 gate HIGH 3/3 FP 0, motion BLOCKED_UNMEASURED (foodnia 0,188), phase/fallback
+PROMOTE_CANDIDATE dev. M5a collins baru SILENT (2/3) — situs bergeser
+(308→305 elemen). Lock v5 juga membekukan dua perbaikan harness: verifier
+held-out membaca referensi dari identity, dan kalibrasi merekam readiness per
+sumber.

@@ -224,7 +224,13 @@ function main(): void {
 
   for (const included of selection.included) {
     const slug = included.slug;
-    const ref = read(path.join(ROOT, `runs/demo-stage7c/${slug}/trace.json`)) as ProbeOutput;
+    // 7.4-dev: referensi dibaca dari identity (arm canonical) agar verifier
+    // selalu memakai referensi yang DISegel — bukan path rekaman era sebelumnya
+    // (demo-stage7c pra-sensor membuat readiness pasangan UNMEASURED).
+    const canonicalIdentityPath = path.join(OUT, `${slug}-canonical-identity.json`);
+    if (!fs.existsSync(canonicalIdentityPath)) { identityProblems.push(`${slug}/canonical: missing identity`); continue; }
+    const refPath = read(canonicalIdentityPath).digests_full.reference_trace.path as string;
+    const ref = read(path.join(ROOT, refPath)) as ProbeOutput;
     const arms: Record<string, any> = {};
     for (const arm of ['canonical', 'legacy']) {
       const identityPath = path.join(OUT, `${slug}-${arm}-identity.json`);

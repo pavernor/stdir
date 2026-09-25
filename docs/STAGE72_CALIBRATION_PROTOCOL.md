@@ -251,6 +251,45 @@ tidak berubah (fallback tetap diagnostik karena replay nondeterministik pada
 v3). Dev references (COLLINS/foodnia/moremedia) **belum** direkam ulang → pasangan
 dev masih `UNMEASURED` (ungated); ini langkah berikutnya.
 
+## 9a. Tahap 7.4-dev — re-record dev & kalibrasi ulang (lock v5)
+
+**Prosedur.** Driver reproducible `scripts/stage74-dev-rerecord.sh` per situs:
+rekam sensor v3 (`config/cft.yaml` — Chrome for Testing; Chrome branded
+mengabaikan `--load-extension`) → `legacy_bridge.py` → `src/dsl/run.ts` →
+spec legacy via `scripts/strip-canonical-media.mjs` (field kanonik dilepas,
+generator kembali ke jalur P0) → compile kedua arm → eval kedua arm
+(`EVAL_ARM` eksplisit). Artefak lokal:
+`runs/{site,demo,eval}-stage74/` (tidak di-track; provenance via hash di
+`calibration.json`), kecuali `runs/stage72/`.
+
+**Hasil re-record:** collins 314 frame · moremedia-r 309 · foodnia 967
+(docHeight 60238 utuh, 0 frame drop). Readiness **5/5 sumber OBSERVED** —
+collins 2, foodnia 16, moremedia-r 5 pasangan; 0 UNMEASURED → **gate dev
+aktif kembali**.
+
+| Kanal | injeksi | deteksi | FP | cakupan | keputusan dev (v5) |
+|---|---|---|---|---|---|
+| `MEDIA_HOST_MISALIGNMENT` | 3 | 3 | 0 | HC 1,0 | `MAINTAIN_GATE` |
+| `MEDIA_CONTENT_MISSING` | 3 | 3 | 0 | HC 1,0 | `MAINTAIN_GATE` |
+| `MEDIA_PHASE_CONFLATION` | 1 | 1 | 0 | 1,0 | `PROMOTE_CANDIDATE`* |
+| `MEDIA_MOTION_DECOUPLING` | 3 | 2 | 0 | foodnia 0,188 | `BLOCKED_UNMEASURED` |
+| `MEDIA_FALLBACK_UNAVAILABLE` | 2 | 2 | 0 | 1,0 | `PROMOTE_CANDIDATE`* |
+
+\* Kandidat promosi tetap menunggu held-out sesuai §4; fallback tetap
+diagnostik hukuman replay v3.
+
+**Catatan jujur v5:** (1) M5a (+60px motion independen) SILENT pada pasangan
+collins baru — sensitivitas motion dev 2/3; situs collins bergeser sejak
+rekaman sebelumnya (308→305 elemen, docHeight +2px), lingkungan pengukuran
+identik (1911×988, layout 1896). Kanal motion tetap diagnostik lewat aturan
+cakupan yang sudah diregistrasi. (2) Verdict situs live kini membawa 2
+violation report-quality (ALIGNMENT_DRIFT + COMPOUND_MEDIA_COLLISION) yang
+identik di kedua arm — bukan kanal lifecycle (media violations kosong); track
+perbaikan terpisah, sejajar keluhan mux-home. (3) Perbaikan harness dibekukan
+bersama v5: verifier held-out membaca referensi dari identity (bukan path
+rekaman era-7.3 yang tanpa readiness), dan kalibrasi merekam readiness per
+sumber di `calibration.json`.
+
 ## 10. Yang TIDAK diklaim protokol ini
 
 - `MEDIA_FALLBACK_UNAVAILABLE` tidak mengukur durasi/opasitas eksposur maupun

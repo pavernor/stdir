@@ -1,6 +1,7 @@
 # --- dependencies & build output ---
 node_modules/
 dist/
+stdir-v3/.venv/
 *.log
 .DS_Store
 .env

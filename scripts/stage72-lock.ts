@@ -77,13 +77,13 @@ function main(): void {
       chrome_bin: chromeBin,
     },
     promotionDecisions: {
-      MEDIA_HOST_MISALIGNMENT: 'gate (unchanged) — per-pair gating: HIGH hanya bila readiness pasangan OBSERVED',
+      MEDIA_HOST_MISALIGNMENT: 'gate (unchanged) — per-pair gating: HIGH hanya bila readiness pasangan OBSERVED; dev gate aktif kembali setelah re-record 7.4-dev',
       MEDIA_CONTENT_MISSING: 'gate (unchanged) — per-pair gating seperti di atas',
       MEDIA_PHASE_CONFLATION: 'diagnostic (held-out UNMEASURED: no distinct loading/ready geometry in held-out sites)',
-      MEDIA_MOTION_DECOUPLING: 'diagnostic (dev-set coverage foodnia 0.214 < 0.8; retained per protocol §4.6)',
+      MEDIA_MOTION_DECOUPLING: 'diagnostic (dev-set coverage foodnia 0.188 < 0.8 pada referensi re-record 7.4-dev; retained per protocol §4.6; M5a dev 2/3 — collins pair baru senyap)',
       MEDIA_FALLBACK_UNAVAILABLE: 'PROMOTION REVOKED (v3, masih berlaku): independent replay showed probe non-determinism; kembali MEDIUM diagnostic',
     },
-    readinessScheme: 'per-media (vr/vn/ic dari sensor + extractor); gate per pasangan hanya bila readiness OBSERVED; trace lama tanpa field = UNMEASURED (ungated); trace tanpa environment.media = UNOBSERVED. Dev references (COLLINS/foodnia/moremedia) belum direkam ulang sehingga pasangan dev masih UNMEASURED.',
+    readinessScheme: 'per-media (vr/vn/ic dari sensor + extractor); gate per pasangan hanya bila readiness OBSERVED; trace lama tanpa field = UNMEASURED (ungated); trace tanpa environment.media = UNOBSERVED. Dev references (COLLINS/foodnia/moremedia) DIREKAM ULANG 2026-09-25 (7.4-dev, runs/demo-stage74) dengan sensor readiness: 5/5 sumber OBSERVED (collins 2, foodnia 16, moremedia-r 5 pasangan), 0 UNMEASURED.',
     heldOut: heldOut
       ? {
           verification: 'runs/stage72/heldout/verification.json',

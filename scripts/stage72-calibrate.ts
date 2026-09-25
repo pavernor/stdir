@@ -23,12 +23,15 @@ const ROOT = path.resolve(HERE, '..');
 const OUT_DIR = path.join(ROOT, 'runs/stage72');
 const sha16 = (p: string): string => createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 16);
 
+// Tahap 7.4-dev: referensi direkam ulang dengan sensor readiness (vr/vn/ic)
+// agar pasangan dev kembali OBSERVED dan gate dev aktif. Path lama (wearecollins
+// -v3 / demo-stage7) tetap di git history; kalibrasi memakai rekaman baru.
 const SOURCES = [
-  { name: 'collins', arm: 'canonical', ref: 'runs/demo/wearecollins-v3/trace.json', cand: 'runs/eval-v3/wearecollins-v3/candidate/trace.json' },
-  { name: 'foodnia', arm: 'canonical', ref: 'runs/demo-stage7/foodnia/trace.json', cand: 'runs/eval-stage7/foodnia-canonical/foodnia/candidate-stage7/trace.json' },
-  { name: 'moremedia-r', arm: 'canonical', ref: 'runs/demo-stage7/moremedia-r/trace.json', cand: 'runs/eval-stage7/moremedia-r-canonical/moremedia-r/candidate-stage7/trace.json' },
-  { name: 'foodnia', arm: 'legacy', ref: 'runs/demo-stage7/foodnia/trace.json', cand: 'runs/eval-stage7/foodnia-legacy/foodnia/candidate-stage7-legacy/trace.json' },
-  { name: 'moremedia-r', arm: 'legacy', ref: 'runs/demo-stage7/moremedia-r/trace.json', cand: 'runs/eval-stage7/moremedia-r-legacy/moremedia-r/candidate-stage7-legacy/trace.json' },
+  { name: 'collins', arm: 'canonical', ref: 'runs/demo-stage74/wearecollins/trace.json', cand: 'runs/eval-stage74/wearecollins-canonical/wearecollins/candidate-stage74/trace.json' },
+  { name: 'foodnia', arm: 'canonical', ref: 'runs/demo-stage74/foodnia/trace.json', cand: 'runs/eval-stage74/foodnia-canonical/foodnia/candidate-stage74/trace.json' },
+  { name: 'moremedia-r', arm: 'canonical', ref: 'runs/demo-stage74/moremedia-r/trace.json', cand: 'runs/eval-stage74/moremedia-r-canonical/moremedia-r/candidate-stage74/trace.json' },
+  { name: 'foodnia', arm: 'legacy', ref: 'runs/demo-stage74/foodnia/trace.json', cand: 'runs/eval-stage74/foodnia-legacy/foodnia/candidate-stage74-legacy/trace.json' },
+  { name: 'moremedia-r', arm: 'legacy', ref: 'runs/demo-stage74/moremedia-r/trace.json', cand: 'runs/eval-stage74/moremedia-r-legacy/moremedia-r/candidate-stage74-legacy/trace.json' },
 ];
 
 type Channel = 'MEDIA_HOST_MISALIGNMENT' | 'MEDIA_CONTENT_MISSING' | 'MEDIA_PHASE_CONFLATION' | 'MEDIA_MOTION_DECOUPLING' | 'MEDIA_FALLBACK_UNAVAILABLE';
@@ -248,6 +251,11 @@ function main() {
       candidateHash: sha16(path.join(ROOT, source.cand)),
       mediaHosts: run.videoMedia,
       results: run.results,
+      readiness: {
+        reference: run.baselineDiagnostics.reference_readiness,
+        counts: run.baselineDiagnostics.readiness_counts,
+        gateEligible: run.baselineDiagnostics.gate_eligible,
+      },
       coverage: {
         motion: run.baselineDiagnostics.motion_coverage,
         motionMeasured: run.baselineDiagnostics.motion_pairs_measured,
@@ -325,8 +333,8 @@ function main() {
   for (const [channel, stats] of Object.entries(channels)) {
     lines.push(`| ${channel} | ${stats.injected} | ${stats.detected} | ${stats.missed} | ${stats.controls} | ${stats.falsePositives} | ${stats.unmeasured} | ${stats.notApplicable} | ${stats.sensitivity} | ${stats.coveragePass} | ${devVerdicts[channel]!.decision} |`);
   }
-  lines.push('', '## Sources (coverage)', '', '| Source | arm | media hosts | motion coverage | measured/unmeasured |', '|---|---|---|---|---|');
-  for (const run of runs) lines.push(`| ${run.name} | ${run.arm} | ${run.mediaHosts} | ${run.coverage.motion} | ${run.coverage.motionMeasured}/${run.coverage.motionUnmeasured} |`);
+  lines.push('', '## Sources (coverage & readiness)', '', '| Source | arm | media hosts | readiness | observed/unobserved/unmeasured | motion coverage | measured/unmeasured |', '|---|---|---|---|---|---|---|');
+  for (const run of runs) lines.push(`| ${run.name} | ${run.arm} | ${run.mediaHosts} | ${run.readiness.reference}${run.readiness.gateEligible ? '' : ' (ungated)'} | ${run.readiness.counts?.observed ?? '-'}/${run.readiness.counts?.unobserved ?? '-'}/${run.readiness.counts?.unmeasured ?? '-'} | ${run.coverage.motion} | ${run.coverage.motionMeasured}/${run.coverage.motionUnmeasured} |`);
   lines.push('', '## Notes', '');
   lines.push('- Dev-set only: foodnia/moremedia are development/regression data; promotion decisions wait for the frozen held-out phase.');
   lines.push('- UNMEASURED is a separate category, never counted as success (protocol §4.6).');

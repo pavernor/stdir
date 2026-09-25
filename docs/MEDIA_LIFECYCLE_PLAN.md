@@ -869,6 +869,27 @@ kanal tetap. **Catatan:** dev references (COLLINS/foodnia/moremedia) belum
 direkam ulang → pasangan dev UNMEASURED (ungated); re-record dev adalah langkah
 berikutnya agar gate dev aktif kembali.
 
+**7.4-DEV — RE-RECORD DEV SELESAI (2026-09-25, lock v5).** Ketiga referensi
+dev direkam ulang dengan sensor readiness via driver reproducible
+`scripts/stage74-dev-rerecord.sh` (rekam dengan `config/cft.yaml` → bridge →
+stdir → strip legacy `scripts/strip-canonical-media.mjs` → compile 2 arm →
+eval 2 arm; artefak lokal `runs/{site,demo,eval}-stage74/`): collins 314
+frame · moremedia-r 309 · foodnia 967 (docH 60238 utuh). Hasil: **5/5 sumber
+OBSERVED (collins 2, foodnia 16, moremedia-r 5 pasangan), 0 UNMEASURED —
+gate dev aktif kembali.** Kalibrasi ulang: HOST_MISALIGNMENT 3/3 ·
+CONTENT_MISSING 3/3 (FP 0, HC 1,0) → MAINTAIN_GATE; PHASE 1/1 · FALLBACK 2/2
+→ PROMOTE_CANDIDATE (dev; keputusan akhir tetap dipegang held-out/lock);
+MOTION BLOCKED_UNMEASURED (cakupan foodnia 0,188 < 0,8). Dua catatan jujur:
+(1) M5a (+60px) kini SILENT pada pasangan collins baru (sensitivitas motion
+dev 2/3) — situs collins bergeser sejak rekaman lama (308→305 elemen, docH
++2px); (2) verdict situs live kini FAIL 2 violation (ALIGNMENT_DRIFT +
+COMPOUND_MEDIA_COLLISION) IDENTIK di kedua arm — kanal report-quality (bukan
+lifecycle; media violations kosong), sejajar dengan keluhan mux-home.
+Perbaikan harness ikut dibekukan di v5: verifier held-out membaca referensi
+dari identity (sebelumnya path era-7.3 — membuat mutasi/semantik verifikasi
+dihitung pada referensi tanpa readiness), dan `stage72-calibrate.ts` kini
+merekam readiness per sumber di `calibration.json`.
+
 ---
 
 ## 4. Rekonsiliasi varian ablasi A–F dengan P0 yang sudah ada
