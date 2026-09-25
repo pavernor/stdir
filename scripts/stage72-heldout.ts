@@ -78,6 +78,67 @@ function classifyCollision(
 type Channel = 'MEDIA_HOST_MISALIGNMENT' | 'MEDIA_CONTENT_MISSING' | 'MEDIA_PHASE_CONFLATION' | 'MEDIA_MOTION_DECOUPLING' | 'MEDIA_FALLBACK_UNAVAILABLE';
 type Observation = 'FIRE' | 'SILENT' | 'UNMEASURED' | 'N/A';
 
+/**
+ * Preflight fase fail-closed (lock v7): situs baru hanya menjadi kandidat
+ * phase held-out bila punya minimal satu pasangan media dengan
+ * readiness OBSERVED, posterRect + hostRect tersedia dan berbeda >3px,
+ * kandidat canonical merender host + content/poster, dan arm legacy tersedia.
+ * Tanpa itu situs berstatus UNMEASURED dan TIDAK masuk denominator sensitivitas.
+ */
+function assessPhasePreflight(
+  ref: ProbeOutput,
+  canonicalElements: CompactElement[],
+  legacyElements: CompactElement[] | null,
+): {
+  phaseEligible: boolean;
+  phasePairs: number;
+  loadingReadyDeltaMax: number;
+  readiness: 'OBSERVED' | 'UNMEASURED';
+  reasons: string[];
+  pairs: Array<{ hostId: string; deltaMax: number }>;
+} {
+  const reasons: string[] = [];
+  const pairs: Array<{ hostId: string; deltaMax: number }> = [];
+  let loadingReadyDeltaMax = 0;
+  const entries = buildMediaChannelInput(ref, canonicalElements).entries;
+  const canById = new Map(canonicalElements.map((element) => [element.id, element]));
+  const legacyById = legacyElements ? new Map(legacyElements.map((element) => [element.id, element])) : null;
+  for (const entry of entries) {
+    if (entry.readiness !== 'OBSERVED') continue;
+    if (!entry.ref.posterRect || !entry.ref.hostRect) continue;
+    const deltaMax = Math.max(
+      Math.abs(entry.ref.posterRect[0] - entry.ref.hostRect[0]),
+      Math.abs(entry.ref.posterRect[1] - entry.ref.hostRect[1]),
+      Math.abs(entry.ref.posterRect[2] - entry.ref.hostRect[2]),
+      Math.abs(entry.ref.posterRect[3] - entry.ref.hostRect[3]),
+    );
+    if (!(deltaMax > 3)) continue;
+    const genHost = canById.get(entry.hostId);
+    if (!genHost || (genHost as any).mh !== 1) continue;
+    const contentId = (entry as any).contentId as string | undefined;
+    const posterId = (entry as any).posterId as string | undefined;
+    const hasContent = contentId ? canById.has(contentId) : false;
+    const hasPoster = posterId ? canById.has(posterId) : false;
+    const hasMarker = (genHost as any).mp === 1 || (contentId && (canById.get(contentId) as any)?.mp === 1);
+    if (!(hasContent || hasPoster || hasMarker)) continue;
+    if (!legacyById || !legacyById.has(entry.hostId)) continue;
+    pairs.push({ hostId: entry.hostId, deltaMax: Math.round(deltaMax * 100) / 100 });
+    if (deltaMax > loadingReadyDeltaMax) loadingReadyDeltaMax = deltaMax;
+  }
+  loadingReadyDeltaMax = Math.round(loadingReadyDeltaMax * 100) / 100;
+  const phaseEligible = pairs.length >= 1;
+  if (pairs.length === 0) reasons.push('no OBSERVED pair with posterRect/hostRect differing >3px rendered in both arms');
+  if (!legacyElements) reasons.push('legacy arm unavailable');
+  return {
+    phaseEligible,
+    phasePairs: pairs.length,
+    loadingReadyDeltaMax,
+    readiness: phaseEligible ? 'OBSERVED' : 'UNMEASURED',
+    reasons,
+    pairs,
+  };
+}
+
 function violationsOf(report: any): Array<{ type: string; severity: string; target: string; actual: string }> {
   const out = [];
   for (const channel of ['topological_evaluation', 'kinematic_evaluation', 'appearance_evaluation', 'media_evaluation']) {
@@ -302,13 +363,45 @@ function main(): void {
       : [];
     const collisionReviewRequired = newCollisions.filter((collision: any) => collision.classification === 'REVIEW_REQUIRED');
 
-    const suiteA = mutationSuite(ref, read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[], 'canonical');
-    const suiteB = mutationSuite(ref, read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[], 'canonical');
+    const canonicalElements = read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[];
+    const legacyElements = (() => {
+      try {
+        return read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-legacy-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[];
+      } catch {
+        return null;
+      }
+    })();
+    // Preflight fase fail-closed: tanpa pasangan yang memenuhi syarat, M4
+    // menjadi UNMEASURED eksplisit (bukan N/A) dan tidak masuk denominator.
+    const phasePreflight = assessPhasePreflight(ref, canonicalElements, legacyElements);
+    const rewriteM4 = (suite: Array<{ code: string; channel: Channel; expected: string; observed: Observation; detail: string }>) =>
+      phasePreflight.phaseEligible
+        ? suite
+        : suite.map((row) =>
+            row.code === 'M4'
+              ? {
+                  ...row,
+                  expected: 'UNMEASURED',
+                  observed: 'UNMEASURED' as Observation,
+                  detail: `preflight fail-closed: ${phasePreflight.reasons.join('; ') || 'no eligible pair'}`,
+                }
+              : row,
+          );
+    const suiteA = rewriteM4(mutationSuite(ref, canonicalElements, 'canonical'));
+    const suiteB = rewriteM4(mutationSuite(ref, canonicalElements, 'canonical'));
     const deterministic = JSON.stringify(suiteA) === JSON.stringify(suiteB);
 
     sites[slug] = {
       role: included.role,
-      referenceTrace: `runs/demo-stage7c/${slug}/trace.json`,
+      referenceTrace: refPath,
+      phasePreflight: {
+        phaseEligible: phasePreflight.phaseEligible,
+        phasePairs: phasePreflight.phasePairs,
+        loadingReadyDeltaMax: phasePreflight.loadingReadyDeltaMax,
+        readiness: phasePreflight.readiness,
+        reasons: phasePreflight.reasons,
+        pairs: phasePreflight.pairs,
+      },
       arms,
       newNormalizedTargets: newTargets,
       newCollisions: newCollisions.map((collision: any) => ({
