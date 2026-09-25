@@ -83,6 +83,9 @@ export interface CanonicalMediaLifecycle {
 
 export interface CanonicalMediaLayer {
   nodeId: string;
+  /** Elemen sumber di trace (id asli) — untuk memetakan motion referensi saat
+   *  `nodeId` sintetis (`__content`/`__poster`) tidak ada di referensi. */
+  sourceNodeId: string;
   src?: string;
   rect: Box;
   inShadow: boolean;
@@ -206,6 +209,7 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
     const poster = posterMember && posterNodeId
       ? {
           nodeId: posterNodeId,
+          sourceNodeId: posterMember.id,
           ...(posterMember.src ? { src: posterMember.src } : {}),
           rect: rectOf(posterMember),
           inShadow: isShadowNodeId(posterMember.id),
@@ -214,6 +218,7 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
     const content = contentMember && contentNodeId
       ? {
           nodeId: contentNodeId,
+          sourceNodeId: contentMember.id,
           ...(contentMember.src ? { src: contentMember.src } : {}),
           rect: rectOf(contentMember),
           inShadow: isShadowNodeId(contentMember.id),
@@ -325,10 +330,11 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
       hostTag: element.tag,
       kind,
       ...(posterSrc
-        ? { poster: { nodeId: posterNodeId, src: posterSrc, rect, inShadow: isShadowNodeId(element.id) } }
+        ? { poster: { nodeId: posterNodeId, sourceNodeId: element.id, src: posterSrc, rect, inShadow: isShadowNodeId(element.id) } }
         : {}),
       content: {
         nodeId: contentNodeId,
+        sourceNodeId: element.id,
         ...(element.src ? { src: element.src } : {}),
         rect,
         inShadow: isShadowNodeId(element.id),

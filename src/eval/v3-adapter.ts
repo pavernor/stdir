@@ -160,7 +160,7 @@ function ancestorsOf(element: CompactElement, byId: Map<string, CompactElement>)
   return out;
 }
 
-function canonicalClassOf(element: CompactElement, byId: Map<string, CompactElement>, coalesced: Set<string>): CanonicalClass {
+export function canonicalClassOf(element: CompactElement, byId: Map<string, CompactElement>, coalesced: Set<string>): CanonicalClass {
   if (coalesced.has(element.id)) return 'atomic-internal';
   if (ancestorsOf(element, byId).some(isAtomicHost)) return 'atomic-internal';
   const tag = element.tag.toLowerCase();
@@ -330,6 +330,7 @@ function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?
 export function buildMediaChannelInput(reference: ProbeOutput, candidateElements: CompactElement[]): MediaChannelInput {
   const refMediaGraph = buildCanonicalMediaGraph(reference.elements);
   const genById = new Map(candidateElements.map((element) => [element.id, element]));
+  const refById = new Map(reference.elements.map((element) => [element.id, element]));
   const box = (rect: readonly number[]): [number, number, number, number] =>
     [rect[0]!, rect[1]!, rect[2]!, rect[3]!];
 
@@ -384,7 +385,14 @@ export function buildMediaChannelInput(reference: ProbeOutput, candidateElements
             hostRect: entry.phases.readiness.ready,
             ...(entry.content ? { contentRect: entry.content.rect } : {}),
             ...(entry.poster ? { posterRect: entry.poster.rect } : {}),
-            motion: motionCouplingOf(reference.elements, entry.hostId, contentId),
+            // Layer dengan id sintetis (`__content`) tidak ada di referensi —
+            // pakai elemen SUMBER-nya agar baseline motion referensi benar-benar
+            // terukur (Tahap 7.1), bukan UNMEASURED yang menyamarkan nol.
+            motion: motionCouplingOf(
+              reference.elements,
+              entry.hostId,
+              contentId && refById.has(contentId) ? contentId : entry.content?.sourceNodeId,
+            ),
           },
           gen: {
             ...(genHost ? { hostRect: box(genHost.rect) } : {}),

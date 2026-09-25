@@ -1284,4 +1284,45 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
   console.log('  ✓ Test 27: media channel — canonical silent; 84px HIGH; conflation; unequal-grid motion; missing layers; legacy exempt; media-free clean');
 }
 
+// ── Test 28 (7.1): normalisasi id layer pada detektor collision ─────────────
+{
+  const H: [number, number, number, number] = [0, 0, 800, 450];
+  const refVideo = (id: string): CompactElement => el(id, 'video', H, { role: 'media', media: 1, mediaType: 'video' });
+  const canonHost = (id: string): CompactElement => el(id, 'mux-player', H, { role: 'media', media: 1, mediaType: 'video', mh: 1 });
+  const canonContent = (id: string, rect: [number, number, number, number] = H): CompactElement =>
+    el(id, 'video', rect, { role: 'media', media: 1, mediaType: 'video', mc: 1 });
+  const canonPoster = (id: string): CompactElement =>
+    el(id, 'img', H, { role: 'media', media: 1, mediaType: 'image', mp: 1 });
+  const collisions = (report: ReturnType<typeof evaluateV3>): number =>
+    (report.topological_evaluation.violations ?? []).filter((v) => v.type === 'COMPOUND_MEDIA_COLLISION').length;
+
+  // (a) referensi menumpuk dua video → layering sah, layer __content tidak boleh dilaporkan.
+  const layered = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), refVideo('q0.1.0'), refVideo('q0.1.1')]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), canonHost('q0.1.0'), canonContent('q0.1.0__content'), refVideo('q0.1.1')]),
+  );
+  if (collisions(layered) !== 0) {
+    throw new Error(`Test 28a Failed: reference layering must suppress the normalized layer pair (got ${collisions(layered)})`);
+  }
+
+  // (b) referensi hanya satu video → tumpukan kandidat tetap dilaporkan (sensitivitas).
+  const genuine = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), refVideo('q0.1.0')]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), canonHost('q0.1.0'), canonContent('q0.1.0__content'), refVideo('q0.1.1')]),
+  );
+  if (collisions(genuine) === 0) {
+    throw new Error('Test 28b Failed: genuine stacking must still fire after normalization');
+  }
+
+  // (c) poster + content dari SATU logical media bukan collision.
+  const sameMedia = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), refVideo('q0.1.0')]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), canonHost('q0.1.0'), canonPoster('q0.1.0__poster'), canonContent('q0.1.0__content')]),
+  );
+  if (collisions(sameMedia) !== 0) {
+    throw new Error(`Test 28c Failed: layers of one logical media must be skipped (got ${collisions(sameMedia)})`);
+  }
+  console.log('  ✓ Test 28: collision detector normalizes layer ids — reference layering suppresses, genuine stacks fire, same-media layers skipped');
+}
+
 console.log('[test] All metrics-v3 tests passed successfully!\n');

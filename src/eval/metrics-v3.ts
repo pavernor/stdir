@@ -642,6 +642,12 @@ export interface MediaDiagnostics {
   host_content_delta_max: number;
   motion_coupling_max: number;
   motion_unmeasured_count: number;
+  /** Cakupan bukti per kanal (Tahap 7.1): data tak terukur bukan keberhasilan. */
+  motion_pairs_measured: number;
+  motion_pairs_unmeasured: number;
+  motion_coverage: number;
+  hc_pairs_measured: number;
+  hc_coverage: number;
   phase_conflation_count: number;
   content_missing_count: number;
   poster_missing_count: number;
@@ -791,6 +797,13 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
   const measuredMotions = entries
     .map((entry) => entry.motion_coupling_error)
     .filter((value): value is number => value !== null);
+  const motionPairsMeasured = entries.filter(
+    (entry) => entry.motion_coupling_error !== null && entry.ref_motion_coupling !== null,
+  ).length;
+  const hcPairsMeasured = input.entries.filter(
+    (entry) => entry.gen.hostRect !== undefined && entry.gen.contentRect !== undefined
+      && entry.ref.hostRect !== undefined && entry.ref.contentRect !== undefined,
+  ).length;
   const diagnostics: MediaDiagnostics = {
     logical_media: entries,
     reference_readiness: referenceReadiness,
@@ -798,6 +811,11 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
     host_content_delta_max: entries.length ? Math.max(...entries.map((entry) => entry.host_content_delta_error)) : 0,
     motion_coupling_max: measuredMotions.length ? Math.max(...measuredMotions) : 0,
     motion_unmeasured_count: entries.filter((entry) => entry.motion_coupling_error === null).length,
+    motion_pairs_measured: motionPairsMeasured,
+    motion_pairs_unmeasured: entries.length - motionPairsMeasured,
+    motion_coverage: entries.length ? Math.round((motionPairsMeasured / entries.length) * 1000) / 1000 : 1,
+    hc_pairs_measured: hcPairsMeasured,
+    hc_coverage: entries.length ? Math.round((hcPairsMeasured / entries.length) * 1000) / 1000 : 1,
     phase_conflation_count: entries.filter((entry) => entry.phase_conflation).length,
     content_missing_count: entries.filter((entry) => entry.content_missing).length,
     poster_missing_count: entries.filter((entry) => entry.poster_missing).length,
@@ -1592,12 +1610,18 @@ export function evaluateSpatiotemporalV3(params: {
       : params.genNodes;
     const collisions = detectMediaCollisions(collisionSource);
     const reported = new Set<string>();
+    // Tahap 7.1: layer kanonik memakai id sintetis (`<host>__content`/`__poster`)
+    // yang tidak ada di referensi. Normalisasi ke host agar (a) pasangan layer
+    // dari satu logical media tidak dianggap tabrakan, dan (b) bukti layering
+    // referensi tetap terbaca untuk pasangan host yang sama.
+    const normalizeLayerId = (id: string): string => id.replace(/__(content|poster)$/, '');
     for (const { a, b, overlap } of collisions) {
       const key = [a.id, b.id].sort().join('|');
       if (reported.has(key)) continue;
       reported.add(key);
-      const refA = refMediaById.get(a.id);
-      const refB = refMediaById.get(b.id);
+      if (normalizeLayerId(a.id) === normalizeLayerId(b.id)) continue; // satu logical media
+      const refA = refMediaById.get(a.id) ?? refMediaById.get(normalizeLayerId(a.id));
+      const refB = refMediaById.get(b.id) ?? refMediaById.get(normalizeLayerId(b.id));
       // Layering yang memang dilakukan referensi (ambang longgar 0,6, bukan
       // 0,85) bukan defek sintesis — dua gambar parallax yang sah bisa
       // tumpang-tindih 0,7–0,8 di referensi.
