@@ -10,6 +10,7 @@ import { computeGBP, computeGBPEm, computeKTFwin, computeRCI, computeTCA, type P
 import { evaluateV3 } from './v3-adapter.js';
 import type { EvaluationReportV3 } from './metrics-v3.js';
 import { candidateProbeSettings, referenceEnvironment } from './protocol.js';
+import { collectTextOverflow } from './text-overflow.js';
 import { buildFontScaffold } from '../compiler/font-scaffold.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { ProbeOutput } from '../probe/types.js';
@@ -132,26 +133,6 @@ async function collectTextWidths(page: Page): Promise<Record<string, number>> {
     }
     return out;
   });
-}
-
-/**
- * Text-overflow (clipping) census over the generated text boxes. `selector`
- * is `[data-node]` for instrumented (pipeline) pages; the direct-baseline arm
- * has no instrumentation, so its census scans all text-bearing elements -
- * otherwise it would report a vacuous 0/0 and look better than it is.
- */
-async function collectTextOverflow(page: Page, selector: string): Promise<{ textNodes: number; overflowing: number }> {
-  return page.evaluate((querySelector: string) => {
-    let textNodes = 0;
-    let overflowing = 0;
-    for (const el of Array.from(document.querySelectorAll(querySelector))) {
-      const inner = ((el as HTMLElement).innerText ?? '').trim();
-      if (inner.length === 0) continue;
-      textNodes += 1;
-      if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4) overflowing += 1;
-    }
-    return { textNodes, overflowing };
-  }, selector);
 }
 
 /**

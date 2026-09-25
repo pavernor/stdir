@@ -915,7 +915,14 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   const frameWidth = trace.metadata.environment?.layoutWidth
     ?? trace.elements.find((el) => el.tag === 'html')?.rect[2]
     ?? viewportWidth;
+  const frameHeight = trace.metadata.environment?.viewport?.[1]
+    ?? trace.metadata.viewport?.[1]
+    ?? 900;
   const theme = deriveTheme(elements, trace.metadata.dominantFontFamily ?? '', viewportWidth, capturedFamilies);
+  const canonicalFamily = (family: string): string => {
+    if (!family) return theme.typography.bodyFamily;
+    return capturedFamilies.find((captured) => familiesMatch(family, captured)) ?? family;
+  };
   const bodyThreshold = theme.typography.typeScale.length >= 2
     ? theme.typography.typeScale[Math.max(0, Math.floor(theme.typography.typeScale.length / 2) - 1)] ?? 16
     : 16;
@@ -968,7 +975,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const layout = inFlowChildren.length >= 2 ? inferLayout(inFlowChildren, element.rect) : undefined;
     const display = layout?.display;
     const role = mapRole(element, display);
-    const isTextual = element.role === 'heading' || element.role === 'typography' || element.role === 'button';
+    const isTextual = element.role === 'heading' || element.role === 'typography' || element.role === 'button' || Boolean(element.text);
+    // `style.ff` is omitted by the compact trace when it equals the dominant
+    // family.  Reconstruct the effective family explicitly on every text node;
+    // otherwise a text child inherits a display face from an animated parent.
+    // Canonicalize CSS aliases (e.g. "Portrait Text") to the captured @font-face
+    // family (e.g. "Portrait") so the emitted font actually loads.
+    const fontFamily = canonicalFamily(element.style?.ff ?? trace.metadata.dominantFontFamily ?? theme.typography.bodyFamily);
 
     const fontSize = element.style?.fs;
     const fontRole: 'display' | 'body' | 'mono' =
@@ -1032,6 +1045,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           }
           return {
             fontRole,
+            fontFamily,
             fontWeight: element.style?.fw ?? 400,
             ...(fontSize
               ? {
@@ -1042,8 +1056,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             ...trackingFields,
           };
         })()
-      : element.text && (trackingEm !== undefined || textTransform !== undefined)
-        ? trackingFields
+        : element.text && (trackingEm !== undefined || textTransform !== undefined)
+        ? { fontFamily, ...trackingFields }
         // text-align pada KONTAINER tanpa teks sendiri tetap semantik:
         // ia mewarisi ke anak (cara centering strip awards COLLINS bekerja —
         // tanpa ini evaluator F1 melaporkan ALIGNMENT_INVERSION).
@@ -1054,7 +1068,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const nodeLayout: STDIRLayout | undefined = (() => {
       if (isPinnedFixed) {
         const right = Math.max(0, Math.round(frameWidth - (x + width)));
-        const bottom = Math.max(0, Math.round(900 - (y + height)));
+        const bottom = Math.max(0, Math.round(frameHeight - (y + height)));
         return {
           position: 'fixed',
           inset: `bottom-[${bottom}px] right-[${right}px]`,
@@ -1126,6 +1140,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         return {
           ...(rect[2] > 0 ? { width: `${rect[2]}px` } : {}),
           ...(rect[3] > 0 ? { minHeight: `${rect[3]}px` } : {}),
+          ...(element.hscroll && element.hscroll.sw > rect[2]
+            ? { scrollExtent: `${Math.round(element.hscroll.sw * 10) / 10}px` }
+            : {}),
         };
       }
       if (isHeroForeground || isHeroFloating) {
@@ -1189,6 +1206,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const visual: STDIRNode['visual'] | undefined = (() => {
       let color = element.style?.c;
       const background = element.style?.bg;
+      const mediaVisual = element.role === 'media' ||
+        ['img', 'video', 'picture', 'svg', 'canvas', 'model-viewer', 'mux-player', 'mux-video'].includes(element.tag.toLowerCase());
+      // Computed `color` on media/SVG hosts is normally inherited CSS state,
+      // not painted pixels.  Carry an explicit suppression bit so the compiler
+      // does not turn an inherited arrow color into a text-color utility.
+      if (mediaVisual) color = undefined;
       const ax0 = element.states[0]?.ax;
       const initialTransform = (() => {
         if (!ax0) return undefined;
@@ -1220,6 +1243,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       const visual: STDIRNode['visual'] = {};
       if (color) visual.color = color;
       if (background) visual.background = background;
+      if (mediaVisual) visual.suppressColor = true;
       if (element.clip) visual.clipPath = element.clip;
       // KANAL BER-TRIGGER: nilai statis DIPERTAHANKAN — referensi MENAHAN
       // keadaan awal (rotateX 50°, opacity 0,044) sampai reveal; trigger lalu

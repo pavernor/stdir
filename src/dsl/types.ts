@@ -34,6 +34,8 @@ export interface STDIRSizing {
   width?: string;
   maxWidth?: string;
   minHeight?: string;
+  /** Measured scrollable content extent for a native horizontal scroller. */
+  scrollExtent?: string;
   containerType?: 'inline-size' | 'normal';
   offsetY?: string;
   offsetX?: string;
@@ -41,6 +43,8 @@ export interface STDIRSizing {
 
 export interface STDIRTypography {
   fontRole?: 'display' | 'body' | 'mono';
+  /** Effective first family from the measured computed style. */
+  fontFamily?: string;
   fluidClamp?: string;
   fontWeight?: number;
   lineHeight?: number;
@@ -53,6 +57,8 @@ export interface STDIRTypography {
 
 export interface STDIRVisual {
   color?: string;
+  /** Do not lower inherited CSS color as a painted text-color utility. */
+  suppressColor?: boolean;
   background?: string;
   clipPath?: string;
   /** Transform awal (pra-scroll) dari state-0 trace — F4 progress 0. */

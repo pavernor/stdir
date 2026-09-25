@@ -1096,4 +1096,25 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
   console.log('  ✓ Test 25: CSS Color 4 spaces (oklab/oklch/lab/color()) parsed; unsupported → unmeasured; geometric drift labelled ALIGNMENT_DRIFT');
 }
 
+// ── Test 26: inherited media/icon color is not painted text color ───────────
+{
+  const ref = refTrace([
+    el('q0', 'html', [0, 0, 1000, 1000]),
+    el('svg-icon', 'svg', [20, 20, 18, 18], { role: 'media', style: { c: 'rgb(20, 7, 0)' } }),
+    el('arrow-wrap', 'span', [50, 20, 16, 16], { role: 'typography' }),
+  ]);
+  const candidate = candTrace([
+    el('q0', 'html', [0, 0, 1000, 1000]),
+    el('svg-icon', 'img', [20, 20, 18, 18], { role: 'media', style: { c: '#140700' } }),
+    el('arrow-wrap', 'div', [50, 20, 16, 16], { role: 'container', style: { c: '#140700' } }),
+  ]);
+  const report = evaluateV3(ref, candidate);
+  if (report.appearance_evaluation.violations.some((violation) =>
+    violation.target.includes('svg-icon') || violation.target.includes('arrow-wrap'))
+  ) {
+    throw new Error('Test 26 Failed: inherited media/empty-icon color must not be scored as painted text color');
+  }
+  console.log('  ✓ Test 26: inherited SVG/media and empty arrow-wrapper colors are excluded from text paint comparison');
+}
+
 console.log('[test] All metrics-v3 tests passed successfully!\n');

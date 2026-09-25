@@ -583,6 +583,16 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
             rect = node["r"]
             if not e["style"]:
                 e["style"] = map_style(s)
+                # `color` on replaced/media hosts is normally inherited CSS
+                # state, not a measurement of painted pixels. SVG fill and
+                # media pixels are not recoverable from this compact sensor
+                # record, so do not promote that inherited value to v2 visual
+                # color (the evaluator applies the same rule to candidates).
+                if node.get("media") or node.get("t", "").lower() in {
+                    "img", "video", "picture", "svg", "canvas", "model-viewer",
+                    "mux-player", "mux-video",
+                }:
+                    e["style"].pop("c", None)
             if node.get("x") and len(node["x"]) > len(e["text"]):
                 e["text"] = node["x"]
             e["media"] = e["media"] or bool(node.get("media"))
@@ -967,6 +977,45 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
                     x["poster"] = poster
                 x["mediaType"] = "video"
 
+    # P3: materialise the same scroller inventory that the Playwright probe
+    # writes.  Earlier bridge versions preserved `hscroll`/`hx` on elements but
+    # left this list empty, so the trace claimed H-pass execution without a
+    # verifiable scroller identity/range/containment contract.
+    hpass_scrollers = []
+    if h:
+        frame_indexes = sorted({
+            int(frame.get("pos", {}).get("index", 0))
+            for frame in h
+        })
+        for order, key in enumerate(hscroll_order):
+            scroller_id = ids.get(key)
+            scroller = next((item for item in elements if item.get("id") == scroller_id and item.get("hscroll")), None)
+            if not scroller:
+                continue
+            index = frame_indexes[order] if order < len(frame_indexes) else order
+            info = scroller["hscroll"]
+            q_path = key.split("|", 1)[0]
+            contains = [
+                item["id"]
+                for item in elements
+                if item is not scroller
+                and item.get("q")
+                and f"q{item['q']}".startswith(f"{q_path}.")
+            ]
+            frames_for_index = sum(
+                1 for frame in h
+                if int(frame.get("pos", {}).get("index", 0)) == index
+            )
+            hpass_scrollers.append({
+                "id": scroller["id"],
+                "index": index,
+                "sw": info["sw"],
+                "cw": info["cw"],
+                "maxScrollLeft": max(0, info["sw"] - info["cw"]),
+                "frames": frames_for_index,
+                "contains": contains,
+            })
+
     metadata = {
         "url": scan.get("url") or meta.get("url") or "",
         "slug": meta.get("slug") or "",
@@ -1000,7 +1049,7 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
                 "executed": len(h) > 0,
                 "stepPx": int(scan.get("step") or (meta.get("config") or {}).get("scroll_step") or 25),
                 "windowScrollY": round(float(v[-1].get("pos", {}).get("y", 0))),
-                "scrollers": [],
+                "scrollers": hpass_scrollers,
             },
         },
         "coverage": {

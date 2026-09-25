@@ -124,9 +124,14 @@ export function coalesceTextStacks(node: STDIRNode): STDIRNode {
   return { ...node, children: output };
 }
 
-function mediaClasses(tag: string, role: string, spec: STDIRSpec, objectFit?: string): string[] {
+function mediaClasses(tag: string, role: string, spec: STDIRSpec, objectFit?: string, source?: string): string[] {
   const isDarkGround = spec.theme.colors.ground ? relativeLuminance(spec.theme.colors.ground) < 0.5 : true;
   const fit = objectFit ? `object-${objectFit}` : 'object-cover';
+  // Empty/icon SVG hosts are structural media, not photographic surfaces. The
+  // old neutral gradient made every transparent 1×1 fallback look like a gray
+  // pill/dot (especially the awards marks), even when the reference painted no
+  // background there.
+  if (tag === 'img' && (!source || source.startsWith('data:image/svg+xml'))) return [];
   if (tag === 'video') {
     if (role === 'media' && !isDarkGround) {
       return ['bg-gradient-to-br', 'from-slate-900', 'via-neutral-900', 'to-indigo-950', 'border', 'border-white/10', 'rounded-3xl', 'shadow-2xl', fit];
@@ -157,6 +162,30 @@ export const nodeCarriesVideo = (node: STDIRNode): boolean =>
   node.visual?.mediaType === 'video' ||
   (node.visual?.src ?? '').match(/stream\.mux\.com|\.m3u8|\.mp4$/) !== null ||
   node.children.some(nodeCarriesVideo);
+
+/** The bridge gives the light-DOM mux-player a synthetic `#1` id. */
+function isMuxPlayerNode(node: STDIRNode): boolean {
+  return node.tag === 'mux-player' || node.tag === 'mux-video' || node.id.endsWith('#1');
+}
+
+function muxPosterFromSource(source: string): string | undefined {
+  const muxId = /(?:image|stream)\.mux\.com\/([A-Za-z0-9]+)/.exec(source)?.[1];
+  return muxId ? `https://image.mux.com/${muxId}/thumbnail.webp?width=1200` : undefined;
+}
+
+/** Find the first usable poster in a media subtree for a failed/late video. */
+function videoPoster(node: STDIRNode): string | undefined {
+  if (node.visual?.poster) return node.visual.poster;
+  const source = node.visual?.src;
+  if (source && (node.visual?.mediaType === 'video' || node.tag === 'video' || node.tag === 'mux-player' || node.tag === 'mux-video')) {
+    return muxPosterFromSource(source);
+  }
+  for (const child of node.children) {
+    const poster = videoPoster(child);
+    if (poster) return poster;
+  }
+  return undefined;
+}
 
 export function collapsePlayerShadow(node: STDIRNode): STDIRNode {
   // Selalu rekonstruksi: mengembalikan `node` asli saat tak ada yang difilter
@@ -189,7 +218,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       ...mapLayout(node.layout),
       ...mapSizing(node.sizing),
       ...mapTypography(node.typography),
-      ...(mediaClasses(tag, node.role, spec, node.visual?.objectFit)),
+      ...(mediaClasses(tag, node.role, spec, node.visual?.objectFit, node.visual?.src)),
       ...(node.role === 'button' && node.children.length === 0 ? ['rounded-full', 'flex', 'items-center', 'justify-center'] : []),
       ...(animated ? ['transform-gpu', 'will-change-transform'] : []),
       // Mode measured: lebar terukur otoritatif — preflight Tailwind
@@ -203,10 +232,23 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const inlineStyle: string[] = [];
     if (node.visual?.transform) inlineStyle.push(`transform: '${node.visual.transform.replace(/'/g, "\\'")}'`);
     if (node.visual?.opacity !== undefined) inlineStyle.push(`opacity: ${node.visual.opacity}`);
+    // `mux-player` is observed in two states by the shadow-DOM probe: its
+    // loading placeholder has the measured inner offset, while the ready
+    // light-DOM player snaps to the preview-player surface. The reconstruction
+    // emits a real <video>, so keep the ready state aligned with that surface
+    // instead of leaving the captured shadow offset (hero: top 84px, left
+    // -11px) visible after HLS starts.
+    if (isMuxPlayerNode(node)) {
+      inlineStyle.push('top: "0px"');
+      inlineStyle.push('left: "0px"');
+    }
     // Fase 4.5: display runs must use the authentic display family, not the body
     // stack (condensed/display faces are up to 2x narrower - see GBP ablation).
     const displayFamily = spec.theme.typography.displayFamily;
-    if (node.typography?.fontRole === 'display' && displayFamily) {
+    const measuredFamily = node.typography?.fontFamily?.replace(/["']/g, '').trim();
+    if (measuredFamily) {
+      inlineStyle.push(`fontFamily: ${JSON.stringify(`'${measuredFamily}', system-ui, sans-serif`)}`);
+    } else if (node.typography?.fontRole === 'display' && displayFamily) {
       inlineStyle.push(`fontFamily: "'${displayFamily.replace(/'/g, '')}', system-ui, sans-serif"`);
     } else if (node.typography?.fontRole === 'mono') {
       inlineStyle.push('fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"');
@@ -221,11 +263,41 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       inlineStyle.push('backgroundSize: "cover"');
       inlineStyle.push('backgroundPosition: "center"');
     }
+    // A mux-player's poster is a real painted layer in the reference. Keep it
+    // visible while HLS warms up (and as an offline fallback) instead of
+    // exposing the measured rgb(204) media-host background. The video keeps
+    // its measured size and object-cover sizing; this is only a paint
+    // fallback, so it cannot alter scroll/kinetic metrics.
+    const poster = videoPoster(node);
+    const isDistinctMediaSurface = Boolean(
+      node.visual?.background && node.visual.background !== spec.theme.colors.ground,
+    );
+    const posterSurface = poster && (
+      tag === 'video' || (tag !== 'video' && isDistinctMediaSurface && nodeCarriesVideo(node))
+    ) ? poster : undefined;
+    if (posterSurface) {
+      const safePoster = posterSurface.replace(/'/g, '');
+      // Mux thumbnails are remote and can take longer than the first paint.
+      // Use the dark video tone as the image-load fallback; exposing the
+      // measured neutral host (`rgb(204, 204, 204)`) is the gray flash this
+      // reconstruction is intended to avoid.
+      inlineStyle.push('backgroundColor: "rgb(12, 10, 10)"');
+      inlineStyle.push(`backgroundImage: "url('${safePoster}')"`);
+      inlineStyle.push('backgroundSize: "cover"');
+      inlineStyle.push('backgroundPosition: "center"');
+      inlineStyle.push('backgroundRepeat: "no-repeat"');
+    }
     const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>
       `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
-    const childrenJsx = node.children.map((child) => renderNode(child, depth + 1)).join('\n');
+    const scrollSpacer = node.sizing?.scrollExtent
+      ? `${innerPad}<div aria-hidden="true" className="absolute left-0 top-0 pointer-events-none" style={{ width: ${JSON.stringify(node.sizing.scrollExtent)}, height: "1px", visibility: "hidden" }}></div>`
+      : '';
+    const childrenJsx = [
+      node.children.map((child) => renderNode(child, depth + 1)).join('\n'),
+      scrollSpacer,
+    ].filter(Boolean).join('\n');
     const altAttr = ` alt=${escapeContent(node.content ?? '')}`;
     const contentLine = node.content ? `${innerPad}${escapeContent(node.content)}` : '';
 
@@ -267,9 +339,9 @@ export function compileReact(spec: STDIRSpec): CompileResult {
         const srcAttr = src ? ` src=${escapeContent(src)}` : '';
         element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${srcAttr}`)} />`;
       }
-    } else if (node.children.length > 0 && contentLine) {
+    } else if (childrenJsx.length > 0 && contentLine) {
       element = `${openTag('')}>\n${contentLine}\n${childrenJsx}\n${pad}</${tag}>`;
-    } else if (node.children.length > 0) {
+    } else if (childrenJsx.length > 0) {
       element = `${openTag('')}>\n${childrenJsx}\n${pad}</${tag}>`;
     } else if (node.content) {
       element = `${openTag('')}>{${escapeContent(node.content)}}</${tag}>`;
@@ -288,7 +360,10 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       const wrapClass = (measured
         ? 'absolute left-0 top-0 transform-gpu will-change-transform'
         : 'transform-gpu will-change-transform') + zClass;
-      return `${pad}<div data-node="${node.id}__wrap" className="${wrapClass}">\n${element}\n${pad}</div>`;
+      const mediaLayerAttr = node.children.some(isMuxPlayerNode)
+        ? ' data-media-layer="true"'
+        : '';
+      return `${pad}<div data-node="${node.id}__wrap"${mediaLayerAttr} className="${wrapClass}">\n${element}\n${pad}</div>`;
     }
     return element;
   };

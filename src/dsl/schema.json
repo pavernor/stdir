@@ -139,6 +139,10 @@
             "color": {
               "type": "string"
             },
+            "suppressColor": {
+              "type": "boolean",
+              "description": "Do not treat inherited media-host color as painted text color."
+            },
             "background": {
               "type": "string"
             },
@@ -249,6 +253,10 @@
             "minHeight": {
               "type": "string"
             },
+            "scrollExtent": {
+              "type": "string",
+              "description": "Measured scrollable content width for a native horizontal scroller."
+            },
             "containerType": {
               "type": "string",
               "enum": [
@@ -276,6 +284,9 @@
                 "body",
                 "mono"
               ]
+            },
+            "fontFamily": {
+              "type": "string"
             },
             "fluidClamp": {
               "type": "string"

@@ -337,4 +337,161 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 10: HlsClass.isSupported() precedes canPlayType, guaranteeing Chromium Hls.js initialization');
 }
 
+// ── Test 11: horizontal shelf extent must not create a vertical scrollbar ────
+{
+  const shelf: STDIRNode = {
+    id: 'shelf',
+    tag: 'div',
+    kind: 'container',
+    role: 'grid',
+    layout: {
+      position: 'absolute',
+      inset: 'top-[100px] left-[0px]',
+      display: 'flex',
+      direction: 'row',
+      overflowX: 'auto',
+    },
+    sizing: { width: '1911px', minHeight: '607px', scrollExtent: '4053px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    metadata: { layoutMode: 'measured' },
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [shelf] },
+    kinetics: [],
+  };
+  const compiled = compileReact(spec);
+  assert.ok(compiled.source.includes('overflow-x-auto overflow-y-hidden'), 'horizontal shelves must suppress unintended vertical gutter');
+  assert.ok(compiled.source.includes('width: "4053px"'), 'measured scroll extent must be emitted as a native content extent');
+  console.log('  ✓ Test 11: measured horizontal shelf emits extent without a vertical scrollbar gutter');
+}
+
+// ── Test 12: media-host poster fills the measured video surface while HLS warms ─
+{
+  const poster = 'https://image.mux.com/poster123/thumbnail.webp?width=1200';
+  const video: STDIRNode = {
+    id: 'hero-video',
+    tag: 'video',
+    kind: 'leaf',
+    role: 'media',
+    visual: { src: 'https://stream.mux.com/poster123.m3u8', mediaType: 'video', poster },
+    layout: { position: 'absolute', inset: 'top-[90px] left-[0px]' },
+    sizing: { width: '1200px', minHeight: '680px' },
+    children: [],
+  };
+  const mediaHost: STDIRNode = {
+    id: 'media-host',
+    tag: 'div',
+    kind: 'container',
+    role: 'section',
+    visual: { background: 'rgb(204, 204, 204)' },
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '1200px', minHeight: '680px' },
+    children: [video],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    metadata: { layoutMode: 'measured' },
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [mediaHost] },
+    kinetics: [],
+  };
+  const compiled = compileReact(spec);
+  assert.ok(compiled.source.includes(`backgroundImage: "url('${poster}')"`), 'video poster must paint the media host while HLS loads');
+  assert.ok(compiled.source.includes('backgroundColor: "rgb(12, 10, 10)"'), 'remote poster must have a dark first-paint fallback');
+  assert.ok(compiled.source.includes('backgroundSize: "cover"'), 'poster fallback must cover the measured media surface');
+  console.log('  ✓ Test 12: HLS poster fallback covers the measured media host');
+}
+
+// ── Test 13: transparent/empty SVG fallbacks must not become gray placeholders
+{
+  const icon: STDIRNode = {
+    id: 'empty-icon',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    visual: { src: 'data:image/svg+xml,%3Csvg viewBox="0 0 1 1"%3E%3C/svg%3E' },
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '18px', minHeight: '18px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [icon] },
+    kinetics: [],
+  };
+  const compiled = compileReact(spec);
+  const iconLine = compiled.source.split('\n').find((line) => line.includes('data-node="empty-icon"')) ?? '';
+  assert.ok(!iconLine.includes('from-neutral-100'), 'empty SVG must not receive a gray gradient placeholder');
+  console.log('  ✓ Test 13: empty SVG/icon hosts no longer receive gray placeholder surfaces');
+}
+
+// ── Test 14: the ready mux-player must occupy the measured media surface ───
+{
+  const player: STDIRNode = {
+    id: 'hero-player#1',
+    tag: 'mux-player',
+    kind: 'leaf',
+    role: 'section',
+    visual: {
+      src: 'https://stream.mux.com/hero123.m3u8',
+      mediaType: 'video',
+      poster: 'https://image.mux.com/hero123/thumbnail.webp?width=1200',
+    },
+    layout: { position: 'absolute', inset: 'top-[84px] left-[-11px]' },
+    sizing: { width: '1200px', minHeight: '680px' },
+    children: [],
+  };
+  const layer: STDIRNode = {
+    id: 'hero-layer',
+    tag: 'div',
+    kind: 'container',
+    role: 'section',
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '1200px', minHeight: '680px' },
+    children: [player],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [layer] },
+    kinetics: [{
+      id: 'tl-hero-layer',
+      triggerId: 'hero-layer',
+      start: 'top top',
+      end: 'bottom bottom',
+      tracks: [{
+        targetId: 'hero-layer__wrap',
+        property: 'translateY',
+        pivots: [{ progress: 0, value: 0 }, { progress: 1, value: 84 }],
+      }],
+      scrub: true,
+      pin: false,
+    }],
+  };
+  const compiled = compileReact(spec);
+  assert.ok(compiled.source.includes('data-media-layer="true"'), 'mux surface wrapper must be marked as a media layer');
+  assert.ok(compiled.source.includes('top: "0px"'), 'ready mux-player must reset the captured top offset');
+  assert.ok(compiled.source.includes("target.dataset.mediaLayer === 'true'"), 'kinetics runtime must suppress the transient media-layer movement');
+  console.log('  ✓ Test 14: ready mux-player is aligned to the media surface');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

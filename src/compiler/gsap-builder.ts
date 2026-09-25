@@ -140,6 +140,15 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
     for (const track of timeline.tracks) {
       const target = scope.querySelector<HTMLElement>('[data-node="' + track.targetId + '"]');
       if (!target) continue;
+      // Shadow-DOM mux-player captures contain a transient inner wrapper that
+      // moves independently while the player changes from poster to ready
+      // state. The real preview-player surface already carries the intended
+      // scroll motion; replaying this inner x/y track creates the visible
+      // gray gap and left drift. Keep non-positional tracks (opacity/color)
+      // intact, but let the surface wrapper remain at its measured origin.
+      if (target.dataset.mediaLayer === 'true' && (track.property === 'x' || track.property === 'y')) {
+        continue;
+      }
       const first = track.pivots[0];
       const last = track.pivots[track.pivots.length - 1];
       if (!first) continue;

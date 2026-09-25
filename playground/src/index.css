@@ -1,1 +1,9 @@
 @import "tailwindcss";
+/*
+ * GeneratedPage.tsx is intentionally gitignored, so Tailwind v4's automatic
+ * source discovery skips it.  The evaluator copies the generated component
+ * here immediately before each build; make that transient input explicit or
+ * every measured utility (absolute/inset/width/typography/overflow) silently
+ * disappears from the candidate render.
+ */
+@source "./GeneratedPage.tsx";

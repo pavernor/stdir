@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
+import { chromium } from 'playwright';
 import { createConfig, runProbe } from './extractor.js';
 
 console.log('[test] Starting hpass-protocol.test.ts...');
@@ -70,6 +71,55 @@ try {
   assert.ok(!result.elements.find((element) => element.id === 'q0.0')!.hx, 'content outside the scroller does not move');
   assert.ok(series.every(([left]) => left <= scroller.maxScrollLeft), 'recorded scrollLeft is the actual (clamped) value');
   console.log(`  ✓ Test 3: H-pass stimulated scroller q0.1 (range ${scroller.maxScrollLeft}px, ${scroller.frames} frames), card slope ${slope.toFixed(3)}`);
+
+  // ── Test 4 (P4): page gutter policy must not leak into horizontal shelf ──
+  // Classic, hidden/overlay, and explicit stable-gutter pages all keep the
+  // shelf's own client width equal to its measured box when overflow-y is
+  // suppressed. The document layout width may legitimately differ.
+  const gutterModes = [
+    { name: 'classic', hidden: false, gutter: '' },
+    { name: 'overlay/hidden', hidden: true, gutter: '' },
+    { name: 'custom stable gutter', hidden: true, gutter: 'scrollbar-gutter: stable;' },
+  ];
+  for (const mode of gutterModes) {
+    const browser = await chromium.launch({
+      headless: true,
+      args: ['--disable-dev-shm-usage'],
+      ...(mode.hidden ? {} : { ignoreDefaultArgs: ['--hide-scrollbars'] }),
+    });
+    try {
+      const probePage = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      await probePage.setContent(`<!doctype html><style>
+        html { ${mode.gutter} }
+        body { margin: 0; height: 2000px; }
+        .shelf { width: 1000px; height: 220px; overflow-x: auto; overflow-y: hidden; }
+        .content { width: 2000px; height: 100px; }
+      </style><div class="shelf"><div class="content"></div></div>`);
+      const metrics = await probePage.evaluate(() => {
+        const shelf = document.querySelector<HTMLElement>('.shelf')!;
+        return {
+          layoutWidth: document.documentElement.clientWidth,
+          shelfClientWidth: shelf.clientWidth,
+          shelfScrollWidth: shelf.scrollWidth,
+        };
+      });
+      assert.equal(metrics.shelfClientWidth, 1000, `${mode.name}: horizontal shelf must retain measured client width`);
+      assert.equal(metrics.shelfScrollWidth, 2000, `${mode.name}: horizontal content extent must remain measurable`);
+      if (mode.name === 'classic') {
+        assert.ok(metrics.layoutWidth < 1000, `${mode.name}: document gutter policy should be observable`);
+      } else if (mode.name === 'overlay/hidden') {
+        assert.equal(metrics.layoutWidth, 1000, `${mode.name}: hidden scrollbar policy should preserve layout width`);
+      } else {
+        // Chromium may implement stable gutters as a reserved classic gutter
+        // or as an overlay-compatible no-op; either is valid. What must stay
+        // invariant is that the measured shelf itself does not lose width.
+        assert.ok(metrics.layoutWidth > 0 && metrics.layoutWidth <= 1000, `${mode.name}: layout width must remain measurable`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+  console.log('  ✓ Test 4: classic, overlay/hidden, and stable custom gutter policies keep shelf clientWidth independent');
 } finally {
   await fs.remove(workDir);
 }

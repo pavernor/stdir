@@ -12,7 +12,8 @@ export function mapTypography(typography: STDIRTypography | undefined): string[]
   }
 
   const weight = typography.fontWeight;
-  if (weight === 700) classes.push('font-bold');
+  if (weight === 400) classes.push('font-normal');
+  else if (weight === 700) classes.push('font-bold');
   else if (weight === 600) classes.push('font-semibold');
   else if (weight === 500) classes.push('font-medium');
   else if (weight === 300) classes.push('font-light');
@@ -65,7 +66,9 @@ export function mapLayout(layout: STDIRLayout | undefined): string[] {
 
   if (layout.inset) classes.push(layout.inset);
   if (layout.zIndex !== undefined) classes.push(`z-[${layout.zIndex}]`);
-  if (layout.overflowX === 'auto') classes.push('overflow-x-auto');
+  if (layout.overflowX === 'auto') {
+    classes.push('overflow-x-auto', 'overflow-y-hidden');
+  }
 
   if (layout.display === 'flex') {
     classes.push('flex', layout.direction === 'row' ? 'flex-row' : 'flex-col');
@@ -136,7 +139,7 @@ export function mapVisual(visual: STDIRNode['visual'], theme: STDIRTheme): strin
   // Nilai arbitrary Tailwind tidak boleh mengandung spasi (scanner memecah
   // token) → underscore, seperti clip-path/transform. Tanpa ini
   // `bg-[rgb(20, 7, 0)]` tak pernah digenerate (seksi gelap jadi putih).
-  classes.push(`text-[${color.replace(/ /g, '_')}]`);
+  if (!visual.suppressColor) classes.push(`text-[${color.replace(/ /g, '_')}]`);
   if (background) classes.push(`bg-[${background.replace(/ /g, '_')}]`);
   if (visual.clipPath) classes.push(`[clip-path:${visual.clipPath.replace(/ /g, '_')}]`);
   // transform awal TIDAK lewat kelas: `transform-gpu` (properti sama) akan
@@ -150,4 +153,3 @@ export function rootClasses(theme: STDIRTheme): string[] {
   const ink = theme.colors.ink.replace(/ /g, '_');
   return ['relative', 'overflow-hidden', 'min-h-screen', 'w-full', `bg-[${ground}]`, `text-[${ink}]`];
 }
-

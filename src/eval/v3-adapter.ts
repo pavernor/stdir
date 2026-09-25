@@ -8,7 +8,7 @@ import type {
   SpatialNode,
   TrajectorySample,
 } from './metrics-v3.js';
-import { evaluateSpatiotemporalV3, isTextBearingNode, normalizeTextAlign } from './metrics-v3.js';
+import { evaluateSpatiotemporalV3, isTextBearingNode, normalizeTextAlign, SVG_INTERNAL_TAGS } from './metrics-v3.js';
 import { candidateEnvironment, compareEvaluationContext, referenceEnvironment } from './protocol.js';
 import { clipRevealScalar } from '../dsl/clip.js';
 import { coalesceMediaClusters } from '../dsl/media-coalesce.js';
@@ -103,6 +103,25 @@ const COMPILER_WRAPPER_ID = /__(wrap|stack)$/;
 
 const ATOMIC_HOST_TAGS = new Set(['svg', 'video', 'picture', 'mux-player', 'mux-video', 'model-viewer', 'canvas', 'iframe']);
 const MEDIA_HOST_TAGS = new Set(['img', ...ATOMIC_HOST_TAGS]);
+
+/**
+ * CSS `color` on a media host or an empty inline wrapper is inherited state,
+ * not evidence of painted pixels.  The v3 sensor cannot inspect SVG `fill`
+ * paint reliably, so appearance comparison must not turn that inherited value
+ * into a false text-color mismatch (COLLINS arrow/icon residuals).
+ */
+function measuredPaintedColor(element: CompactElement): string | undefined {
+  const tag = element.tag.toLowerCase();
+  if (MEDIA_HOST_TAGS.has(tag) || SVG_INTERNAL_TAGS.has(tag)) return undefined;
+  // A retained link/list/button can be the styled parent of a text leaf, so
+  // its color remains relevant even when the compact trace stores no direct
+  // text on that parent. Empty spans, on the other hand, are the transparent
+  // arrow/icon wrappers seen in COLLINS and must not inherit paint semantics.
+  if (!element.text || element.text.trim().length === 0) {
+    if (!['a', 'button', 'li'].includes(tag)) return undefined;
+  }
+  return element.style?.c;
+}
 
 /** Batas atomik: isi simpul ini adalah satu aset (markup SVG, pemutar ber-shadow). */
 function isAtomicHost(element: CompactElement): boolean {
@@ -236,7 +255,7 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
     textAlign: measuredTextAlign(e, genAlignContract),
     clipPath: e.clip,
     text: e.text,
-    color: e.style?.c,
+    color: measuredPaintedColor(e),
     bgColor: e.style?.bg,
     fontFamily: e.style?.ff,
     fontSize: e.style?.fs !== undefined ? `${e.style.fs}px` : undefined,
@@ -274,7 +293,7 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
       canonicalClass,
       clipPath: e.clip,
       text: e.text,
-      color: e.style?.c,
+      color: measuredPaintedColor(e),
       bgColor: e.style?.bg,
       fontFamily: rFamily,
       fontSize: rSize,
@@ -329,7 +348,7 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
         textAlign: genAlign,
         clipPath: gElem.clip,
         text: gElem.text,
-        color: gElem.style?.c,
+        color: measuredPaintedColor(gElem),
         bgColor: gElem.style?.bg,
         fontFamily: gFamily,
         fontSize: gSize,

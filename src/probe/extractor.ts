@@ -551,7 +551,12 @@ function toCompactElement(
   const fontSize = pxToNumber(item.styles.fontSize);
   const fontWeight = Number.parseInt(item.styles.fontWeight, 10);
   const borderRadius = pxToNumber(item.styles.borderRadius);
-  const color = compactColor(item.styles.color);
+  const mediaHost = item.semanticRole === 'media' ||
+    ['img', 'video', 'picture', 'svg', 'canvas', 'model-viewer', 'mux-player', 'mux-video'].includes(item.tagName.toLowerCase());
+  // `color` is inherited on media/SVG hosts and does not prove a painted
+  // pixel.  In particular, COLLINS arrow SVGs inherit the page ink while
+  // their painted fill is transparent.
+  const color = mediaHost ? undefined : compactColor(item.styles.color);
   const background = compactColor(item.styles.bg);
   const family = item.styles.fontFamily;
   if (fontSize !== undefined) style.fs = fontSize;
