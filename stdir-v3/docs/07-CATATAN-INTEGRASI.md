@@ -1043,3 +1043,24 @@ Test 27 diperluas ke A–H; fixture generator 02/03/04 PASS; legacy tetap
 byte-identik; COLLINS kanonik byte-identik dengan Stage-5 (`066ee937…`) dan
 eval ulang **PASS · 0 violations · mode canonical · deltaMax 0**; stage6
 before menyala / after senyap / legacy bebas. Siap Tahap 7.
+
+**Tahap 7 selesai — generalisasi lintas situs (2026-09-25).** Kohor: 177 trace
+lama dipindai (`runs/stage7/media-cohort.json`); trace lama v2 tanpa
+`environment`/media sehingga situs held-out **direkam ulang dengan sensor v3**:
+`foodnia` (14 host native) + `moremedia-r` (5 host, overlay cookie). Arm ganda
+(kanonik vs legacy) dievaluasi penuh. **Aturan penerimaan PASS semua**
+(`runs/stage7/verification.json`): COLLINS tetap PASS · tidak ada tipe
+violation baru vs legacy (jumlah ≤ legacy; keduanya FAIL karena defek lama
+situs) · semantic coverage 100% di kedua arm (kanonik justru menambah node
+layer) · overflow identik · HCError 0 px · motionMax 0 (UNMEASURED tercatat) ·
+tanpa collision baru · docH identik (60238 & 7745).
+
+Lima bug generalisasi ditemukan & diperbaiki saat uji situs besar:
+(a) stack overflow `Math.max(...trajektori)` → helper loop; (b) motion coupling
+residual lokal beda kedalaman → gerak absolut dokumen pada grid progress;
+(c) layer poster native terpisah → collision palsu; poster jadi atribut +
+marker `data-media-poster`; (d) klaster dengan content = representatif
+(overlay cookie) memakai ulang id host → id sintetis `<host>__content`;
+(e) bridge crash pada `border-radius` multi-nilai. Batas klaim: kelas
+custom/shadow held-out belum tersedia di kohor — validitasnya masih bersandar
+COLLINS (in-domain) + fixture 03.

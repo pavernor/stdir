@@ -24,7 +24,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 5 | Generator host/layer | **SELESAI (2026-09-25)** — canonical vs legacy terpisah; fixture 5.1–5.3 & COLLINS 5.5 lulus (§3.5) |
 | 6 | Validasi lifecycle | **SELESAI (2026-09-25)** — `media_evaluation` diferensial; baseline menyala, kanonik senyap (§3.6) |
 | 6.1 | Generalization hardening | **SELESAI (2026-09-25)** — 6 celah audit ditutup + fixture native; syarat Tahap 7 (§3.6b) |
-| 7 | Generalisasi | **BISA** — kohor 103 situs (`runs/bench2`) + `run_cohort.py` tersedia |
+| 7 | Generalisasi | **SELESAI (2026-09-25)** — kohor 177 trace, 2 situs held-out native, semua aturan penerimaan PASS (§3.7) |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
 
@@ -662,6 +662,51 @@ tidak dihukum**.
 
 **Verdict: BISA.** Biaya ± 2–3 menit/situs (rekam 32 dtk + rantai penuh);
 kohor dan runner tersedia.
+
+**STATUS: SELESAI 2026-09-25.**
+
+**Kohor** (`runs/stage7/media-cohort.json`): 177 trace lama dipindai
+(`runs/bench2` + `runs/bench`). Trace lama adalah v2 (40 simpul, tanpa
+`environment`/media) sehingga kelas custom/shadow tidak terdeteksi di sana;
+kelas tersebut sudah tercakup COLLINS (custom + shadow, in-domain) dan fixture
+03. Situs held-out dipilih dan **direkam ulang dengan sensor v3**:
+`foodnia` (14 media host native) dan `moremedia-r` (5 host, termasuk overlay
+cookie multi-video). Kontrol image-heavy/static tidak butuh eval ulang: tanpa
+field kanonik di spec, generator byte-identik dengan jalur legacy
+(dibuktikan `ddf63f1f/e277d6de`).
+
+**Bugs generalisasi yang ditemukan & diperbaiki** (justru oleh situs besar):
+1. `Math.max(...trajektori)` stack overflow pada halaman ~1 juta sampel →
+   helper loop `maxOf/minOf` di `metrics-v3.ts`.
+2. Motion coupling membandingkan residual lokal di kedalaman berbeda (host div
+   bergerak 749 px, child video residual 0 — bukan decoupling) → gerak absolut
+   dokumen (jumlah `lm` leluhur) pada grid progress bersama.
+3. Host native/replaced memancarkan layer poster `<img>` terpisah → dua simpul
+   media bertumpuk + `COMPOUND_MEDIA_COLLISION` palsu; poster kini atribut pada
+   video + marker `data-media-poster` (evaluator menerima marker).
+4. Klaster yang content member-nya = representatif (overlay cookie) memakai
+   ulang id host → layer duplikat ditolak pruner (konten hilang); kini id
+   sintetis `<host>__content` (Test 6).
+5. `legacy_bridge.py` `map_style` crash pada `border-radius` multi-nilai
+   (`"0px 0px 8px"`) → parse komponen pertama yang aman.
+
+**Hasil held-out (kanonik vs legacy, arm ganda):**
+
+| Situs | Kelas | Verdict | Violations | docH | Semantic | Media |
+|---|---|---|---|---|---|---|
+| foodnia | native video | FAIL↔FAIL (defek lama situs) | 114 ↔ 114 | 60238→60238 | 1115/1115 ↔ 1101/1101 | OBSERVED · deltaMax 0 · motionMax 0 |
+| moremedia-r | native video | FAIL↔FAIL (defek lama situs) | 213 ↔ 213 | 7745→7745 | 548/548 ↔ 543/543 | OBSERVED · deltaMax 0 · motionMax 0 |
+
+**Aturan penerimaan (`runs/stage7/verification.json`): PASS semua** —
+collins_retained (PASS · 0 violations) · no_regression_vs_legacy (tipe
+violation kanonik ⊆ legacy; jumlah ≤ legacy) · semantic coverage tidak turun ·
+overflow tidak naik · HCError ≤ 2 px (0) · motion ≤ noise floor (0; jumlah
+UNMEASURED tercatat) · tidak ada collision baru.
+
+**Catatan klaim:** hasil ini menutup kriteria konfirmasi #5 untuk kelas native
+video. Kelas custom media/shadow held-out belum tersedia di kohor lama;
+validitas lintas-situsnya masih bersandar pada COLLINS (in-domain) + fixture
+terkontrol. Ini dicatat sebagai batas klaim, bukan disembunyikan.
 
 ---
 
