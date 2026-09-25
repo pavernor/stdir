@@ -96,7 +96,13 @@
     }
     if (poster.startsWith('data:')) poster = '';
     const objectFit = video ? getComputedStyle(video).objectFit : getComputedStyle(el).objectFit;
-    return { src, poster, hasVideo: Boolean(video), objectFit };
+    // Tahap 7.4: readiness per-media (bukan agregat global) — video dari
+    // readyState/networkState, gambar dari complete.
+    const readyState = video ? video.readyState : undefined;
+    const networkState = video ? video.networkState : undefined;
+    const image = shadow ? shadow.querySelector('media-poster-image img, img') : null;
+    const complete = image ? image.complete : undefined;
+    return { src, poster, hasVideo: Boolean(video), objectFit, readyState, networkState, complete };
   }
 
   function compactEl(el) {
@@ -142,6 +148,8 @@
       o.media = true;
       o.mediaType = 'video';
       o.atomic = 1;
+      if (meta.readyState !== undefined) o.vr = meta.readyState;
+      if (meta.networkState !== undefined) o.vn = meta.networkState;
       if (el.shadowRoot) o.shadow = true;
     } else {
       let src = el.currentSrc || el.getAttribute('src') || el.getAttribute('data-src') || '';
@@ -153,6 +161,13 @@
         } else {
           o.mediaType = 'image';
         }
+      }
+      // Readiness per-media untuk video/gambar non-atomik.
+      if (el.tagName === 'VIDEO') {
+        o.vr = el.readyState;
+        o.vn = el.networkState;
+      } else if (el.tagName === 'IMG') {
+        o.ic = el.complete ? 1 : 0;
       }
       // F7: media native ATAU custom-element ber-shadow-DOM media
       if (MEDIA_TAGS.has(el.tagName)) o.media = true;

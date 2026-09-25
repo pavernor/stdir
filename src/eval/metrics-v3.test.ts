@@ -1142,6 +1142,15 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
       ...(states ? { states: states.content } : {}),
     }),
   ];
+  // Tahap 7.4: tandai elemen media referensi sebagai benar-benar siap
+  // (vr/ic) agar gate per-pasangan aktif. Tanpa ini readiness = UNMEASURED.
+  const markReady = (elements: CompactElement[]): CompactElement[] =>
+    elements.map((element) => {
+      const tag = element.tag.toLowerCase();
+      if (tag === 'video' || tag === 'mux-video' || element.mediaType === 'video') return { ...element, vr: 4, vn: 2 };
+      if (tag === 'img' || tag === 'picture' || tag === 'media-poster-image') return { ...element, ic: 1 };
+      return element;
+    });
   const mediaViolations = (report: ReturnType<typeof evaluateV3>): string[] =>
     (report.media_evaluation?.violations ?? []).map((violation) => violation.type);
 
@@ -1156,7 +1165,7 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
 
   // B. Offset fase bocor ke layout (content bergeser 84px) -> MEDIA_HOST_MISALIGNMENT HIGH.
   const conflated = evaluateV3(
-    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST)]),
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...markReady(mediaCluster(HOST, HOST))]),
     candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, [100, 284, 800, 450])]),
   );
   const conflatedTypes = (conflated.media_evaluation?.violations ?? []);
@@ -1384,6 +1393,60 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
     throw new Error('Test 30 Failed: canonical arm with marker must not report ARM_INVALID');
   }
   console.log('  ✓ Test 30: expectedArm is explicit — canonical without host marker is invalid, legacy exempt');
+}
+
+// ── Test 31 (7.4): readiness per-media mengatur gate ───────────────────────
+{
+  const H: [number, number, number, number] = [0, 0, 800, 450];
+  const mkCluster = (): CompactElement[] => [
+    el('q5.0.0.0', 'img', H, { role: 'media', media: 1, mediaType: 'image', src: 'https://image.mux.com/ABC123/thumbnail.webp', mp: 1 }),
+    el('q5.0.0.0#1', 'mux-player', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/ABC123.m3u8', mh: 1 }),
+    el('q5.0.0.0s.1.0', 'mux-video', H, { role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1, src: 'https://stream.mux.com/ABC123.m3u8', mc: 1 }),
+  ];
+  const markReady = (elements: CompactElement[]): CompactElement[] =>
+    elements.map((element) => {
+      const tag = element.tag.toLowerCase();
+      if (tag === 'video' || tag === 'mux-video' || element.mediaType === 'video') return { ...element, vr: 4 };
+      if (tag === 'img' || tag === 'picture') return { ...element, ic: 1 };
+      return element;
+    });
+  const misaligned = (): CompactElement[] => {
+    const cluster = mkCluster();
+    cluster[2] = { ...cluster[2]!, rect: [0, 84, 800, 450] };
+    return cluster;
+  };
+  const base = [el('q0', 'html', [0, 0, 1911, 3000])];
+
+  const gated = evaluateV3(
+    refTrace([...base, ...markReady(mkCluster())]),
+    candTrace([...base, ...misaligned()]),
+  );
+  const gatedViolation = gated.media_evaluation?.violations.find((v) => v.type === 'MEDIA_HOST_MISALIGNMENT');
+  if (!gatedViolation || gatedViolation.ungated) {
+    throw new Error('Test 31 Failed: observed readiness must gate the HIGH misalignment violation');
+  }
+  if (!gated.media_evaluation?.diagnostics.readiness_counts || gated.media_evaluation.diagnostics.readiness_counts.observed !== 1) {
+    throw new Error('Test 31 Failed: readiness_counts.observed must be 1 for the ready reference');
+  }
+
+  const unmeasured = evaluateV3(refTrace([...base, ...mkCluster()]), candTrace([...base, ...misaligned()]));
+  const unmeasuredViolation = unmeasured.media_evaluation?.violations.find((v) => v.type === 'MEDIA_HOST_MISALIGNMENT');
+  if (!unmeasuredViolation?.ungated) {
+    throw new Error(`Test 31 Failed: legacy traces without readiness must emit ungated violations, got ${JSON.stringify(unmeasuredViolation)}`);
+  }
+  if ((unmeasured.media_evaluation?.diagnostics.readiness_counts.unmeasured ?? 0) !== 1) {
+    throw new Error('Test 31 Failed: readiness_counts.unmeasured must be 1 for traces without per-media readiness');
+  }
+
+  const notReady = evaluateV3(
+    refTrace([...base, ...mkCluster().map((element) => (element.mediaType === 'video' ? { ...element, vr: 0 } : element))]),
+    candTrace([...base, ...misaligned()]),
+  );
+  const notReadyViolation = notReady.media_evaluation?.violations.find((v) => v.type === 'MEDIA_HOST_MISALIGNMENT');
+  if (!notReadyViolation?.ungated || (notReady.media_evaluation?.diagnostics.readiness_counts.unobserved ?? 0) !== 1) {
+    throw new Error('Test 31 Failed: observed-but-not-ready media must be UNOBSERVED and ungated');
+  }
+  console.log('  ✓ Test 31: per-media readiness gates HIGH violations — OBSERVED gates, UNOBSERVED/UNMEASURED stay diagnostic');
 }
 
 console.log('[test] All metrics-v3 tests passed successfully!\n');

@@ -126,6 +126,10 @@ export interface CompactElement {
   mp?: number;
   mc?: number;
   mf?: number;
+  /** Readiness per-media (Tahap 7.4): video readyState/networkState, img complete. */
+  vr?: number;
+  vn?: number;
+  ic?: number;
   /** Respons H-pass: indeks scroller → seri [scrollLeft, x] (dicatat saat x berubah). */
   hx?: Record<string, [number, number][]>;
 }
@@ -314,6 +318,8 @@ export interface BrowserPrunedElement {
   domDepth: number;
   /** Marker kanonik dari DOM terinstrumentasi (`data-media-*`) — bukti mode render. */
   mediaFlags?: { host?: boolean; poster?: boolean; content?: boolean; fallback?: boolean };
+  /** Readiness per-media yang diamati saat snapshot (Tahap 7.4). */
+  mediaReady?: { readyState?: number; networkState?: number; complete?: boolean };
 }
 
 export interface ProbeBridge {

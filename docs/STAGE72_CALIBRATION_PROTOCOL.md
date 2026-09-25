@@ -226,7 +226,32 @@ Identitas held-out membawa provenance commit + lock version per arm.
 geometri loading ≠ ready; (c) perbaikan kanal report-quality
 (VIEWPORT_ANCHOR_INVERSION, ALIGNMENT_DRIFT, appearance, F2).
 
-## 9. Yang TIDAK diklaim protokol ini
+## 9. Tahap 7.4 — readiness per media (implementasi)
+
+**Observasi.** Sensor ekstensi dan probe kandidat merekam readiness per elemen
+media: video `vr` (readyState) + `vn` (networkState), gambar `ic` (complete);
+host atomik mengambil nilai dari video di shadow. Bridge meneruskan ketiganya
+ke trace `vr/vn/ic`.
+
+**Gating per pasangan.** `entryReadiness()` memetakan elemen SUMBER referensi:
+- `OBSERVED` — terukur dan siap (video readyState ≥ 2, img complete);
+- `UNOBSERVED` — terukur tetapi belum siap;
+- `UNMEASURED` — trace lama tanpa field readiness.
+
+Violation media dari pasangan non-OBSERVED tetap dilaporkan dengan flag
+`ungated: true` dan **tidak memblokir PASS**; verdict hanya memakai violation
+ber-`readiness OBSERVED`. Trace tanpa `environment.media` kini default
+**UNOBSERVED** (sebelumnya OBSERVED implisit). Test 31 mengunci ketiga jalur.
+
+**Held-out refresh (lock v4).** Dua situs direkam ulang dengan sensor baru,
+rantai penuh dijalankan ulang: mux-home `readiness = 13 OBSERVED / 3
+UNOBSERVED`, written-in-the-stars `10 OBSERVED`; `newNormalizedTargets = 0`,
+`newCollisions = 0`, `reviewRequired = 0`, mutasi konsisten. Keputusan kanal
+tidak berubah (fallback tetap diagnostik karena replay nondeterministik pada
+v3). Dev references (COLLINS/foodnia/moremedia) **belum** direkam ulang → pasangan
+dev masih `UNMEASURED` (ungated); ini langkah berikutnya.
+
+## 10. Yang TIDAK diklaim protokol ini
 
 - `MEDIA_FALLBACK_UNAVAILABLE` tidak mengukur durasi/opasitas eksposur maupun
   keberhasilan pemuatan poster (butuh sinyal probe baru: `naturalWidth`/

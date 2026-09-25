@@ -584,6 +584,7 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
                     "atomic": False,
                     "hscroll": None, "depth": node.get("d"), "ta": None,
                     "flags": set(), "src": None, "poster": None,
+                    "vr": None, "vn": None, "ic": None,
                 }
                 els[key] = e
             s = node.get("s", {})
@@ -605,6 +606,13 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
             e["media"] = e["media"] or bool(node.get("media"))
             e["shadow"] = e["shadow"] or bool(node.get("shadow"))
             e["atomic"] = e["atomic"] or bool(node.get("atomic"))
+            # Tahap 7.4: readiness per-media (vr/vn/ic) — dasar gate per pasangan.
+            if node.get("vr") is not None:
+                e["vr"] = int(node["vr"])
+            if node.get("vn") is not None:
+                e["vn"] = int(node["vn"])
+            if node.get("ic") is not None:
+                e["ic"] = int(node["ic"])
             if node.get("src") and e["src"] is None:
                 # buang descriptor srcset ("... 525w" → URL bersih); src mentah
                 # dengan descriptor memicu 404 di <img src="... 525w">
@@ -899,6 +907,13 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
             element["poster"] = media_index.resolve(e["poster"], base_url=site_url)
         if e.get("mediaType"):
             element["mediaType"] = e["mediaType"]
+        # Tahap 7.4: readiness per-media lolos ke trace bridged.
+        if e.get("vr") is not None:
+            element["vr"] = e["vr"]
+        if e.get("vn") is not None:
+            element["vn"] = e["vn"]
+        if e.get("ic") is not None:
+            element["ic"] = e["ic"]
         ax_common = e["ax_seen"].most_common(1)
         if ax_common:
             element["ax"] = json.loads(ax_common[0][0])

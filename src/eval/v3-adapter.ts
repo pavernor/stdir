@@ -367,14 +367,35 @@ export function buildMediaChannelInput(
   // Tahap 6.1: status readiness arm referensi. Trace lama tanpa protokol
   // media dianggap OBSERVED (perilaku lama); videos:0 dengan waited=true =
   // UNOBSERVED (COLLINS: player belum terhidrasi saat protokol berjalan).
+  // Tahap 7.4: trace tanpa metadata media = UNOBSERVED (bukan OBSERVED implisit).
   const mediaEnv = reference.metadata.environment?.media;
   const referenceReadiness: 'OBSERVED' | 'UNOBSERVED' | 'TIMEOUT' = !mediaEnv
-    ? 'OBSERVED'
+    ? 'UNOBSERVED'
     : mediaEnv.timedOut
       ? 'TIMEOUT'
       : mediaEnv.videos > 0 && mediaEnv.videosReady >= mediaEnv.videos
         ? 'OBSERVED'
         : 'UNOBSERVED';
+
+  /**
+   * Readiness per-media dari elemen SUMBER referensi (Tahap 7.4):
+   * OBSERVED = terukur dan siap; UNOBSERVED = terukur tapi belum siap;
+   * UNMEASURED = trace lama tanpa bukti readiness (gate tidak aktif).
+   */
+  const entryReadiness = (sourceId?: string): 'OBSERVED' | 'UNOBSERVED' | 'UNMEASURED' => {
+    const element = sourceId ? refById.get(sourceId) : undefined;
+    if (!element) return 'UNMEASURED';
+    const tag = element.tag.toLowerCase();
+    if (tag === 'video' || tag === 'mux-video' || element.mediaType === 'video') {
+      if (element.vr === undefined) return 'UNMEASURED';
+      return element.vr >= 2 ? 'OBSERVED' : 'UNOBSERVED';
+    }
+    if (tag === 'img' || tag === 'picture' || tag === 'media-poster-image') {
+      if (element.ic === undefined) return 'UNMEASURED';
+      return element.ic === 1 ? 'OBSERVED' : 'UNOBSERVED';
+    }
+    return 'UNMEASURED';
+  };
 
   return {
     referenceReadiness,
@@ -412,6 +433,7 @@ export function buildMediaChannelInput(
           hostId: entry.hostId,
           ...(contentId ? { contentId } : {}),
           ...(posterId ? { posterId } : {}),
+          readiness: entryReadiness(entry.content?.sourceNodeId ?? entry.hostId),
           ref: {
             hostRect: entry.phases.readiness.ready,
             ...(entry.content ? { contentRect: entry.content.rect } : {}),

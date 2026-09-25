@@ -28,6 +28,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 7.1 | Rekonsiliasi bukti | **SELESAI (2026-09-25)** — collision per-target, motion coverage, identitas artefak, coverage semantik set referensi (§3.7) |
 | 7.2 | Kalibrasi promosi kanal | **KERANGKA + DEV SELESAI (2026-09-25)** — protokol pra-registrasi, mutation runner, kalibrasi 5 kanal, lock v1; motion `BLOCKED_UNMEASURED` (§3.7b) |
 | 7.3 | Audit hardening | **SELESAI (2026-09-25)** — replay penuh: generator deterministik, probe tidak → promosi fallback DICABUT; collision pair + predikat F2; arm eksplisit; motion `ax.t`; lock v3 (§3.7d) |
+| 7.4 | Readiness per media | **SELESAI (2026-09-25)** — `vr/vn/ic` sensor+bridge+probe; gate per pasangan; held-out re-record bersih; lock v4; dev references menyusul (§3.7e) |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
 
@@ -854,6 +855,19 @@ atas setelah finalisasi.
 **Status kanal setelah 7.3:** HIGH gates dipertahankan; `PHASE_CONFLATION`
 diagnostik (UNMEASURED di held-out); `MOTION_DECOUPLING` diagnostik (cakupan
 dev 0,214); `FALLBACK_UNAVAILABLE` diagnostik (promosi dicabut karena replay).
+
+**7.4 — READINESS PER MEDIA SELESAI.** Sensor ekstensi + probe kandidat merekam
+`vr/vn/ic` per elemen; bridge meneruskan. `entryReadiness()` memetakan elemen
+sumber referensi → OBSERVED/UNOBSERVED/UNMEASURED; violation media pasangan
+non-OBSERVED ber-flag `ungated` (tidak memblokir PASS); trace tanpa
+`environment.media` default UNOBSERVED. Test 31 mengunci.
+
+Held-out direkam ulang dengan sensor baru + rantai penuh (lock v4):
+mux-home 13 OBSERVED/3 UNOBSERVED, written-in-the-stars 10 OBSERVED;
+`newNormalizedTargets=0`, `newCollisions=0`, `reviewRequired=0`. Keputusan
+kanal tetap. **Catatan:** dev references (COLLINS/foodnia/moremedia) belum
+direkam ulang → pasangan dev UNMEASURED (ungated); re-record dev adalah langkah
+berikutnya agar gate dev aktif kembali.
 
 ---
 

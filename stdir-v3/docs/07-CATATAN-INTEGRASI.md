@@ -1128,3 +1128,17 @@ MEDIUM). Collision kini pair-identity dengan predikat F2 terukur
 penuh + probe/sensor/bridge/runner/package-lock + versi runtime + guard
 monotonis. Ditunda: readiness per-media (butuh re-record), situs held-out
 tambahan, kanal report-quality (viewport anchor/drift/appearance/F2).
+
+**Tahap 7.4 selesai — readiness per media (2026-09-25).** Sensor ekstensi +
+probe kandidat merekam `vr` (readyState video), `vn` (networkState), `ic`
+(img complete); bridge meneruskan lewat whitelist serializer. Evaluator
+memetakan elemen sumber referensi → OBSERVED/UNOBSERVED/UNMEASURED; violation
+media pasangan non-OBSERVED diberi flag `ungated` (dilaporkan, tidak
+memblokir PASS); trace tanpa `environment.media` default UNOBSERVED; Test 31
+mengunci tiga jalur. Held-out (mux-home, written-in-the-stars) direkam ulang
+dengan sensor baru, rantai penuh ulang, identitas penuh + provenance lock v4:
+mux-home 13 OBSERVED/3 UNOBSERVED, written 10 OBSERVED, `newTargets=0`,
+`newCollisions=0`, `reviewRequired=0`, mutasi konsisten. Keputusan kanal tidak
+berubah. Catatan: dev references (COLLINS/foodnia/moremedia) belum direkam
+ulang sehingga pasangan dev UNMEASURED (ungated) — re-record dev langkah
+berikutnya.

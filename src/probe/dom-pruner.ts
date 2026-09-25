@@ -231,6 +231,13 @@ export function installDomPruner(): void {
       const poster = el.hasAttribute('data-media-poster');
       const content = el.hasAttribute('data-media-content');
       const fallback = el.hasAttribute('data-media-fallback');
+      const video = el as HTMLVideoElement;
+      const image = el as HTMLImageElement;
+      const mediaReady = el.tagName === 'VIDEO'
+        ? { readyState: video.readyState, networkState: video.networkState }
+        : el.tagName === 'IMG'
+          ? { complete: image.complete }
+          : undefined;
       return {
         id: '',
         tagName: el.tagName.toLowerCase(),
@@ -255,6 +262,7 @@ export function installDomPruner(): void {
               },
             }
           : {}),
+        ...(mediaReady ? { mediaReady } : {}),
       };
     };
 

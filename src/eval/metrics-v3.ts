@@ -547,6 +547,9 @@ export interface DiagnosticViolation {
   actual: string | Record<string, unknown>;
   diagnosis: string;
   severity: 'FATAL' | 'HIGH' | 'MEDIUM';
+  /** Tahap 7.4: violation tetap dilaporkan tetapi TIDAK memblokir PASS karena
+   *  readiness per-media tidak teramati (trace lama / pair tanpa bukti). */
+  ungated?: boolean;
 }
 
 /** Simpul referensi yang tidak ada di kandidat, dipilah per kelas kanonik (P2). */
@@ -591,6 +594,8 @@ export interface MediaChannelEntryInput {
   hostId: string;
   contentId?: string;
   posterId?: string;
+  /** Readiness per-media dari elemen sumber referensi (Tahap 7.4). */
+  readiness?: 'OBSERVED' | 'UNOBSERVED' | 'UNMEASURED';
   ref: { hostRect?: MediaBox; contentRect?: MediaBox; posterRect?: MediaBox; motion: number | null };
   gen: {
     hostRect?: MediaBox;
@@ -628,6 +633,8 @@ export interface MediaDiagnosticEntry {
   contentId?: string;
   /** Mode render kandidat (marker `data-media-*`). */
   mode: 'canonical' | 'legacy' | 'absent';
+  /** Readiness per-media; hanya OBSERVED yang mengaktifkan gate. */
+  readiness: 'OBSERVED' | 'UNOBSERVED' | 'UNMEASURED';
   /** max_i |(genContent−genHost)_i − (refContent−refHost)_i| — HCError diferensial. */
   host_content_delta_error: number;
   /** Rata-rata |Δhost − Δcontent| kandidat pada grid progress bersama. */
@@ -654,6 +661,10 @@ export interface MediaDiagnostics {
   motion_coverage: number;
   hc_pairs_measured: number;
   hc_coverage: number;
+  /** Tahap 7.4: sebaran readiness per-media + berapa yang boleh menggating. */
+  readiness_counts: { observed: number; unobserved: number; unmeasured: number };
+  gated_entries: number;
+  ungated_entries: number;
   phase_conflation_count: number;
   content_missing_count: number;
   poster_missing_count: number;
@@ -732,6 +743,8 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
     const refMotion = entry.ref.motion;
     const genMotion = entry.gen.motion;
     const mode = entry.gen.mode ?? (entry.gen.contentLayerPresent ? 'canonical' : entry.gen.hostRect ? 'legacy' : 'absent');
+    const readiness = entry.readiness ?? 'UNMEASURED';
+    const entryGated = readiness === 'OBSERVED';
     const phaseConflation = Boolean(
       entry.ref.posterRect
       && entry.gen.hostRect
@@ -748,6 +761,7 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
       hostId: entry.hostId,
       ...(entry.contentId ? { contentId: entry.contentId } : {}),
       mode,
+      readiness,
       host_content_delta_error: Math.round(hostContentDeltaError * 100) / 100,
       motion_coupling_error: genMotion === null ? null : Math.round(genMotion * 100) / 100,
       ref_motion_coupling: refMotion === null ? null : Math.round(refMotion * 100) / 100,
@@ -765,6 +779,7 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
         actual: `error ${Math.round(hostContentDeltaError * 100) / 100}px (ref ${JSON.stringify(refDelta)}, gen ${JSON.stringify(genDelta)})`,
         diagnosis: 'Konten media tidak sejajar dengan host kanoniknya — offset fase loading bocor ke layout (F7/84px).',
         severity: 'HIGH',
+        ...(entryGated ? {} : { ungated: true }),
       });
     }
     if (phaseConflation) {
@@ -775,6 +790,7 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
         actual: 'host berada pada geometri fase loading referensi (posisi poster)',
         diagnosis: 'Geometri loading dan ready tercampur untuk satu slot media.',
         severity: 'MEDIUM',
+        ...(entryGated ? {} : { ungated: true }),
       });
     }
     if (contentMissing) {
@@ -785,6 +801,7 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
         actual: 'content layer tidak ditemukan di kandidat (mode canonical)',
         diagnosis: 'Host kanonik kehilangan lapisan isi — media tidak akan pernah tampil.',
         severity: 'HIGH',
+        ...(entryGated ? {} : { ungated: true }),
       });
     }
     // refMotion null = baseline referensi tak terukur (mis. content id sintetis
@@ -800,6 +817,7 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
         actual: `motion coupling ${Math.round(genMotion * 100) / 100}px (ref ${refMotion === null ? 'unmeasured' : Math.round(refMotion * 100) / 100})`,
         diagnosis: 'Layer media bergerak lepas dari host kanoniknya (motion tidak host-owned).',
         severity: 'MEDIUM',
+        ...(entryGated ? {} : { ungated: true }),
       });
     }
     if (posterMissing) {
@@ -816,6 +834,7 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
         actual: 'poster layer tidak dirender pada kandidat kanonik',
         diagnosis: 'Host dapat tersingkap sebagai permukaan kosong (gray/fallback) saat media belum siap.',
         severity: 'MEDIUM',
+        ...(entryGated ? {} : { ungated: true }),
       });
     }
   }
@@ -842,6 +861,13 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
     motion_coverage: entries.length ? Math.round((motionPairsMeasured / entries.length) * 1000) / 1000 : 1,
     hc_pairs_measured: hcPairsMeasured,
     hc_coverage: entries.length ? Math.round((hcPairsMeasured / entries.length) * 1000) / 1000 : 1,
+    readiness_counts: {
+      observed: entries.filter((entry) => entry.readiness === 'OBSERVED').length,
+      unobserved: entries.filter((entry) => entry.readiness === 'UNOBSERVED').length,
+      unmeasured: entries.filter((entry) => entry.readiness === 'UNMEASURED').length,
+    },
+    gated_entries: entries.filter((entry) => entry.readiness === 'OBSERVED').length,
+    ungated_entries: entries.filter((entry) => entry.readiness !== 'OBSERVED').length,
     phase_conflation_count: entries.filter((entry) => entry.phase_conflation).length,
     content_missing_count: entries.filter((entry) => entry.content_missing).length,
     poster_missing_count: entries.filter((entry) => entry.poster_missing).length,
@@ -1755,8 +1781,10 @@ export function evaluateSpatiotemporalV3(params: {
     ...appViolations,
     ...mediaGateViolations,
   ];
-  const hasFatal = allViolations.some((v) => v.severity === 'FATAL');
-  const hasHigh = allViolations.some((v) => v.severity === 'HIGH');
+  // Tahap 7.4: violation media pada pasangan yang readiness-nya tidak teramati
+// tetap dilaporkan (ungated) tetapi tidak memblokir PASS.
+  const hasFatal = allViolations.some((v) => v.severity === 'FATAL' && !v.ungated);
+  const hasHigh = allViolations.some((v) => v.severity === 'HIGH' && !v.ungated);
   let verdict: EvaluationVerdict = fidelityScore >= 0.85 && !hasFatal && !hasHigh ? 'PASS' : 'FAIL';
   // Kanal horizontal wajib tetapi tak teramati: FAIL tetap sah (ada bukti
   // lain), PASS tidak boleh diklaim.

@@ -597,6 +597,10 @@ function toCompactElement(
   if (item.mediaFlags?.poster) compact.mp = 1;
   if (item.mediaFlags?.content) compact.mc = 1;
   if (item.mediaFlags?.fallback) compact.mf = 1;
+  // Tahap 7.4: readiness per-media ikut terekam di arm kandidat.
+  if (item.mediaReady?.readyState !== undefined) compact.vr = item.mediaReady.readyState;
+  if (item.mediaReady?.networkState !== undefined) compact.vn = item.mediaReady.networkState;
+  if (item.mediaReady?.complete !== undefined) compact.ic = item.mediaReady.complete ? 1 : 0;
   return compact;
 }
 
