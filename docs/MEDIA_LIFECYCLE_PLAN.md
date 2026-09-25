@@ -21,7 +21,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 2 | Fixture media minimal | **SELESAI (2026-09-25)** — 5 fixture, semua PASS 2×, replikasi identik (§3.2) |
 | 3 | Canonical media graph | **SELESAI (2026-09-25)** — `media-canonical.ts`, fase per-slot, nol node transien (§3.3) |
 | 4 | STDIR lifecycle fields | **SELESAI (2026-09-25)** — `mediaHost`/`mediaLifecycle`/`mediaPhases`, schema VALID, komponen byte-identik (§3.4) |
-| 5 | Generator host/layer | **BISA** — patch P0 menjadi kasus khusus dari aturan umum |
+| 5 | Generator host/layer | **SELESAI (2026-09-25)** — canonical vs legacy terpisah; fixture 5.1–5.3 & COLLINS 5.5 lulus (§3.5) |
 | 6 | Validasi lifecycle | **BISA** — mesin violation v3 sudah ada; metrik baru = diagnostic dulu |
 | 7 | Generalisasi | **BISA** — kohor 103 situs (`runs/bench2`) + `run_cohort.py` tersedia |
 
@@ -487,6 +487,45 @@ terbuang; 0 error konsol.
 posisi terukur itu (`inset: 0`) tanpa mengubah posisi host. Interaksi ini harus
 diuji di fixture 2 & 3 lebih dulu (Tahap 2) sebelum COLLINS. Inilah alasan
 Tahap 2 tidak boleh dilewati.
+
+**STATUS: SELESAI 2026-09-25** — dengan lima pengaman yang ditetapkan:
+
+| Rail | Implementasi |
+|---|---|
+| 1. Fase tidak tercampur | `mediaPhases.readiness` (loading/ready/delta/swap/contentInset) vs `mediaPhases.animation` (initial/settled/delta/kind); hero `kind=static`, kartu shelf `kind=reveal` |
+| 2. `readyRule` per media | hero `fill-host`; kartu shelf `preserve-measured-inset` (dipilih dari data: pertumbuhan ukuran antar-state = animation) |
+| 3. Canonical vs legacy | `isLayeredCanonicalHost` = `mediaHost && mediaLifecycle && mediaPhases`; jalur P0 (`isMuxPlayerNode`, `videoPoster`) hanya aktif tanpa lifecycle |
+| 4. Host tidak dicat ulang | `fallbackColor` hanya pada `<div data-media-fallback>`; host memakai background terukur; struktur `host > fallback > poster > content` |
+| 5. Target kinetics | assertion `build-stdir` + unit test: tidak ada target id terbuang; motion media hanya host kanonik |
+
+**Urutan eksekusi 5.1–5.5 (semua lulus):**
+
+- **5.1 Fixture measured inset** (`runs/fixtures-generator/02-poster-video.json`):
+  offset layer `(10,−10)` dipertahankan; `inset: 0` tidak dipaksa; host
+  `rgb(204,204,204)` tidak dicat ulang; fallback layer sendiri; satu layer per
+  peran.
+- **5.2 Fixture fill host** (`runs/fixtures-generator/03-shadow-media-element.json`):
+  `contentRect == hostRect`; offset shadow transien `(−11,84)` tidak diwarisi;
+  GSAP hanya menarget host (`targets={q3.0#1}`).
+- **5.3 Runtime lifecycle** (fixture 5.2, empat konteks terpisah): loading →
+  poster terlihat, readyState 0; ready → readyState ≥2, video mengisi host;
+  error (abort) → `errorCode` terisi, poster tetap terlihat; timeout (stall) →
+  readyState 0, poster tetap; host tidak pernah abu-abu/gelap di semua keadaan.
+- **5.4 Regression gate:** `npm test` 9 suite + typecheck hijau; schema VALID;
+  `git diff --check` bersih; **legacy byte-identik** — spec COLLINS yang
+  dilepas field kanonik mem-build `GeneratedPage ddf63f1f…` dan
+  `kinetics e277d6de…` yang sama persis dengan baseline beku, sehingga report
+  v3 lama tetap sah.
+- **5.5 COLLINS:** verdict **PASS** · fidelity 0,992 · color/typo 1,0 ·
+  DTW 1,205 · EPR 0,981 · context VALID · **0 violations** · docH
+  5656→5656 · missingPrimary 0 · semantic 236/236 · **hero & shelf
+  host↔content delta `[0,0,0,0]`** · offset 84/11 hilang · host bg `null`
+  (tidak dicat ulang) · tanpa `COMPOUND_MEDIA_COLLISION` / mismatch baru.
+  Artefak: `runs/demo/wearecollins-v3/stage5-verification.json`.
+
+**Klasifikasi hasil (sesuai keputusan pengguna):** karena fixture 5.1–5.3
+lulus — bukan hanya COLLINS — perubahan ini masuk kategori **perbaikan
+metodologis**, bukan perbaikan kasus lokal.
 
 ---
 

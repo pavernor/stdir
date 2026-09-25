@@ -985,3 +985,26 @@ kini metadata fase, bukan dua posisi layout); kartu shelf delta
 (`GeneratedPage.tsx ddf63f1f…`, `kinetics.json e277d6de…`) → report-v3 PASS
 tetap sah. Berikutnya Tahap 5: generator host/layer mulai membaca kontrak
 lifecycle ini.
+
+**Tahap 5 selesai — generator host/layer + lima pengaman (2026-09-25).**
+(1) Fase tidak tercampur: `mediaPhases.readiness` (loading/ready/delta/swap/
+contentInset) terpisah dari `mediaPhases.animation` (initial/settled/kind) —
+hero `static`, kartu shelf `reveal`. (2) `readyRule` per media: hero
+`fill-host`, kartu shelf `preserve-measured-inset`. (3) Jalur canonical
+(`isLayeredCanonicalHost`) vs legacy P0 terpisah — spec lama byte-identik
+(`GeneratedPage ddf63f1f…`, `kinetics e277d6de…`). (4) `fallbackColor` hanya di
+layer `<div data-media-fallback>`; host memakai background terukur — struktur
+`host > fallback > poster > content` tanpa repaint. (5) Assertion + unit test:
+tidak ada track kinetics menunjuk id terbuang; motion media hanya host.
+
+Eksekusi berurutan: fixture measured-inset `(10,−10)` PASS; fixture fill-host
+`contentRect == hostRect` + offset `(−11,84)` tidak diwarisi PASS; runtime
+loading/ready/error/timeout PASS (poster tetap terlihat, host tidak pernah
+abu-abu); regression gate `npm test` 9 suite + typecheck + schema VALID +
+`git diff --check` bersih; **COLLINS verdict PASS · fidelity 0,992 ·
+color/typo 1,0 · DTW 1,205 · EPR 0,981 · context VALID · 0 violations ·
+docH 5656→5656 · missingPrimary 0 · hero/shelf host↔content delta
+`[0,0,0,0]`** (offset 84/11 hilang). Artefak:
+`runs/demo/wearecollins-v3/stage5-verification.json` +
+`runs/fixtures-generator/`. Karena fixture lulus — bukan hanya COLLINS —
+hasil dikategorikan **perbaikan metodologis**.
