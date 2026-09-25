@@ -1,0 +1,58 @@
+{
+  "$comment": "Stage 2 media fixtures — machine-checkable ground truth. Checks are evaluated by scripts/media-fixture-probe.mjs against an observeMediaSnapshot() of each page (loading + ready phase).",
+  "fixtures": {
+    "01-native-video": {
+      "description": "Native <video> autoplay; the element is its own host.",
+      "host": "#native",
+      "checks": [
+        { "id": "one-logical-host", "kind": "primary-count", "expected": 1, "tolerance": 0 },
+        { "id": "ready-fills-host", "kind": "ready-offset", "targetTag": "video", "expected": [0, 0, 0, 0], "tolerancePx": 2 },
+        { "id": "no-shadow-primary", "kind": "internal-count", "expected": 0, "tolerance": 0 }
+      ]
+    },
+    "02-poster-video": {
+      "description": "Poster attribute + ready video covering the measured gray host.",
+      "host": "#poster-video",
+      "checks": [
+        { "id": "one-logical-host", "kind": "primary-count", "expected": 1, "tolerance": 0 },
+        { "id": "poster-attr-present", "kind": "loading-poster-attr", "expected": true },
+        { "id": "ready-fills-host", "kind": "ready-offset", "targetTag": "video", "expected": [0, 0, 0, 0], "tolerancePx": 2 },
+        { "id": "ready-state", "kind": "ready-readyState-min", "expected": 2 }
+      ]
+    },
+    "03-shadow-media-element": {
+      "description": "Custom element with open shadow DOM; deterministic COLLINS phase conflation (poster offset (11,-84) while loading; content fills host when ready).",
+      "host": "#shadow-host",
+      "checks": [
+        { "id": "one-logical-host", "kind": "primary-count", "expected": 1, "tolerance": 0 },
+        { "id": "shadow-internals-exist", "kind": "internal-count-min", "expected": 2 },
+        { "id": "internals-not-primary", "kind": "internals-not-primary", "expected": true },
+        { "id": "loading-poster-offset", "kind": "loading-offset", "targetTag": "img", "expected": [11, -84, 0, 0], "tolerancePx": 2 },
+        { "id": "loading-content-hidden", "kind": "loading-visibility", "targetTag": "video", "expected": "hidden" },
+        { "id": "ready-content-fills-host", "kind": "ready-offset", "targetTag": "video", "expected": [0, 0, 0, 0], "tolerancePx": 2 },
+        { "id": "ready-poster-hidden", "kind": "ready-visibility", "targetTag": "img", "expected": "hidden" }
+      ]
+    },
+    "04-delayed-loading": {
+      "description": "Source attached after 800 ms; loading phase must be observable.",
+      "host": "#delayed",
+      "checks": [
+        { "id": "one-logical-host", "kind": "primary-count", "expected": 1, "tolerance": 0 },
+        { "id": "loading-no-source", "kind": "loading-readyState", "expected": 0 },
+        { "id": "loading-poster-attr", "kind": "loading-poster-attr", "expected": true },
+        { "id": "ready-fills-host", "kind": "ready-offset", "targetTag": "video", "expected": [0, 0, 0, 0], "tolerancePx": 2 },
+        { "id": "ready-state", "kind": "ready-readyState-min", "expected": 2 }
+      ]
+    },
+    "05-error-poster": {
+      "description": "Missing source; poster must remain and no gray fallback may appear.",
+      "host": "#error-video",
+      "checks": [
+        { "id": "one-logical-host", "kind": "primary-count", "expected": 1, "tolerance": 0 },
+        { "id": "error-code-present", "kind": "error-code-present", "expected": true },
+        { "id": "poster-attr-present", "kind": "poster-attr-present", "expected": true },
+        { "id": "no-gray-fallback", "kind": "host-not-gray", "expected": true }
+      ]
+    }
+  }
+}

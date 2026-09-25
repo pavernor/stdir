@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Fixture 3: custom element with open shadow DOM. It deterministically
+     reproduces the COLLINS phase-conflation: while loading, the poster layer
+     sits at host+(11, -84); when the stream is ready, the content video snaps
+     to the host box (offset 0) and the poster hides. Shadow internals (control
+     chrome, poster, video) are never primary visual nodes.
+
+     Timeline: connected -> loading phase; t=700 ms -> ready phase (poster
+     hidden, content visible). The video itself loads locally (WebM/VP9). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture 03 — custom element shadow media</title>
+<style>
+  html, body { margin: 0; background: #f8f8f7; }
+  shadow-media-player { position: absolute; left: 100px; top: 100px; }
+</style>
+</head>
+<body>
+  <shadow-media-player id="shadow-host" data-phase="loading"></shadow-media-player>
+  <script>
+    class ShadowMediaPlayer extends HTMLElement {
+      connectedCallback() {
+        if (this._initialized) return;
+        this._initialized = true;
+        const root = this.attachShadow({ mode: 'open' });
+        root.innerHTML = `
+          <style>
+            :host {
+              display: block; width: 800px; height: 450px;
+              overflow: hidden; background: rgb(221, 221, 221);
+            }
+            .poster {
+              position: absolute; left: 11px; top: -84px;
+              width: 800px; height: 450px; object-fit: cover;
+            }
+            .content {
+              position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+              object-fit: cover; visibility: hidden;
+            }
+            .chrome {
+              position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+              background: transparent; pointer-events: none;
+            }
+          </style>
+          <img class="poster" src="assets/poster.png" alt="">
+          <video class="content" src="assets/test-video.webm" muted autoplay loop playsinline></video>
+          <div class="chrome"></div>`;
+
+        const video = root.querySelector('video');
+        const poster = root.querySelector('.poster');
+        // Deterministic ready transition: fixed timer, not network-dependent.
+        setTimeout(() => {
+          poster.style.visibility = 'hidden';
+          video.style.visibility = 'visible';
+          this.setAttribute('data-phase', 'ready');
+        }, 700);
+      }
+    }
+    customElements.define('shadow-media-player', ShadowMediaPlayer);
+  </script>
+</body>
+</html>

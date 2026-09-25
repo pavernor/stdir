@@ -17,8 +17,8 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | Tahap | Isi | Verdict |
 |---|---|---|
 | 0 | Bekukan baseline | **SELESAI (2026-09-25)** — PASS, 2× evaluasi identik, manifest beku (§3.0) |
-| 1 | Media evidence packet | **BISA** — 70% bahan sudah terekam; phase hanya perlu diberi nama eksplisit |
-| 2 | Fixture media minimal | **BISA** — tidak ada blocker; 6 halaman HTML + 1 runner |
+| 1 | Media evidence packet | **SELESAI (2026-09-25)** — gate 6/6 OPEN; tooling read-only, 0 perubahan pipeline (§3.1) |
+| 2 | Fixture media minimal | **SELESAI (2026-09-25)** — 5 fixture, semua PASS 2×, replikasi identik (§3.2) |
 | 3 | Canonical media graph | **BISA** — `media-coalesce.ts` tinggal dinaikkan perannya |
 | 4 | STDIR lifecycle fields | **BISA** — pola penambahan field + sinkron schema sudah mapan |
 | 5 | Generator host/layer | **BISA** — patch P0 menjadi kasus khusus dari aturan umum |
@@ -225,6 +225,44 @@ tanpa host candidate; tidak ada perubahan visual/kinetik pada halaman generated
 time-freeze. Mitigasi: ambil phase **sekali di SCAN**, bukan per frame; jangan
 ubah urutan frame.
 
+**STATUS: SELESAI 2026-09-25** (tanpa perubahan pipeline; gate 6/6 OPEN).
+
+- **Tooling (read-only):** `scripts/media-evidence.ts` (builder, reuse
+  `media-coalesce.ts`), `scripts/media-evidence-live.mjs` (probe Playwright),
+  `scripts/lib/media-observe.mjs` (satu kontrak observasi).
+- **Output:** `runs/demo/wearecollins-v3/media-evidence.json`,
+  `media-evidence-summary.md`, `media-evidence-live.json`.
+- **Isi:** 2 logical video (lm-1 hero, lm-2 kartu shelf), 11 image media,
+  23 node media-visual; setiap node punya peran (host/poster/content/
+  shadow-internal/image) dan setiap video punya fase loading/ready/settled.
+- **Hero terukur:** loading `img` f0@scrollY 0 rect `[345, 903, 1206.1, 678.4]`
+  → ready `mux-player` f34@850 `[333.5, 987.1, 1229, 691.3]` → settled f37
+  `[333.5, 988, …]`; offset loading→ready `(-11.5, +84.1, +22.9, +12.9)`;
+  offset poster terhadap host-ready `(+11.5, -84.1, …)`. Semua transform = none.
+- **Live corroboration:** 0 video sebelum hidrasi (`afterLoad`, `heroLoading`),
+  siap `readyState 4 / networkState 2` setelah 4.420 ms — mengonfirmasi
+  temuan readiness vakum di `meta.json`. Situs live sudah bergeser dari
+  rekaman (lebar pemutar 1244 vs 1229); trace beku tetap otoritas geometri.
+
+**KOREKSI HIPOTESIS (penting untuk Tahap 3).** Offset 84 px/11 px **bukan**
+offset child shadow internal: keenam shadow internal selalu berada di rect
+host (Δ 0) dan tidak ada transform aktif. Yang terjadi adalah **phase
+conflation per slot DOM**:
+
+1. slot `q…0.1.0.0.0` pada frame 0–33 adalah `img` poster (fase loading);
+2. saat hidrasi (frame 34, scrollY 850) slot yang sama berganti menjadi
+   `mux-player` (fase ready);
+3. container-nya menjalani animasi masuk scroll-linked, sehingga geometri
+   *first-seen* (loading) berbeda dari geometri *settled* (ready);
+4. bridge menyimpan rect first-seen per tag, jadi dua fase tampak sebagai dua
+   node dengan rect berbeda — selisihnya persis (11,5 px, 84,1 px).
+
+Konsekuensi desain Tahap 3: canonical media graph harus mengikat **geometri
+per-fase per-slot** (loading vs ready, geometri settled otoritatif untuk
+layout) dan tidak boleh mencampur geometri host fase-ready dengan geometri
+layer fase-loading. "Paksa inset 0" dan "host-owned motion" saja tidak cukup
+tanpa aturan fase ini.
+
 ---
 
 ### Tahap 2 — Fixture media minimal
@@ -261,6 +299,42 @@ shadowInternals = non-primary
 informasi? (probe → bridge → STDIR → generator → runtime).
 
 **Verdict: BISA.** Tidak ada dependensi jaringan eksternal; semua file lokal.
+
+**STATUS: SELESAI 2026-09-25.** Implementasi aktual (5 fixture sesuai
+permintaan):
+
+| Fixture | Ground truth kunci | Hasil terukur |
+|---|---|---|
+| `01-native-video` | 1 host; video mengisi host | PASS — offset `[0,0,0,0]`, 0 internal |
+| `02-poster-video` | poster attr ada; ready mengisi host | PASS — posterAttr ada, `readyState 4`, offset 0 |
+| `03-shadow-media-element` | 1 host; internal non-primary; loading offset (11,−84); ready mengisi host | PASS — offset loading `[11,−84,0,0]` → ready `[0,0,0,0]`; 2 internal in-shadow |
+| `04-delayed-loading` | fase loading teramati (tanpa sumber), lalu ready | PASS — readyState `0` → `4`, poster attr ada |
+| `05-error-poster` | error + poster tetap; tanpa gray fallback | PASS — errorCode `4`, poster ada, host `rgba(0,0,0,0)` |
+
+- **Tooling:** `scripts/media-fixture-probe.mjs` + `scripts/lib/media-observe.mjs`;
+  aset offline `fixtures/media/assets/test-video.webm` (VP9, aman untuk
+  Chromium) + `poster.png`; ground truth machine-checkable
+  `fixtures/media/ground-truth.json`.
+- **Output:** `runs/fixtures/pass{1,2}/…` (loading/ready/observation/verdict),
+  `runs/fixtures/summary.md|json`, `runs/fixtures/replication.json`.
+- **Determinisme:** dua pass penuh identik setelah field volatil (timestamp/
+  currentTime) distrip → `__allEqual: true`.
+
+---
+
+### Gate Tahap 1–2 (sebelum Tahap 3)
+
+Terekam di `media-evidence.json` → `gate`, dan di
+`media-evidence-summary.md`. Status 2026-09-25: **OPEN (6/6)**.
+
+| Check | Syarat | Bukti |
+|---|---|---|
+| `hosts-identified` | setiap media punya host | 2 video + 11 image, inventory 23 node |
+| `roles-distinguishable` | poster/ready/shadow terbedakan | lm-1 & lm-2: poster+content+3 internal |
+| `loading-ready-geometry` | geometri loading & ready tersedia | f0/f34/f37 (hero), f0/f34/f89 (kartu) |
+| `fixtures-deterministic` | fixture reproduksi deterministik | semua PASS; replikasi identik |
+| `offset-cause-demonstrated` | penyebab 84/11 terbukti | morph `img→mux-player` f34; Δ `(−11.5,+84.1)` |
+| `baseline-pass-unchanged` | baseline PASS tidak berubah | verdict PASS; diff pipeline sejak `bb75acb` = none |
 
 ---
 

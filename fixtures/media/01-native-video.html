@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- Fixture 1: native <video>. Ground truth: one primary media host; the ready
+     video fills its host exactly; no shadow internals exist. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture 01 — native video</title>
+<style>
+  html, body { margin: 0; background: #f8f8f7; }
+  #native { position: absolute; left: 100px; top: 100px; width: 800px; height: 450px; object-fit: cover; }
+</style>
+</head>
+<body>
+  <video id="native" src="assets/test-video.webm" autoplay muted loop playsinline></video>
+</body>
+</html>

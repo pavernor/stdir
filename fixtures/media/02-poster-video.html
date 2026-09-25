@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Fixture 2: poster + video. Ground truth: the poster attribute exists before
+     the stream is ready; once ready, the video fills the host (the measured gray
+     host must be covered by the video, not exposed). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture 02 — poster + video</title>
+<style>
+  html, body { margin: 0; background: #f8f8f7; }
+  #poster-video {
+    position: absolute; left: 100px; top: 100px; width: 800px; height: 450px;
+    object-fit: cover; background: rgb(204, 204, 204);
+  }
+</style>
+</head>
+<body>
+  <video id="poster-video" src="assets/test-video.webm" poster="assets/poster.png"
+         autoplay muted loop playsinline></video>
+</body>
+</html>

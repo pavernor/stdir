@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Fixture 5: media error/timeout with poster fallback. Ground truth: the
+     missing source produces a media error, the poster attribute stays, and the
+     host must NOT expose a gray fallback surface. The host background is the
+     page ground (rgb 248) — deliberately not the COLLINS-style rgb(204). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture 05 — error + poster fallback</title>
+<style>
+  html, body { margin: 0; background: #f8f8f7; }
+  #error-video {
+    position: absolute; left: 100px; top: 100px; width: 800px; height: 450px;
+    object-fit: cover; background: transparent;
+  }
+</style>
+</head>
+<body>
+  <video id="error-video" src="assets/missing-video.webm" poster="assets/poster.png"
+         muted playsinline></video>
+</body>
+</html>

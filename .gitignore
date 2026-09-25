@@ -21,6 +21,7 @@ runs/bench2/*/assets/models/
 /runs/*/
 !/runs/bench/
 !/runs/bench2/
+!/runs/fixtures/
 !/runs/eval-v2/
 !/runs/eval-direct/
 !/runs/eval-generic/

@@ -947,3 +947,22 @@ Catatan non-blocker: TCA 6,85x FAIL (skala situs sendiri 6,9x) dan GBP 0/0
 **Δrep 0,02026 ≤ 0,04523 (PASS)**. Residu kinetics terkonsentrasi pada frame
 media berbasis waktu — dalam ambang guard. Bukti:
 `baseline/record-replication.json`.
+
+**Tahap 1+2 selesai — gate 6/6 OPEN (2026-09-25).** Paket bukti diagnostik
+(read-only, nol perubahan pipeline): `runs/demo/wearecollins-v3/media-evidence.json`
++ `media-evidence-summary.md` + `media-evidence-live.json`, dibangun oleh
+`scripts/media-evidence.ts` / `media-evidence-live.mjs` / `lib/media-observe.mjs`.
+Fixture: `fixtures/media/` (5 halaman + ground truth machine-checkable +
+WebM/VP9 offline), runner `scripts/media-fixture-probe.mjs` — semua PASS dua
+pass, replikasi identik (`runs/fixtures/`).
+
+**Koreksi kausal yang penting.** Offset 84 px/11 px **bukan** offset shadow
+internal: keenam internal selalu di rect host (Δ 0), transform `none` di semua
+fase. Bukti per-frame menunjukkan **phase conflation per slot DOM**: slot
+`q…0.1.0.0.0` adalah `img` poster saat loading (f0, `[345, 903]`), lalu
+berganti `mux-player` saat hidrasi (f34, scrollY 850, `[333,5, 987,1]`) —
+selisih persis (−11,5, +84,1). Bridge menyimpan rect *first-seen* per tag,
+sehingga dua fase tampak sebagai dua node. Live corrob: 0 video pra-hidrasi,
+`readyState 4/networkState 2` setelah 4,4 dtk. Konsekuensi Tahap 3: canonical
+media graph harus mengikat geometri **per-fase per-slot**; "inset 0" saja
+tidak cukup. Detail: `docs/MEDIA_LIFECYCLE_PLAN.md` §3.1–§3.2 + Gate.

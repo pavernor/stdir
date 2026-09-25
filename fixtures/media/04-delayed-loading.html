@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Fixture 4: delayed-loading media. Ground truth: at t~300 ms the video has
+     no source (readyState 0, empty currentSrc) and the poster attribute is the
+     only paint; after the source is attached (t=800 ms) the ready video fills
+     the host. This is the "loading phase is observable" case. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture 04 — delayed loading</title>
+<style>
+  html, body { margin: 0; background: #f8f8f7; }
+  #delayed {
+    position: absolute; left: 100px; top: 100px; width: 800px; height: 450px;
+    object-fit: cover; background: rgb(204, 204, 204);
+  }
+</style>
+</head>
+<body>
+  <video id="delayed" poster="assets/poster.png" muted autoplay loop playsinline></video>
+  <script>
+    setTimeout(() => { document.getElementById('delayed').src = 'assets/test-video.webm'; }, 800);
+  </script>
+</body>
+</html>
