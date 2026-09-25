@@ -923,3 +923,19 @@ diagnostic dulu, jangan langsung gate).
 **Kontribusi riset berpotensi** (belum boleh diklaim sebelum tinjauan pustaka +
 Tahap 6–7): lifecycle-aware browser observation, canonical media graph,
 host-owned motion reconstruction, phase-aware fidelity evaluation.
+
+**Baseline Tahap 0 BEKU (2026-09-25).** Rantai penuh dari referensi segar:
+bridge 308 elemen (21 media, 1 h-scroller) → STDIIR 281 node/453 track
+(`schema VALID`) → komponen deterministik 3× byte-identik →
+**evaluasi PASS · fidelity 0,992 · EPR 0,981 · DTW 1,20 · RCI 0,999 ·
+color/typo 1,0 · 0 violations · context VALID · docH 5656→5656 ·
+missingPrimary 0 · hpass OBSERVED**; run-1 vs run-2 **0 perbedaan**.
+
+Evaluator bahkan menangkap efek samping mitigasi P0 sebelum koreksi: latar
+gelap poster menimpa warna host terukur → **3× `APPEARANCE_MISMATCH` HIGH**
+(FAIL); poster dikembalikan menjadi layer `background-image` tanpa repaint
+(`bb75acb`) → PASS. Artefak pra-koreksi + manifest lengkap:
+`runs/demo/wearecollins-v3/baseline/` (`manifest.json`,
+`report-v3-{run1,run2,prefix-FAIL}.json`, fase-proof 0/400/1000).
+Catatan non-blocker: TCA 6,85x FAIL (skala situs sendiri 6,9x) dan GBP 0/0
+(manifest `textWidths` referensi belum ada).

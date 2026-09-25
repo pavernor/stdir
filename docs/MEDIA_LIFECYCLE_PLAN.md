@@ -16,7 +16,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 
 | Tahap | Isi | Verdict |
 |---|---|---|
-| 0 | Bekukan baseline | **BISA — 2 prasyarat administratif belum terpenuhi** (lihat §3.0) |
+| 0 | Bekukan baseline | **SELESAI (2026-09-25)** — PASS, 2× evaluasi identik, manifest beku (§3.0) |
 | 1 | Media evidence packet | **BISA** — 70% bahan sudah terekam; phase hanya perlu diberi nama eksplisit |
 | 2 | Fixture media minimal | **BISA** — tidak ada blocker; 6 halaman HTML + 1 runner |
 | 3 | Canonical media graph | **BISA** — `media-coalesce.ts` tinggal dinaikkan perannya |
@@ -146,13 +146,39 @@ tidak sama dengan working tree sekarang**. Rekonsiliasi varian ablasi ada di §4
 **Kriteria selesai.** Dua rekaman baseline berturut-turut berbeda ≤ toleransi
 rep; report-v3 tersimpan dengan verdict + diagnosis; manifest lengkap.
 
-**Verdict: BISA — dengan 2 prasyarat.** (a) P0 harus di-commit/dibekukan lebih
-dulu; (b) report-v3 untuk referensi segar belum ada dan harus dibuat sekarang,
-bukan setelah perubahan lifecycle.
+**STATUS: SELESAI 2026-09-25.** Hasil eksekusi:
 
-**Risiko.** `runs/site/wearecollins/trace-v3.jsonl` (42 MB) di-ignore git —
-regenerable 32 dtk, jadi baseline yang diarsipkan adalah trace bridged (4 MB) +
-meta + report, bukan raw.
+| Langkah | Hasil |
+|---|---|
+| P0 dibekukan | commit `9c99423` (mitigasi), `94a8d24` (provider), `d179f01` (dokumen); koreksi warna fallback `bb75acb` |
+| Bridge referensi segar | 308 elemen, 21 media, 1 h-scroller, layoutWidth 1896 |
+| STDIIR | 281 node, 453 track, `schema VALID` |
+| Komponen | deterministik 3× compile byte-identik (`sha256 ddf63f1f…`) |
+| Evaluasi run-1 & run-2 | **verdict PASS** · fidelity 0,992 · EPR 0,981 · DTW 1,20 · RCI 0,999 · color/typo 1,0 · **0 violations** · context **VALID** · docH 5656→5656 · missingPrimary 0 · hpass OBSERVED |
+| Reproduksibilitas | run-1 vs run-2: **0 perbedaan** (diff numerik/struktural rekursif); summary identik |
+| Manifest | `runs/demo/wearecollins-v3/baseline/manifest.json` (+ 2 report, 2 summary, 3 fase-proof) |
+
+**Temuan proses yang penting:** versi pertama mitigasi P0 menimpa warna host
+terukur dengan latar gelap `rgb(12,10,10)`; evaluator menangkapnya sebagai
+**3× `APPEARANCE_MISMATCH` HIGH** (host `rgb(204)` + dua node pemutar
+transparan) sehingga verdict FAIL. Poster kini murni layer `background-image`
+dan warna host terukur dipertahankan → verdict PASS. Ini bukti pertama bahwa
+kanal appearance v3 sudah peka terhadap deviasi paint media — bekal untuk
+`MEDIA_FALLBACK_EXPOSURE` di Tahap 6. Artefak pra-koreksi disimpan sebagai
+`baseline/report-v3-prefix-FAIL.json`.
+
+**Catatan non-blocker:** TCA 6,85x FAIL (skala tipe situs referensi sendiri
+6,9x — target M4 bukan gate) dan GBP 0/0 (manifest `textWidths` referensi
+belum ada untuk rekaman segar).
+
+**Supersesi artefak:** `runs/demo/wearecollins-v3/trace.json` (kanonik untuk
+evaluasi) kini berasal dari bridge yang sudah dibekukan; perantara §9u
+`trace-v3.json` tetap diarsipkan sebagai artefak historis (media host di sana
+masih membawa warna warisan `style.c` yang sekarang dibuang by design).
+
+**Verdict: SELESAI.** Risiko raw 42 MB di-ignore git tetap berlaku: baseline
+yang diarsipkan adalah trace bridged + meta + report + manifest, raw tetap
+regenerable 32 dtk.
 
 ---
 
