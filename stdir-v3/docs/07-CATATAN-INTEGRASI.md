@@ -939,3 +939,11 @@ gelap poster menimpa warna host terukur → **3× `APPEARANCE_MISMATCH` HIGH**
 `report-v3-{run1,run2,prefix-FAIL}.json`, fase-proof 0/400/1000).
 Catatan non-blocker: TCA 6,85x FAIL (skala situs sendiri 6,9x) dan GBP 0/0
 (manifest `textWidths` referensi belum ada).
+
+**Reproduksi rekaman (kriteria Tahap 0).** Rekaman ke-2 independen (display
+:12 terpisah, `runs/site-verify/`): **314 vs 314 frame, dropped 0, viewport
+1911×988 dan UA identik**; perbandingan bridged-to-bridged setara
+`replicate.ts` → identity 0,000 · rect 0,00088 · kinetics 0,06664 ·
+**Δrep 0,02026 ≤ 0,04523 (PASS)**. Residu kinetics terkonsentrasi pada frame
+media berbasis waktu — dalam ambang guard. Bukti:
+`baseline/record-replication.json`.

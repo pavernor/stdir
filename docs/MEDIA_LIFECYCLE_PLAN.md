@@ -155,8 +155,9 @@ rep; report-v3 tersimpan dengan verdict + diagnosis; manifest lengkap.
 | STDIIR | 281 node, 453 track, `schema VALID` |
 | Komponen | deterministik 3× compile byte-identik (`sha256 ddf63f1f…`) |
 | Evaluasi run-1 & run-2 | **verdict PASS** · fidelity 0,992 · EPR 0,981 · DTW 1,20 · RCI 0,999 · color/typo 1,0 · **0 violations** · context **VALID** · docH 5656→5656 · missingPrimary 0 · hpass OBSERVED |
-| Reproduksibilitas | run-1 vs run-2: **0 perbedaan** (diff numerik/struktural rekursif); summary identik |
-| Manifest | `runs/demo/wearecollins-v3/baseline/manifest.json` (+ 2 report, 2 summary, 3 fase-proof) |
+| Reproduksibilitas pipeline | run-1 vs run-2: **0 perbedaan** (diff numerik/struktural rekursif); summary identik; 3× compile byte-identik |
+| Reproduksibilitas rekaman | rekaman ke-2 (independen, display terpisah): 314 vs 314 frame, viewport/UA identik, **Δrep = 0,02026 ≤ 0,04523 → PASS** (`baseline/record-replication.json`) |
+| Manifest | `runs/demo/wearecollins-v3/baseline/manifest.json` (+ 2 report, 2 summary, 3 fase-proof, replication report) |
 
 **Temuan proses yang penting:** versi pertama mitigasi P0 menimpa warna host
 terukur dengan latar gelap `rgb(12,10,10)`; evaluator menangkapnya sebagai
