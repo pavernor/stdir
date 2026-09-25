@@ -1008,3 +1008,20 @@ docH 5656→5656 · missingPrimary 0 · hero/shelf host↔content delta
 `runs/demo/wearecollins-v3/stage5-verification.json` +
 `runs/fixtures-generator/`. Karena fixture lulus — bukan hanya COLLINS —
 hasil dikategorikan **perbaikan metodologis**.
+
+**Tahap 6 selesai — kanal diagnostik lifecycle media (2026-09-25).** Report v3
+kini membawa `media_evaluation` (dihitung `evaluateMediaChannel` dari graf
+kanonik): delta HCError **diferensial terhadap referensi**, motion coupling
+host↔content antar-state, phase conflation (host di geometri loading),
+content/poster missing. `MEDIA_HOST_MISALIGNMENT` = HIGH (memblokir PASS);
+`MEDIA_MOTION_DECOUPLING` / `MEDIA_PHASE_CONFLATION` / `MEDIA_FALLBACK_EXPOSURE`
+= MEDIUM diagnostik. Kanal kandidat dipetakan lewat ID layer (bukan klaster
+ulang) — probe kandidat tidak merekam `src`/`media` dan `lm` bisa berbeda;
+jalur legacy host=media tidak dihukum.
+
+Bukti (`runs/demo/wearecollins-v3/stage6-verification.json`): replika konflasi
+fase dari geometri referensi asli → **HOST_MISALIGNMENT/HIGH +
+PHASE_CONFLATION menyala**; kandidat kanonik nyata → **senyap** (deltaMax 0,
+0 violation); arm legacy → tidak dihukum; situs tanpa media → bersih
+(Test 27E). COLLINS tetap **PASS · 0 violations**. Test baru:
+`metrics-v3.test.ts` Test 27 A–E. Berikutnya Tahap 7: generalisasi kohor.

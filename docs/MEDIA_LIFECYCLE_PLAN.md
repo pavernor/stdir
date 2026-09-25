@@ -22,7 +22,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 3 | Canonical media graph | **SELESAI (2026-09-25)** — `media-canonical.ts`, fase per-slot, nol node transien (§3.3) |
 | 4 | STDIR lifecycle fields | **SELESAI (2026-09-25)** — `mediaHost`/`mediaLifecycle`/`mediaPhases`, schema VALID, komponen byte-identik (§3.4) |
 | 5 | Generator host/layer | **SELESAI (2026-09-25)** — canonical vs legacy terpisah; fixture 5.1–5.3 & COLLINS 5.5 lulus (§3.5) |
-| 6 | Validasi lifecycle | **BISA** — mesin violation v3 sudah ada; metrik baru = diagnostic dulu |
+| 6 | Validasi lifecycle | **SELESAI (2026-09-25)** — `media_evaluation` diferensial; baseline menyala, kanonik senyap (§3.6) |
 | 7 | Generalisasi | **BISA** — kohor 103 situs (`runs/bench2`) + `run_cohort.py` tersedia |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
@@ -560,6 +560,34 @@ pasca-perbaikan **senyap**, tanpa menaikkan false positive di situs tanpa media.
 
 **Verdict: BISA.** Integrasi violation v3 sudah mapan; yang baru hanya
 perhitungan.
+
+**STATUS: SELESAI 2026-09-25.**
+
+- **Kanal baru:** `media_evaluation` di report v3 (`metrics-v3.ts`
+  `evaluateMediaChannel`) + adapter `buildMediaChannelInput` (Tahap 6).
+  Semua perbandingan **diferensial terhadap arm referensi**, sehingga inset
+  terukur yang sah tidak dihukum.
+- **Diagnostik per logical media:** `host_content_delta_error` (HCError
+  diferensial), `motion_coupling_error` (rata-rata |Δhost − Δcontent| antar
+  state), `phase_conflation`, `content_missing`, `poster_missing`; agregat
+  `host_content_delta_max`, `motion_coupling_max`, `phase_conflation_count`,
+  `content_missing_count`, `poster_missing_count`.
+- **Kebijakan severity:** `MEDIA_HOST_MISALIGNMENT` = **HIGH** (memblokir
+  PASS; `COMPOUND_MEDIA_COLLISION` sudah HIGH); `MEDIA_MOTION_DECOUPLING`,
+  `MEDIA_PHASE_CONFLATION`, `MEDIA_FALLBACK_EXPOSURE` = **MEDIUM**
+  (diagnostik — promosi menunggu ≥2 situs non-COLLINS).
+- **Deteksi berbeda arm:** kanal media sengaja **tidak menuntut** klaster
+  kandidat diulang (probe kandidat tidak merekam `src`/`media` dan `lm` bisa
+  berbeda) — layer dipetakan lewat ID yang dirender; jalur legacy (host=media)
+  tidak dihukum.
+- **Bukti (stage6-verification.json):** replika konflasi fase dari geometri
+  referensi asli → `MEDIA_HOST_MISALIGNMENT/HIGH` + `MEDIA_PHASE_CONFLATION`
+  menyala; kandidat kanonik nyata → **senyap** (deltaMax 0); arm legacy →
+  **tidak dihukum**; situs tanpa media → tidak ada violation (Test 27E).
+- **COLLINS:** verdict PASS · 0 violations · `media_evaluation.diagnostics`
+  delta max 0 · phaseConflation 0 · content/poster missing 0.
+- **Test:** `metrics-v3.test.ts` Test 27 A–E. **Kriteria "baseline menyala,
+  perbaikan senyap" terpenuhi.**
 
 ---
 
