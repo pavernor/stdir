@@ -121,6 +121,11 @@ export interface CompactElement {
   hscroll?: HScrollInfo;
   /** Markup <svg> inline (F2/F3: wordmark/ikon) — max 4KB dari sensor. */
   svg?: string;
+  /** Marker jalur kanonik dari DOM kandidat (`data-media-*`); 1 = hadir. */
+  mh?: number;
+  mp?: number;
+  mc?: number;
+  mf?: number;
   /** Respons H-pass: indeks scroller → seri [scrollLeft, x] (dicatat saat x berubah). */
   hx?: Record<string, [number, number][]>;
 }
@@ -307,6 +312,8 @@ export interface BrowserPrunedElement {
   styles: ComputedStyles;
   parentRef: string | null;
   domDepth: number;
+  /** Marker kanonik dari DOM terinstrumentasi (`data-media-*`) — bukti mode render. */
+  mediaFlags?: { host?: boolean; poster?: boolean; content?: boolean; fallback?: boolean };
 }
 
 export interface ProbeBridge {

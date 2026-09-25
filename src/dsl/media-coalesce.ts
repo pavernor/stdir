@@ -65,6 +65,34 @@ export function isShadowNodeId(id: string): boolean {
   return id.replace(/^q/, '').split('.').some((seg) => /^\d+s$/.test(seg));
 }
 
+/**
+ * Dua node berada di slot logis yang sama — bukan sekadar kotak yang
+ * bertumpuk. IoU saja berbahaya: carousel/crossfade/overlay dapat menaruh dua
+ * media independen di kotak identik, dan keduanya harus tetap dua logical
+ * media. Relasi yang diizinkan:
+ *   - q-path sama (morf elemen: img → mux-player memakai slot yang sama);
+ *   - leluhur/keturunan lewat prefix q-path (termasuk anak shadow `…s`);
+ *   - sibling dengan peran komplementer (satu poster `img`/`media-poster-image`
+ *     + satu pembawa video) di parent yang sama — pola compound media.
+ * Dua video bersaudara yang bertumpuk TIDAK memenuhi relasi ini.
+ */
+export function sameLogicalSlot(a: CompactElement, b: CompactElement): boolean {
+  const qpath = (id: string): string => id.replace(/^q/, '').replace(/#\d+$/, '');
+  const parentPath = (q: string): string => (q.includes('.') ? q.slice(0, q.lastIndexOf('.')) : '');
+  const qa = qpath(a.id);
+  const qb = qpath(b.id);
+  if (qa === qb) return true;
+  if (qa.startsWith(`${qb}.`) || qb.startsWith(`${qa}.`)) return true;
+  if (qa.startsWith(`${qb}s`) || qb.startsWith(`${qa}s`)) return true;
+  const isPosterLike = (el: CompactElement): boolean => el.tag === 'img' || el.tag === 'picture' || el.tag === 'media-poster-image';
+  const isVideoCarrier = (el: CompactElement): boolean =>
+    el.tag === 'video' || el.tag === 'mux-video' || el.tag === 'mux-player' || el.mediaType === 'video';
+  if (parentPath(qa) !== '' && parentPath(qa) === parentPath(qb)) {
+    return (isPosterLike(a) && isVideoCarrier(b)) || (isPosterLike(b) && isVideoCarrier(a));
+  }
+  return false;
+}
+
 export function carriesVideo(el: CompactElement, byId?: Map<string, CompactElement>, seen?: Set<string>): boolean {
   if (el.tag === 'video' || el.tag === 'mux-video' || el.tag === 'mux-player' || el.mediaType === 'video') {
     return true;
@@ -127,7 +155,9 @@ export function coalesceMediaClusters(elements: CompactElement[]): MediaCoalesce
     for (let j = i + 1; j < candidates.length; j += 1) {
       const a = candidates[i]!;
       const b = candidates[j]!;
-      if (unionIou(settledBox(a), settledBox(b)) >= MEDIA_COALESCE_OVERLAP) union(a.id, b.id);
+      if (unionIou(settledBox(a), settledBox(b)) >= MEDIA_COALESCE_OVERLAP && sameLogicalSlot(a, b)) {
+        union(a.id, b.id);
+      }
     }
   }
 

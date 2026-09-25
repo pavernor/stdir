@@ -220,7 +220,18 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const canonicalPhases = node.visual?.mediaHost ? node.visual?.mediaPhases : undefined;
     const rawTag = (node.tag ?? 'div').toLowerCase();
     const isCanonicalMedia = Boolean(canonicalLifecycle && canonicalPhases);
-    const isLayeredCanonicalHost = isCanonicalMedia && rawTag.includes('-');
+    // Tahap 6.1: SEMUA host kanonik memakai jalur host/layer. Elemen media
+    // yang digantikan (video/img/picture/canvas/svg/iframe) tidak bisa punya
+    // child → host-nya menjadi wrapper <div>; custom element boleh
+    // mempertahankan tag referensinya.
+    const isLayeredCanonicalHost = isCanonicalMedia;
+    const hostTag = isLayeredCanonicalHost
+      ? (rawTag.includes('-')
+          ? rawTag
+          : ['video', 'img', 'picture', 'canvas', 'svg', 'iframe'].includes(rawTag)
+            ? 'div'
+            : rawTag)
+      : rawTag;
     const classes = joinClasses([
       ...mapVisual(node.visual, spec.theme),
       ...mapLayout(node.layout),
@@ -331,7 +342,6 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       //     <video data-media-content />  (menutupi poster setelah ready)
       // Host tidak pernah dicat ulang; layer memakai id referensi yang sudah
       // diklasifikasi `atomic-internal` oleh evaluator (non-primary).
-      const hostTag = rawTag;
       const layerIds = node.visual?.mediaLayerIds;
       const measuredInset = canonicalLifecycle!.readyRule === 'preserve-measured-inset';
       const [dx, dy, dw, dh] = canonicalPhases!.readiness.contentInset;

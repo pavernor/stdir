@@ -295,6 +295,11 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
     const kind = kindOf(element.tag, element.mediaType);
     const videoBearing = kind === 'video' || kind === 'mux-player' || element.mediaType === 'video';
     const posterSrc = element.poster?.trim().split(/\s+/)[0];
+    // Layer media tunggal (native video/img tanpa klaster) tidak punya node
+    // terpisah di trace. Beri id sintetis deterministik agar jalur host/layer
+    // tetap dapat dirender dan diperiksa (host = wrapper, content = layer).
+    const contentNodeId = `${element.id}__content`;
+    const posterNodeId = `${element.id}__poster`;
     const lifecycle: CanonicalMediaLifecycle | undefined = videoBearing
       ? {
           initial: posterSrc ? 'poster' : 'content',
@@ -311,10 +316,10 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
       hostTag: element.tag,
       kind,
       ...(posterSrc
-        ? { poster: { nodeId: element.id, src: posterSrc, rect, inShadow: isShadowNodeId(element.id) } }
+        ? { poster: { nodeId: posterNodeId, src: posterSrc, rect, inShadow: isShadowNodeId(element.id) } }
         : {}),
       content: {
-        nodeId: element.id,
+        nodeId: contentNodeId,
         ...(element.src ? { src: element.src } : {}),
         rect,
         inShadow: isShadowNodeId(element.id),

@@ -233,26 +233,60 @@ function buildHorizontalInput(
 }
 
 /**
- * Motion coupling satu arm: rata-rata |Δhost − Δcontent| antar state
- * (lm = local motion). Kedua layer pada arm yang sama, jadi nilai referensi
- * menjadi baseline diferensial — inset/reveal yang sah tidak dihukum.
+ * Motion coupling satu arm: rata-rata |Δhost − Δcontent| pada grid progress
+ * bersama (Tahap 6.1). Sampling tiap situs bisa berbeda (decimation/keyframe
+ * selection), jadi kedua trajektori diinterpolasi ke grid yang sama sebelum
+ * dibandingkan — bukan per-indeks state. Jika rentang progress bersama terlalu
+ * kecil, hasilnya null = UNMEASURED (bukan violation).
  */
 function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?: string): number | null {
   const host = elements.find((element) => element.id === hostId);
   const content = contentId ? elements.find((element) => element.id === contentId) : host;
   if (!host || !content) return null;
-  const count = Math.min(host.states.length, content.states.length);
-  if (count < 2) return 0;
+
+  const series = (element: CompactElement): Array<{ progress: number; lm: [number, number] }> =>
+    element.states
+      .map((state) => ({ progress: state.s, lm: state.lm ?? [0, 0] as [number, number] }))
+      .sort((a, b) => a.progress - b.progress)
+      .filter((point, index, all) => index === 0 || point.progress > all[index - 1]!.progress);
+
+  const hostSeries = series(host);
+  const contentSeries = series(content);
+  if (hostSeries.length < 2 || contentSeries.length < 2) return null;
+  const lo = Math.max(hostSeries[0]!.progress, contentSeries[0]!.progress);
+  const hi = Math.min(hostSeries[hostSeries.length - 1]!.progress, contentSeries[contentSeries.length - 1]!.progress);
+  if (hi - lo < 0.1) return null;
+
+  const lmAt = (points: Array<{ progress: number; lm: [number, number] }>, progress: number): [number, number] => {
+    if (progress <= points[0]!.progress) return points[0]!.lm;
+    const last = points[points.length - 1]!;
+    if (progress >= last.progress) return last.lm;
+    for (let index = 1; index < points.length; index += 1) {
+      const a = points[index - 1]!;
+      const b = points[index]!;
+      if (progress <= b.progress) {
+        const span = b.progress - a.progress;
+        const t = span > 0 ? (progress - a.progress) / span : 0;
+        return [a.lm[0] + (b.lm[0] - a.lm[0]) * t, a.lm[1] + (b.lm[1] - a.lm[1]) * t];
+      }
+    }
+    return last.lm;
+  };
+
+  const SAMPLES = 12;
   let sum = 0;
-  for (let index = 1; index < count; index += 1) {
-    const h0 = host.states[index - 1]!.lm ?? [0, 0];
-    const h1 = host.states[index]!.lm ?? [0, 0];
-    const c0 = content.states[index - 1]!.lm ?? [0, 0];
-    const c1 = content.states[index]!.lm ?? [0, 0];
-    sum += Math.abs((h1[0]! - h0[0]!) - (c1[0]! - c0[0]!))
-      + Math.abs((h1[1]! - h0[1]!) - (c1[1]! - c0[1]!));
+  let previous: { h: [number, number]; c: [number, number] } | null = null;
+  for (let index = 0; index <= SAMPLES; index += 1) {
+    const progress = lo + ((hi - lo) * index) / SAMPLES;
+    const current = { h: lmAt(hostSeries, progress), c: lmAt(contentSeries, progress) };
+    if (previous) {
+      const dh = [current.h[0] - previous.h[0], current.h[1] - previous.h[1]];
+      const dc = [current.c[0] - previous.c[0], current.c[1] - previous.c[1]];
+      sum += Math.abs(dh[0]! - dc[0]!) + Math.abs(dh[1]! - dc[1]!);
+    }
+    previous = current;
   }
-  return sum / (count - 1);
+  return sum / SAMPLES;
 }
 
 /**
@@ -268,16 +302,44 @@ function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?
 export function buildMediaChannelInput(reference: ProbeOutput, candidateElements: CompactElement[]): MediaChannelInput {
   const refMediaGraph = buildCanonicalMediaGraph(reference.elements);
   const genById = new Map(candidateElements.map((element) => [element.id, element]));
+  const box = (rect: readonly number[]): [number, number, number, number] =>
+    [rect[0]!, rect[1]!, rect[2]!, rect[3]!];
+
+  // Tahap 6.1: status readiness arm referensi. Trace lama tanpa protokol
+  // media dianggap OBSERVED (perilaku lama); videos:0 dengan waited=true =
+  // UNOBSERVED (COLLINS: player belum terhidrasi saat protokol berjalan).
+  const mediaEnv = reference.metadata.environment?.media;
+  const referenceReadiness: 'OBSERVED' | 'UNOBSERVED' | 'TIMEOUT' = !mediaEnv
+    ? 'OBSERVED'
+    : mediaEnv.timedOut
+      ? 'TIMEOUT'
+      : mediaEnv.videos > 0 && mediaEnv.videosReady >= mediaEnv.videos
+        ? 'OBSERVED'
+        : 'UNOBSERVED';
+
   return {
+    referenceReadiness,
     entries: refMediaGraph.media
       .filter((entry) => entry.lifecycle)
       .map((entry) => {
         const contentId = entry.content?.nodeId;
         const posterId = entry.poster?.nodeId;
         const genHost = genById.get(entry.hostId);
-        const genContent = contentId ? genById.get(contentId) : undefined;
+        // Mode diamati dari marker DOM kandidat (`data-media-host/poster/content`).
+        const mode: 'canonical' | 'legacy' | 'absent' = genHost?.mh === 1
+          ? 'canonical'
+          : genHost
+            ? 'legacy'
+            : 'absent';
+        const genContentDistinct = Boolean(contentId && contentId !== entry.hostId);
+        const genContent = genContentDistinct ? genById.get(contentId!) : undefined;
         const genPoster = posterId ? genById.get(posterId) : undefined;
-        const genContentDistinct = Boolean(genContent && contentId && contentId !== entry.hostId);
+        // canonical: contentRect hanya bila layer benar-benar ada — layer yang
+        // hilang harus terdeteksi, bukan dipalsukan dari host. legacy: host
+        // menjadi content (delta 0) karena memang tidak punya layer.
+        const genContentRect = mode === 'canonical'
+          ? (genContent ? box(genContent.rect) : undefined)
+          : (genHost ? box(genHost.rect) : undefined);
         return {
           hostId: entry.hostId,
           ...(contentId ? { contentId } : {}),
@@ -289,15 +351,12 @@ export function buildMediaChannelInput(reference: ProbeOutput, candidateElements
             motion: motionCouplingOf(reference.elements, entry.hostId, contentId),
           },
           gen: {
-            ...(genHost ? { hostRect: [genHost.rect[0], genHost.rect[1], genHost.rect[2], genHost.rect[3]] as [number, number, number, number] } : {}),
-            ...(genContentDistinct && genContent
-              ? { contentRect: [genContent.rect[0], genContent.rect[1], genContent.rect[2], genContent.rect[3]] as [number, number, number, number] }
-              : genHost
-                ? { contentRect: [genHost.rect[0], genHost.rect[1], genHost.rect[2], genHost.rect[3]] as [number, number, number, number] }
-                : {}),
-            ...(genPoster ? { posterRect: [genPoster.rect[0], genPoster.rect[1], genPoster.rect[2], genPoster.rect[3]] as [number, number, number, number] } : {}),
-            motion: motionCouplingOf(candidateElements, entry.hostId, genContentDistinct ? contentId : undefined),
-            contentLayerPresent: genContentDistinct,
+            ...(genHost ? { hostRect: box(genHost.rect) } : {}),
+            ...(genContentRect ? { contentRect: genContentRect } : {}),
+            ...(genPoster ? { posterRect: box(genPoster.rect) } : {}),
+            motion: motionCouplingOf(candidateElements, entry.hostId, mode === 'canonical' ? contentId : undefined),
+            mode,
+            contentLayerPresent: mode === 'canonical' && Boolean(genContent),
           },
         };
       }),

@@ -591,6 +591,12 @@ function toCompactElement(
   if (Object.keys(style).length > 0) compact.style = style;
   if (item.parentRef) compact.p = item.parentRef;
   if (item.domDepth > 0) compact.d = item.domDepth;
+  // Tahap 6.1: mode render kanonik vs legacy diamati dari marker DOM —
+  // kandidat kanonik membawa data-media-host/poster/content/fallback.
+  if (item.mediaFlags?.host) compact.mh = 1;
+  if (item.mediaFlags?.poster) compact.mp = 1;
+  if (item.mediaFlags?.content) compact.mc = 1;
+  if (item.mediaFlags?.fallback) compact.mf = 1;
   return compact;
 }
 

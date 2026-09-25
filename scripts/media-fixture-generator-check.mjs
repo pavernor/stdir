@@ -25,6 +25,7 @@ const PLAYGROUND = path.join(ROOT, 'playground');
 const SPECS = [
   { name: '02-poster-video', spec: 'fixtures/media/specs/02-poster-video.json', port: 4291 },
   { name: '03-shadow-media-element', spec: 'fixtures/media/specs/03-shadow-media-element.json', port: 4292 },
+  { name: '04-native-video', spec: 'fixtures/media/specs/04-native-video.json', port: 4293 },
 ];
 const OUT_DIR = path.join(ROOT, 'runs/fixtures-generator');
 const ASSETS = ['test-video.webm', 'poster.png'];
@@ -178,6 +179,26 @@ async function checkFixture03(browser) {
   return { fixture: '03-shadow-media-element', checks };
 }
 
+async function checkNativeVideo(page) {
+  await page.goto('http://localhost:4293/', { waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const video = document.querySelector('[data-media-content]');
+    return video && (video.readyState >= 2 || video.error);
+  }, null, { timeout: 8000 }).catch(() => undefined);
+  const o = await observe(page);
+  const offset = o.hostRect && o.contentRect ? rectOffset(o.hostRect, o.contentRect) : null;
+  const checks = [
+    check('host-is-wrapper-div', o.hostTag === 'div', `hostTag=${o.hostTag}`),
+    check('layer-counts', o.posterCount === 1 && o.contentCount === 1 && o.fallbackCount === 0,
+      `poster=${o.posterCount} content=${o.contentCount} fallback=${o.fallbackCount}`),
+    check('content-fills-host', offset !== null && within(offset, [0, 0, 0, 0], 2), `offset=${JSON.stringify(offset)}`),
+    check('content-ready', o.contentReadyState >= 2, `readyState=${o.contentReadyState}`),
+    check('content-src-plain', typeof o.contentSrc === 'string' && o.contentSrc.endsWith('/fixtures/test-video.webm'), `src=${o.contentSrc}`),
+    check('host-not-video', o.hostTag !== 'video', `hostTag=${o.hostTag}`),
+  ];
+  return { fixture: '04-native-video', checks };
+}
+
 async function main() {
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -203,7 +224,9 @@ async function main() {
         await waitForServer(`http://localhost:${fixture.port}/`);
         const result = fixture.name === '02-poster-video'
           ? await checkFixture02(page)
-          : await checkFixture03(browser);
+          : fixture.name === '03-shadow-media-element'
+            ? await checkFixture03(browser)
+            : await checkNativeVideo(page);
         result.allPass = result.checks.every((entry) => entry.pass);
         results.push(result);
         fs.writeFileSync(path.join(OUT_DIR, `${fixture.name}.json`), JSON.stringify(result, null, 2));

@@ -38,18 +38,34 @@ async function main(): Promise<void> {
     if (!media.lifecycle || !media.poster) continue;
     const host = beforeElements.find((element) => element.id === media.hostId);
     if (!host) continue;
+    // Replay ini merepresentasikan pipeline kanonik dengan host yang beku di
+    // fase loading — tandai marker kanonik agar mode teramati (Tahap 6.1).
+    host.mh = 1;
+    const content = beforeElements.find((element) => element.id === media.content?.nodeId);
+    if (content) content.mc = 1;
+    const poster = beforeElements.find((element) => element.id === media.poster.nodeId);
+    if (poster) poster.mp = 1;
     moved.push({ hostId: media.hostId, from: [...host.rect], to: [...media.poster.rect] });
     host.rect = [...media.poster.rect] as [number, number, number, number];
   }
 
   const before = evaluateMediaChannel(buildMediaChannelInput(reference, beforeElements));
   const after = evaluateMediaChannel(buildMediaChannelInput(reference, candidate.elements));
-  // legacy: kandidat tanpa layer content/poster (host = media). Tidak boleh
-  // dihukum — poster di jalur legacy adalah atribut host, bukan layer id.
+  // legacy: render lama (host = media) tanpa layer dan TANPA marker kanonik —
+  // tidak boleh dihukum; poster di sana adalah atribut host, bukan layer id.
   const legacyIds = new Set(
     graph.media.flatMap((media) => [media.content?.nodeId, media.poster?.nodeId]).filter(Boolean) as string[],
   );
-  const legacyElements = candidate.elements.filter((element) => !legacyIds.has(element.id));
+  const legacyElements: CompactElement[] = candidate.elements
+    .filter((element) => !legacyIds.has(element.id))
+    .map((element) => {
+      const clone: CompactElement = { ...element };
+      delete clone.mh;
+      delete clone.mp;
+      delete clone.mc;
+      delete clone.mf;
+      return clone;
+    });
   const legacy = evaluateMediaChannel(buildMediaChannelInput(reference, legacyElements));
   const report = (await fs.pathExists(REPORT)) ? await fs.readJson(REPORT) : null;
 
@@ -89,6 +105,13 @@ async function main(): Promise<void> {
         && after.diagnostics.phase_conflation_count === 0,
       legacy_not_penalized: legacy.violations.length === 0,
       no_false_positive_without_media: 'covered by metrics-v3 Test 27E (media-free traces produce no media violations)',
+    },
+    artifacts: {
+      report: 'runs/demo/wearecollins-v3/stage6-report-v3.json',
+      summary: 'runs/demo/wearecollins-v3/stage6-summary.json',
+      proof: 'runs/demo/wearecollins-v3/stage6-proof/',
+      tests: 'metrics-v3.test.ts Test 27 A–H',
+      policy: 'MEDIA_HOST_MISALIGNMENT & MEDIA_CONTENT_MISSING = HIGH (memblokir PASS bila readiness teramati); COMPOUND_MEDIA_COLLISION sudah HIGH; kanal lain MEDIUM diagnostik',
     },
   };
   await fs.writeJson(OUT, verification, { spaces: 2 });

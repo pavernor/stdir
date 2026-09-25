@@ -54,6 +54,8 @@ playground/public/fonts/
 playground/src/GeneratedPage.tsx
 playground/src/fonts.css
 playground/src/kinetics.json
+# fixture assets copied into the playground by media-fixture-generator-check.mjs
+playground/public/fixtures/
 
 # --- 3D proof asset is small enough to keep, but its build output is not ---
 playground-r3f/node_modules/

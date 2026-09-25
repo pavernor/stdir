@@ -1,0 +1,58 @@
+{
+  "$comment": "Fixture 6.1 — native video via canonical host/layer. The native <video> must NOT be the host element: the generator renders a <div data-media-host> wrapper with poster/content layers (a replaced element cannot own children).",
+  "version": "2.0",
+  "metadata": { "layoutMode": "measured", "totalScrollHeight": 900, "viewport": [1440, 900], "generatedBy": "fixture" },
+  "theme": {
+    "colors": { "ground": "rgb(248, 248, 247)", "ink": "rgb(20, 7, 0)", "accent": "rgb(20, 7, 0)" },
+    "typography": { "displayFamily": "Inter", "bodyFamily": "Inter", "typeScale": [16, 24] },
+    "scaleRange": 1
+  },
+  "root": {
+    "id": "root",
+    "tag": "main",
+    "kind": "container",
+    "role": "section",
+    "children": [
+      {
+        "id": "q4.0",
+        "tag": "video",
+        "kind": "leaf",
+        "role": "media",
+        "visual": {
+          "src": "/fixtures/test-video.webm",
+          "mediaType": "video",
+          "poster": "/fixtures/poster.png",
+          "mediaHost": true,
+          "mediaLifecycle": {
+            "initial": "poster",
+            "ready": "content",
+            "timeout": "poster",
+            "error": "poster",
+            "readyRule": "fill-host"
+          },
+          "mediaPhases": {
+            "readiness": {
+              "loading": [100, 100, 800, 450],
+              "ready": [100, 100, 800, 450],
+              "delta": [0, 0, 0, 0],
+              "swap": false,
+              "contentInset": [0, 0, 0, 0]
+            },
+            "animation": {
+              "initial": [100, 100, 800, 450],
+              "settled": [100, 100, 800, 450],
+              "delta": [0, 0, 0, 0],
+              "kind": "static"
+            },
+            "classification": { "loadingToReady": "static", "readyToSettled": "static" }
+          },
+          "mediaLayerIds": { "poster": "q4.0__poster", "content": "q4.0__content" }
+        },
+        "layout": { "position": "absolute", "inset": "top-[100px] left-[100px]" },
+        "sizing": { "width": "800px", "minHeight": "450px" },
+        "children": []
+      }
+    ]
+  },
+  "kinetics": []
+}

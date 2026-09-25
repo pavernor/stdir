@@ -227,4 +227,27 @@ function element(
   console.log('  ✓ Test 4: shelf reveal is animation (not readiness) -> preserve-measured-inset');
 }
 
+// ── Test 5: kontrol negatif — overlap 100% bukan satu slot logis ────────────
+{
+  const independent = buildCanonicalMediaGraph([
+    element({ id: 'q5.0', tag: 'video', rect: [0, 0, 800, 450], src: 'https://cdn.example.com/a.webm', media: 1, mediaType: 'video' }),
+    element({ id: 'q6.0', tag: 'video', rect: [0, 0, 800, 450], src: 'https://cdn.example.com/b.webm', media: 1, mediaType: 'video' }),
+  ]);
+  assert.equal(independent.media.length, 2, 'two independent overlapping videos stay two logical media');
+  assert.equal(independent.droppedIds.size, 0, 'nothing is dropped for independent media');
+
+  const siblings = buildCanonicalMediaGraph([
+    element({ id: 'q7.0.0', tag: 'video', rect: [0, 0, 800, 450], src: 'https://cdn.example.com/a.webm', media: 1, mediaType: 'video', p: 'q7.0' }),
+    element({ id: 'q7.0.1', tag: 'video', rect: [0, 0, 800, 450], src: 'https://cdn.example.com/b.webm', media: 1, mediaType: 'video', p: 'q7.0' }),
+  ]);
+  assert.equal(siblings.media.length, 2, 'sibling videos (crossfade/overlay) do not merge on IoU alone');
+
+  const compound = buildCanonicalMediaGraph([
+    element({ id: 'q8.0.0', tag: 'img', rect: [0, 0, 800, 450], src: 'https://image.mux.com/X/thumbnail.webp', media: 1, mediaType: 'image', p: 'q8.0' }),
+    element({ id: 'q8.0.1', tag: 'mux-video', rect: [0, 0, 800, 450], src: 'https://stream.mux.com/X.m3u8', media: 1, mediaType: 'video', atomic: 1, shadow: 1, p: 'q8.0' }),
+  ]);
+  assert.equal(compound.media.length, 1, 'poster img + sibling video still merge as one compound media');
+  console.log('  ✓ Test 5: IoU alone never merges separate media; sibling poster+video still compounds');
+}
+
 console.log('[test] All media-canonical tests passed successfully!\n');

@@ -1121,20 +1121,24 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
 {
   const HOST: [number, number, number, number] = [100, 200, 800, 450];
   const LOADING: [number, number, number, number] = [111, 116, 800, 450]; // host + (11, -84)
+  // Kandidat kanonik ditandai marker DOM (`data-media-*` → mh/mp/mc) agar mode
+  // render teramati eksplisit (Tahap 6.1).
   const mediaCluster = (
     hostRect: [number, number, number, number],
     contentRect: [number, number, number, number],
     states?: { host: CompactElement['states']; content: CompactElement['states'] },
   ): CompactElement[] => [
-    el('q5.0.0.0', 'img', LOADING, { role: 'media', media: 1, mediaType: 'image', src: 'https://image.mux.com/ABC123/thumbnail.webp' }),
+    el('q5.0.0.0', 'img', LOADING, { role: 'media', media: 1, mediaType: 'image', src: 'https://image.mux.com/ABC123/thumbnail.webp', mp: 1 }),
     el('q5.0.0.0#1', 'mux-player', hostRect, {
       role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1,
       src: 'https://stream.mux.com/ABC123.m3u8', poster: 'https://image.mux.com/ABC123/thumbnail.webp',
+      mh: 1,
       ...(states ? { states: states.host } : {}),
     }),
     el('q5.0.0.0s.1.0', 'mux-video', contentRect, {
       role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1,
       src: 'https://stream.mux.com/ABC123.m3u8',
+      mc: 1,
       ...(states ? { states: states.content } : {}),
     }),
   ];
@@ -1195,7 +1199,89 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
     throw new Error(`Test 27E Failed: media-free sites must not produce media diagnostics, got ${JSON.stringify(mediaViolations(noMedia))}`);
   }
 
-  console.log('  ✓ Test 27: media channel — canonical silent; 84px misalignment HIGH; phase conflation; motion decoupling; no media-free false positives');
+  // F. Mode eksplisit: canonical kehilangan layer → violation; legacy tidak.
+  const canonicalHostOnly = (extra: Partial<CompactElement> = {}): CompactElement =>
+    el('q5.0.0.0#1', 'mux-player', HOST, {
+      role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1,
+      src: 'https://stream.mux.com/ABC123.m3u8', poster: 'https://image.mux.com/ABC123/thumbnail.webp',
+      mh: 1, ...extra,
+    });
+  const contentLayer = (rect: [number, number, number, number] = HOST): CompactElement =>
+    el('q5.0.0.0s.1.0', 'mux-video', rect, {
+      role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1,
+      src: 'https://stream.mux.com/ABC123.m3u8', mc: 1,
+    });
+  const posterLayer = (): CompactElement =>
+    el('q5.0.0.0', 'img', LOADING, { role: 'media', media: 1, mediaType: 'image', src: 'https://image.mux.com/ABC123/thumbnail.webp', mp: 1 });
+  const mediaRef = (): ProbeOutput => refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST)]);
+
+  const contentMissing = evaluateV3(
+    mediaRef(),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), canonicalHostOnly(), posterLayer()]),
+  );
+  const contentMissingTypes = contentMissing.media_evaluation?.violations ?? [];
+  if (!contentMissingTypes.some((violation) => violation.type === 'MEDIA_CONTENT_MISSING' && violation.severity === 'HIGH')) {
+    throw new Error(`Test 27F Failed: canonical content layer missing must fire MEDIA_CONTENT_MISSING, got ${JSON.stringify(mediaViolations(contentMissing))}`);
+  }
+  if (contentMissing.verdict === 'PASS') throw new Error('Test 27F Failed: missing canonical content must block PASS');
+
+  const posterMissing = evaluateV3(
+    mediaRef(),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), canonicalHostOnly(), contentLayer()]),
+  );
+  if (!mediaViolations(posterMissing).includes('MEDIA_FALLBACK_UNAVAILABLE')) {
+    throw new Error(`Test 27F Failed: canonical poster layer missing must fire MEDIA_FALLBACK_UNAVAILABLE, got ${JSON.stringify(mediaViolations(posterMissing))}`);
+  }
+  if (mediaViolations(posterMissing).includes('MEDIA_CONTENT_MISSING')) {
+    throw new Error('Test 27F Failed: present content layer must not report content missing');
+  }
+
+  // G. Legacy eksplisit tidak dihukum; host hilang ditangkap kanal topologi.
+  const legacy = evaluateV3(
+    mediaRef(),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]),
+      el('q5.0.0.0#1', 'video', HOST, { role: 'media', media: 1, mediaType: 'video', src: 'https://stream.mux.com/ABC123.m3u8' })]),
+  );
+  if (mediaViolations(legacy).length > 0 || legacy.media_evaluation?.diagnostics.logical_media[0]?.mode !== 'legacy') {
+    throw new Error(`Test 27G Failed: explicit legacy arm must be silent, got ${JSON.stringify(mediaViolations(legacy))}`);
+  }
+  const hostMissing = evaluateV3(mediaRef(), candTrace([el('q0', 'html', [0, 0, 1911, 3000])]));
+  const missingMediaHost = hostMissing.topological_evaluation.missing?.media_host ?? [];
+  if (!missingMediaHost.includes('q5.0.0.0#1')) {
+    throw new Error(`Test 27G Failed: canonical host missing must surface as MISSING_MEDIA_HOST, got ${JSON.stringify(missingMediaHost)}`);
+  }
+
+  // H. Grid progress berbeda (3 vs 2 state): garis linear yang sama → 0, bukan violation.
+  const gridStates = (points: Array<[number, [number, number]]>): CompactElement['states'] =>
+    points.map(([progress, lm], index) => ({ s: progress, y: index * 100, v: 1 as const, lm }));
+  const unequal = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST, {
+      host: gridStates([[0, [0, 0]], [0.5, [0, 50]], [1, [0, 100]]]),
+      content: gridStates([[0, [0, 0]], [0.5, [0, 50]], [1, [0, 100]]]),
+    })]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST, {
+      host: gridStates([[0, [0, 0]], [1, [0, 100]]]),
+      content: gridStates([[0, [0, 0]], [1, [0, 100]]]),
+    })]),
+  );
+  if (mediaViolations(unequal).includes('MEDIA_MOTION_DECOUPLING')) {
+    throw new Error(`Test 27H Failed: identical linear motion on different sampling grids must not decouple, got ${JSON.stringify(mediaViolations(unequal))}`);
+  }
+  const unequalDecoupled = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST, {
+      host: gridStates([[0, [0, 0]], [0.5, [0, 50]], [1, [0, 100]]]),
+      content: gridStates([[0, [0, 0]], [0.5, [0, 50]], [1, [0, 100]]]),
+    })]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST, {
+      host: gridStates([[0, [0, 0]], [1, [0, 100]]]),
+      content: gridStates([[0, [0, 0]], [1, [0, 160]]]),
+    })]),
+  );
+  if (!mediaViolations(unequalDecoupled).includes('MEDIA_MOTION_DECOUPLING')) {
+    throw new Error(`Test 27H Failed: real decoupling on unequal grids must still fire, got ${JSON.stringify(mediaViolations(unequalDecoupled))}`);
+  }
+
+  console.log('  ✓ Test 27: media channel — canonical silent; 84px HIGH; conflation; unequal-grid motion; missing layers; legacy exempt; media-free clean');
 }
 
 console.log('[test] All metrics-v3 tests passed successfully!\n');

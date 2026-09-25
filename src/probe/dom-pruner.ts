@@ -226,21 +226,37 @@ export function installDomPruner(): void {
       return directText(el).length > 0 ? textOf(el).slice(0, options.maxTextLength) : '';
     };
 
-    const toData = (el: Element, role: SemanticRole, text: string, r: DOMRect, cs: CSSStyleDeclaration, depth: number): BrowserPrunedElement => ({
-      id: '',
-      tagName: el.tagName.toLowerCase(),
-      semanticRole: role,
-      text,
-      rect: {
-        x: roundInt(r.left),
-        y: roundInt(r.top),
-        width: roundInt(r.width),
-        height: roundInt(r.height),
-      },
-      styles: computeStyles(cs),
-      parentRef: null,
-      domDepth: depth,
-    });
+    const toData = (el: Element, role: SemanticRole, text: string, r: DOMRect, cs: CSSStyleDeclaration, depth: number): BrowserPrunedElement => {
+      const host = el.hasAttribute('data-media-host');
+      const poster = el.hasAttribute('data-media-poster');
+      const content = el.hasAttribute('data-media-content');
+      const fallback = el.hasAttribute('data-media-fallback');
+      return {
+        id: '',
+        tagName: el.tagName.toLowerCase(),
+        semanticRole: role,
+        text,
+        rect: {
+          x: roundInt(r.left),
+          y: roundInt(r.top),
+          width: roundInt(r.width),
+          height: roundInt(r.height),
+        },
+        styles: computeStyles(cs),
+        parentRef: null,
+        domDepth: depth,
+        ...(host || poster || content || fallback
+          ? {
+              mediaFlags: {
+                ...(host ? { host: true } : {}),
+                ...(poster ? { poster: true } : {}),
+                ...(content ? { content: true } : {}),
+                ...(fallback ? { fallback: true } : {}),
+              },
+            }
+          : {}),
+      };
+    };
 
     const domDepthOf = (el: Element): number => {
       let depth = 0;
