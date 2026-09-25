@@ -1080,3 +1080,22 @@ Status 7.1: **12 PASS + 1 UNMEASURED, `allPass=false`** sesuai kebijakan
 (UNMEASURED ≠ sukses). Foodnia/moremedia resmi menjadi **development/regression
 set**; kanal MEDIUM tetap diagnostik sampai kalibrasi promosi per kanal
 dengan kontrol defect yang disengaja.
+
+**Tahap 7.2 — kerangka kalibrasi & promosi (2026-09-25).** Pra-registrasi
+`docs/STAGE72_CALIBRATION_PROTOCOL.md`: mutasi kasus-benar (host +84 px,
+content hilang, poster hilang, phase conflation, motion +60 px), kontrol
+(+2 px, sampling ½/⅓, offset konstan, legacy), kategori
+PASS/FAIL/UNMEASURED, ambang tetap (HC 3 px, motion 2 px), dan kriteria
+promosi (sensitivitas ≥0,9, FP 0, cakupan motion ≥0,8 / HC 1,0, determinisme,
+non-regresi, UNMEASURED ≠ sukses). Runner dev
+`scripts/stage72-calibrate.ts` + lock `scripts/stage72-lock.ts` →
+`runs/stage72/{calibration.json,summary.md,protocol-lock.json}`.
+
+**Hasil dev (Fase A):** `MEDIA_HOST_MISALIGNMENT` 3/3 · `MEDIA_CONTENT_MISSING`
+3/3 · `MEDIA_PHASE_CONFLATION` 1/1 · `MEDIA_FALLBACK_UNAVAILABLE` 2/2 — semua
+tanpa false positive. `MEDIA_MOTION_DECOUPLING` sensitivitas 3/3 dan FP 0,
+tetapi **cakupan foodnia 0,214 < 0,8 → `BLOCKED_UNMEASURED`** (kanal tetap
+diagnostik). Dua temuan harness diperbaiki sebelum keputusan: mutasi rect harus
+memakai koordinat kandidat, dan M4 hanya berlaku bila loading ≠ ready. Lock v1
+tersimpan; Fase C (situs baru: ≥1 custom media + ≥1 shadow DOM, bukan situs
+dev) menunggu keputusan freeze.

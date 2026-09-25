@@ -26,6 +26,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 6.1 | Generalization hardening | **SELESAI (2026-09-25)** — 6 celah audit ditutup + fixture native; syarat Tahap 7 (§3.6b) |
 | 7 | Generalisasi | **SELESAI (2026-09-25)** — kohor 177 trace, 2 situs native dev-set; audit 7.1: 12 PASS + 1 UNMEASURED (§3.7) |
 | 7.1 | Rekonsiliasi bukti | **SELESAI (2026-09-25)** — collision per-target, motion coverage, identitas artefak, coverage semantik set referensi (§3.7) |
+| 7.2 | Kalibrasi promosi kanal | **KERANGKA + DEV SELESAI (2026-09-25)** — protokol pra-registrasi, mutation runner, kalibrasi 5 kanal, lock v1; motion `BLOCKED_UNMEASURED` (§3.7b) |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
 
@@ -760,6 +761,38 @@ keberhasilan. Klaim yang sah saat ini:
   sah diterima; marker dibedakan dari keberhasilan pemuatan) — dengan kontrol
   benar + varian defect yang disengaja, melaporkan terdeteksi/terlewat/false
   positive/UNMEASURED, dan ambang ditetapkan sebelum pengujian akhir.
+
+---
+
+### Tahap 7.2 — Kalibrasi & promosi kanal (kerangka)
+
+**Pra-registrasi:** `docs/STAGE72_CALIBRATION_PROTOCOL.md` (aturan, mutasi,
+ambang, kriteria promosi — dikunci sebelum situs held-out baru direkam).
+**Runner dev:** `scripts/stage72-calibrate.ts` (mutasi deterministik pada trace
+kandidat dev; tanpa menyentuh situs baru). **Mekanisme pembekuan:**
+`scripts/stage72-lock.ts` → `runs/stage72/protocol-lock.json` (commit + sha256
+protokol/evaluator/generator + ambang + keputusan dev).
+
+**Hasil dev-set (Fase A):**
+
+| Kanal | deteksi | false positive | cakupan | keputusan dev |
+|---|---|---|---|---|
+| `MEDIA_HOST_MISALIGNMENT` | 3/3 | 0 | HC 1,0 | `MAINTAIN_GATE` |
+| `MEDIA_CONTENT_MISSING` | 3/3 | 0 | HC 1,0 | `MAINTAIN_GATE` |
+| `MEDIA_PHASE_CONFLATION` | 1/1 (satu-satunya sumber bergeometri beda) | 0 | 1,0 | `PROMOTE_CANDIDATE` (menunggu held-out) |
+| `MEDIA_MOTION_DECOUPLING` | 3/3 | 0 | foodnia 0,214 | **`BLOCKED_UNMEASURED`** |
+| `MEDIA_FALLBACK_UNAVAILABLE` | 2/2 (foodnia N/A tanpa poster) | 0 | 1,0 | `PROMOTE_CANDIDATE` (menunggu held-out) |
+
+**Blocker motion:** cakupan foodnia 3/14 (keyframe kandidat untuk elemen besar/
+off-screen). Sensitivitas dan spesifisitas lulus, tetapi aturan §4.6 menahan
+promosi — kanal motion **tetap diagnostik**. Lock v1 mencatat keputusan ini.
+Jika cakupan ditingkatkan (mis. seri motion dari dense sample), itu perubahan
+dev-phase: protokol naik versi dan kalibrasi diulang sebelum held-out.
+
+**Berikutnya:** Fase C — rekam situs baru yang belum dipakai memperbaiki metode
+(target ≥1 custom media + ≥1 shadow DOM), evaluasi, lalu promosikan kanal satu
+per satu. Draft metode/arsitektur/protokol eksperimen paper boleh berjalan
+paralel; bagian hasil menunggu Fase C.
 
 ---
 
