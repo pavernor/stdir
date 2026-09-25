@@ -869,7 +869,7 @@ kanal tetap. **Catatan:** dev references (COLLINS/foodnia/moremedia) belum
 direkam ulang → pasangan dev UNMEASURED (ungated); re-record dev adalah langkah
 berikutnya agar gate dev aktif kembali.
 
-**7.4-DEV — RE-RECORD DEV SELESAI (2026-09-25, lock v5).** Ketiga referensi
+**7.4-DEV — RE-RECORD DEV SELESAI (2026-09-25, lock v6).** Ketiga referensi
 dev direkam ulang dengan sensor readiness via driver reproducible
 `scripts/stage74-dev-rerecord.sh` (rekam dengan `config/cft.yaml` → bridge →
 stdir → strip legacy `scripts/strip-canonical-media.mjs` → compile 2 arm →
@@ -882,13 +882,19 @@ CONTENT_MISSING 3/3 (FP 0, HC 1,0) → MAINTAIN_GATE; PHASE 1/1 · FALLBACK 2/2
 MOTION BLOCKED_UNMEASURED (cakupan foodnia 0,188 < 0,8). Dua catatan jujur:
 (1) M5a (+60px) kini SILENT pada pasangan collins baru (sensitivitas motion
 dev 2/3) — situs collins bergeser sejak rekaman lama (308→305 elemen, docH
-+2px); (2) verdict situs live kini FAIL 2 violation (ALIGNMENT_DRIFT +
++2px). Triage M5a menunjukkan ini **miss terukur, bukan mutasi gagal**:
+target content ditemukan tepat satu kali, `statesChanged=true`, coupling kandidat
+naik 0→5,00 px/langkah, sedangkan referensi 16,47 px/langkah sehingga ambang
+yang berlaku adalah 18,47 px/langkah. Guard baru menyimpan bukti ini; bila target
+tidak ditemukan atau serialisasi tidak berubah, kasus dicatat UNMEASURED dan
+dikeluarkan dari denominator sensitivitas. (2) verdict situs live kini FAIL 2 violation (ALIGNMENT_DRIFT +
 COMPOUND_MEDIA_COLLISION) IDENTIK di kedua arm — kanal report-quality (bukan
 lifecycle; media violations kosong), sejajar dengan keluhan mux-home.
-Perbaikan harness ikut dibekukan di v5: verifier held-out membaca referensi
+Perbaikan harness ikut dibekukan di v6: verifier held-out membaca referensi
 dari identity (sebelumnya path era-7.3 — membuat mutasi/semantik verifikasi
-dihitung pada referensi tanpa readiness), dan `stage72-calibrate.ts` kini
-merekam readiness per sumber di `calibration.json`.
+dihitung pada referensi tanpa readiness), `stage72-calibrate.ts` kini merekam
+readiness per sumber di `calibration.json`, dan lock turut mencakup driver
+`scripts/stage74-dev-rerecord.sh` serta guard mutasi M5a.
 
 ---
 
