@@ -68,9 +68,11 @@ async function observe(page) {
       hostTag: host ? host.tagName.toLowerCase() : null,
       hostRect: rect(host),
       hostBg: bg(host),
-      posterCount: document.querySelectorAll('[data-media-poster]').length,
+      // Layer poster = <img>; video native memakai marker data-media-poster di
+      // elemen content (atribut poster), jadi hitung per-tag.
+      posterCount: document.querySelectorAll('img[data-media-poster]').length,
       contentCount: document.querySelectorAll('[data-media-content]').length,
-      fallbackCount: document.querySelectorAll('[data-media-fallback]').length,
+      fallbackCount: document.querySelectorAll('div[data-media-fallback]').length,
       posterRect: rect(poster),
       posterReady: poster ? poster.complete && poster.naturalWidth > 0 : null,
       posterVisibility: poster ? getComputedStyle(poster).visibility : null,
@@ -79,6 +81,7 @@ async function observe(page) {
       contentReadyState: content ? content.readyState : null,
       contentErrorCode: content && content.error ? content.error.code : null,
       contentSrc: content ? content.currentSrc : null,
+      contentPoster: content ? content.getAttribute('poster') : null,
       fallbackRect: rect(fallback),
       fallbackBg: bg(fallback),
       childOrder: host ? Array.from(host.children).map((child) => {
@@ -189,7 +192,11 @@ async function checkNativeVideo(page) {
   const offset = o.hostRect && o.contentRect ? rectOffset(o.hostRect, o.contentRect) : null;
   const checks = [
     check('host-is-wrapper-div', o.hostTag === 'div', `hostTag=${o.hostTag}`),
-    check('layer-counts', o.posterCount === 1 && o.contentCount === 1 && o.fallbackCount === 0,
+    // Native: poster sebagai ATRIBUT video + marker, bukan layer <img> kedua
+    // (dua simpul media bertumpuk memicu COMPOUND_MEDIA_COLLISION palsu).
+    check('native-poster-attr', typeof o.contentPoster === 'string' && o.contentPoster.endsWith('/fixtures/poster.png'),
+      `poster=${o.contentPoster}`),
+    check('single-content-node', o.posterCount === 0 && o.contentCount === 1 && o.fallbackCount === 0,
       `poster=${o.posterCount} content=${o.contentCount} fallback=${o.fallbackCount}`),
     check('content-fills-host', offset !== null && within(offset, [0, 0, 0, 0], 2), `offset=${JSON.stringify(offset)}`),
     check('content-ready', o.contentReadyState >= 2, `readyState=${o.contentReadyState}`),

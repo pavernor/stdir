@@ -23,6 +23,7 @@ runs/bench2/*/assets/models/
 !/runs/bench2/
 !/runs/fixtures/
 !/runs/fixtures-generator/
+!/runs/stage7/
 !/runs/eval-v2/
 !/runs/eval-direct/
 !/runs/eval-generic/

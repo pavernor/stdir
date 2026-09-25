@@ -250,4 +250,19 @@ function element(
   console.log('  ✓ Test 5: IoU alone never merges separate media; sibling poster+video still compounds');
 }
 
+// ── Test 6: layer tidak boleh memakai id host (overlay video+img) ───────────
+{
+  const graph = buildCanonicalMediaGraph([
+    element({ id: 'q9.0.0', tag: 'video', rect: [0, 0, 250, 250], src: 'https://cdn.example.com/a.mp4', media: 1, mediaType: 'video', p: 'q9.0' }),
+    element({ id: 'q9.0.1', tag: 'video', rect: [0, 0, 250, 250], src: 'https://cdn.example.com/b.webm', media: 1, mediaType: 'video', p: 'q9.0' }),
+    element({ id: 'q9.0.2', tag: 'img', rect: [0, 0, 250, 250], src: 'https://cdn.example.com/a.jpg', media: 1, mediaType: 'image', p: 'q9.0' }),
+  ]);
+  assert.equal(graph.media.length, 1, 'overlay video+img siblings merge into one logical slot');
+  const entry = graph.media[0]!;
+  if (!entry.content) throw new Error('Test 6 Failed: content member expected');
+  assert.notEqual(entry.content.nodeId, entry.hostId, 'content layer id must never duplicate the host id');
+  assert.equal(entry.content.nodeId, `${entry.hostId}__content`, 'self-content gets a deterministic synthetic id');
+  console.log('  ✓ Test 6: content member equal to the representative gets a unique layer id');
+}
+
 console.log('[test] All media-canonical tests passed successfully!\n');

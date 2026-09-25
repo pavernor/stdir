@@ -435,11 +435,18 @@ def map_style(s: dict) -> dict:
         st["c"] = s["color"]
     if s.get("backgroundColor"):
         st["bg"] = s["backgroundColor"]
+    # computed border-radius bisa multi-nilai ("0px 0px 8px" / "8px 0px ..."):
+    # ambil komponen pertama, parse aman — nilai aneh tidak boleh mematikan bridge.
     br = s.get("borderRadius")
-    if br and br.endswith("px"):
-        v = float(br[:-2])
-        if v:
-            st["br"] = round(v, 2)
+    if br:
+        first = br.split()[0] if br.split() else ""
+        if first.endswith("px"):
+            try:
+                v = float(first[:-2])
+            except ValueError:
+                v = 0.0
+            if v:
+                st["br"] = round(v, 2)
     fam = first_family(s.get("fontFamily"))
     if fam:
         st["ff"] = fam

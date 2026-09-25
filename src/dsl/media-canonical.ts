@@ -194,17 +194,26 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
     const sizeGrowth = Math.abs(settled[2] - ready[2]) > 2 || Math.abs(settled[3] - ready[3]) > 2;
     const animationKind: 'static' | 'reveal' = sizeGrowth ? 'reveal' : 'static';
     const swapped = Boolean(posterMember && posterMember.tag !== representative.tag);
-    const poster = posterMember
+    // Layer tidak boleh memakai id host (duplikat data-node → layer tertolak
+    // pruner, konten hilang). Kasus nyata: overlay beberapa video+img dalam
+    // satu klaster — content member = representatif itu sendiri.
+    const posterNodeId = posterMember
+      ? (posterMember.id !== representative.id ? posterMember.id : `${representative.id}__poster`)
+      : undefined;
+    const contentNodeId = contentMember
+      ? (contentMember.id !== representative.id ? contentMember.id : `${representative.id}__content`)
+      : undefined;
+    const poster = posterMember && posterNodeId
       ? {
-          nodeId: posterMember.id,
+          nodeId: posterNodeId,
           ...(posterMember.src ? { src: posterMember.src } : {}),
           rect: rectOf(posterMember),
           inShadow: isShadowNodeId(posterMember.id),
         }
       : undefined;
-    const content = contentMember
+    const content = contentMember && contentNodeId
       ? {
-          nodeId: contentMember.id,
+          nodeId: contentNodeId,
           ...(contentMember.src ? { src: contentMember.src } : {}),
           rect: rectOf(contentMember),
           inShadow: isShadowNodeId(contentMember.id),

@@ -660,4 +660,59 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 17: fallbackColor stays on its own layer; host keeps measured background');
 }
 
+// ── Test 18: canonical native video — wrapper div, poster as attribute ─────
+{
+  const host: STDIRNode = {
+    id: 'q9.0',
+    tag: 'video',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: '/fixtures/test-video.webm',
+      mediaType: 'video',
+      poster: '/fixtures/poster.png',
+      mediaHost: true,
+      mediaLifecycle: { initial: 'poster', ready: 'content', timeout: 'poster', error: 'poster', readyRule: 'fill-host' },
+      mediaPhases: {
+        readiness: {
+          loading: [0, 0, 800, 450] as [number, number, number, number],
+          ready: [0, 0, 800, 450] as [number, number, number, number],
+          delta: [0, 0, 0, 0] as [number, number, number, number],
+          swap: false,
+          contentInset: [0, 0, 0, 0] as [number, number, number, number],
+        },
+        animation: {
+          initial: [0, 0, 800, 450] as [number, number, number, number],
+          settled: [0, 0, 800, 450] as [number, number, number, number],
+          delta: [0, 0, 0, 0] as [number, number, number, number],
+          kind: 'static' as const,
+        },
+        classification: { loadingToReady: 'static' as const, readyToSettled: 'static' as const },
+      },
+      mediaLayerIds: { poster: 'q9.0__poster', content: 'q9.0__content' },
+    },
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '800px', minHeight: '450px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [host] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  assert.ok(source.includes('<div data-node="q9.0"'), 'native host renders as a wrapper div');
+  assert.ok(source.includes('data-media-host="true"'), 'wrapper carries the media-host marker');
+  assert.ok(!source.includes('<video data-node="q9.0"'), 'the video element is not the host');
+  assert.ok(source.includes('data-media-content="true"') && source.includes('data-node="q9.0__content"'), 'content layer has the reference id');
+  assert.ok(source.includes('data-media-poster="true"') && source.includes('poster="/fixtures/poster.png"'), 'poster is an attribute on the content video');
+  assert.ok(!source.includes('<img data-media-poster'), 'no separate poster <img> layer for native hosts');
+  console.log('  ✓ Test 18: canonical native video uses a wrapper div host and a native poster attribute');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

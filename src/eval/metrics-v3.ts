@@ -518,7 +518,7 @@ export function detectMediaCollisions(
 
 function spanOf(values: number[]): number {
   if (values.length < 2) return 0;
-  return Math.max(...values) - Math.min(...values);
+  return maxOf(values) - minOf(values);
 }
 
 export interface DiagnosticViolation {
@@ -667,6 +667,23 @@ function mediaRectAligned(a?: MediaBox, b?: MediaBox, tolerance = MEDIA_ALIGNMEN
  * DIFERENSIAL terhadap arm referensi: inset terukur yang sah di referensi
  * tidak dihukum, sedangkan offset fase yang hanya muncul di sintesis menyala.
  */
+/**
+ * Loop-based min/max: `Math.max(...array)` meledak ("Maximum call stack size
+ * exceeded") pada halaman besar (data-stage7/foodnia: trajektori ~1 juta
+ * entri). Semua agregat trajektori wajib memakai helper ini.
+ */
+function maxOf(values: number[]): number {
+  let max = Number.NEGATIVE_INFINITY;
+  for (const value of values) if (value > max) max = value;
+  return max;
+}
+
+function minOf(values: number[]): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (const value of values) if (value < min) min = value;
+  return min;
+}
+
 export function evaluateMediaChannel(input: MediaChannelInput): {
   diagnostics: MediaDiagnostics;
   violations: DiagnosticViolation[];
@@ -742,10 +759,12 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
         severity: 'HIGH',
       });
     }
-    if (
-      genMotion !== null
-      && (refMotion === null || genMotion > Math.max(MEDIA_MOTION_TOLERANCE_PX, refMotion + MEDIA_MOTION_TOLERANCE_PX))
-    ) {
+    // refMotion null = baseline referensi tak terukur (mis. content id sintetis
+    // untuk media tunggal): jangan fire secara buta — pakai ambang absolut.
+    const decoupled = genMotion !== null && (refMotion === null
+      ? genMotion > MEDIA_MOTION_TOLERANCE_PX
+      : genMotion > Math.max(MEDIA_MOTION_TOLERANCE_PX, refMotion + MEDIA_MOTION_TOLERANCE_PX));
+    if (decoupled) {
       violations.push({
         type: 'MEDIA_MOTION_DECOUPLING',
         target: entry.hostId,
@@ -1034,14 +1053,14 @@ function measureActiveSpan(
     .map((s) => ({ p: s.scrollProgress, val: accessor(s.vector) }))
     .filter((x): x is { p: number; val: number } => x.val !== undefined);
   if (points.length < 2) return 0;
-  const minVal = Math.min(...points.map((p) => p.val));
-  const maxVal = Math.max(...points.map((p) => p.val));
+  const minVal = minOf(points.map((p) => p.val));
+  const maxVal = maxOf(points.map((p) => p.val));
   const range = maxVal - minVal;
   if (range < 0.1) return 0;
   const active = points.filter((p) => p.val > minVal + 0.05 * range && p.val < maxVal - 0.05 * range);
   if (active.length === 0) return 0;
-  const minP = Math.min(...active.map((p) => p.p));
-  const maxP = Math.max(...active.map((p) => p.p));
+  const minP = minOf(active.map((p) => p.p));
+  const maxP = maxOf(active.map((p) => p.p));
   return maxP - minP;
 }
 
@@ -1173,7 +1192,7 @@ export function evaluateSpatiotemporalV3(params: {
       if (!gTraj || rTraj.length < 4 || gTraj.length < 4) continue;
 
       // Neutralize F5 artifact: late-appearing elements with short reference data
-      const rSpan = Math.max(...rTraj.map((s) => s.scrollProgress)) - Math.min(...rTraj.map((s) => s.scrollProgress));
+      const rSpan = maxOf(rTraj.map((s) => s.scrollProgress)) - minOf(rTraj.map((s) => s.scrollProgress));
       if (rSpan < 0.2) continue;
 
       const res = computeSTDTW(rTraj, gTraj);
@@ -1520,7 +1539,7 @@ export function evaluateSpatiotemporalV3(params: {
     // tak bisa dinilai DTW mulur — computeSTDTW mengembalikan cost semu akibat data referensi pendek.
     if (rTraj.length < 4 || gTraj.length < 4) continue;
     const rScrollSpan =
-      Math.max(...rTraj.map((s) => s.scrollProgress)) - Math.min(...rTraj.map((s) => s.scrollProgress));
+      maxOf(rTraj.map((s) => s.scrollProgress)) - minOf(rTraj.map((s) => s.scrollProgress));
     if (rScrollSpan < 0.2) continue;
 
     const refClipSpan = measureActiveSpan(rTraj, (v) => v.clipReveal);
@@ -1549,8 +1568,8 @@ export function evaluateSpatiotemporalV3(params: {
 
   // Check F6 (legacy): hanya untuk pemanggil yang membawa hx TERUKUR di kedua
   // trajektori. Bila kanal horizontal diberikan, F6 dinilai di sana saja.
-  const refMaxHx = params.refTraj.length > 0 ? Math.max(...params.refTraj.map((t) => t.vector.hx)) : 0;
-  const genMaxHx = params.genTraj.length > 0 ? Math.max(...params.genTraj.map((t) => t.vector.hx)) : 0;
+  const refMaxHx = params.refTraj.length > 0 ? maxOf(params.refTraj.map((t) => t.vector.hx)) : 0;
+  const genMaxHx = params.genTraj.length > 0 ? maxOf(params.genTraj.map((t) => t.vector.hx)) : 0;
   if (!params.horizontal && refMaxHx > 100 && genMaxHx < 10) {
     kinViolations.push({
       type: 'FROZEN_CONTAINER_F6',

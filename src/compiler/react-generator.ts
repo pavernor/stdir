@@ -354,7 +354,12 @@ export function compileReact(spec: STDIRSpec): CompileResult {
         ? `${innerPad}<div data-media-fallback="true" className="absolute inset-0 pointer-events-none" style={{ backgroundColor: ${JSON.stringify(canonicalLifecycle!.fallbackColor)} }}></div>`
         : '';
       const posterSrc = node.visual?.poster || muxPosterFromSource(node.visual?.src ?? '');
-      const posterLayer = posterSrc
+      // Native/replaced host: poster sebagai ATRIBUT pada elemen video (perilaku
+      // native) + marker data-media-poster — bukan layer <img> terpisah. Layer
+      // poster terpisah di situs native membuat dua simpul media bertumpuk yang
+      // memicu COMPOUND_MEDIA_COLLISION palsu (kontrak: satu simpul media).
+      const replacedNative = ['video', 'img', 'picture', 'canvas', 'svg', 'iframe'].includes(rawTag);
+      const posterLayer = posterSrc && !replacedNative
         ? `${innerPad}<img data-media-poster="true"${layerIds?.poster ? ` data-node="${layerIds.poster}"` : ''} src=${escapeContent(posterSrc)} alt="" className="${layerClass}${fitClass} pointer-events-none"${layerStyle} />`
         : '';
       const contentLayer = (() => {
@@ -377,7 +382,9 @@ export function compileReact(spec: STDIRSpec): CompileResult {
           sources.push(`${innerPad}  <source src=${escapeContent(hlsStreamUrl)} type="application/x-mpegURL" />`);
         }
         const nodeAttr = layerIds?.content ? ` data-node="${layerIds.content}"` : '';
-        const open = `${innerPad}<video data-media-content="true"${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${hlsAttr}`;
+        const posterMarker = replacedNative && posterSrc ? ' data-media-poster="true"' : '';
+        const posterAttr = replacedNative && posterSrc ? ` poster=${escapeContent(posterSrc)}` : '';
+        const open = `${innerPad}<video data-media-content="true"${posterMarker}${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${posterAttr}${hlsAttr}`;
         if (sources.length > 0) return `${open}>\n${sources.join('\n')}\n${innerPad}</video>`;
         const srcAttr = src ? ` src=${escapeContent(src)}` : '';
         return `${open}${srcAttr} />`;

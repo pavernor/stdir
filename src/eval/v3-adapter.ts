@@ -240,24 +240,30 @@ function buildHorizontalInput(
  * kecil, hasilnya null = UNMEASURED (bukan violation).
  */
 function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?: string): number | null {
-  const host = elements.find((element) => element.id === hostId);
-  const content = contentId ? elements.find((element) => element.id === contentId) : host;
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const host = byId.get(hostId);
+  const content = contentId ? byId.get(contentId) : host;
   if (!host || !content) return null;
 
-  const series = (element: CompactElement): Array<{ progress: number; lm: [number, number] }> =>
-    element.states
+  // `lm` adalah gerak LOKAL terhadap parent; membandingkan lm host vs content
+  // di kedalaman berbeda = apel vs jeruk (foodnia: host div bergerak 749px,
+  // child video residual 0 — bukan decoupling). Karena itu bandingkan gerak
+  // ABSOLUT dokumen: jumlah lm sepanjang rantai leluhur, diinterpolasi pada
+  // grid progress bersama.
+  const seriesCache = new Map<string, Array<{ progress: number; lm: [number, number] }>>();
+  const series = (element: CompactElement): Array<{ progress: number; lm: [number, number] }> => {
+    const cached = seriesCache.get(element.id);
+    if (cached) return cached;
+    const built = element.states
       .map((state) => ({ progress: state.s, lm: state.lm ?? [0, 0] as [number, number] }))
       .sort((a, b) => a.progress - b.progress)
       .filter((point, index, all) => index === 0 || point.progress > all[index - 1]!.progress);
-
-  const hostSeries = series(host);
-  const contentSeries = series(content);
-  if (hostSeries.length < 2 || contentSeries.length < 2) return null;
-  const lo = Math.max(hostSeries[0]!.progress, contentSeries[0]!.progress);
-  const hi = Math.min(hostSeries[hostSeries.length - 1]!.progress, contentSeries[contentSeries.length - 1]!.progress);
-  if (hi - lo < 0.1) return null;
+    seriesCache.set(element.id, built);
+    return built;
+  };
 
   const lmAt = (points: Array<{ progress: number; lm: [number, number] }>, progress: number): [number, number] => {
+    if (points.length === 0) return [0, 0];
     if (progress <= points[0]!.progress) return points[0]!.lm;
     const last = points[points.length - 1]!;
     if (progress >= last.progress) return last.lm;
@@ -273,18 +279,40 @@ function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?
     return last.lm;
   };
 
+  const absoluteLmAt = (element: CompactElement, progress: number): [number, number] => {
+    let x = 0;
+    let y = 0;
+    let current: CompactElement | undefined = element;
+    let depth = 0;
+    while (current && depth < 64) {
+      const local = lmAt(series(current), progress);
+      x += local[0];
+      y += local[1];
+      current = current.p ? byId.get(current.p) : undefined;
+      depth += 1;
+    }
+    return [x, y];
+  };
+
+  const hostSeries = series(host);
+  const contentSeries = series(content);
+  if (hostSeries.length < 2 || contentSeries.length < 2) return null;
+  const lo = Math.max(hostSeries[0]!.progress, contentSeries[0]!.progress);
+  const hi = Math.min(hostSeries[hostSeries.length - 1]!.progress, contentSeries[contentSeries.length - 1]!.progress);
+  if (hi - lo < 0.1) return null;
+
   const SAMPLES = 12;
   let sum = 0;
-  let previous: { h: [number, number]; c: [number, number] } | null = null;
+  let previousOffset: [number, number] | null = null;
   for (let index = 0; index <= SAMPLES; index += 1) {
     const progress = lo + ((hi - lo) * index) / SAMPLES;
-    const current = { h: lmAt(hostSeries, progress), c: lmAt(contentSeries, progress) };
-    if (previous) {
-      const dh = [current.h[0] - previous.h[0], current.h[1] - previous.h[1]];
-      const dc = [current.c[0] - previous.c[0], current.c[1] - previous.c[1]];
-      sum += Math.abs(dh[0]! - dc[0]!) + Math.abs(dh[1]! - dc[1]!);
+    const hostAbs = absoluteLmAt(host, progress);
+    const contentAbs = absoluteLmAt(content, progress);
+    const offset: [number, number] = [hostAbs[0] - contentAbs[0], hostAbs[1] - contentAbs[1]];
+    if (previousOffset) {
+      sum += Math.abs(offset[0] - previousOffset[0]) + Math.abs(offset[1] - previousOffset[1]);
     }
-    previous = current;
+    previousOffset = offset;
   }
   return sum / SAMPLES;
 }
@@ -334,6 +362,14 @@ export function buildMediaChannelInput(reference: ProbeOutput, candidateElements
         const genContentDistinct = Boolean(contentId && contentId !== entry.hostId);
         const genContent = genContentDistinct ? genById.get(contentId!) : undefined;
         const genPoster = posterId ? genById.get(posterId) : undefined;
+        // Poster native = atribut pada elemen content/host (marker mp), bukan
+        // layer <img> — tetap dihitung sebagai poster tersedia.
+        const markerPoster = genContent?.mp === 1 ? genContent : genHost?.mp === 1 ? genHost : undefined;
+        const genPosterRect = genPoster
+          ? box(genPoster.rect)
+          : markerPoster
+            ? box(markerPoster.rect)
+            : undefined;
         // canonical: contentRect hanya bila layer benar-benar ada — layer yang
         // hilang harus terdeteksi, bukan dipalsukan dari host. legacy: host
         // menjadi content (delta 0) karena memang tidak punya layer.
@@ -353,7 +389,7 @@ export function buildMediaChannelInput(reference: ProbeOutput, candidateElements
           gen: {
             ...(genHost ? { hostRect: box(genHost.rect) } : {}),
             ...(genContentRect ? { contentRect: genContentRect } : {}),
-            ...(genPoster ? { posterRect: box(genPoster.rect) } : {}),
+            ...(genPosterRect ? { posterRect: genPosterRect } : {}),
             motion: motionCouplingOf(candidateElements, entry.hostId, mode === 'canonical' ? contentId : undefined),
             mode,
             contentLayerPresent: mode === 'canonical' && Boolean(genContent),
