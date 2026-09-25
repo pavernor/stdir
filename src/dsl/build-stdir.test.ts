@@ -219,4 +219,62 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 3: clipRevealScalar measures 2D visible area and rejects non-inset clips');
 }
 
+// ── Test 4: rail #5 — target kinetics hanya host kanonik, bukan id terbuang ─
+{
+  const poster = element({
+    id: 'q0.1.0.0.1.0.1.0.0.0',
+    tag: 'img',
+    rect: [344.97, 903.01, 1206.07, 678.41],
+    src: 'https://image.mux.com/ABC123/thumbnail.webp',
+    media: 1,
+    mediaType: 'image',
+    states: [{ s: 0, y: 0, v: 1 }],
+  });
+  const host = element({
+    id: 'q0.1.0.0.1.0.1.0.0.0#1',
+    tag: 'mux-player',
+    rect: [333.5, 987.1, 1229, 691.31],
+    src: 'https://stream.mux.com/ABC123.m3u8',
+    poster: 'https://image.mux.com/ABC123/thumbnail.webp',
+    media: 1,
+    mediaType: 'video',
+    atomic: 1,
+    shadow: 1,
+    states: [
+      { s: 0, y: 0, v: 1, ax: { t: [0, 0, 0] } },
+      { s: 0.5, y: 1000, v: 1, ax: { t: [0, 120, 0] } },
+    ],
+  });
+  const content = element({
+    id: 'q0.1.0.0.1.0.1.0.0.0s.1.0',
+    tag: 'mux-video',
+    rect: [333.5, 987.1, 1229, 691.31],
+    src: 'https://stream.mux.com/ABC123.m3u8',
+    media: 1,
+    mediaType: 'video',
+    atomic: 1,
+    shadow: 1,
+    states: [
+      { s: 0, y: 0, v: 1, ax: { t: [0, 0, 0] } },
+      { s: 0.5, y: 1000, v: 1, ax: { t: [0, 80, 0] } },
+    ],
+  });
+  const { spec } = buildSTDIR(makeTrace([poster, host, content]));
+  const dropped = new Set(['q0.1.0.0.1.0.1.0.0.0', 'q0.1.0.0.1.0.1.0.0.0s.1.0']);
+  const targets = spec.kinetics.flatMap((timeline) =>
+    timeline.tracks.map((track) => track.targetId.replace(/__wrap$/, '')));
+  const treeIds = new Set<string>();
+  const walk = (node: STDIRNode): void => {
+    treeIds.add(node.id);
+    for (const child of node.children) walk(child);
+  };
+  walk(spec.root);
+  for (const target of targets) {
+    assert.ok(!dropped.has(target), `kinetics target ${target} must not point at a canonicalized-away node`);
+    assert.ok(treeIds.has(target), `kinetics target ${target} must resolve in the spec tree`);
+  }
+  assert.ok(targets.includes('q0.1.0.0.1.0.1.0.0.0#1'), 'host motion is the canonical media target');
+  console.log('  ✓ Test 4: kinetics target the canonical host only; no dropped-id leaks');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

@@ -1283,6 +1283,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         visual.mediaHost = true;
         visual.mediaLifecycle = canonicalMedia.lifecycle;
         visual.mediaPhases = canonicalMedia.phases;
+        const layerIds: { poster?: string; content?: string } = {};
+        if (canonicalMedia.poster) layerIds.poster = canonicalMedia.poster.nodeId;
+        if (canonicalMedia.content) layerIds.content = canonicalMedia.content.nodeId;
+        if (Object.keys(layerIds).length > 0) visual.mediaLayerIds = layerIds;
       }
       return Object.keys(visual).length > 0 ? visual : undefined;
     })();
@@ -1373,6 +1377,22 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         treeIds.has(track.targetId.replace(/__wrap$/, ''))),
     }))
     .filter((timeline) => timeline.tracks.length > 0);
+
+  // Rail #5: setelah kanonikalisasi tidak boleh ada track yang menunjuk id
+  // terbuang. Assertion di sumber — target media harus host kanonik, shadow
+  // internal tidak dirender dan tidak dianimasikan.
+  const droppedTrackTargets = new Set<string>();
+  for (const timeline of sanitizedKinetics) {
+    for (const track of timeline.tracks) {
+      const targetId = track.targetId.replace(/__wrap$/, '');
+      if (mediaGraph.droppedIds.has(targetId)) droppedTrackTargets.add(targetId);
+    }
+  }
+  if (droppedTrackTargets.size > 0) {
+    throw new Error(
+      `[stdir] target kinetics menunjuk id yang dibuang kanonikalisasi: ${[...droppedTrackTargets].join(', ')}`,
+    );
+  }
 
   // Mode measured: pastikan setiap induk dari anak absolute terposisi,
   // supaya koordinat parent-relative tidak melompat ke leluhur lain.

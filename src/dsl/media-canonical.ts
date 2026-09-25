@@ -29,13 +29,45 @@ import {
 
 export type MediaKind = 'image' | 'video' | 'mux-player' | 'canvas';
 
+/** Rail #2: aturan per-media, bukan global. */
+export type MediaReadyRule = 'fill-host' | 'preserve-measured-inset';
+
+/**
+ * Rail #1: readiness dan animation TIDAK boleh tercampur.
+ *
+ * readiness = keadaan media (loading → ready; swap elemen saat hidrasi).
+ * animation = keadaan visual slot (initial → settled; reveal/scroll F4).
+ *
+ * COLLINS hero: readiness.delta = (−11,47, +84,09) (morf img→mux-player),
+ * animation.kind = static.
+ * Kartu shelf: readiness.delta ≈ 0, animation.delta = (0, −173,77, 0, +173,77)
+ * dengan kind = reveal — ukuran reveal TIDAK boleh dibaca sebagai ukuran
+ * video final.
+ */
 export interface CanonicalMediaPhases {
-  /** Kotak fase loading (first-seen paint layer). Bukti, bukan layout. */
-  loading: Box;
-  /** Kotak fase ready/settled — OTORITAS layout (host menentukan posisi & clip). */
-  ready: Box;
-  /** ready − loading, untuk diagnosis (mis. COLLINS hero: (−11,5, +84,1)). */
-  delta: Box;
+  readiness: {
+    /** Kotak fase loading (poster di q-path yang sama). Bukti paint. */
+    loading: Box;
+    /** Kotak pertama saat media siap (slot host) — frame layout untuk layer. */
+    ready: Box;
+    /** ready − loading. */
+    delta: Box;
+    /** True bila slot berganti elemen saat hidrasi (mis. img → mux-player). */
+    swap: boolean;
+    /** content.rect − ready (inset terukur layer; `preserve-measured-inset`). */
+    contentInset: Box;
+  };
+  animation: {
+    initial: Box;
+    /** settledBox rep — termasuk pertumbuhan reveal. */
+    settled: Box;
+    delta: Box;
+    kind: 'static' | 'reveal';
+  };
+  classification: {
+    loadingToReady: 'readiness' | 'static';
+    readyToSettled: 'animation:reveal' | 'static';
+  };
 }
 
 export interface CanonicalMediaLifecycle {
@@ -43,7 +75,8 @@ export interface CanonicalMediaLifecycle {
   ready: 'content' | 'poster' | 'fallback';
   timeout: 'poster' | 'fallback';
   error: 'poster' | 'fallback';
-  readyRule: 'fill-host';
+  /** Rail #2: per-media. reveal tanpa swap → preserve-measured-inset. */
+  readyRule: MediaReadyRule;
   /** Warna host terukur (mis. rgb(204,204,204)) — bukan repaint baru. */
   fallbackColor?: string;
 }
@@ -69,7 +102,6 @@ export interface CanonicalMedia {
   content?: CanonicalContentLayer;
   lifecycle?: CanonicalMediaLifecycle;
   phases: CanonicalMediaPhases;
-  geometryRule: 'fill-host' | 'preserve-inset';
   /** Internal shadow yang tidak pernah menentukan layout final (poster resmi &
    *  content dikecualikan — keduanya punya peran kanonik sendiri). */
   shadowInternalIds: string[];
@@ -154,8 +186,14 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
       (member) => (member.tag === 'video' || member.tag === 'mux-video') && STREAM_SRC_RE.test(member.src ?? ''),
     ) ?? cluster.members.find((member) => member.tag === 'video' || member.tag === 'mux-video');
 
-    const ready = settledBox(representative);
+    // Fase dipisah (rail #1): `ready` = kotak pertama saat media siap (frame
+    // layout), `settled` = settledBox repr (termasuk pertumbuhan reveal).
+    const ready = rectOf(representative);
+    const settled = settledBox(representative);
     const loading = posterMember ? rectOf(posterMember) : ready;
+    const sizeGrowth = Math.abs(settled[2] - ready[2]) > 2 || Math.abs(settled[3] - ready[3]) > 2;
+    const animationKind: 'static' | 'reveal' = sizeGrowth ? 'reveal' : 'static';
+    const swapped = Boolean(posterMember && posterMember.tag !== representative.tag);
     const poster = posterMember
       ? {
           nodeId: posterMember.id,
@@ -189,10 +227,20 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
           ready: 'content',
           timeout: poster ? 'poster' : 'fallback',
           error: poster ? 'poster' : 'fallback',
-          readyRule: 'fill-host',
+          // Rail #2: reveal/pertumbuhan ukuran bukan readiness → jangan paksa
+          // layer mengisi kotak settled; pertahankan inset terukur.
+          readyRule: animationKind === 'reveal' ? 'preserve-measured-inset' : 'fill-host',
           ...(representative.style?.bg ? { fallbackColor: representative.style.bg } : {}),
         }
       : undefined;
+    const contentInset: Box = content
+      ? [
+          Math.round((content.rect[0] - ready[0]) * 100) / 100,
+          Math.round((content.rect[1] - ready[1]) * 100) / 100,
+          Math.round((content.rect[2] - ready[2]) * 100) / 100,
+          Math.round((content.rect[3] - ready[3]) * 100) / 100,
+        ]
+      : [0, 0, 0, 0];
 
     media.push({
       id: canonicalId,
@@ -202,8 +250,25 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
       ...(poster ? { poster } : {}),
       ...(content ? { content } : {}),
       ...(lifecycle ? { lifecycle } : {}),
-      phases: { loading, ready, delta: deltaOf(loading, ready) },
-      geometryRule: videoBearing ? 'fill-host' : 'preserve-inset',
+      phases: {
+        readiness: {
+          loading,
+          ready,
+          delta: deltaOf(loading, ready),
+          swap: swapped,
+          contentInset,
+        },
+        animation: {
+          initial: ready,
+          settled,
+          delta: deltaOf(ready, settled),
+          kind: animationKind,
+        },
+        classification: {
+          loadingToReady: swapped ? 'readiness' : 'static',
+          readyToSettled: animationKind === 'reveal' ? 'animation:reveal' : 'static',
+        },
+      },
       shadowInternalIds,
       ...(playbackIdOf(representative.src, poster?.src, content?.src)
         ? { playbackId: playbackIdOf(representative.src, poster?.src, content?.src)! }
@@ -256,8 +321,11 @@ export function buildCanonicalMediaGraph(elements: CompactElement[]): CanonicalM
         mediaType: element.mediaType === 'video' ? 'video' : 'image',
       },
       ...(lifecycle ? { lifecycle } : {}),
-      phases: { loading: rect, ready: rect, delta: [0, 0, 0, 0] },
-      geometryRule: videoBearing ? 'fill-host' : 'preserve-inset',
+      phases: {
+        readiness: { loading: rect, ready: rect, delta: [0, 0, 0, 0], swap: false, contentInset: [0, 0, 0, 0] },
+        animation: { initial: rect, settled: rect, delta: [0, 0, 0, 0], kind: 'static' },
+        classification: { loadingToReady: 'static', readyToSettled: 'static' },
+      },
       shadowInternalIds: [],
       memberIds: [element.id],
     });

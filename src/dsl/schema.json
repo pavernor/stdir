@@ -194,18 +194,52 @@
                 "ready": { "type": "string", "enum": ["content", "poster", "fallback"] },
                 "timeout": { "type": "string", "enum": ["poster", "fallback"] },
                 "error": { "type": "string", "enum": ["poster", "fallback"] },
-                "readyRule": { "type": "string", "enum": ["fill-host"] },
+                "readyRule": { "type": "string", "enum": ["fill-host", "preserve-measured-inset"] },
                 "fallbackColor": { "type": "string" }
               }
             },
             "mediaPhases": {
               "type": "object",
-              "description": "Per-phase geometry evidence for one slot; `ready` is authoritative for layout.",
-              "required": ["loading", "ready", "delta"],
+              "description": "Per-phase geometry; readiness (loading/ready) and animation (initial/reveal/settled) are never mixed.",
+              "required": ["readiness", "animation", "classification"],
               "properties": {
-                "loading": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                "ready": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                "delta": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+                "readiness": {
+                  "type": "object",
+                  "required": ["loading", "ready", "delta", "swap", "contentInset"],
+                  "properties": {
+                    "loading": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                    "ready": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                    "delta": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                    "swap": { "type": "boolean" },
+                    "contentInset": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+                  }
+                },
+                "animation": {
+                  "type": "object",
+                  "required": ["initial", "settled", "delta", "kind"],
+                  "properties": {
+                    "initial": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                    "settled": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                    "delta": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                    "kind": { "type": "string", "enum": ["static", "reveal"] }
+                  }
+                },
+                "classification": {
+                  "type": "object",
+                  "required": ["loadingToReady", "readyToSettled"],
+                  "properties": {
+                    "loadingToReady": { "type": "string", "enum": ["readiness", "static"] },
+                    "readyToSettled": { "type": "string", "enum": ["animation:reveal", "static"] }
+                  }
+                }
+              }
+            },
+            "mediaLayerIds": {
+              "type": "object",
+              "description": "Reference ids for paint layers; the evaluator already classifies them as atomic internals.",
+              "properties": {
+                "poster": { "type": "string" },
+                "content": { "type": "string" }
               }
             }
           }

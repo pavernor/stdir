@@ -494,4 +494,170 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 14: ready mux-player is aligned to the media surface');
 }
 
+// ── Test 15: canonical layered host (fill-host) — rails #1/#3/#4 ────────────
+{
+  const phases = {
+    readiness: {
+      loading: [100, 200, 800, 450] as [number, number, number, number],
+      ready: [100, 200, 800, 450] as [number, number, number, number],
+      delta: [0, 0, 0, 0] as [number, number, number, number],
+      swap: false,
+      contentInset: [0, 0, 0, 0] as [number, number, number, number],
+    },
+    animation: {
+      initial: [100, 200, 800, 450] as [number, number, number, number],
+      settled: [100, 200, 800, 450] as [number, number, number, number],
+      delta: [0, 0, 0, 0] as [number, number, number, number],
+      kind: 'static' as const,
+    },
+    classification: { loadingToReady: 'static' as const, readyToSettled: 'static' as const },
+  };
+  const host: STDIRNode = {
+    id: 'q5.0#1',
+    tag: 'mux-player',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://stream.mux.com/ABC123.m3u8',
+      mediaType: 'video',
+      poster: 'https://image.mux.com/ABC123/thumbnail.webp',
+      mediaHost: true,
+      mediaLifecycle: { initial: 'poster', ready: 'content', timeout: 'poster', error: 'poster', readyRule: 'fill-host' },
+      mediaPhases: phases,
+      mediaLayerIds: { poster: 'q5.0.0', content: 'q5.0#1s.1.0' },
+    },
+    layout: { position: 'absolute', inset: 'top-[200px] left-[100px]' },
+    sizing: { width: '800px', minHeight: '450px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [host] },
+    kinetics: [],
+  };
+  const compiled = compileReact(spec);
+  const source = compiled.source;
+  assert.ok(source.includes('<mux-player'), 'canonical host keeps its reference tag');
+  assert.ok(source.includes('data-media-host="true"'), 'host is marked');
+  assert.ok(source.includes('data-media-poster="true"') && source.includes('data-node="q5.0.0"'), 'poster is its own layer with the reference id');
+  assert.ok(source.includes('data-media-content="true"') && source.includes('data-node="q5.0#1s.1.0"'), 'content is its own layer with the reference id');
+  assert.ok(source.includes('inset-0 w-full h-full'), 'fill-host layers fill the host');
+  assert.ok(!source.includes('rgb(12, 10, 10)'), 'host is never repainted with the dark fallback');
+  assert.ok(!source.includes('backgroundImage'), 'host carries no poster repaint when the poster layer exists');
+  console.log('  ✓ Test 15: canonical fill-host renders host + poster/content layers, no host repaint');
+}
+
+// ── Test 16: preserve-measured-inset keeps the measured layer offset ────────
+{
+  const host: STDIRNode = {
+    id: 'q6.0#1',
+    tag: 'shadow-media-player',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://stream.mux.com/XYZ789.m3u8',
+      mediaType: 'video',
+      poster: 'https://image.mux.com/XYZ789/thumbnail.webp',
+      mediaHost: true,
+      mediaLifecycle: { initial: 'poster', ready: 'content', timeout: 'poster', error: 'poster', readyRule: 'preserve-measured-inset' },
+      mediaPhases: {
+        readiness: {
+          loading: [100, 200, 800, 450] as [number, number, number, number],
+          ready: [100, 200, 800, 450] as [number, number, number, number],
+          delta: [0, 0, 0, 0] as [number, number, number, number],
+          swap: true,
+          contentInset: [10, -10, 0, 0] as [number, number, number, number],
+        },
+        animation: {
+          initial: [100, 200, 800, 450] as [number, number, number, number],
+          settled: [100, 27, 800, 623] as [number, number, number, number],
+          delta: [0, -173, 0, 173] as [number, number, number, number],
+          kind: 'reveal' as const,
+        },
+        classification: { loadingToReady: 'readiness' as const, readyToSettled: 'animation:reveal' as const },
+      },
+      mediaLayerIds: { poster: 'q6.0.0', content: 'q6.0#1s.1.0' },
+    },
+    layout: { position: 'absolute', inset: 'top-[200px] left-[100px]' },
+    sizing: { width: '800px', minHeight: '450px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [host] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  assert.ok(source.includes('left: "10px"') && source.includes('top: "-10px"'), 'measured inset is preserved, not forced to zero');
+  assert.ok(source.includes('calc(100% + 0px)'), 'layer size derives from the measured box');
+  assert.ok(!source.includes('inset-0 w-full h-full'), 'preserve-measured-inset does not use the fill-host shorthand');
+  assert.ok(source.includes('top: "0px"') && source.includes('left: "0px"'), 'swap keeps the host aligned to the ready frame');
+  console.log('  ✓ Test 16: preserve-measured-inset keeps measured offsets; swap aligns only the host');
+}
+
+// ── Test 17: fallback is a layer, never a host repaint (rail #4) ────────────
+{
+  const host: STDIRNode = {
+    id: 'q7.0#1',
+    tag: 'mux-player',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: 'https://stream.mux.com/FALLBACK1.m3u8',
+      mediaType: 'video',
+      poster: 'https://image.mux.com/FALLBACK1/thumbnail.webp',
+      background: 'rgb(204, 204, 204)',
+      mediaHost: true,
+      mediaLifecycle: { initial: 'poster', ready: 'content', timeout: 'poster', error: 'poster', readyRule: 'fill-host', fallbackColor: 'rgb(204, 204, 204)' },
+      mediaPhases: {
+        readiness: {
+          loading: [0, 0, 800, 450] as [number, number, number, number],
+          ready: [0, 0, 800, 450] as [number, number, number, number],
+          delta: [0, 0, 0, 0] as [number, number, number, number],
+          swap: false,
+          contentInset: [0, 0, 0, 0] as [number, number, number, number],
+        },
+        animation: {
+          initial: [0, 0, 800, 450] as [number, number, number, number],
+          settled: [0, 0, 800, 450] as [number, number, number, number],
+          delta: [0, 0, 0, 0] as [number, number, number, number],
+          kind: 'static' as const,
+        },
+        classification: { loadingToReady: 'static' as const, readyToSettled: 'static' as const },
+      },
+      mediaLayerIds: { poster: 'q7.0.0', content: 'q7.0#1s.1.0' },
+    },
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '800px', minHeight: '450px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [host] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  const fallbackLine = source.split('\n').find((line) => line.includes('data-media-fallback'));
+  const hostLine = source.split('\n').find((line) => line.includes('data-media-host="true"'));
+  assert.ok(fallbackLine?.includes('backgroundColor: "rgb(204, 204, 204)"'), 'fallbackColor lives on the fallback layer');
+  assert.ok(!hostLine?.includes('backgroundColor'), 'host background is not repainted by the fallback');
+  assert.ok(hostLine?.includes('bg-[rgb(204,_204,_204)]'), 'host keeps its measured background class');
+  console.log('  ✓ Test 17: fallbackColor stays on its own layer; host keeps measured background');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

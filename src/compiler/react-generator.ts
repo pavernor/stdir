@@ -213,12 +213,22 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const animated = spec.kinetics.some((timeline) =>
       timeline.tracks.some((track) => track.targetId === node.id),
     );
+    // Rail #3: jalur canonical hanya aktif bila spec membawa lifecycle kanonik;
+    // tanpa itu jalur legacy (P0) yang berlaku — aturan lama tidak menimpa
+    // geometri graf kanonik.
+    const canonicalLifecycle = node.visual?.mediaHost ? node.visual?.mediaLifecycle : undefined;
+    const canonicalPhases = node.visual?.mediaHost ? node.visual?.mediaPhases : undefined;
+    const rawTag = (node.tag ?? 'div').toLowerCase();
+    const isCanonicalMedia = Boolean(canonicalLifecycle && canonicalPhases);
+    const isLayeredCanonicalHost = isCanonicalMedia && rawTag.includes('-');
     const classes = joinClasses([
       ...mapVisual(node.visual, spec.theme),
       ...mapLayout(node.layout),
       ...mapSizing(node.sizing),
       ...mapTypography(node.typography),
-      ...(mediaClasses(tag, node.role, spec, node.visual?.objectFit, node.visual?.src)),
+      ...(isLayeredCanonicalHost
+        ? ['overflow-hidden', ...(node.layout?.position ? [] : ['relative'])]
+        : mediaClasses(tag, node.role, spec, node.visual?.objectFit, node.visual?.src)),
       ...(node.role === 'button' && node.children.length === 0 ? ['rounded-full', 'flex', 'items-center', 'justify-center'] : []),
       ...(animated ? ['transform-gpu', 'will-change-transform'] : []),
       // Mode measured: lebar terukur otoritatif — preflight Tailwind
@@ -238,7 +248,15 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     // emits a real <video>, so keep the ready state aligned with that surface
     // instead of leaving the captured shadow offset (hero: top 84px, left
     // -11px) visible after HLS starts.
-    if (isMuxPlayerNode(node)) {
+    if (isLayeredCanonicalHost) {
+      // Phase consistency (rail #1): host yang muncul lewat swap saat hidrasi
+      // tidak boleh mewarisi offset transien loading; geometri `ready` adalah
+      // frame layout.
+      if (canonicalPhases?.readiness.swap) {
+        inlineStyle.push('top: "0px"');
+        inlineStyle.push('left: "0px"');
+      }
+    } else if (isMuxPlayerNode(node)) {
       inlineStyle.push('top: "0px"');
       inlineStyle.push('left: "0px"');
     }
@@ -275,7 +293,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const posterSurface = poster && (
       tag === 'video' || (tag !== 'video' && isDistinctMediaSurface && nodeCarriesVideo(node))
     ) ? poster : undefined;
-    if (posterSurface) {
+    if (posterSurface && !isLayeredCanonicalHost) {
       const safePoster = posterSurface.replace(/'/g, '');
       // The poster is a paint *layer*, not a repaint of the host. Keep the
       // measured host background: the reference itself shows its loading tone
@@ -305,7 +323,58 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const cleanSrc = (raw: string): string => raw.trim().split(/\s+/)[0] ?? raw;
 
     let element: string;
-    if (isVoidTag(tag)) {
+    if (isLayeredCanonicalHost) {
+      // Rail #4: struktur layer eksplisit —
+      //   <host data-media-host style={measuredHostBackground}>
+      //     <div data-media-fallback />   (hanya bila fallbackColor terukur)
+      //     <img data-media-poster />     (menutupi fallback)
+      //     <video data-media-content />  (menutupi poster setelah ready)
+      // Host tidak pernah dicat ulang; layer memakai id referensi yang sudah
+      // diklasifikasi `atomic-internal` oleh evaluator (non-primary).
+      const hostTag = rawTag;
+      const layerIds = node.visual?.mediaLayerIds;
+      const measuredInset = canonicalLifecycle!.readyRule === 'preserve-measured-inset';
+      const [dx, dy, dw, dh] = canonicalPhases!.readiness.contentInset;
+      const layerClass = measuredInset ? 'absolute' : 'absolute inset-0 w-full h-full';
+      const layerStyle = measuredInset && (dx !== 0 || dy !== 0 || dw !== 0 || dh !== 0)
+        ? ` style={{ left: "${dx}px", top: "${dy}px", width: "calc(100% + ${dw}px)", height: "calc(100% + ${dh}px)" }}`
+        : '';
+      const fitClass = node.visual?.objectFit ? ` object-${node.visual.objectFit}` : ' object-cover';
+      const fallbackLayer = canonicalLifecycle!.fallbackColor
+        ? `${innerPad}<div data-media-fallback="true" className="absolute inset-0 pointer-events-none" style={{ backgroundColor: ${JSON.stringify(canonicalLifecycle!.fallbackColor)} }}></div>`
+        : '';
+      const posterSrc = node.visual?.poster || muxPosterFromSource(node.visual?.src ?? '');
+      const posterLayer = posterSrc
+        ? `${innerPad}<img data-media-poster="true"${layerIds?.poster ? ` data-node="${layerIds.poster}"` : ''} src=${escapeContent(posterSrc)} alt="" className="${layerClass}${fitClass} pointer-events-none"${layerStyle} />`
+        : '';
+      const contentLayer = (() => {
+        const src = node.visual?.src ? cleanSrc(node.visual.src) : '';
+        const muxId = /(?:image|stream)\.mux\.com\/([A-Za-z0-9]+)/.exec(src)?.[1];
+        const isHls = src.includes('.m3u8') || src.includes('stream.mux.com');
+        const hlsStreamUrl = muxId
+          ? (src.includes('.m3u8') ? src : `https://stream.mux.com/${muxId}.m3u8?redundant_streams=true`)
+          : src;
+        const hlsAttr = isHls ? ` data-hls=${escapeContent(hlsStreamUrl)}` : '';
+        const mp4Fallback = muxId ? `https://stream.mux.com/${muxId}/high.mp4` : (src.endsWith('.mp4') ? src : undefined);
+        const mp4MediumFallback = muxId ? `https://stream.mux.com/${muxId}/medium.mp4` : undefined;
+        const sources: string[] = [];
+        if (mp4Fallback) sources.push(`${innerPad}  <source src=${escapeContent(mp4Fallback)} type="video/mp4" />`);
+        if (mp4MediumFallback) sources.push(`${innerPad}  <source src=${escapeContent(mp4MediumFallback)} type="video/mp4" />`);
+        // Hanya stream HLS sungguhan yang boleh jadi <source type=x-mpegURL>;
+        // src plain (webm/mp4 lokal) memakai atribut src agar error media
+        // terlihat oleh elemen <video> (kontrak lifecycle error/timeout).
+        if (isHls && hlsStreamUrl && !hlsStreamUrl.endsWith('.mp4')) {
+          sources.push(`${innerPad}  <source src=${escapeContent(hlsStreamUrl)} type="application/x-mpegURL" />`);
+        }
+        const nodeAttr = layerIds?.content ? ` data-node="${layerIds.content}"` : '';
+        const open = `${innerPad}<video data-media-content="true"${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${hlsAttr}`;
+        if (sources.length > 0) return `${open}>\n${sources.join('\n')}\n${innerPad}</video>`;
+        const srcAttr = src ? ` src=${escapeContent(src)}` : '';
+        return `${open}${srcAttr} />`;
+      })();
+      const hostChildren = [fallbackLayer, posterLayer, contentLayer, childrenJsx].filter(Boolean).join('\n');
+      element = `${pad}<${hostTag}${dataAttr}${styleAttr}${classAttr} data-media-host="true">\n${hostChildren}\n${pad}</${hostTag}>`;
+    } else if (isVoidTag(tag)) {
       const srcAttr = node.visual?.src
         ? ` src=${escapeContent(cleanSrc(node.visual.src))}`
         : ` src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E"`;

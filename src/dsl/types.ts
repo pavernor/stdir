@@ -55,11 +55,32 @@ export interface STDIRTypography {
   textAlign?: string;
 }
 
-/** Geometri per-fase satu slot media (Tahap 3); `ready` otoritas layout. */
+type MediaBox = [number, number, number, number];
+
+/**
+ * Fase media yang dipisah (rail #1): readiness (loading/ready) tidak pernah
+ * dicampur dengan animation (initial/reveal/settled).
+ */
 export interface STDIRMediaPhases {
-  loading: [number, number, number, number];
-  ready: [number, number, number, number];
-  delta: [number, number, number, number];
+  readiness: {
+    loading: MediaBox;
+    ready: MediaBox;
+    delta: MediaBox;
+    /** Slot berganti elemen saat hidrasi (mis. img → mux-player). */
+    swap: boolean;
+    /** Inset terukur content terhadap host-ready (untuk preserve-measured-inset). */
+    contentInset: MediaBox;
+  };
+  animation: {
+    initial: MediaBox;
+    settled: MediaBox;
+    delta: MediaBox;
+    kind: 'static' | 'reveal';
+  };
+  classification: {
+    loadingToReady: 'readiness' | 'static';
+    readyToSettled: 'animation:reveal' | 'static';
+  };
 }
 
 /** Kontrak paint lifecycle (Tahap 4) — host menentukan posisi & clip. */
@@ -68,7 +89,8 @@ export interface STDIRMediaLifecycle {
   ready: 'content' | 'poster' | 'fallback';
   timeout: 'poster' | 'fallback';
   error: 'poster' | 'fallback';
-  readyRule: 'fill-host';
+  /** Rail #2: aturan per-media, bukan global. */
+  readyRule: 'fill-host' | 'preserve-measured-inset';
   /** Warna host terukur (bukan repaint baru). */
   fallbackColor?: string;
 }
@@ -94,6 +116,8 @@ export interface STDIRVisual {
   mediaLifecycle?: STDIRMediaLifecycle;
   /** Bukti geometri per-fase per-slot; `ready` otoritatif untuk layout. */
   mediaPhases?: STDIRMediaPhases;
+  /** Id referensi untuk layer paint (evaluator sudah menandainya internal). */
+  mediaLayerIds?: { poster?: string; content?: string };
 }
 
 export interface STDIRTransitionTrigger {

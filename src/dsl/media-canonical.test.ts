@@ -85,19 +85,24 @@ function element(
   assert.equal(entry.content?.nodeId, content.id, 'content layer is the stream-bearing mux-video');
   assert.equal(entry.content?.mediaType, 'video');
 
-  // Fase tidak boleh tercampur: loading dari poster, ready dari host.
-  assert.deepEqual(entry.phases.loading, [344.97, 903.01, 1206.07, 678.41]);
-  assert.deepEqual(entry.phases.ready, [333.5, 987.1, 1229, 691.31]);
-  assert.deepEqual(entry.phases.delta, [-11.47, 84.09, 22.93, 12.9], 'COLLINS 11px/84px appears as a phase delta, not a layout');
+  // Rail #1: readiness dan animation terpisah.
+  assert.deepEqual(entry.phases.readiness.loading, [344.97, 903.01, 1206.07, 678.41]);
+  assert.deepEqual(entry.phases.readiness.ready, [333.5, 987.1, 1229, 691.31]);
+  assert.deepEqual(entry.phases.readiness.delta, [-11.47, 84.09, 22.93, 12.9], 'COLLINS 11px/84px is a readiness delta, not layout');
+  assert.equal(entry.phases.readiness.swap, true, 'img -> mux-player swap is readiness evidence');
+  assert.deepEqual(entry.phases.readiness.contentInset, [0, 0, 0, 0], 'content is flush with the host');
+  assert.deepEqual(entry.phases.animation.delta, [0, 0, 0, 0], 'no size animation on the hero');
+  assert.equal(entry.phases.animation.kind, 'static');
+  assert.equal(entry.phases.classification.loadingToReady, 'readiness');
+  assert.equal(entry.phases.classification.readyToSettled, 'static');
 
   assert.ok(entry.lifecycle, 'video host has a lifecycle contract');
   assert.equal(entry.lifecycle?.initial, 'poster');
   assert.equal(entry.lifecycle?.ready, 'content');
   assert.equal(entry.lifecycle?.timeout, 'poster');
   assert.equal(entry.lifecycle?.error, 'poster');
-  assert.equal(entry.lifecycle?.readyRule, 'fill-host');
+  assert.equal(entry.lifecycle?.readyRule, 'fill-host', 'rail #2: no size reveal -> fill-host');
   assert.equal(entry.lifecycle?.fallbackColor, 'rgb(204, 204, 204)');
-  assert.equal(entry.geometryRule, 'fill-host');
   assert.equal(entry.playbackId, 'ABC123');
 
   assert.deepEqual(
@@ -146,9 +151,9 @@ function element(
   assert.equal(graph.media.length, 2, 'separate image boxes stay separate');
   for (const entry of graph.media) {
     assert.equal(entry.kind, 'image');
-    assert.equal(entry.geometryRule, 'preserve-inset');
     assert.equal(entry.lifecycle, undefined, 'images carry no lifecycle contract');
-    assert.deepEqual(entry.phases.delta, [0, 0, 0, 0]);
+    assert.deepEqual(entry.phases.readiness.delta, [0, 0, 0, 0]);
+    assert.equal(entry.phases.animation.kind, 'static');
   }
   assert.ok(graph.hostIds.has(left.id) && graph.hostIds.has(right.id));
   assert.equal(graph.droppedIds.size, 0);
@@ -172,9 +177,54 @@ function element(
   assert.equal(entry.poster, undefined);
   assert.equal(entry.lifecycle?.initial, 'content', 'posterless video starts on content');
   assert.equal(entry.lifecycle?.error, 'fallback');
-  assert.equal(entry.geometryRule, 'fill-host');
-  assert.deepEqual(entry.phases.loading, entry.phases.ready);
+  assert.equal(entry.lifecycle?.readyRule, 'fill-host');
+  assert.deepEqual(entry.phases.readiness.loading, entry.phases.readiness.ready);
   console.log('  ✓ Test 3: posterless native video starts on content, error falls back');
+}
+
+// ── Test 4: reveal kartu shelf — animation BUKAN readiness (rail #1/#2) ─────
+{
+  const poster = element({
+    id: 'q2.0.0.0',
+    tag: 'img',
+    rect: [1089.5, 3241.53, 362, 278.73],
+    src: 'https://image.mux.com/XYZ789/thumbnail.webp',
+    media: 1,
+    mediaType: 'image',
+  });
+  const host = element({
+    id: 'q2.0.0.0#1',
+    tag: 'mux-player',
+    rect: [1089.5, 3243.13, 362, 278.73],
+    src: 'https://stream.mux.com/XYZ789.m3u8',
+    poster: 'https://image.mux.com/XYZ789/thumbnail.webp',
+    media: 1,
+    mediaType: 'video',
+    atomic: 1,
+    shadow: 1,
+    states: [
+      { s: 0, y: 0, v: 1, sz: [362, 278.73] },
+      { s: 0.5, y: 2000, v: 1, sz: [362, 452.5], lm: [0, -173.77] },
+    ],
+  });
+  const content = element({
+    id: 'q2.0.0.0s.1.0',
+    tag: 'mux-video',
+    rect: [1089.5, 3243.13, 362, 278.73],
+    src: 'https://stream.mux.com/XYZ789.m3u8',
+    media: 1,
+    mediaType: 'video',
+    atomic: 1,
+    shadow: 1,
+  });
+  const graph = buildCanonicalMediaGraph([poster, host, content]);
+  const entry = graph.media[0]!;
+  assert.equal(entry.phases.animation.kind, 'reveal', 'size growth across states is animation, not readiness');
+  assert.deepEqual(entry.phases.animation.delta, [0, -173.77, 0, 173.77]);
+  assert.deepEqual(entry.phases.readiness.delta, [0, 1.6, 0, 0]);
+  assert.equal(entry.phases.classification.readyToSettled, 'animation:reveal');
+  assert.equal(entry.lifecycle?.readyRule, 'preserve-measured-inset', 'rail #2: reveal -> preserve measured inset');
+  console.log('  ✓ Test 4: shelf reveal is animation (not readiness) -> preserve-measured-inset');
 }
 
 console.log('[test] All media-canonical tests passed successfully!\n');

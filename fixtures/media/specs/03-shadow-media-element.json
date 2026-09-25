@@ -1,0 +1,148 @@
+{
+  "$comment": "Fixture 5.2 \u2014 fill host. readyRule=fill-host with a readiness swap (-11,84): the content must fill the host (offset 0) and never inherit the transient loading offset; scroll transform targets the host only.",
+  "version": "2.0",
+  "metadata": {
+    "layoutMode": "measured",
+    "totalScrollHeight": 900,
+    "generatedBy": "fixture",
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "theme": {
+    "colors": {
+      "ground": "rgb(248, 248, 247)",
+      "ink": "rgb(20, 7, 0)",
+      "accent": "rgb(20, 7, 0)"
+    },
+    "typography": {
+      "displayFamily": "Inter",
+      "bodyFamily": "Inter",
+      "typeScale": [
+        16,
+        24
+      ]
+    },
+    "scaleRange": 1
+  },
+  "root": {
+    "id": "root",
+    "tag": "main",
+    "kind": "container",
+    "role": "section",
+    "children": [
+      {
+        "id": "q3.0#1",
+        "tag": "shadow-media-player",
+        "kind": "leaf",
+        "role": "media",
+        "visual": {
+          "src": "/fixtures/test-video.webm",
+          "mediaType": "video",
+          "poster": "/fixtures/poster.png",
+          "mediaHost": true,
+          "mediaLifecycle": {
+            "initial": "poster",
+            "ready": "content",
+            "timeout": "poster",
+            "error": "poster",
+            "readyRule": "fill-host"
+          },
+          "mediaPhases": {
+            "readiness": {
+              "loading": [
+                100,
+                100,
+                800,
+                450
+              ],
+              "ready": [
+                100,
+                100,
+                800,
+                450
+              ],
+              "delta": [
+                -11,
+                84,
+                0,
+                0
+              ],
+              "swap": true,
+              "contentInset": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "animation": {
+              "initial": [
+                100,
+                100,
+                800,
+                450
+              ],
+              "settled": [
+                100,
+                100,
+                800,
+                450
+              ],
+              "delta": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "kind": "static"
+            },
+            "classification": {
+              "loadingToReady": "readiness",
+              "readyToSettled": "static"
+            }
+          },
+          "mediaLayerIds": {
+            "poster": "q3.0.0",
+            "content": "q3.0#1s.1.0"
+          }
+        },
+        "layout": {
+          "position": "absolute",
+          "inset": "top-[100px] left-[100px]"
+        },
+        "sizing": {
+          "width": "800px",
+          "minHeight": "450px"
+        },
+        "children": []
+      }
+    ]
+  },
+  "kinetics": [
+    {
+      "id": "k-media-host",
+      "triggerId": "q3.0#1",
+      "start": "top bottom",
+      "end": "bottom top",
+      "scrub": true,
+      "tracks": [
+        {
+          "targetId": "q3.0#1",
+          "property": "translateY",
+          "pivots": [
+            {
+              "progress": 0,
+              "value": 0
+            },
+            {
+              "progress": 1,
+              "value": 80
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
