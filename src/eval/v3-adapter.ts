@@ -4,6 +4,7 @@ import type {
   EvaluationReportV3,
   HorizontalChannelInput,
   KinematicVector11D,
+  MediaChannelInput,
   ObservabilityReport,
   SpatialNode,
   TrajectorySample,
@@ -231,6 +232,78 @@ function buildHorizontalInput(
   return { observed: hpass?.executed === true, stepPx: hpass?.stepPx ?? 25, scrollers };
 }
 
+/**
+ * Motion coupling satu arm: rata-rata |Δhost − Δcontent| antar state
+ * (lm = local motion). Kedua layer pada arm yang sama, jadi nilai referensi
+ * menjadi baseline diferensial — inset/reveal yang sah tidak dihukum.
+ */
+function motionCouplingOf(elements: CompactElement[], hostId: string, contentId?: string): number | null {
+  const host = elements.find((element) => element.id === hostId);
+  const content = contentId ? elements.find((element) => element.id === contentId) : host;
+  if (!host || !content) return null;
+  const count = Math.min(host.states.length, content.states.length);
+  if (count < 2) return 0;
+  let sum = 0;
+  for (let index = 1; index < count; index += 1) {
+    const h0 = host.states[index - 1]!.lm ?? [0, 0];
+    const h1 = host.states[index]!.lm ?? [0, 0];
+    const c0 = content.states[index - 1]!.lm ?? [0, 0];
+    const c1 = content.states[index]!.lm ?? [0, 0];
+    sum += Math.abs((h1[0]! - h0[0]!) - (c1[0]! - c0[0]!))
+      + Math.abs((h1[1]! - h0[1]!) - (c1[1]! - c0[1]!));
+  }
+  return sum / (count - 1);
+}
+
+/**
+ * Tahap 6: input kanal diagnostik media.
+ *
+ * Sisi referensi memakai graf kanonik penuh. Sisi kandidat dipetakan lewat ID
+ * yang memang dirender (host/content/poster adalah `data-node` layer), bukan
+ * klaster ulang: probe kandidat tidak merekam `src`/`media` dan `lm` per-node
+ * bisa berbeda, sehingga cluster-ulang memecah satu media menjadi beberapa
+ * entri palsu. Bila kandidat tidak merender layer content (jalur legacy:
+ * host = media), host dipakai sebagai content — delta 0, bukan false positive.
+ */
+export function buildMediaChannelInput(reference: ProbeOutput, candidateElements: CompactElement[]): MediaChannelInput {
+  const refMediaGraph = buildCanonicalMediaGraph(reference.elements);
+  const genById = new Map(candidateElements.map((element) => [element.id, element]));
+  return {
+    entries: refMediaGraph.media
+      .filter((entry) => entry.lifecycle)
+      .map((entry) => {
+        const contentId = entry.content?.nodeId;
+        const posterId = entry.poster?.nodeId;
+        const genHost = genById.get(entry.hostId);
+        const genContent = contentId ? genById.get(contentId) : undefined;
+        const genPoster = posterId ? genById.get(posterId) : undefined;
+        const genContentDistinct = Boolean(genContent && contentId && contentId !== entry.hostId);
+        return {
+          hostId: entry.hostId,
+          ...(contentId ? { contentId } : {}),
+          ...(posterId ? { posterId } : {}),
+          ref: {
+            hostRect: entry.phases.readiness.ready,
+            ...(entry.content ? { contentRect: entry.content.rect } : {}),
+            ...(entry.poster ? { posterRect: entry.poster.rect } : {}),
+            motion: motionCouplingOf(reference.elements, entry.hostId, contentId),
+          },
+          gen: {
+            ...(genHost ? { hostRect: [genHost.rect[0], genHost.rect[1], genHost.rect[2], genHost.rect[3]] as [number, number, number, number] } : {}),
+            ...(genContentDistinct && genContent
+              ? { contentRect: [genContent.rect[0], genContent.rect[1], genContent.rect[2], genContent.rect[3]] as [number, number, number, number] }
+              : genHost
+                ? { contentRect: [genHost.rect[0], genHost.rect[1], genHost.rect[2], genHost.rect[3]] as [number, number, number, number] }
+                : {}),
+            ...(genPoster ? { posterRect: [genPoster.rect[0], genPoster.rect[1], genPoster.rect[2], genPoster.rect[3]] as [number, number, number, number] } : {}),
+            motion: motionCouplingOf(candidateElements, entry.hostId, genContentDistinct ? contentId : undefined),
+            contentLayerPresent: genContentDistinct,
+          },
+        };
+      }),
+  };
+}
+
 export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): EvaluationReportV3 {
   const refNodes: SpatialNode[] = [];
   const genNodes: SpatialNode[] = [];
@@ -266,7 +339,9 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
   // menempati kotak visual sama dilebur ke satu representatif; anggota yang
   // dilebur adalah internal atomik, bukan simpul yang hilang. Graf kanonik
   // membungkus koalesensi yang sama, jadi nilai droppedIds identik.
-  const { droppedIds: coalescedRefIds } = buildCanonicalMediaGraph(reference.elements);
+  const refMediaGraph = buildCanonicalMediaGraph(reference.elements);
+  const coalescedRefIds = refMediaGraph.droppedIds;
+  const mediaInput = buildMediaChannelInput(reference, candidate.elements);
 
   const classById = new Map<string, CanonicalClass>();
   const alignCoverage = { evaluated: 0, reference: 0, candidate: 0, both: 0 };
@@ -376,7 +451,15 @@ export function evaluateV3(reference: ProbeOutput, candidate: ProbeRunResult): E
   }
 
   const horizontal = buildHorizontalInput(reference, candidate, refById);
-  const report = evaluateSpatiotemporalV3({ refNodes, genNodes, refTraj, genTraj, genAllNodes, horizontal });
+  const report = evaluateSpatiotemporalV3({
+    refNodes,
+    genNodes,
+    refTraj,
+    genTraj,
+    genAllNodes,
+    horizontal,
+    media: mediaInput,
+  });
 
   // ── Audit observabilitas: mengapa setiap simpul referensi tidak teramati ──
   const audit = candidate.metadata.observability?.dataNodes;

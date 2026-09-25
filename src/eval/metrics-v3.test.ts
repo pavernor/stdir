@@ -1117,4 +1117,85 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
   console.log('  ✓ Test 26: inherited SVG/media and empty arrow-wrapper colors are excluded from text paint comparison');
 }
 
+// ── Test 27 (Tahap 6): kanal diagnostik lifecycle media ─────────────────────
+{
+  const HOST: [number, number, number, number] = [100, 200, 800, 450];
+  const LOADING: [number, number, number, number] = [111, 116, 800, 450]; // host + (11, -84)
+  const mediaCluster = (
+    hostRect: [number, number, number, number],
+    contentRect: [number, number, number, number],
+    states?: { host: CompactElement['states']; content: CompactElement['states'] },
+  ): CompactElement[] => [
+    el('q5.0.0.0', 'img', LOADING, { role: 'media', media: 1, mediaType: 'image', src: 'https://image.mux.com/ABC123/thumbnail.webp' }),
+    el('q5.0.0.0#1', 'mux-player', hostRect, {
+      role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1,
+      src: 'https://stream.mux.com/ABC123.m3u8', poster: 'https://image.mux.com/ABC123/thumbnail.webp',
+      ...(states ? { states: states.host } : {}),
+    }),
+    el('q5.0.0.0s.1.0', 'mux-video', contentRect, {
+      role: 'media', media: 1, mediaType: 'video', atomic: 1, shadow: 1,
+      src: 'https://stream.mux.com/ABC123.m3u8',
+      ...(states ? { states: states.content } : {}),
+    }),
+  ];
+  const mediaViolations = (report: ReturnType<typeof evaluateV3>): string[] =>
+    (report.media_evaluation?.violations ?? []).map((violation) => violation.type);
+
+  // A. Kandidat kanonik: host == content -> senyap, delta 0.
+  const canonical = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST)]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST)]),
+  );
+  if (mediaViolations(canonical).length > 0 || canonical.media_evaluation?.diagnostics.host_content_delta_max !== 0) {
+    throw new Error(`Test 27A Failed: canonical media must be silent, got ${JSON.stringify(mediaViolations(canonical))}`);
+  }
+
+  // B. Offset fase bocor ke layout (content bergeser 84px) -> MEDIA_HOST_MISALIGNMENT HIGH.
+  const conflated = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST)]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, [100, 284, 800, 450])]),
+  );
+  const conflatedTypes = (conflated.media_evaluation?.violations ?? []);
+  if (!conflatedTypes.some((violation) => violation.type === 'MEDIA_HOST_MISALIGNMENT' && violation.severity === 'HIGH')) {
+    throw new Error(`Test 27B Failed: 84px host-content offset must fire MEDIA_HOST_MISALIGNMENT, got ${JSON.stringify(mediaViolations(conflated))}`);
+  }
+  if (conflated.verdict === 'PASS') {
+    throw new Error('Test 27B Failed: HIGH media misalignment must block PASS');
+  }
+
+  // C. Host kandidat dipasang di geometri loading -> MEDIA_PHASE_CONFLATION.
+  const phaseShifted = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST)]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(LOADING, HOST)]),
+  );
+  if (!mediaViolations(phaseShifted).includes('MEDIA_PHASE_CONFLATION')) {
+    throw new Error(`Test 27C Failed: host at loading geometry must fire MEDIA_PHASE_CONFLATION, got ${JSON.stringify(mediaViolations(phaseShifted))}`);
+  }
+
+  // D. Motion decoupling: content bergerak lepas dari host -> MEDIA_MOTION_DECOUPLING MEDIUM.
+  const movingStates = (hostLm: [number, number][], contentLm: [number, number][]) => ({
+    host: hostLm.map((lm, index) => ({ s: index / 10, y: index * 100, v: 1 as const, lm })),
+    content: contentLm.map((lm, index) => ({ s: index / 10, y: index * 100, v: 1 as const, lm })),
+  });
+  const decoupled = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST, movingStates([[0, 0], [0, 100]], [[0, 0], [0, 100]]))]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000]), ...mediaCluster(HOST, HOST, movingStates([[0, 0], [0, 100]], [[0, 0], [0, 140]]))]),
+  );
+  if (!mediaViolations(decoupled).includes('MEDIA_MOTION_DECOUPLING')) {
+    throw new Error(`Test 27D Failed: divergent layer motion must fire MEDIA_MOTION_DECOUPLING, got ${JSON.stringify(mediaViolations(decoupled))}`);
+  }
+
+  // E. Tanpa media: kanal ada tapi kosong, tidak ada false positive.
+  const noMedia = evaluateV3(
+    refTrace([el('q0', 'html', [0, 0, 1911, 3000])]),
+    candTrace([el('q0', 'html', [0, 0, 1911, 3000])]),
+  );
+  const noMediaEntries = noMedia.media_evaluation?.diagnostics.logical_media.length ?? 0;
+  if (mediaViolations(noMedia).length > 0 || noMediaEntries !== 0) {
+    throw new Error(`Test 27E Failed: media-free sites must not produce media diagnostics, got ${JSON.stringify(mediaViolations(noMedia))}`);
+  }
+
+  console.log('  ✓ Test 27: media channel — canonical silent; 84px misalignment HIGH; phase conflation; motion decoupling; no media-free false positives');
+}
+
 console.log('[test] All metrics-v3 tests passed successfully!\n');

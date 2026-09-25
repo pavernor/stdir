@@ -535,6 +535,10 @@ export interface DiagnosticViolation {
     | 'TYPOGRAPHY_MISMATCH'
     | 'COMPOUND_MEDIA_COLLISION'
     | 'FROZEN_REVEAL_ANOMALY'
+    | 'MEDIA_HOST_MISALIGNMENT'
+    | 'MEDIA_MOTION_DECOUPLING'
+    | 'MEDIA_PHASE_CONFLATION'
+    | 'MEDIA_FALLBACK_EXPOSURE'
     | 'VIEWPORT_ANCHOR_INVERSION';
   target: string;
   expected: string | Record<string, unknown>;
@@ -568,6 +572,177 @@ export interface HorizontalChannelReport {
   }>;
 }
 
+// ── Tahap 6: kanal diagnostik lifecycle media ───────────────────────────────
+
+export type MediaBox = [number, number, number, number];
+
+/** Toleransi HCError (host↔content) dalam px pada DPR=1. */
+export const MEDIA_ALIGNMENT_TOLERANCE_PX = 3;
+/** Toleransi motion coupling rata-rata antar-state dalam px. */
+export const MEDIA_MOTION_TOLERANCE_PX = 2;
+
+/**
+ * Satu logical media dari graf kanonik kedua arm. `motion` = rata-rata
+ * |Δhost − Δcontent| antar state pada arm tersebut (null bila tak terukur).
+ */
+export interface MediaChannelEntryInput {
+  hostId: string;
+  contentId?: string;
+  posterId?: string;
+  ref: { hostRect?: MediaBox; contentRect?: MediaBox; posterRect?: MediaBox; motion: number | null };
+  gen: {
+    hostRect?: MediaBox;
+    contentRect?: MediaBox;
+    posterRect?: MediaBox;
+    motion: number | null;
+    /** Kandidat merender layer content tersendiri (bukan host=media legacy). */
+    contentLayerPresent?: boolean;
+  };
+}
+
+export interface MediaChannelInput {
+  entries: MediaChannelEntryInput[];
+}
+
+export interface MediaDiagnosticEntry {
+  hostId: string;
+  contentId?: string;
+  /** max_i |(genContent−genHost)_i − (refContent−refHost)_i| — HCError diferensial. */
+  host_content_delta_error: number;
+  /** Rata-rata |Δhost − Δcontent| kandidat antar-state. */
+  motion_coupling_error: number;
+  ref_motion_coupling: number;
+  /** Host kandidat berada di geometri fase loading referensi. */
+  phase_conflation: boolean;
+  content_missing: boolean;
+  poster_missing: boolean;
+}
+
+export interface MediaDiagnostics {
+  logical_media: MediaDiagnosticEntry[];
+  host_content_delta_max: number;
+  motion_coupling_max: number;
+  phase_conflation_count: number;
+  content_missing_count: number;
+  poster_missing_count: number;
+}
+
+function mediaRectDelta(host?: MediaBox, content?: MediaBox): MediaBox | null {
+  if (!host || !content) return null;
+  return [
+    Math.round((content[0] - host[0]) * 100) / 100,
+    Math.round((content[1] - host[1]) * 100) / 100,
+    Math.round((content[2] - host[2]) * 100) / 100,
+    Math.round((content[3] - host[3]) * 100) / 100,
+  ];
+}
+
+function mediaRectAligned(a?: MediaBox, b?: MediaBox, tolerance = MEDIA_ALIGNMENT_TOLERANCE_PX): boolean {
+  if (!a || !b) return false;
+  return [0, 1, 2, 3].every((i) => Math.abs(a[i]! - b[i]!) <= tolerance);
+}
+
+/**
+ * Kanal diagnostik lifecycle media (Tahap 6). Semua perbandingan bersifat
+ * DIFERENSIAL terhadap arm referensi: inset terukur yang sah di referensi
+ * tidak dihukum, sedangkan offset fase yang hanya muncul di sintesis menyala.
+ */
+export function evaluateMediaChannel(input: MediaChannelInput): {
+  diagnostics: MediaDiagnostics;
+  violations: DiagnosticViolation[];
+} {
+  const violations: DiagnosticViolation[] = [];
+  const entries: MediaDiagnosticEntry[] = [];
+
+  for (const entry of input.entries) {
+    // Offset host→content, bukan posisi absolut: inset yang memang terukur di
+    // referensi tidak dianggap salah.
+    const refDelta = mediaRectDelta(entry.ref.hostRect, entry.ref.contentRect);
+    const genDelta = mediaRectDelta(entry.gen.hostRect, entry.gen.contentRect);
+    const hostContentDeltaError = refDelta && genDelta
+      ? Math.max(...[0, 1, 2, 3].map((i) => Math.abs(genDelta[i]! - refDelta[i]!)))
+      : 0;
+    const refMotion = entry.ref.motion ?? 0;
+    const genMotion = entry.gen.motion ?? 0;
+    const phaseConflation = Boolean(
+      entry.ref.posterRect
+      && entry.gen.hostRect
+      && entry.ref.hostRect
+      && mediaRectAligned(entry.gen.hostRect, entry.ref.posterRect)
+      && !mediaRectAligned(entry.gen.hostRect, entry.ref.hostRect),
+    );
+    const contentMissing = Boolean(entry.contentId && !entry.gen.contentRect);
+    // Legacy (host=media) tidak dihukum: poster di sana adalah atribut host,
+    // bukan layer yang bisa dibandingkan lewat id.
+    const posterMissing = Boolean(
+      entry.ref.posterRect && entry.gen.contentLayerPresent && !entry.gen.posterRect,
+    );
+
+    entries.push({
+      hostId: entry.hostId,
+      ...(entry.contentId ? { contentId: entry.contentId } : {}),
+      host_content_delta_error: Math.round(hostContentDeltaError * 100) / 100,
+      motion_coupling_error: Math.round(genMotion * 100) / 100,
+      ref_motion_coupling: Math.round(refMotion * 100) / 100,
+      phase_conflation: phaseConflation,
+      content_missing: contentMissing,
+      poster_missing: posterMissing,
+    });
+
+    // HIGH: memblokir PASS — gejala inti yang ditemukan evidence packet.
+    if (hostContentDeltaError > MEDIA_ALIGNMENT_TOLERANCE_PX) {
+      violations.push({
+        type: 'MEDIA_HOST_MISALIGNMENT',
+        target: entry.hostId,
+        expected: `host→content delta mengikuti referensi (error ≤ ${MEDIA_ALIGNMENT_TOLERANCE_PX}px)`,
+        actual: `error ${Math.round(hostContentDeltaError * 100) / 100}px (ref ${JSON.stringify(refDelta)}, gen ${JSON.stringify(genDelta)})`,
+        diagnosis: 'Konten media tidak sejajar dengan host kanoniknya — offset fase loading bocor ke layout (F7/84px).',
+        severity: 'HIGH',
+      });
+    }
+    if (phaseConflation) {
+      violations.push({
+        type: 'MEDIA_PHASE_CONFLATION',
+        target: entry.hostId,
+        expected: 'host memakai geometri fase ready',
+        actual: 'host berada pada geometri fase loading referensi (posisi poster)',
+        diagnosis: 'Geometri loading dan ready tercampur untuk satu slot media.',
+        severity: 'MEDIUM',
+      });
+    }
+    if (entry.gen.motion !== null && genMotion > Math.max(MEDIA_MOTION_TOLERANCE_PX, refMotion + MEDIA_MOTION_TOLERANCE_PX)) {
+      violations.push({
+        type: 'MEDIA_MOTION_DECOUPLING',
+        target: entry.hostId,
+        expected: `host dan content bergerak bersama (≤ ${MEDIA_MOTION_TOLERANCE_PX}px/state di atas referensi)`,
+        actual: `motion coupling ${Math.round(genMotion * 100) / 100}px/state (ref ${Math.round(refMotion * 100) / 100})`,
+        diagnosis: 'Layer media bergerak lepas dari host kanoniknya (motion tidak host-owned).',
+        severity: 'MEDIUM',
+      });
+    }
+    if (posterMissing) {
+      violations.push({
+        type: 'MEDIA_FALLBACK_EXPOSURE',
+        target: entry.hostId,
+        expected: 'layer poster tersedia sebagai fallback loading/error',
+        actual: 'poster layer tidak dirender pada kandidat',
+        diagnosis: 'Host dapat tersingkap sebagai permukaan kosong (gray/fallback) saat media belum siap.',
+        severity: 'MEDIUM',
+      });
+    }
+  }
+
+  const diagnostics: MediaDiagnostics = {
+    logical_media: entries,
+    host_content_delta_max: entries.length ? Math.max(...entries.map((entry) => entry.host_content_delta_error)) : 0,
+    motion_coupling_max: entries.length ? Math.max(...entries.map((entry) => entry.motion_coupling_error)) : 0,
+    phase_conflation_count: entries.filter((entry) => entry.phase_conflation).length,
+    content_missing_count: entries.filter((entry) => entry.content_missing).length,
+    poster_missing_count: entries.filter((entry) => entry.poster_missing).length,
+  };
+  return { diagnostics, violations };
+}
+
 export type EvaluationVerdict =
   | 'PASS'
   | 'FAIL'
@@ -597,6 +772,11 @@ export interface EvaluationReportV3 {
     color_fidelity: number;
     typography_fidelity?: number;
     elements_evaluated: number;
+    violations: DiagnosticViolation[];
+  };
+  /** Tahap 6: kanal diagnostik lifecycle media. Violation HIGH (misalignment) memblokir PASS. */
+  media_evaluation?: {
+    diagnostics: MediaDiagnostics;
     violations: DiagnosticViolation[];
   };
   verdict: EvaluationVerdict;
@@ -876,6 +1056,8 @@ export function evaluateSpatiotemporalV3(params: {
    * hx terukur di kedua trajektori.
    */
   horizontal?: HorizontalChannelInput;
+  /** Tahap 6: data kanal media (dari graf kanonik kedua arm). */
+  media?: MediaChannelInput;
   alpha?: number;   // Weight for EPR (default 0.4)
   beta?: number;    // Weight for Appearance (default 0.2)
   lambda?: number;  // Exponential decay parameter for DTW (default 0.5)
@@ -1444,7 +1626,13 @@ export function evaluateSpatiotemporalV3(params: {
   // F1–F8 yang menjadi raison d'être evaluator v3) memblokir PASS — tanpa ini,
   // normalisasi DTW (§9g) membiarkan "skor tinggi + defek hadir" lolos,
   // mengulang mode kegagalan KVF lama.
-  const allViolations = [...topoViolations, ...kinViolations, ...appViolations];
+  const mediaEval = params.media ? evaluateMediaChannel(params.media) : null;
+  const allViolations = [
+    ...topoViolations,
+    ...kinViolations,
+    ...appViolations,
+    ...(mediaEval?.violations ?? []),
+  ];
   const hasFatal = allViolations.some((v) => v.severity === 'FATAL');
   const hasHigh = allViolations.some((v) => v.severity === 'HIGH');
   let verdict: EvaluationVerdict = fidelityScore >= 0.85 && !hasFatal && !hasHigh ? 'PASS' : 'FAIL';
@@ -1474,6 +1662,7 @@ export function evaluateSpatiotemporalV3(params: {
       elements_evaluated: evaluatedNodeIds.size,
       violations: appViolations,
     },
+    ...(mediaEval ? { media_evaluation: mediaEval } : {}),
     verdict,
   };
 }
