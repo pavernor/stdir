@@ -1064,3 +1064,19 @@ marker `data-media-poster`; (d) klaster dengan content = representatif
 (e) bridge crash pada `border-radius` multi-nilai. Batas klaim: kelas
 custom/shadow held-out belum tersedia di kohor — validitasnya masih bersandar
 COLLINS (in-domain) + fixture 03.
+
+**Tahap 7.1 selesai — rekonsiliasi bukti (2026-09-25).** Audit menemukan tiga
+cacat verifikasi 7.0 yang kini diperbaiki: (1) perbandingan collision per
+target ternormalisasi (layer sintetis `__content/__poster` → host) — collision
+palsu foodnia hilang, sisa collision adalah defek lama situs yang sama di
+kedua arm (`alsoInLegacy=true`, `newNormalizedTargets=[]`); (2) motion
+referensi terukur lewat `sourceNodeId` + **coverage per kanal** — moremedia
+5/5 PASS, foodnia 3/14 **UNMEASURED** (bukan keberhasilan); ambang 2 px dinamai
+ambang tetap; (3) `identity.json` per site/arm (commit + sha256
+reference/candidate/report/summary) + direktori eval per-arm — bug salinan
+summary (foodnia berisi moremedia) tidak bisa terulang. Coverage semantik kini
+memakai himpunan primer referensi yang sama: 435/435 dan 296/296 di kedua arm.
+Status 7.1: **12 PASS + 1 UNMEASURED, `allPass=false`** sesuai kebijakan
+(UNMEASURED ≠ sukses). Foodnia/moremedia resmi menjadi **development/regression
+set**; kanal MEDIUM tetap diagnostik sampai kalibrasi promosi per kanal
+dengan kontrol defect yang disengaja.

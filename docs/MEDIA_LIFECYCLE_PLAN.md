@@ -24,7 +24,8 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 5 | Generator host/layer | **SELESAI (2026-09-25)** — canonical vs legacy terpisah; fixture 5.1–5.3 & COLLINS 5.5 lulus (§3.5) |
 | 6 | Validasi lifecycle | **SELESAI (2026-09-25)** — `media_evaluation` diferensial; baseline menyala, kanonik senyap (§3.6) |
 | 6.1 | Generalization hardening | **SELESAI (2026-09-25)** — 6 celah audit ditutup + fixture native; syarat Tahap 7 (§3.6b) |
-| 7 | Generalisasi | **SELESAI (2026-09-25)** — kohor 177 trace, 2 situs held-out native, semua aturan penerimaan PASS (§3.7) |
+| 7 | Generalisasi | **SELESAI (2026-09-25)** — kohor 177 trace, 2 situs native dev-set; audit 7.1: 12 PASS + 1 UNMEASURED (§3.7) |
+| 7.1 | Rekonsiliasi bukti | **SELESAI (2026-09-25)** — collision per-target, motion coverage, identitas artefak, coverage semantik set referensi (§3.7) |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
 
@@ -707,6 +708,58 @@ UNMEASURED tercatat) · tidak ada collision baru.
 video. Kelas custom media/shadow held-out belum tersedia di kohor lama;
 validitas lintas-situsnya masih bersandar pada COLLINS (in-domain) + fixture
 terkontrol. Ini dicatat sebagai batas klaim, bukan disembunyikan.
+
+**AUDIT 7.1 — koreksi bukti (2026-09-25).** Audit eksternal menemukan tiga
+cacat pada verifikasi 7.0; semuanya diperbaiki dan hasil lama dikoreksi:
+
+1. **Collision dibandingkan per target ternormalisasi**, bukan hanya
+   jumlah/jenis. Detektor kini menormalkan id layer sintetis
+   (`__content`/`__poster` → host) untuk (a) melewati pasangan layer dari satu
+   logical media dan (b) membaca bukti layering referensi. Hasil: collision
+   palsu `__content` di foodnia hilang; collision yang tersisa
+   (`img#…3.2.2.2.0.0`, dua gambar @y=−1691) adalah **defek lama situs yang
+   sama di kedua arm** (`alsoInLegacy=true`). `newNormalizedTargets = []` di
+   kedua situs.
+2. **Motion referensi kini benar-benar terukur** lewat `sourceNodeId` (id
+   elemen sumber, bukan id layer sintetis). Coverage dilaporkan per kanal:
+   moremedia 5/5 (PASS, selisih 0), foodnia 3/14 → **UNMEASURED** (bukan
+   keberhasilan; sampling kandidat membatasi). Ambang 2 px dinamai jujur
+   sebagai ambang tetap — noise floor motion dari replikasi belum diestimasi.
+3. **Identitas artefak divalidasi**: setiap site/arm menyimpan
+   `identity.json` (commit, sha256 reference/candidate/report/summary, slug,
+   arm); skrip verifikasi menolak artefak yang tidak cocok. Bug salinan
+   summary (file foodnia berisi moremedia) tidak bisa terulang karena tiap arm
+   punya direktori evaluasi sendiri.
+
+**Coverage semantik** kini memakai **himpunan simpul primer referensi yang
+sama** (`canonicalClassOf`): foodnia 435/435 dan moremedia 296/296 di kedua
+arm — angka lama (1115 vs 1101) adalah jumlah data-node kandidat dan tidak
+menambah konten semantik yang direkonstruksi.
+
+**Status 7.1 (`runs/stage7/verification.json`): 12 PASS + 1 UNMEASURED;
+`allPass=false`** karena kebijakan: UNMEASURED tidak dihitung sebagai
+keberhasilan. Klaim yang sah saat ini:
+
+> Implementasi telah diuji pada COLLINS, fixture terkontrol, dan dua situs
+> native-video tambahan. Pengujian lintas situs menemukan serta memperbaiki
+> lima masalah implementasi. Validasi akhir non-regresi dan kelayakan promosi
+> diagnostik masih memerlukan rekonsiliasi artefak (selesai), diagnosis
+> collision (selesai: defek lama situs, bukan regresi), dan cakupan motion
+> referensi (selesai dilaporkan; foodnia UNMEASURED).
+
+**Dua koreksi metodologis yang mengikat:**
+
+- Foodnia & moremedia kini **development/regression set**, bukan held-out
+  final — keduanya dipakai menemukan bug. Uji akhir non-regresi harus memakai
+  situs baru yang belum dipakai memperbaiki metode; jika perbaikan diperlukan
+  di sana, situs itu berpindah menjadi data pengembangan.
+- **Kanal MEDIUM tetap diagnostik.** Promosi gate per kanal memerlukan bukti
+  tambahan: motion (gerak salah terdeteksi; sampling berbeda & gerak relatif
+  sah tidak dihukum), phase conflation (loading/ready pada scroll & waktu
+  terkontrol), fallback unavailable (poster hilang terdeteksi; poster native
+  sah diterima; marker dibedakan dari keberhasilan pemuatan) — dengan kontrol
+  benar + varian defect yang disengaja, melaporkan terdeteksi/terlewat/false
+  positive/UNMEASURED, dan ambang ditetapkan sebelum pengujian akhir.
 
 ---
 
