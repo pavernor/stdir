@@ -23,6 +23,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 4 | STDIR lifecycle fields | **SELESAI (2026-09-25)** — `mediaHost`/`mediaLifecycle`/`mediaPhases`, schema VALID, komponen byte-identik (§3.4) |
 | 5 | Generator host/layer | **SELESAI (2026-09-25)** — canonical vs legacy terpisah; fixture 5.1–5.3 & COLLINS 5.5 lulus (§3.5) |
 | 6 | Validasi lifecycle | **SELESAI (2026-09-25)** — `media_evaluation` diferensial; baseline menyala, kanonik senyap (§3.6) |
+| 6.1 | Generalization hardening | **SELESAI (2026-09-25)** — 6 celah audit ditutup + fixture native; syarat Tahap 7 (§3.6b) |
 | 7 | Generalisasi | **BISA** — kohor 103 situs (`runs/bench2`) + `run_cohort.py` tersedia |
 
 **Tiga catatan arsitektur yang wajib diingat** (detail di §3 dan §5):
@@ -588,6 +589,57 @@ perhitungan.
   delta max 0 · phaseConflation 0 · content/poster missing 0.
 - **Test:** `metrics-v3.test.ts` Test 27 A–E. **Kriteria "baseline menyala,
   perbaikan senyap" terpenuhi.**
+
+---
+
+### Tahap 6.1 — Generalization hardening
+
+Audit eksternal menemukan enam celah generalisasi sebelum Tahap 7. Semua
+ditutup (read-only terhadap data; perubahan hanya di kode/uji/fixture):
+
+1. **Native `<video>`/`<img>` kini selalu jalur host/layer.** Sebelumnya
+   `isLayeredCanonicalHost` mensyaratkan tanda `-` pada tag, sehingga host
+   native tidak pernah masuk jalur kanonik. Kini semua host ber-lifecycle
+   memakai jalur host/layer; tag yang digantikan (video/img/picture/canvas/
+   svg/iframe) memakai wrapper `<div>`, custom element mempertahankan tag
+   referensi. Fixture baru: `fixtures/media/specs/04-native-video.json`
+   (host wrapper div + layer poster/content, `content-fills-host`,
+   `content-ready`, src plain lewat atribut).
+2. **Mode evaluator eksplisit.** Probe kandidat merekam marker DOM
+   `data-media-*` (`mh/mp/mc/mf` pada `CompactElement`). Mode = `canonical`
+   bila host bertanda `mh`; `legacy` bila host ada tanpa marker; `absent` bila
+   host hilang. Konsekuensi: **canonical + content hilang =
+   `MEDIA_CONTENT_MISSING` (HIGH)**, canonical + poster hilang =
+   `MEDIA_FALLBACK_UNAVAILABLE` (MEDIUM, nomenklatur jujur — durasi/opasitas
+   eksposur belum diukur), sedangkan legacy eksplisit tidak dihukum. Host
+   hilang ditangkap kanal topologi (`MISSING_MEDIA_HOST`).
+3. **Motion coupling pada grid progress bersama.** Kedua trajektori
+   diinterpolasi ke 12 titik progress yang sama (bukan indeks state), dan
+   hasilnya `UNMEASURED` (null, bukan violation) bila rentang progress bersama
+   < 0,1. False positive "3 state vs 2 state" hilang; decoupling nyata tetap
+   menyala.
+4. **Koalesensi dibatasi slot logis.** Union hanya bila IoU ≥ 0,6 **dan**
+   relasi slot: q-path sama (morf), leluhur/keturunan (termasuk `s` shadow),
+   atau sibling komplementer poster↔video. Dua video independen/bersaudara
+   dengan overlap 100% tetap dua logical media (kontrol negatif Test 5).
+   Konsekuensi: layer media tunggal mendapat id sintetis deterministik
+   (`<hostId>__content`, `<hostId>__poster`) agar tetap bisa dirender dan
+   diperiksa.
+5. **Readiness referensi berstatus.** `media_evaluation.diagnostics` membawa
+   `reference_readiness` (`OBSERVED`/`UNOBSERVED`/`TIMEOUT`) dan
+   `gate_eligible`; bila referensi tidak teramati (COLLINS: `videos: 0`),
+   kanal media menjadi diagnostic-only dan tidak memblokir PASS.
+6. **Housekeeping:** aset `playground/public/fixtures/` (salinan runtime
+   fixture) masuk `.gitignore`.
+
+**Regresi yang dijalankan setelah hardening:** `npm test` (9 suite, Test 27
+A–H) · typecheck · `git diff --check` · fixture generator 02/03/04 PASS ·
+legacy byte-identik (`GeneratedPage ddf63f1f…`, `kinetics e277d6de…`) ·
+COLLINS kanonik **byte-identik** dengan Stage-5 (`066ee937…`) sehingga
+temuan geometri Stage-5 tetap sah · evaluasi ulang: **PASS · 0 violations ·
+mode canonical · deltaMax 0 · readiness UNOBSERVED → gate_eligible false** ·
+stage6-verification: **before menyala (HIGH+MEDIUM), after senyap, legacy
+tidak dihukum**.
 
 ---
 

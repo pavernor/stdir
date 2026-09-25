@@ -1025,3 +1025,21 @@ PHASE_CONFLATION menyala**; kandidat kanonik nyata → **senyap** (deltaMax 0,
 0 violation); arm legacy → tidak dihukum; situs tanpa media → bersih
 (Test 27E). COLLINS tetap **PASS · 0 violations**. Test baru:
 `metrics-v3.test.ts` Test 27 A–E. Berikutnya Tahap 7: generalisasi kohor.
+
+**Tahap 6.1 selesai — generalization hardening (2026-09-25).** Enam celah
+audit ditutup sebelum kohor: (1) semua host kanonik lewat jalur host/layer —
+native `<video>/<img>` memakai wrapper `<div>`, fixture baru
+`specs/04-native-video.json` PASS; (2) mode kandidat eksplisit dari marker DOM
+`data-media-*` (`mh/mp/mc`), canonical + layer hilang =
+`MEDIA_CONTENT_MISSING` (HIGH) / `MEDIA_FALLBACK_UNAVAILABLE` (MEDIUM,
+nomenklatur jujur), legacy eksplisit tidak dihukum, host hilang lewat
+`MISSING_MEDIA_HOST`; (3) motion coupling di grid progress bersama
+(interpolasi 12 titik, `UNMEASURED` bila overlap < 0,1) — false positive
+"3 vs 2 state" hilang; (4) koalesensi dibatasi slot logis (q-path/morf,
+leluhur-shadow, sibling poster↔video) — dua video overlap 100% tetap dua
+media; (5) `reference_readiness` + `gate_eligible` di diagnostik (COLLINS
+UNOBSERVED → kanal diagnostic-only); (6) aset playground di-`.gitignore`.
+Test 27 diperluas ke A–H; fixture generator 02/03/04 PASS; legacy tetap
+byte-identik; COLLINS kanonik byte-identik dengan Stage-5 (`066ee937…`) dan
+eval ulang **PASS · 0 violations · mode canonical · deltaMax 0**; stage6
+before menyala / after senyap / legacy bebas. Siap Tahap 7.
