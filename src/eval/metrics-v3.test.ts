@@ -1229,8 +1229,13 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
     mediaRef(),
     candTrace([el('q0', 'html', [0, 0, 1911, 3000]), canonicalHostOnly(), contentLayer()]),
   );
-  if (!mediaViolations(posterMissing).includes('MEDIA_FALLBACK_UNAVAILABLE')) {
+  const posterViolation = posterMissing.media_evaluation?.violations.find((v) => v.type === 'MEDIA_FALLBACK_UNAVAILABLE');
+  if (!posterViolation) {
     throw new Error(`Test 27F Failed: canonical poster layer missing must fire MEDIA_FALLBACK_UNAVAILABLE, got ${JSON.stringify(mediaViolations(posterMissing))}`);
+  }
+  // Fase D 7.2: dipromosikan HIGH → memblokir PASS (readiness referensi teramati).
+  if (posterViolation.severity !== 'HIGH' || posterMissing.verdict === 'PASS') {
+    throw new Error(`Test 27F Failed: promoted fallback channel must be HIGH and block PASS, got severity=${posterViolation.severity} verdict=${posterMissing.verdict}`);
   }
   if (mediaViolations(posterMissing).includes('MEDIA_CONTENT_MISSING')) {
     throw new Error('Test 27F Failed: present content layer must not report content missing');

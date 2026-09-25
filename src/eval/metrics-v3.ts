@@ -783,13 +783,16 @@ export function evaluateMediaChannel(input: MediaChannelInput): {
     if (posterMissing) {
       // Nomenklatur jujur (Tahap 6.1): kanal ini mengukur KETIADAAN layer
       // fallback, bukan durasi/opasitas eksposur (belum diukur).
+      // Tahap 7.2 Fase D: dipromosikan MEDIUM → HIGH setelah protokol
+      // pra-registrasi terpenuhi (dev 2/2 + held-out 2/2, FP 0, cakupan 1,
+      // determinisme) — sekarang memblokir PASS bila readiness teramati.
       violations.push({
         type: 'MEDIA_FALLBACK_UNAVAILABLE',
         target: entry.hostId,
         expected: 'layer poster tersedia sebagai fallback loading/error',
         actual: 'poster layer tidak dirender pada kandidat kanonik',
         diagnosis: 'Host dapat tersingkap sebagai permukaan kosong (gray/fallback) saat media belum siap.',
-        severity: 'MEDIUM',
+        severity: 'HIGH',
       });
     }
   }

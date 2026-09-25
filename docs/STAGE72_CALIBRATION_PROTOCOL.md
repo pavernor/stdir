@@ -162,7 +162,31 @@ untuk elemen besar/off-screen). Sesuai §4.6 kanal motion tetap diagnostik
 sampai cakupan memenuhi syarat. Keputusan ini dicatat di
 `runs/stage72/protocol-lock.json` (v1).
 
-## 7. Yang TIDAK diklaim protokol ini
+## 7. Fase C/D — hasil held-out & keputusan promosi
+
+**Held-out (lock v1):** `mux-home` (custom + shadow media; 6 custom, 23 shadow,
+readiness 5/5) dan `written-in-the-stars` (10 native video, readiness 10/10);
+identitas digest penuh divalidasi (0 masalah), determinisme dua eksekusi
+identik, `newNormalizedTargets = 0` di kedua situs (normalisasi audit
+tag-insensitive + layer→host), satu residual collision di
+written-in-the-stars diklasifikasi sebagai kelas F2 lama (svg/canvas kotak,
+ada di kedua arm, bukan regresi lifecycle). Artefak:
+`runs/stage72/heldout/{selection.json, verification.json, summary.md}`.
+
+| Kanal | held-out injeksi | deteksi | FP | cakupan | keputusan |
+|---|---|---|---|---|---|
+| `MEDIA_HOST_MISALIGNMENT` | 2 | 2 | 0 | HC 1,0 | gate dipertahankan |
+| `MEDIA_CONTENT_MISSING` | 2 | 2 | 0 | HC 1,0 | gate dipertahankan |
+| `MEDIA_PHASE_CONFLATION` | 0 (tidak berlaku) | — | 0 | — | **UNMEASURED → diagnostik** |
+| `MEDIA_MOTION_DECOUPLING` | 2 | 2 | 0 | mux 0,438 / others 0,8 | **diagnostik** (lock v1 rule, dev coverage gagal) |
+| `MEDIA_FALLBACK_UNAVAILABLE` | 2 | 2 | 0 | 1,0 | **PROMOTED** (MEDIUM → HIGH) |
+
+Promosi diformalkan sebagai lock v2 (`runs/stage72/protocol-lock.json`,
+`scripts/stage72-lock.ts`); artefak held-out dihitung di bawah lock v1 dan
+tetap sah. Perubahan severity `MEDIA_FALLBACK_UNAVAILABLE` memblokir PASS
+hanya bila readiness referensi teramati (gate_eligible).
+
+## 8. Yang TIDAK diklaim protokol ini
 
 - `MEDIA_FALLBACK_UNAVAILABLE` tidak mengukur durasi/opasitas eksposur maupun
   keberhasilan pemuatan poster (butuh sinyal probe baru: `naturalWidth`/

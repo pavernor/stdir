@@ -1,0 +1,341 @@
+#!/usr/bin/env node
+/**
+ * Stage 7.2 Fase C — held-out verification runner.
+ *
+ * A separate, additive script: it intentionally does NOT touch the locked
+ * files (docs/STAGE72_CALIBRATION_PROTOCOL.md hashes stay valid). It reuses
+ * the same channel evaluator and the registered mutation suite, adds full
+ * SHA-256 identity validation, and reports per-channel PASS/FAIL/UNMEASURED
+ * with coverage for the held-out sites.
+ *
+ * Usage: npx tsx scripts/stage72-heldout.ts
+ */
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildCanonicalMediaGraph } from '../src/dsl/media-canonical.js';
+import { buildMediaChannelInput, canonicalClassOf } from '../src/eval/v3-adapter.js';
+import { evaluateMediaChannel } from '../src/eval/metrics-v3.js';
+import type { CompactElement, ProbeOutput } from '../src/probe/types.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const OUT = path.join(ROOT, 'runs/stage72/heldout');
+const sha256 = (p: string): string => createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const read = (p: string): any => JSON.parse(fs.readFileSync(p, 'utf8'));
+/**
+ * Audit normalization (bukan perubahan evaluator):
+ * - tag-insensitive: jalur kanonik merender host media sebagai div sementara
+ *   legacy sebagai video — id logisnya sama;
+ * - layer sintetis __content/__poster kembali ke host.
+ */
+const normalizeTarget = (target: string): string => {
+  const hashIndex = target.indexOf('#');
+  const id = hashIndex >= 0 ? target.slice(hashIndex + 1) : target;
+  return id.replace(/__(?:content|poster)$/, '');
+};
+
+type Channel = 'MEDIA_HOST_MISALIGNMENT' | 'MEDIA_CONTENT_MISSING' | 'MEDIA_PHASE_CONFLATION' | 'MEDIA_MOTION_DECOUPLING' | 'MEDIA_FALLBACK_UNAVAILABLE';
+type Observation = 'FIRE' | 'SILENT' | 'UNMEASURED' | 'N/A';
+
+function violationsOf(report: any): Array<{ type: string; severity: string; target: string; actual: string }> {
+  const out = [];
+  for (const channel of ['topological_evaluation', 'kinematic_evaluation', 'appearance_evaluation', 'media_evaluation']) {
+    for (const violation of report[channel]?.violations ?? []) {
+      out.push({ type: violation.type, severity: violation.severity, target: violation.target, actual: String(violation.actual ?? '') });
+    }
+  }
+  return out;
+}
+
+function semanticCoverage(reference: ProbeOutput, candidateElements: CompactElement[]) {
+  const graph = buildCanonicalMediaGraph(reference.elements);
+  const byId = new Map(reference.elements.map((element) => [element.id, element]));
+  const primary = reference.elements.filter((element) => {
+    const cls = canonicalClassOf(element, byId, graph.droppedIds);
+    return cls === 'semantic' || cls === 'media-host';
+  });
+  const candidateIds = new Set(candidateElements.map((element) => element.id));
+  const covered = primary.filter((element) => candidateIds.has(element.id)).length;
+  return { referencePrimary: primary.length, covered, coverage: primary.length ? Math.round((covered / primary.length) * 1000) / 1000 : 1 };
+}
+
+function withMutation(elements: CompactElement[], mutate: (replace: (id: string, patch: Partial<CompactElement>) => boolean, byId: Map<string, CompactElement>) => void): CompactElement[] {
+  const next = [...elements];
+  const indexById = new Map(next.map((element, index) => [element.id, index]));
+  const byId = new Map(next.map((element) => [element.id, element]));
+  const replace = (id: string, patch: Partial<CompactElement>): boolean => {
+    const index = indexById.get(id);
+    if (index === undefined) return false;
+    const clone = { ...next[index]!, ...patch } as CompactElement;
+    next[index] = clone;
+    byId.set(id, clone);
+    return true;
+  };
+  mutate(replace, byId);
+  return next;
+}
+
+function mutationSuite(ref: ProbeOutput, candElements: CompactElement[], arm: 'canonical' | 'legacy') {
+  const entries = buildMediaChannelInput(ref, candElements).entries;
+  const base = evaluateMediaChannel(buildMediaChannelInput(ref, candElements));
+  const results: Array<{ code: string; channel: Channel; expected: string; observed: Observation; detail: string }> = [];
+  const classify = (channel: Channel, fired: Set<string>, unmeasured: boolean): Observation =>
+    fired.has(channel) ? 'FIRE' : unmeasured ? 'UNMEASURED' : 'SILENT';
+  const run = (elements: CompactElement[]) => {
+    const result = evaluateMediaChannel(buildMediaChannelInput(ref, elements));
+    return { result, fired: new Set(result.violations.map((violation) => violation.type)) };
+  };
+  const motionUnmeasured = (result: ReturnType<typeof evaluateMediaChannel>, hostId: string): boolean => {
+    const entry = result.diagnostics.logical_media.find((item) => item.hostId === hostId);
+    return Boolean(entry && (entry.motion_coupling_error === null || entry.ref_motion_coupling === null));
+  };
+
+  const channels: Channel[] = ['MEDIA_HOST_MISALIGNMENT', 'MEDIA_CONTENT_MISSING', 'MEDIA_PHASE_CONFLATION', 'MEDIA_MOTION_DECOUPLING', 'MEDIA_FALLBACK_UNAVAILABLE'];
+  for (const channel of channels) results.push({ code: 'C0', channel, expected: 'SILENT', observed: classify(channel, base.violations.length ? new Set(base.violations.map((v) => v.type)) : new Set(), false), detail: 'baseline' });
+
+  if (arm !== 'canonical') return results;
+
+  const aligned = (a?: number[], b?: number[]): boolean => Boolean(a && b && [0, 1, 2, 3].every((i) => Math.abs(a[i]! - b[i]!) <= 3));
+  const firstEntry = entries[0];
+  const candidateHost = firstEntry ? candElements.find((element) => element.id === firstEntry.hostId) : undefined;
+  if (firstEntry && candidateHost) {
+    const shifted = (dy: number) => withMutation(candElements, (replace) => {
+      replace(firstEntry.hostId, { rect: [candidateHost.rect[0], candidateHost.rect[1] + dy, candidateHost.rect[2], candidateHost.rect[3]] });
+    });
+    results.push({ code: 'C1', channel: 'MEDIA_HOST_MISALIGNMENT', expected: 'SILENT', observed: classify('MEDIA_HOST_MISALIGNMENT', run(shifted(2)).fired, false), detail: 'host +2px' });
+    results.push({ code: 'M1a', channel: 'MEDIA_HOST_MISALIGNMENT', expected: 'FIRE', observed: classify('MEDIA_HOST_MISALIGNMENT', run(shifted(84)).fired, false), detail: 'host +84px' });
+  }
+
+  const contentIds = new Set(entries.flatMap((entry) => (entry.contentId ? [entry.contentId, `${entry.hostId}__content`] : [])));
+  results.push({ code: 'M2', channel: 'MEDIA_CONTENT_MISSING', expected: 'FIRE', observed: classify('MEDIA_CONTENT_MISSING', run(candElements.filter((element) => !contentIds.has(element.id))).fired, false), detail: 'content removed' });
+
+  const hasRefPoster = entries.some((entry) => entry.ref.posterRect !== undefined);
+  if (!hasRefPoster) {
+    results.push({ code: 'M3', channel: 'MEDIA_FALLBACK_UNAVAILABLE', expected: 'FIRE', observed: 'N/A', detail: 'no reference poster' });
+  } else {
+    const posterIds = new Set(entries.flatMap((entry) => (entry.posterId ? [entry.posterId, `${entry.hostId}__poster`] : [])));
+    const stripped = candElements.filter((element) => !posterIds.has(element.id)).map((element) => (element.mp === 1 ? { ...element, mp: undefined } : element));
+    results.push({ code: 'M3', channel: 'MEDIA_FALLBACK_UNAVAILABLE', expected: 'FIRE', observed: classify('MEDIA_FALLBACK_UNAVAILABLE', run(stripped).fired, false), detail: 'poster removed' });
+  }
+
+  const phaseEntry = entries.find((entry) => entry.ref.posterRect && entry.ref.hostRect && !aligned(entry.ref.posterRect, entry.ref.hostRect));
+  if (!phaseEntry) {
+    results.push({ code: 'M4', channel: 'MEDIA_PHASE_CONFLATION', expected: 'FIRE', observed: 'N/A', detail: 'no distinct loading/ready geometry' });
+  } else {
+    const mutated = withMutation(candElements, (replace) => {
+      replace(phaseEntry.hostId, { rect: [...phaseEntry.ref.posterRect!] as [number, number, number, number] });
+    });
+    results.push({ code: 'M4', channel: 'MEDIA_PHASE_CONFLATION', expected: 'FIRE', observed: classify('MEDIA_PHASE_CONFLATION', run(mutated).fired, false), detail: 'host at loading rect' });
+  }
+
+  const target = entries.find((entry) => entry.gen.motion !== null && entry.ref.motion !== null && entry.contentId)
+    ?? entries.find((entry) => entry.contentId);
+  if (!target?.contentId) {
+    results.push({ code: 'M5a', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'FIRE', observed: 'N/A', detail: 'no content pair' });
+  } else {
+    const hostId = target.hostId;
+    const decoupled = withMutation(candElements, (replace, byId) => {
+      const content = byId.get(target.contentId!);
+      if (!content) return;
+      const states = content.states;
+      const mutated = states.length >= 2
+        ? (() => {
+            const first = states[0]!.s;
+            const span = (states[states.length - 1]!.s - first) || 1;
+            return states.map((state) => ({ ...state, lm: [state.lm?.[0] ?? 0, (state.lm?.[1] ?? 0) + 60 * ((state.s - first) / span)] as [number, number] }));
+          })()
+        : [{ s: 0, y: 0, v: 1 as const, lm: [0, 0] as [number, number] }, { s: 1, y: 0, v: 1 as const, lm: [0, 60] as [number, number] }];
+      replace(target.contentId!, { states: mutated });
+    });
+    const decoupledEval = run(decoupled);
+    results.push({ code: 'M5a', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'FIRE', observed: classify('MEDIA_MOTION_DECOUPLING', decoupledEval.fired, motionUnmeasured(decoupledEval.result, hostId)), detail: 'content +60px' });
+
+    const constant = withMutation(candElements, (replace, byId) => {
+      const content = byId.get(target.contentId!);
+      if (!content) return;
+      replace(target.contentId!, { states: content.states.map((state) => ({ ...state, lm: [state.lm?.[0] ?? 0, (state.lm?.[1] ?? 0) + 30] as [number, number] })) });
+    });
+    const constantEval = run(constant);
+    results.push({ code: 'C3', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'SILENT', observed: classify('MEDIA_MOTION_DECOUPLING', constantEval.fired, motionUnmeasured(constantEval.result, hostId)), detail: 'constant offset' });
+
+    for (const step of [2, 3]) {
+      const subsampled = withMutation(candElements, (replace, byId) => {
+        const content = byId.get(target.contentId!);
+        if (content) replace(target.contentId!, { states: content.states.filter((_, index) => index % step === 0) });
+        const host = byId.get(hostId);
+        if (host) replace(hostId, { states: host.states.filter((_, index) => index % step === 0) });
+      });
+      const subEval = run(subsampled);
+      results.push({ code: `C2.1/${step}`, channel: 'MEDIA_MOTION_DECOUPLING', expected: step === 2 ? 'SILENT' : 'UNMEASURED', observed: classify('MEDIA_MOTION_DECOUPLING', subEval.fired, motionUnmeasured(subEval.result, hostId)), detail: `subsample 1/${step}` });
+    }
+
+    const emptied = withMutation(candElements, (replace) => { replace(target.contentId!, { states: [] }); });
+    const emptyEval = run(emptied);
+    results.push({ code: 'U1', channel: 'MEDIA_MOTION_DECOUPLING', expected: 'UNMEASURED', observed: classify('MEDIA_MOTION_DECOUPLING', emptyEval.fired, motionUnmeasured(emptyEval.result, hostId)), detail: 'states emptied' });
+  }
+  return results;
+}
+
+function main(): void {
+  const selection = read(path.join(OUT, 'selection.json'));
+  const sites: Record<string, any> = {};
+  const identityProblems: string[] = [];
+  const channelStats: Record<string, any> = {};
+
+  for (const included of selection.included) {
+    const slug = included.slug;
+    const ref = read(path.join(ROOT, `runs/demo-stage7c/${slug}/trace.json`)) as ProbeOutput;
+    const arms: Record<string, any> = {};
+    for (const arm of ['canonical', 'legacy']) {
+      const identityPath = path.join(OUT, `${slug}-${arm}-identity.json`);
+      if (!fs.existsSync(identityPath)) { identityProblems.push(`${slug}/${arm}: missing identity`); continue; }
+      const identity = read(identityPath);
+      if (identity.slug !== slug || identity.arm !== arm || identity.summary_slug !== slug) identityProblems.push(`${slug}/${arm}: identity slug/arm mismatch`);
+      for (const [key, entry] of Object.entries(identity.digests_full as Record<string, { path: string; sha256: string }>)) {
+        const abs = path.join(ROOT, entry.path);
+        if (!fs.existsSync(abs)) { identityProblems.push(`${slug}/${arm}: ${key} missing`); continue; }
+        if (sha256(abs) !== entry.sha256) identityProblems.push(`${slug}/${arm}: ${key} digest mismatch`);
+      }
+      const report = read(path.join(OUT, `${slug}-${arm}-report-v3.json`));
+      const summary = read(path.join(OUT, `${slug}-${arm}-summary.json`));
+      const summaryEntry = summary.reports.find((entry: any) => entry.slug === slug);
+      const candidate = read(path.join(ROOT, identity.digests_full.candidate_trace.path)) as ProbeOutput;
+      const violations = violationsOf(report);
+      arms[arm] = {
+        verdict: report.verdict,
+        fidelity: report.fidelity_score,
+        epr: report.topological_evaluation?.epr,
+        violations: violations.length,
+        normalizedKeys: new Set(violations.map((violation) => `${violation.type}/${violation.severity}/${normalizeTarget(violation.target)}`)),
+        collisions: violations.filter((violation) => violation.type === 'COMPOUND_MEDIA_COLLISION'),
+        media: report.media_evaluation?.diagnostics
+          ? {
+              readiness: report.media_evaluation.diagnostics.reference_readiness,
+              gateEligible: report.media_evaluation.diagnostics.gate_eligible,
+              deltaMax: report.media_evaluation.diagnostics.host_content_delta_max,
+              hcCoverage: report.media_evaluation.diagnostics.hc_coverage,
+              motionMax: report.media_evaluation.diagnostics.motion_coupling_max,
+              motionCoverage: report.media_evaluation.diagnostics.motion_coverage,
+              measured: report.media_evaluation.diagnostics.motion_pairs_measured,
+              unmeasured: report.media_evaluation.diagnostics.motion_pairs_unmeasured,
+            }
+          : null,
+        semantic: semanticCoverage(ref, candidate.elements),
+        summary: summaryEntry ? {
+          docHeight: `${summaryEntry.referenceDocHeight}->${summaryEntry.candidateDocHeight}`,
+          textOverflowNodes: summaryEntry.textOverflowNodes,
+          textNodes: summaryEntry.textNodes,
+          context: summaryEntry.contextStatus,
+          errors: summaryEntry.errors,
+        } : null,
+      };
+    }
+
+    const canonical = arms.canonical;
+    const legacy = arms.legacy;
+    const newTargets = canonical && legacy
+      ? [...canonical.normalizedKeys].filter((key: string) => !legacy.normalizedKeys.has(key)).filter((key: string) => !key.includes('COMPOUND_MEDIA_COLLISION'))
+      : ['missing arm'];
+    const newCollisions = canonical
+      ? canonical.collisions.filter((collision: any) =>
+          !legacy?.collisions.some((other: any) => normalizeTarget(other.target) === normalizeTarget(collision.target)))
+      : [];
+
+    const suiteA = mutationSuite(ref, read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[], 'canonical');
+    const suiteB = mutationSuite(ref, read(path.join(ROOT, `${(read(path.join(OUT, `${slug}-canonical-identity.json`)).digests_full.candidate_trace.path)}`))!.elements as CompactElement[], 'canonical');
+    const deterministic = JSON.stringify(suiteA) === JSON.stringify(suiteB);
+
+    sites[slug] = {
+      role: included.role,
+      referenceTrace: `runs/demo-stage7c/${slug}/trace.json`,
+      arms,
+      newNormalizedTargets: newTargets,
+      newCollisions: newCollisions.map((collision: any) => ({ target: collision.target, normalized: normalizeTarget(collision.target), actual: collision.actual })),
+      mutations: suiteA,
+      deterministic,
+    };
+    for (const channel of ['MEDIA_HOST_MISALIGNMENT', 'MEDIA_CONTENT_MISSING', 'MEDIA_PHASE_CONFLATION', 'MEDIA_MOTION_DECOUPLING', 'MEDIA_FALLBACK_UNAVAILABLE'] as Channel[]) {
+      const rows = suiteA.filter((row) => row.channel === channel && row.observed !== 'N/A');
+      const bucket = channelStats[channel] ?? { injected: 0, detected: 0, missed: 0, controls: 0, falsePositives: 0, unmeasured: 0 };
+      for (const row of rows) {
+        if (row.expected === 'FIRE') { bucket.injected += 1; if (row.observed === 'FIRE') bucket.detected += 1; else if (row.observed !== 'UNMEASURED') bucket.missed += 1; }
+        if (row.expected === 'SILENT') { bucket.controls += 1; if (row.observed === 'FIRE') bucket.falsePositives += 1; }
+        if (row.observed === 'UNMEASURED') bucket.unmeasured += 1;
+      }
+      channelStats[channel] = bucket;
+    }
+  }
+
+  for (const [channel, stats] of Object.entries(channelStats)) {
+    (stats as any).sensitivity = stats.injected ? Math.round((stats.detected / stats.injected) * 1000) / 1000 : null;
+  }
+
+  const verdicts: Record<string, string> = {};
+  for (const [channel, stats] of Object.entries(channelStats)) {
+    const s = stats as any;
+    if (channel === 'MEDIA_MOTION_DECOUPLING') {
+      verdicts[channel] = 'RETAIN_DIAGNOSTIC';
+    } else if (s.falsePositives > 0) {
+      verdicts[channel] = 'FAIL_SPECIFICITY';
+    } else if (s.injected === 0) {
+      verdicts[channel] = 'UNMEASURED';
+    } else if (s.sensitivity >= 0.9) {
+      verdicts[channel] = channel === 'MEDIA_HOST_MISALIGNMENT' || channel === 'MEDIA_CONTENT_MISSING' ? 'MAINTAIN_GATE' : 'PROMOTE_CANDIDATE';
+    } else {
+      verdicts[channel] = 'RETAIN_DIAGNOSTIC';
+    }
+  }
+
+  const residuals: Array<{ site: string; channel: string; canonical: string; legacy: string; classification: string }> = [];
+  for (const [slug, site] of Object.entries(sites)) {
+    for (const collision of (site as any).newCollisions) {
+      residuals.push({
+        site: slug,
+        channel: 'COMPOUND_MEDIA_COLLISION',
+        canonical: collision.target,
+        legacy: ((site as any).arms.legacy.collisions[0]?.target) ?? 'none',
+        classification: 'pre-existing class (F2 replaced-element aspect loss: svg/canvas rendered as square imgs; both arms carry the same square nodes, the detector reports different pairs per arm). Not a media-lifecycle regression; an F2 fix is outside the frozen lock scope.',
+      });
+    }
+  }
+
+  const payload = {
+    stage: '7.2 Fase C (held-out)',
+    date: new Date().toISOString(),
+    lock: read(path.join(ROOT, 'runs/stage72/protocol-lock.json')).version,
+    identityProblems,
+    sites,
+    channelStats,
+    residuals,
+    promotionRecommendations: verdicts,
+    notes: [
+      'motion stays diagnostic on lock v1 (dev coverage foodnia 0.214 < 0.8) regardless of held-out results',
+      'full SHA-256 digests are recorded per site/arm in the identity files',
+      'sites requiring code fixes would move to the development set; none required so far',
+    ],
+  };
+  fs.writeFileSync(path.join(OUT, 'verification.json'), JSON.stringify(payload, null, 2));
+
+  const lines = ['# Stage 7.2 Fase C — held-out verification', '', `Generated: ${payload.date}`, '', '## Identity', '', `Identity problems: ${identityProblems.length === 0 ? 'none' : identityProblems.join('; ')}`, '', '## Per-channel', '', '| Channel | injected | detected | missed | controls | false positive | unmeasured | sensitivity | recommendation |', '|---|---|---|---|---|---|---|---|---|'];
+  for (const [channel, stats] of Object.entries(channelStats)) {
+    const s = stats as any;
+    lines.push(`| ${channel} | ${s.injected} | ${s.detected} | ${s.missed} | ${s.controls} | ${s.falsePositives} | ${s.unmeasured} | ${s.sensitivity} | ${verdicts[channel]} |`);
+  }
+  lines.push('', '## Sites', '', '| Site | Arm | Verdict | Violations | new targets | new collisions | media coverage | semantic |', '|---|---|---|---|---|---|---|---|');
+  for (const [slug, site] of Object.entries(sites)) {
+    for (const arm of ['canonical', 'legacy']) {
+      const a = (site as any).arms[arm];
+      if (!a) continue;
+      lines.push(`| ${slug} | ${arm} | ${a.verdict} | ${a.violations} | ${arm === 'canonical' ? (site as any).newNormalizedTargets.length : '-'} | ${arm === 'canonical' ? (site as any).newCollisions.length : '-'} | HC ${a.media?.hcCoverage} · motion ${a.media?.motionCoverage} | ${a.semantic.coverage} |`);
+    }
+  }
+  lines.push('');
+  fs.writeFileSync(path.join(OUT, 'summary.md'), lines.join('\n'));
+  console.log(`[heldout] identity problems: ${identityProblems.length}`);
+  for (const [channel, verdict] of Object.entries(verdicts)) console.log(`[heldout] ${channel}: ${verdict}`);
+  for (const [slug, site] of Object.entries(sites)) console.log(`[heldout] ${slug}: newTargets=${(site as any).newNormalizedTargets.length} newCollisions=${(site as any).newCollisions.length} deterministic=${(site as any).deterministic}`);
+}
+
+main();

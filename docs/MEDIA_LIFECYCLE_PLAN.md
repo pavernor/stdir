@@ -794,6 +794,39 @@ dev-phase: protokol naik versi dan kalibrasi diulang sebelum held-out.
 per satu. Draft metode/arsitektur/protokol eksperimen paper boleh berjalan
 paralel; bagian hasil menunggu Fase C.
 
+**FASE C SELESAI — held-out (2026-09-25).** Seleksi berbasis bukti struktur
+sebelum evaluasi (`runs/stage72/heldout/selection.json`): **mux-home**
+(6 custom element, 23 shadow media, readiness 5/5) memenuhi syarat
+custom+shadow; **written-in-the-stars** (10 native video, readiness 10/10)
+sebagai native kedua; kontrol timeout/imej dicatat (mimosa, emotion-agency,
+format); kandidat tipis dieksklusi dengan alasan (numa, 14islands, disko).
+
+**Hasil (lock v1; identitas digest penuh, 0 masalah; determinisme ✓):**
+
+| Situs | Verdict | Violations (kan ↔ leg) | docH | Semantic | Media |
+|---|---|---|---|---|---|
+| mux-home | FAIL↔FAIL (defek lama) | 161 ↔ 161 | 6807→6807 | 0,986 ↔ 0,986 | HC 1,0 · motion 0,438 |
+| written-in-the-stars | FAIL↔FAIL (defek lama) | 755 ↔ 755 | 8044→8044 | 1,0 ↔ 1,0 | HC 1,0 · motion 0,8 |
+
+`newNormalizedTargets = 0` di kedua situs (normalisasi audit tag-insensitive
+`div#`↔`video#` + layer→host; drift yang sama di kedua arm). Satu residual
+collision di written-in-the-stars diklasifikasi **kelas F2 lama** (svg/canvas
+dirender kotak; node yang sama ada di kedua arm; bukan regresi lifecycle).
+
+**Keputusan promosi per kanal (Fase D, lock v2):**
+- `MEDIA_HOST_MISALIGNMENT`, `MEDIA_CONTENT_MISSING` — gate dipertahankan
+  (dev 3/3 + held-out 2/2, FP 0).
+- `MEDIA_FALLBACK_UNAVAILABLE` — **PROMOTED MEDIUM → HIGH** (dev 2/2, held-out
+  2/2, FP 0/2, cakupan 1,0, determinisme).
+- `MEDIA_PHASE_CONFLATION` — **UNMEASURED** di held-out (tidak ada geometri
+  loading≠ready) → tetap diagnostik.
+- `MEDIA_MOTION_DECOUPLING` — tetap diagnostik (aturan lock v1: cakupan dev
+  foodnia 0,214 < 0,8; konsisten meski mux-home 0,438).
+
+Lock v2: `runs/stage72/protocol-lock.json`. Draft metode/arsitektur/protokol
+eksperimen paper boleh ditulis sekarang; bagian hasil mengacu pada tabel di
+atas setelah finalisasi.
+
 ---
 
 ## 4. Rekonsiliasi varian ablasi A–F dengan P0 yang sudah ada

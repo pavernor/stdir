@@ -1099,3 +1099,17 @@ diagnostik). Dua temuan harness diperbaiki sebelum keputusan: mutasi rect harus
 memakai koordinat kandidat, dan M4 hanya berlaku bila loading ≠ ready. Lock v1
 tersimpan; Fase C (situs baru: ≥1 custom media + ≥1 shadow DOM, bukan situs
 dev) menunggu keputusan freeze.
+
+**Tahap 7.2 Fase C+D selesai — held-out & promosi (2026-09-25).** Seleksi
+berbasis bukti struktur sebelum evaluasi: **mux-home** (6 custom, 23 shadow
+media, readiness 5/5) + **written-in-the-stars** (10 native, readiness 10/10);
+kontrol timeout/imej dicatat, kandidat tipis dieksklusi beralasan. Identitas
+digest penuh (SHA-256 64 hex) divalidasi — 0 masalah; determinisme dua
+eksekusi identik; `newNormalizedTargets=0` keduanya setelah normalisasi audit
+tag-insensitive; satu residual collision diklasifikasi kelas F2 lama (bukan
+regresi lifecycle). Rekomendasi → kejutan kecil: **`MEDIA_FALLBACK_UNAVAILABLE`
+dipromosikan MEDIUM → HIGH** (dev 2/2 + held-out 2/2, FP 0, cakupan 1,0);
+`MEDIA_PHASE_CONFLATION` **UNMEASURED** di held-out (tidak ada geometri
+loading≠ready) → tetap diagnostik; `MEDIA_MOTION_DECOUPLING` tetap diagnostik
+(aturan lock v1). Lock v2 terbit. Artefak:
+`runs/stage72/heldout/{selection,verification,summary}.md|json`.

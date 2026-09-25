@@ -39,6 +39,8 @@ function main(): void {
   const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
   const calibrationPath = path.join(ROOT, 'runs/stage72/calibration.json');
   const calibration = fs.existsSync(calibrationPath) ? JSON.parse(fs.readFileSync(calibrationPath, 'utf8')) : null;
+  const heldOutPath = path.join(ROOT, 'runs/stage72/heldout/verification.json');
+  const heldOut = fs.existsSync(heldOutPath) ? JSON.parse(fs.readFileSync(heldOutPath, 'utf8')) : null;
   const lock = {
     version,
     stage: '7.2',
@@ -46,6 +48,21 @@ function main(): void {
     commit,
     protocol: 'docs/STAGE72_CALIBRATION_PROTOCOL.md',
     hashes: Object.fromEntries(HASHED.map((p) => [p, short(path.join(ROOT, p))])),
+    promotionDecisions: {
+      MEDIA_HOST_MISALIGNMENT: 'gate (unchanged; dev 3/3 + held-out 2/2, FP 0)',
+      MEDIA_CONTENT_MISSING: 'gate (unchanged; dev 3/3 + held-out 2/2, FP 0)',
+      MEDIA_PHASE_CONFLATION: 'diagnostic (held-out UNMEASURED: no distinct loading/ready geometry in held-out sites)',
+      MEDIA_MOTION_DECOUPLING: 'diagnostic (dev-set coverage foodnia 0.214 < 0.8; retained per protocol §4.6)',
+      MEDIA_FALLBACK_UNAVAILABLE: 'PROMOTED to gate (dev 2/2, held-out 2/2, FP 0/2, coverage 1.0, deterministic; severity MEDIUM -> HIGH)',
+    },
+    heldOut: heldOut
+      ? {
+          verification: 'runs/stage72/heldout/verification.json',
+          sites: Object.keys(heldOut.sites),
+          identityProblems: heldOut.identityProblems.length,
+          recommendations: heldOut.promotionRecommendations,
+        }
+      : null,
     thresholds: {
       hcerror_px: MEDIA_ALIGNMENT_TOLERANCE_PX,
       motion_px_per_grid_step: MEDIA_MOTION_TOLERANCE_PX,
