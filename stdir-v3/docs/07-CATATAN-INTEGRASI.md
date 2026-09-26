@@ -1201,3 +1201,20 @@ mengamati perilaku pinned (p=1) → evaluator cabang-2 (synthesis pinned apa
 yang reference scroll). Arah gerak sesuai: reference viewport span ~965px,
 kandidat terkunci 0. Bukti: `runs/vai-track/audit.json|md`. Berikutnya Fase B:
 fixture browser flow-vs-fixed (bukan TrajectorySample sintetis).
+
+**Viewport-anchor Fase B selesai — fixture end-to-end pra-fix (2026-09-26).**
+`fixtures/vai/{r,c-flow,c-fixed}.html` + `scripts/vai-fixture-b.ts` (dual
+harness: record sensor v3 untuk bukti compiler, probe Playwright untuk
+pasangan evaluator; data-node kandidat = q-path reference seperti produksi).
+Pola pra-fix terkunci persis seperti prediksi: pair1={hdr (artefak), pinned
+(genuine)}, pair3=+{flow, flowCopy}, compiler pinned_offset TIDAK fixed.
+Temuan terbesar turn ini: **overshoot scroll sensor** (~965px moremedia-r,
+~985px fixture — tepat ~satu viewport; pos.y melampaui max-scroll dengan rect
+beku) menggerakkan SEMUA 48 refSpan anchor — kedua arm sepakat pada rentang
+valid (48/48 stabil). Klaim salah-klasifikasi q0.1.1.0 DICABUT (header-nya
+benar-benar fixed). Satu kasus genuine: q0.1.26 (transform konstan -430px,
+guard over-broad) — dan tak ada cabang detector yang meliputnya (perlu cabang
+baru atau acceptance berbasis span terpangkas). Prasyarat Fase D ditulis ulang:
+overshoot-clamp dulu, lalu constant-transform allowance + cabang detector.
+Infra: `--skip-pilot` berpacu dengan injeksi pada halaman lokal cepat (0/3);
+server mandiri + pilot penuh 4/4.
