@@ -27,6 +27,7 @@ runs/bench2/*/assets/models/
 !/runs/stage7/
 !/runs/stage72/
 !/runs/f2-track/
+!/runs/vai-track/
 !/runs/eval-v2/
 !/runs/eval-direct/
 !/runs/eval-generic/
