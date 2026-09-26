@@ -1189,3 +1189,15 @@ hanya mencatat hash generator baru + scope F2).
 Milestone F2 dinyatakan tertutup pada data dev: aspek diperbaiki +
 terbukti tidak menambah collision. Collision beku held-out tetap menunggu
 track posisi/drift.
+
+**Viewport-anchor Fase A selesai (2026-09-26) — hipotesis fixed-inference terkonfirmasi di audit.**
+`scripts/vai-audit.py` (read-only, dev saja): moremedia-r 48/48 target anchor
+berada dalam subtree yang diklasifikasikan fixed oleh `isFixedElement`
+(q0.1.13 sendiri 35; 47 dalam subtree + 1 root q0.1.26 yang anak-anaknya fixed
+roots), dan 48/48 memiliki candidate p=1 tanpa reference p. foodnia 2/2 pola
+sama; COLLINS 0 anchor (non-regression bersih). Rantai kausal yang konsisten:
+inferensi fixed salah → `position:fixed` teremisikan → probe kandidat
+mengamati perilaku pinned (p=1) → evaluator cabang-2 (synthesis pinned apa
+yang reference scroll). Arah gerak sesuai: reference viewport span ~965px,
+kandidat terkunci 0. Bukti: `runs/vai-track/audit.json|md`. Berikutnya Fase B:
+fixture browser flow-vs-fixed (bukan TrajectorySample sintetis).
