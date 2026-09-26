@@ -222,6 +222,41 @@ async function checkF2Aspect(page) {
   const ratio = (box) => (box && box.h > 0 ? box.w / box.h : null);
   const wideRatio = ratio(boxes.wide);
   const rowRatio = ratio(boxes.row);
+  // F2 no-new-collision: tidak ada pasangan box media/img yang bertumpuk
+  // >=0.85 (ambang MEDIA_COLLISION_OVERLAP evaluator). Kedua img fixture di
+  // posisi berbeda (top 216 vs 300) sehingga tidak boleh bertabrakan —
+  // kontrol bahwa perbaikan aspek tidak menciptakan tabrakan baru.
+  const mediaBoxes = await page.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('img, video, [data-media-host], [data-media-content]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width >= 8 && r.height >= 8) {
+        out.push({
+          id: el.getAttribute('data-node') || el.tagName.toLowerCase(),
+          box: [Math.round(r.x * 100) / 100, Math.round(r.y * 100) / 100, Math.round(r.width * 100) / 100, Math.round(r.height * 100) / 100],
+        });
+      }
+    }
+    return out;
+  });
+  const overlapMin = (a, b) => {
+    const x = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
+    const y = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+    const smallest = Math.min(a[2] * a[3], b[2] * b[3]);
+    return smallest > 0 ? (x * y) / smallest : 0;
+  };
+  let maxOverlap = 0;
+  let maxPair = null;
+  for (let i = 0; i < mediaBoxes.length; i += 1) {
+    for (let j = i + 1; j < mediaBoxes.length; j += 1) {
+      const overlap = overlapMin(mediaBoxes[i].box, mediaBoxes[j].box);
+      if (overlap > maxOverlap) {
+        maxOverlap = overlap;
+        maxPair = `${mediaBoxes[i].id}+${mediaBoxes[j].id}`;
+      }
+    }
+  }
+  maxOverlap = Math.round(maxOverlap * 1000) / 1000;
   const checks = [
     check('wide-renders', boxes.wide !== null, `box=${JSON.stringify(boxes.wide)}`),
     // Reference 325.81x28 (aspect 11.64): rendered height must stay ~28px,
@@ -235,6 +270,7 @@ async function checkF2Aspect(page) {
       boxes.row !== null && Math.abs(boxes.row.w - 994) <= 3 && Math.abs(boxes.row.h - 112) <= 4,
       `box=${JSON.stringify(boxes.row)} expected≈[994,112]`),
     check('row-ratio', rowRatio !== null && Math.abs(rowRatio - 994 / 112) <= 0.5, `ratio=${rowRatio}`),
+    check('no-new-collision', maxOverlap < 0.85, `maxOverlap=${maxOverlap} pair=${maxPair} boxes=${mediaBoxes.length}`),
   ];
   return { fixture: '05-f2-aspect', checks };
 }
