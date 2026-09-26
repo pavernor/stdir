@@ -28,6 +28,10 @@ runs/bench2/*/assets/models/
 !/runs/stage72/
 !/runs/f2-track/
 !/runs/vai-track/
+# fixture sensor recordings: keep bridged trace + meta, drop raw/profile/log
+runs/vai-track/record-*/profile/
+runs/vai-track/record-*/trace-v3.jsonl
+runs/vai-track/record-*/chrome-stderr.log
 !/runs/eval-v2/
 !/runs/eval-direct/
 !/runs/eval-generic/

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VAI Fase B — reference (flow + fixed + carried)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f8f8f7; color: #140700; font-family: system-ui, sans-serif; }
+  #hdr { position: fixed; top: 0; left: 0; right: 0; height: 64px; background: #140700; color: #f8f8f7; z-index: 30; }
+  #hdr span { display: block; padding: 20px 24px; font-size: 16px; }
+  .spacer { height: 1200px; }
+  #flow { background: #e8e4de; min-height: 1200px; padding: 32px; }
+  #flow p { font-size: 16px; max-width: 640px; }
+  #carrier { background: #dcd6cc; min-height: 800px; padding: 32px; will-change: transform; }
+  #carried { font-size: 16px; max-width: 640px; }
+  .tail { height: 1200px; }
+</style>
+</head>
+<body>
+  <header id="hdr"><span>fixture header (genuinely fixed)</span><span id="pinned-offset" style="display:inline-block;transform:translateX(-100px);margin-left:24px;">pinned offset</span></header>
+  <div class="spacer"></div>
+  <section id="flow">
+    <h2>Flow section (never fixed)</h2>
+    <p id="flow-copy">Static editorial copy in normal document flow. It scrolls with the document and must never be classified as viewport-fixed.</p>
+  </section>
+  <div id="carrier">
+    <p id="carried">Static child carried by a scroll-translated ancestor (mimics hide-on-scroll nav). No own transform; must never be classified as viewport-fixed.</p>
+  </div>
+  <div class="tail"></div>
+  <script>
+    // Deterministic scroll-linked ancestor motion (no network, no rAF loop):
+    // translates the carrier proportionally to scrollY, like a parallax /
+    // hide-on-scroll container. The child itself never gets a transform.
+    var carrier = document.getElementById('carrier');
+    function onScroll() { carrier.style.transform = 'translateY(' + Math.round(window.scrollY * -0.7) + 'px)'; }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  </script>
+</body>
+</html>
