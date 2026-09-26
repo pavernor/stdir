@@ -1,0 +1,37 @@
+{
+  "$comment": "Fixture 05 — F2 aspect preservation (dev/regression data, NOT held-out). Mirrors the frozen wits pair geometry (325.81x28 wordmark rendered from a 1x1 placeholder src): the generator must emit aspect-ratio so the rendered box keeps reference proportions instead of collapsing to a square.",
+  "version": "2.0",
+  "metadata": { "layoutMode": "measured", "totalScrollHeight": 900, "viewport": [1440, 900], "generatedBy": "fixture" },
+  "theme": {
+    "colors": { "ground": "rgb(248, 248, 247)", "ink": "rgb(20, 7, 0)", "accent": "rgb(20, 7, 0)" },
+    "typography": { "displayFamily": "Inter", "bodyFamily": "Inter", "typeScale": [16, 24] },
+    "scaleRange": 1
+  },
+  "root": {
+    "id": "root",
+    "tag": "main",
+    "kind": "container",
+    "role": "section",
+    "children": [
+      {
+        "id": "q5.0",
+        "tag": "img",
+        "kind": "leaf",
+        "role": "media",
+        "layout": { "position": "absolute", "inset": "top-[216px] left-[100px]" },
+        "sizing": { "width": "325.81px", "minHeight": "28px" },
+        "children": []
+      },
+      {
+        "id": "q5.1",
+        "tag": "img",
+        "kind": "leaf",
+        "role": "media",
+        "layout": { "position": "absolute", "inset": "top-[300px] left-[100px]" },
+        "sizing": { "width": "994px", "minHeight": "112px" },
+        "children": []
+      }
+    ]
+  },
+  "kinetics": []
+}

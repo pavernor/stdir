@@ -1166,3 +1166,18 @@ PROMOTE_CANDIDATE dev. M5a collins baru SILENT (2/3) — situs bergeser
 (308→305 elemen). Lock v5 juga membekukan dua perbaikan harness: verifier
 held-out membaca referensi dari identity, dan kalibrasi merekam readiness per
 sumber.
+
+**Tahap 7.5 (2026-09-26) — F2 aspect fix, collision consequence jujur.**
+Counterfactual pair-level membuktikan perubahan aspek saja membiarkan overlap
+di 1,0 pada kedua pasangan beku ⇒ aspek bukan penyebab tunggal; koinsidensi
+posisi adalah pemicu yang diperlukan. Perbaikan minimal di generator
+(`react-generator.ts`, void branch): `<img>` placeholder-src (data-URI 1×1)
+kini memancarkan `aspect-ratio: W / H` dari sizing terukur, hanya bila rasio
+jelas bukan persegi (ambang 0,02); ikon dan foto src-asli tak tersentuh.
+Bukti: Test 19 (unit) + fixture `05-f2-aspect` PASS di browser sungguhan —
+325.8×28 (rasio 11,64) dan 994×112 (rasio 8,88), bukan kotak. Blast radius
+COLLINS: 5 placeholder non-persegi (termasuk wordmark 93×15) diperbaiki, 0
+kontaminasi ikon, 9/9 suite hijau. Konsekuensi jujur: kedua collision beku
+tetap ada sampai track posisi/drift (sesuai counterfactual B: 0,829/0,0 —
+perlu posisi benar). Evaluator media, ambang, dan aturan tak berubah (lock v8
+hanya mencatat hash generator baru + scope F2).

@@ -26,6 +26,7 @@ const SPECS = [
   { name: '02-poster-video', spec: 'fixtures/media/specs/02-poster-video.json', port: 4291 },
   { name: '03-shadow-media-element', spec: 'fixtures/media/specs/03-shadow-media-element.json', port: 4292 },
   { name: '04-native-video', spec: 'fixtures/media/specs/04-native-video.json', port: 4293 },
+  { name: '05-f2-aspect', spec: 'fixtures/media/specs/05-f2-aspect.json', port: 4294 },
 ];
 const OUT_DIR = path.join(ROOT, 'runs/fixtures-generator');
 const ASSETS = ['test-video.webm', 'poster.png'];
@@ -206,6 +207,38 @@ async function checkNativeVideo(page) {
   return { fixture: '04-native-video', checks };
 }
 
+async function checkF2Aspect(page) {
+  await page.goto('http://localhost:4294/', { waitUntil: 'load' });
+  await page.waitForTimeout(600);
+  const boxes = await page.evaluate(() => {
+    const read = (id) => {
+      const el = document.querySelector(`[data-node="${id}"]`);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { w: Math.round(r.width * 100) / 100, h: Math.round(r.height * 100) / 100 };
+    };
+    return { wide: read('q5.0'), row: read('q5.1') };
+  });
+  const ratio = (box) => (box && box.h > 0 ? box.w / box.h : null);
+  const wideRatio = ratio(boxes.wide);
+  const rowRatio = ratio(boxes.row);
+  const checks = [
+    check('wide-renders', boxes.wide !== null, `box=${JSON.stringify(boxes.wide)}`),
+    // Reference 325.81x28 (aspect 11.64): rendered height must stay ~28px,
+    // not collapse to a 326x326 square.
+    check('wide-aspect-preserved',
+      boxes.wide !== null && Math.abs(boxes.wide.w - 325.81) <= 3 && Math.abs(boxes.wide.h - 28) <= 3,
+      `box=${JSON.stringify(boxes.wide)} expected≈[325.81,28]`),
+    check('wide-ratio', wideRatio !== null && Math.abs(wideRatio - 325.81 / 28) <= 0.5, `ratio=${wideRatio}`),
+    // Reference 994x112 (aspect 8.88): same contract on the second geometry.
+    check('row-aspect-preserved',
+      boxes.row !== null && Math.abs(boxes.row.w - 994) <= 3 && Math.abs(boxes.row.h - 112) <= 4,
+      `box=${JSON.stringify(boxes.row)} expected≈[994,112]`),
+    check('row-ratio', rowRatio !== null && Math.abs(rowRatio - 994 / 112) <= 0.5, `ratio=${rowRatio}`),
+  ];
+  return { fixture: '05-f2-aspect', checks };
+}
+
 async function main() {
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -233,7 +266,9 @@ async function main() {
           ? await checkFixture02(page)
           : fixture.name === '03-shadow-media-element'
             ? await checkFixture03(browser)
-            : await checkNativeVideo(page);
+            : fixture.name === '04-native-video'
+              ? await checkNativeVideo(page)
+              : await checkF2Aspect(page);
         result.allPass = result.checks.every((entry) => entry.pass);
         results.push(result);
         fs.writeFileSync(path.join(OUT_DIR, `${fixture.name}.json`), JSON.stringify(result, null, 2));

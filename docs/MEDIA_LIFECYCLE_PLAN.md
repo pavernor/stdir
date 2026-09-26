@@ -24,6 +24,7 @@ sesungguhnya adalah **media lifecycle-aware reconstruction** sebagai model umum.
 | 5 | Generator host/layer | **SELESAI (2026-09-25)** — canonical vs legacy terpisah; fixture 5.1–5.3 & COLLINS 5.5 lulus (§3.5) |
 | 6 | Validasi lifecycle | **SELESAI (2026-09-25)** — `media_evaluation` diferensial; baseline menyala, kanonik senyap (§3.6) |
 | 6.1 | Generalization hardening | **SELESAI (2026-09-25)** — 6 celah audit ditutup + fixture native; syarat Tahap 7 (§3.6b) |
+| 7.5 | F2 aspect fix | **SELESAI (2026-09-26)** — counterfactual: aspek bukan penyebab; aspect-ratio untuk placeholder img; fixture 05 PASS browser; lock v8 (§3.7e) |
 | 7 | Generalisasi | **SELESAI (2026-09-25)** — kohor 177 trace, 2 situs native dev-set; audit 7.1: 12 PASS + 1 UNMEASURED (§3.7) |
 | 7.1 | Rekonsiliasi bukti | **SELESAI (2026-09-25)** — collision per-target, motion coverage, identitas artefak, coverage semantik set referensi (§3.7) |
 | 7.2 | Kalibrasi promosi kanal | **KERANGKA + DEV SELESAI (2026-09-25)** — protokol pra-registrasi, mutation runner, kalibrasi 5 kanal, lock v1; motion `BLOCKED_UNMEASURED` (§3.7b) |

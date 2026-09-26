@@ -316,6 +316,28 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       inlineStyle.push('backgroundPosition: "center"');
       inlineStyle.push('backgroundRepeat: "no-repeat"');
     }
+    // F2 track: placeholder-src <img> (replaced element tanpa intrinsic ratio
+    // asli — fallback data-URI 1×1) harus mempertahankan rasio aspek terukur,
+    // kalau tidak browser merendernya 1:1 (kotak persegi) dan menghancurkan
+    // proporsi referensi (mis. wordmark 325.81×28 menjadi 326×326). Hanya
+    // untuk placeholder (src asli membawa ratio-nya sendiri) dan hanya bila
+    // rasionya jelas bukan persegi (ambang 0.02 menghindari noise pembulatan
+    // pada ikon).
+    if (tag === 'img' && !node.visual?.src) {
+      const px = (value?: string): number | null => {
+        const match = /^([\d.]+)px$/.exec(value ?? '');
+        const parsed = match ? Number.parseFloat(match[1]!) : NaN;
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+      };
+      const measuredWidth = px(node.sizing?.width);
+      const measuredHeight = px(node.sizing?.minHeight);
+      if (measuredWidth !== null && measuredHeight !== null) {
+        const ratio = measuredWidth / measuredHeight;
+        if (Math.abs(ratio - 1) > 0.02) {
+          inlineStyle.push(`aspectRatio: '${measuredWidth} / ${measuredHeight}'`);
+        }
+      }
+    }
     const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>

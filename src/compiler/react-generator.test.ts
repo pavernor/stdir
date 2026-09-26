@@ -715,4 +715,56 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 18: canonical native video uses a wrapper div host and a native poster attribute');
 }
 
+// -------------------------------------------------------------
+// Test 19 (F2 track): placeholder-src <img> keeps the measured aspect ratio
+// -------------------------------------------------------------
+{
+  const wide: STDIRNode = {
+    id: 'q0.1.3.4.0',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    layout: { position: 'absolute', inset: 'top-[216px] left-[1936px]' },
+    sizing: { width: '325.81px', minHeight: '28px' },
+    children: [],
+  };
+  const square: STDIRNode = {
+    id: 'q0.0.0',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '12.8px', minHeight: '12.8px' },
+    children: [],
+  };
+  const photo: STDIRNode = {
+    id: 'q0.0.1',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    visual: { src: 'https://cdn.example.com/photo.jpg' },
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    sizing: { width: '800px', minHeight: '450px' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#000000', accent: '#3b82f6' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 24] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [wide, square, photo] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  const wideLine = source.split('\n').find((line) => line.includes('data-node="q0.1.3.4.0"')) ?? '';
+  assert.ok(wideLine.includes(`aspectRatio: '325.81 / 28'`), 'wide placeholder img must carry the measured aspect ratio');
+  const squareLine = source.split('\n').find((line) => line.includes('data-node="q0.0.0"')) ?? '';
+  assert.ok(!squareLine.includes('aspectRatio'), 'near-square icons must not gain aspect-ratio noise');
+  const photoLine = source.split('\n').find((line) => line.includes('data-node="q0.0.1"')) ?? '';
+  assert.ok(!photoLine.includes('aspectRatio'), 'imgs with a real src keep their intrinsic ratio untouched');
+  console.log('  ✓ Test 19: placeholder img preserves measured aspect ratio; icons and real photos untouched');
+}
+
 console.log('[test] All react-generator tests passed successfully!');
