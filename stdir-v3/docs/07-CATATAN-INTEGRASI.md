@@ -1181,3 +1181,11 @@ kontaminasi ikon, 9/9 suite hijau. Konsekuensi jujur: kedua collision beku
 tetap ada sampai track posisi/drift (sesuai counterfactual B: 0,829/0,0 —
 perlu posisi benar). Evaluator media, ambang, dan aturan tak berubah (lock v8
 hanya mencatat hash generator baru + scope F2).
+
+**F2 milestone check (2026-09-26) — no-new-collision pada data dev.**
+`checkF2Aspect` diperluas dengan assertion pasangan box media/img
+(ambang 0,85 cermin evaluator): maxOverlap=0 pada 2 box fixture. Fixture
+05 tetap PASS 6/6; 02–04 PASS; lock v8 utuh (skrip fixture tak di-lock).
+Milestone F2 dinyatakan tertutup pada data dev: aspek diperbaiki +
+terbukti tidak menambah collision. Collision beku held-out tetap menunggu
+track posisi/drift.
