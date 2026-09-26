@@ -1129,6 +1129,19 @@ penuh + probe/sensor/bridge/runner/package-lock + versi runtime + guard
 monotonis. Ditunda: readiness per-media (butuh re-record), situs held-out
 tambahan, kanal report-quality (viewport anchor/drift/appearance/F2).
 
+**Tahap 7.5 (2026-09-26) — track F2 terpisah dimulai; provenance v7 direkonsiliasi.**
+(a) Counterfactual pair-level (`scripts/f2-counterfactual.py`, tanpa menyentuh
+pipeline): memulihkan aspek referensi tanpa mengubah posisi membiarkan overlap
+di 1,0 pada kedua pasangan (wits + mux-home) ⇒ perubahan aspek **bukan penyebab
+terbukti** collision ini; pemicu yang diperlukan adalah koinsidensi posisi
+(kedua node dirender pada kotak identik). Aspect loss tetap dicatat sebagai
+defek yang co-occurring dan independen salah. Bukti beku sebagai dev/regression
+(`runs/f2-track/dev-evidence.json`), bukan held-out. (b) Provenance: pointer
+commit lock v7 dimutakhirkan ke tree yang memuat berkas terkunci
+(`2b83be8`; 17 hash cocok; diff berkas-terkunci ke `8a63c51` kosong), dan
+`verification.json` di-refresh tanpa perubahan kode (lock: 6→7, hasil identik:
+0 target/collision baru, identitas bersih). Aturan/ambang/evaluator tak berubah.
+
 **Tahap 7.4 selesai — readiness per media (2026-09-25).** Sensor ekstensi +
 probe kandidat merekam `vr` (readyState video), `vn` (networkState), `ic`
 (img complete); bridge meneruskan lewat whitelist serializer. Evaluator
