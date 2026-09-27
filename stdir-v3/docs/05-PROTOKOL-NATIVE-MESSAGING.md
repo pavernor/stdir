@@ -50,7 +50,7 @@ host NM menjembatani stdio ⇄ socket. Arah dari sudut pandang pengirim.
 | `REGISTER` | 02-scroller → SW/conductor | `{url}` — kunci tab kerja sebelum `BEGIN_EXTRACTION` tiba (SW) |
 | `PILOT_STATUS` / `PILOT_DONE` / `PILOT_ERROR` | pilot → conductor | status fase anti-bot |
 | `BEGIN_EXTRACTION` | conductor → ekstensi | `{step:25, pumpMs:16, nodeCap, maxFrames}` |
-| `SCAN` | ekstensi → conductor | `{docHeight, docWidth, hScrollers, viewport{screenX,screenY,innerW,innerH}}` |
+| `SCAN` | ekstensi → conductor | `{docHeight, docWidth, clientHeight, maxScroll, hScrollers, viewport{screenX,screenY,innerW,innerH}}` — `maxScroll` = docHeight − clientHeight (P4) |
 | `FRAME` / `HFRAME` (+`_PART`) | ekstensi → conductor | frame sensor (docs/04 §3) |
 | `DONE` | ekstensi → conductor | `{url, frames}` |
 | `ERROR` | semua → conductor | `{where, message}` |

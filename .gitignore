@@ -32,6 +32,7 @@ runs/bench2/*/assets/models/
 runs/vai-track/record-*/profile/
 runs/vai-track/record-*/trace-v3.jsonl
 runs/vai-track/record-*/chrome-stderr.log
+runs/vai-track/record-*/.Xauthority
 !/runs/eval-v2/
 !/runs/eval-direct/
 !/runs/eval-generic/

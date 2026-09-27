@@ -11,17 +11,24 @@
 #   5. src/compiler     : -> src/generated/<slug>-stage74{,-legacy}
 #   6. src/eval/run.ts  : EVAL_ARM=canonical|legacy -> runs/eval-stage74/<slug>-<arm>/...
 #
-# Pemakaian: bash scripts/stage74-dev-rerecord.sh [slug ...]
+# Pemakaian: [STAGE=stage74] [CONFIG=stdir-v3/config/cft.yaml] bash scripts/stage74-dev-rerecord.sh [slug ...]
 # Default slug: wearecollins moremedia-r foodnia
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-STAGE=stage74
+# STAGE dari lingkungan: re-record pasca-fix sensor (viewport-anchor Fase C)
+# ditulis ke stage terpisah agar baseline stage74 tetap utuh untuk pembanding.
+STAGE=${STAGE:-stage74}
+# Trace full-range (foodnia P4: 2370 frame, 216 MB) melampaui heap default
+# node 2 GB pada src/dsl/run.ts → OOM. Naikkan heap untuk rantai node.
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=8192}"
 SITE_DIR="runs/site-$STAGE"
 DEMO_DIR="runs/demo-$STAGE"
 EVAL_DIR="runs/eval-$STAGE"
 LOG_DIR="$SITE_DIR/logs"
 PY=stdir-v3/.venv/bin/python
+# CONFIG dari lingkungan: mis. cft-partial-967.yaml untuk rekaman parsial eksplisit.
+CONFIG=${CONFIG:-stdir-v3/config/cft.yaml}
 mkdir -p "$LOG_DIR"
 
 url_for() {
@@ -45,7 +52,7 @@ record() {
   # Chrome for Testing (Playwright chromium) masih mendukungnya.
   # venv stdir-v3/.venv: dependensi pilot (pyautogui et al., requirements.txt).
   "$PY" stdir-v3/pipeline/run_site.py --url "$url" --slug "$slug" \
-    --config stdir-v3/config/cft.yaml \
+    --config "$CONFIG" \
     --out "$SITE_DIR/$slug" >"$LOG_DIR/$slug-record.log" 2>&1
   local rc=$?
   if ! python3 - "$SITE_DIR/$slug/meta.json" <<'EOF'

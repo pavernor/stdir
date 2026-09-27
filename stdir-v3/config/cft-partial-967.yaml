@@ -1,0 +1,8 @@
+# Varian cft.yaml untuk rekaman PARSIAL yang disengaja (viewport-anchor Fase C):
+# foodnia full-range (2370 frame, spec 420 MB / 4,4 juta pivot) melampaui
+# kapasitas compiler/renderer kandidat saat ini (Target crashed). Batas 967
+# frame = cakupan yang sama dengan baseline stage74 (24150 px ≈ 41%), agar
+# perbandingan anchor tetap apple-to-apple; metadata bridge menandai
+# scrollComplete=false + scrollCoverage.
+chrome_bin: /home/alvn/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome
+max_frames: 967

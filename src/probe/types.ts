@@ -241,6 +241,27 @@ export interface TraceMetadata {
   environment?: EvaluationEnvironment;
   /** Deklarasi kanal yang benar-benar diamati (P1/P3). */
   observability?: TraceObservability;
+  /**
+   * P4 (viewport-anchor Fase C) — rentang gulir vertikal yang valid.
+   * `maxScroll` = docHeight − tinggi viewport gulir; `scrollTailSamples` =
+   * jumlah state dengan y > maxScroll (ekor pra-clamp: rect beku, viewportY
+   * palsu); `scrollClamped` = sensor sudah mencatat scrollY aktual (pos.y ≤
+   * maxScroll dijamin). Trace lama tidak di-clamp diam-diam — ekornya ditandai.
+   */
+  maxScroll?: number;
+  maxObservedY?: number;
+  scrollTailSamples?: number;
+  scrollClamped?: boolean;
+  /** Frame dengan scrollY aktual < diminta (transien situs, mis. reset preloader); dikeluarkan dari states secara eksplisit. */
+  scrollLagSamples?: number;
+  scrollLagExcluded?: boolean;
+  /** Bound saat SCAN; `scrollBounds` = bound per frame (sejajar scrollSteps) untuk trace P4. */
+  maxScrollAtScan?: number | null;
+  scrollBounds?: number[];
+  /** Sweep mencapai bound (false = PARSIAL, mis. run timeout) dan fraksi cakupannya. */
+  scrollComplete?: boolean;
+  scrollCoverage?: number;
+  recordStatus?: string | null;
 }
 
 export interface ProbeOutput {

@@ -30,8 +30,9 @@ KVF 1.000 palsu).
 
 ## 3. Kriteria lulus v3 (dari sudut pandang sensor)
 
-1. Di situs yang dulu diblokir: `SCAN` + ≥90% frame penuh `docHeight/25`
-   berhasil terekam.
+1. Di situs yang dulu diblokir: `SCAN` + ≥90% frame penuh `maxScroll/25 + 1`
+   berhasil terekam (P4: sweep berhenti di maxScroll = docHeight − clientHeight;
+   sebelum P4 nilainya `docHeight/25`, termasuk ekor ter-clamp).
 2. Di situs COLLINS: keempat atribut vital ada di trace pada elemen yang
    benar (verifikasi manual vs DevTools).
 3. `dropped_frames = 0` pada 5 situs kohor pertama; timeout pilot < 5%.

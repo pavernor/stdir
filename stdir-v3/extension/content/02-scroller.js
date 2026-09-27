@@ -1,4 +1,5 @@
 // Fase 3b — driver ekstraksi: scrolling presisi matematis 25px (docs/03).
+// P4: sweep vertikal berhenti di maxScroll dan mencatat scrollY aktual (docs/04 §3).
 // PyAutoGUI TIDAK boleh menggulir; semua gulir = window.scrollTo instant.
 // Urutan per frame (docs/04 §1): scrollTo → settle → pump(jam virtual) → snapshot.
 (() => {
@@ -31,20 +32,56 @@
     }
   }
 
+  // P4 (viewport-anchor Fase C): batas gulir vertikal = scrollHeight −
+  // clientHeight, BUKAN scrollHeight. Di atas batas itu browser meng-clamp
+  // scrollY; frame yang tetap direkam membawa rect beku sementara `pos.y`
+  // lama (nilai yang DIMINTA) terus naik ~satu viewport — evaluator lalu
+  // menghitung viewportY = docY − pos.y yang bergeser palsu (48/48 anchor
+  // moremedia-r berasal dari ekor ini; runs/vai-track/audit.json §overshoot).
+  // Kini: `pos.y` = window.scrollY AKTUAL, `pos.requested` = nilai diminta,
+  // `pos.maxScroll` = batas saat frame diambil (dihitung ulang tiap frame agar
+  // dokumen yang tumbuh saat digulir tetap terjangkau; tinggi awal tetap
+  // menjadi batas keras seperti sebelumnya).
+  function maxScrollOf(docEl) {
+    return Math.max(0, docEl.scrollHeight - docEl.clientHeight);
+  }
+
   async function scrubV(cfg) {
     const docEl = document.scrollingElement || document.documentElement;
-    const docH = docEl.scrollHeight;
+    const docH0 = docEl.scrollHeight;
     const step = cfg.step || 25;
     let fid = 0;
-    for (let y = 0; y <= docH; y += step) {
-      window.scrollTo({ top: y, behavior: 'instant' }); // dilarang 'smooth'
-      await sleep(cfg.settleMs ?? 60);                  // listener scroll bekerja
-      T.pump(cfg.pumpMs ?? 16);                         // 1 tick deterministik (cermin → MAIN)
-      await sleep(10);                                  // layout & style settle
+    let stuck = 0;          // frame beruntun scrollY tak bergerak di bawah permintaan
+    let prevActual = -1;
+    for (let y = 0; y <= docH0; y += step) {
+      const maxScroll = maxScrollOf(docEl);
+      const requested = Math.min(y, maxScroll);
+      window.scrollTo({ top: requested, behavior: 'instant' }); // dilarang 'smooth'
+      await sleep(cfg.settleMs ?? 60);                          // listener scroll bekerja
+      T.pump(cfg.pumpMs ?? 16);                                 // 1 tick deterministik (cermin → MAIN)
+      await sleep(10);                                          // layout & style settle
+      const actual = window.scrollY;                            // ter-clamp oleh browser
+      const pos = { y: actual, requested, maxScroll };
+      if (actual > maxScroll + 0.5) {
+        // Invarian actualY ≤ maxScroll dilanggar (mis. clientHeight ≠ tinggi
+        // viewport gulir) — catat, jangan diam; bridge menolak trace ini.
+        pos.invariantViolation = true;
+        console.warn(`[stdir] scrollY ${actual} > maxScroll ${maxScroll} pada fid ${fid}`);
+      }
+      // scrollY di bawah permintaan: transien situs (reset ke 0 oleh preloader/
+      // transisi — foodnia frame 24: requested 600, actual 0) ATAU scroller yang
+      // benar-benar macet (overflow hidden). Frame tetap dicatat apa adanya
+      // (pos.y aktual, ditandai `lag`); sweep hanya berhenti bila macet ≥3 frame.
+      const lagging = actual < requested - 0.5;
+      if (lagging) pos.lag = Math.round(requested - actual);
+      stuck = lagging && Math.abs(actual - prevActual) < 0.5 ? stuck + 1 : 0;
+      prevActual = actual;
       const snap = S.snapshot(cfg.nodeCap || 2500);
-      emitFrame(fid, 'FRAME', { y }, snap.nodes, snap.truncated, snap.total);
+      emitFrame(fid, 'FRAME', pos, snap.nodes, snap.truncated, snap.total);
       fid++;
       if (cfg.maxFrames && fid >= cfg.maxFrames) break;
+      // Batas tercapai (frame terakhir tepat di maxScroll) atau scroller macet.
+      if (requested >= maxScroll || stuck >= 3) break;
     }
     return fid;
   }
@@ -115,6 +152,8 @@
       url: location.href,
       docHeight: docEl.scrollHeight,
       docWidth: docEl.scrollWidth,
+      clientHeight: docEl.clientHeight,
+      maxScroll: maxScrollOf(docEl),   // P4: batas gulir vertikal (docHeight − clientHeight)
       hScrollers: hs.length,
       viewport: S.viewport(),
       env: { ...S.environment(), ...protocol },

@@ -62,9 +62,13 @@ Plus perbaikan lanjutan dari F7/F8:
 ## 3. Format `trace-v3.jsonl`
 
 ```jsonc
-// FRAME — posisi vertikal
-{"type":"FRAME","fid":12,"pos":{"y":300},"tv":812.5,"parts":1,
- "viewport":{...},"nodes":[ /* compactEl */ ]}
+// FRAME — posisi vertikal. P4: `y` = window.scrollY AKTUAL (ter-clamp
+// browser), `requested` = nilai yang diminta, `maxScroll` = scrollHeight −
+// clientHeight saat frame diambil; sweep berhenti tepat di maxScroll.
+// Trace pra-P4 hanya memuat `y` = nilai diminta dan berlanjut sampai
+// docHeight dengan rect beku (ekor tidak valid untuk kanal viewport).
+{"type":"FRAME","fid":12,"pos":{"y":300,"requested":300,"maxScroll":3540},
+ "tv":812.5,"parts":1,"viewport":{...},"nodes":[ /* compactEl */ ]}
 
 // FRAME_PART — kelanjutan nodes bila >CHUNK (400), fid+seq menyatukan
 {"type":"FRAME_PART","fid":12,"seq":1,"nodes":[...]}
@@ -83,6 +87,16 @@ doc?, media?, shadow?, x?}` — koordinat `r` sudah doc-space (`top + scrollY`).
 diubah. Pemetaan:
 
 - frame kontigu `pos.y` → `states[]` scrub (`s`, `y`, `v`, `o`, `t`, `lm`);
+  `s` = y/docHeight (fraksi dokumen; compiler mengoreksi ke rentang gulir
+  via `scrollScale`), `y` = scrollY aktual. Metadata memuat `maxScroll`,
+  `maxObservedY`, `scrollTailSamples`, `scrollClamped`; trace pra-P4 yang
+  berekor (y > maxScroll) ditandai, tidak dipangkas; trace P4 yang
+  melanggar y ≤ maxScroll ditolak. Kontrak bound: `pos.maxScroll` per frame
+  (dokumen bisa tumbuh saat digulir) — invarian divalidasi per frame,
+  `maxScroll` metadata = bound terbesar, `scrollBounds` per frame; frame
+  diurutkan per `fid` (emisi), frame `lag` (reset transien) dikeluarkan dari
+  states secara eksplisit (`scrollLagSamples`); `scrollComplete`/
+  `scrollCoverage` menandai trace parsial (run timeout);
 - identitas node: `q` (path DFS dari sensor) → `id` stabil, `p` (parent),
   `d` (depth) — penyelarasan antar-frame tak lagi heuristik;
 - `s.transform` → `ax`: dekomposisi sumbu (translate/scale/rotate/skew,

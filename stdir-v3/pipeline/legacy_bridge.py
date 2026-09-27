@@ -502,7 +502,10 @@ def load_frames(path: str):
                 v.append(rec)
             elif rec.get("type") == "HFRAME":
                 h.append(rec)
-    v.sort(key=lambda r: r.get("pos", {}).get("y", 0))
+    # Urutan EMISI (fid), bukan pos.y: frame `lag` (scrollY reset transien ke 0
+    # di tengah sweep) tidak boleh dipindah ke awal — itu merusak urutan temporal
+    # scrollSteps/trajektori (foodnia fid 141–142 → [0, 0, 0, 25, …]).
+    v.sort(key=lambda r: r.get("fid", 0))
     return v, h
 
 
@@ -540,6 +543,58 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
     viewport = scan.get("viewport") or v[0].get("viewport") or {}
     inner_h = float(viewport.get("innerH") or 900)
     doc_h = float(scan.get("docHeight") or v[-1].get("pos", {}).get("y", 1) or 1)
+
+    # P4 (viewport-anchor Fase C): kontrak rentang gulir.
+    #  - Sensor P4 menulis `pos.maxScroll` PER FRAME (dihitung ulang: dokumen
+    #    bisa tumbuh/menyusut saat digulir — foodnia 59106…59363). Invarian
+    #    divalidasi per frame terhadap bound frame itu sendiri (bukan SCAN
+    #    tunggal): pos.y ≤ pos.maxScroll. `maxScroll` metadata = bound terbesar
+    #    yang pernah berlaku (tak ada frame valid yang melampauinya);
+    #    `scrollBounds` menyimpan bound per frame sejajar `scrollSteps`.
+    #  - Trace pra-P4 (tanpa `requested`): bound = docHeight − innerH (fallback,
+    #    meleset ≤ tinggi scrollbar); ekor y > bound dihitung dan DITANDAI,
+    #    tidak dipangkas.
+    #  - Frame `lag` (scrollY < diminta: reset transien situs) bukan sampel
+    #    scroll-driven: dikeluarkan dari states[] secara EKSPLISIT (dihitung di
+    #    `scrollLagSamples`, tetap ada di trace-v3.jsonl mentah).
+    #  - `scrollComplete`/`scrollCoverage`: sweep mencapai bound atau tidak
+    #    (run timeout = PARSIAL; ekor 0 pada trace parsial hanya membuktikan
+    #    bagian yang teramati).
+    step_px = float(scan.get("step") or (meta.get("config") or {}).get("scroll_step") or 25)
+    fallback_bound = max(0.0, doc_h - inner_h)
+    scroll_clamped = all("requested" in (f.get("pos") or {}) for f in v)
+
+    def bound_of(frame: dict) -> float:
+        b = (frame.get("pos") or {}).get("maxScroll")
+        return float(b) if b is not None else fallback_bound
+
+    def y_of(frame: dict) -> float:
+        return float((frame.get("pos") or {}).get("y", 0))
+
+    tail_frames = [f for f in v if y_of(f) > bound_of(f) + 0.5]
+    invariant_flags = [f for f in v if (f.get("pos") or {}).get("invariantViolation")]
+    lag_frames = [f for f in v if (f.get("pos") or {}).get("lag")]
+    if scroll_clamped and (tail_frames or invariant_flags):
+        raise SystemExit(
+            f"invarian sensor dilanggar: {len(tail_frames)} frame y > maxScroll frame-nya "
+            f"({len(invariant_flags)} ditandai sensor) — trace ditolak, periksa scroller")
+    if tail_frames:
+        print(f"[bridge] PERINGATAN: sensor pra-clamp — {len(tail_frames)}/{len(v)} frame "
+              f"melampaui bound {fallback_bound:g}; ekor ditandai scrollTailSamples, tidak dipangkas",
+              file=sys.stderr)
+    if lag_frames:
+        print(f"[bridge] {len(lag_frames)} frame lag (scrollY < diminta, reset transien situs) "
+              f"dikeluarkan dari states[] — dicatat scrollLagSamples", file=sys.stderr)
+        v = [f for f in v if not (f.get("pos") or {}).get("lag")]
+    scroll_bounds = [bound_of(f) for f in v]
+    max_scroll = max(scroll_bounds) if scroll_bounds else fallback_bound
+    max_observed_y = max(y_of(f) for f in v)
+    last_pos = v[-1].get("pos") or {}
+    if scroll_clamped:
+        scroll_complete = float(last_pos.get("requested", -1)) >= bound_of(v[-1]) - 0.5
+    else:
+        scroll_complete = max_observed_y >= fallback_bound - step_px
+    scroll_coverage = round(min(1.0, max_observed_y / max_scroll), 4) if max_scroll > 0 else 1.0
 
     manifest_dirs = [
         os.path.join(os.path.dirname(trace_path), "assets"),
@@ -1044,7 +1099,19 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
         "title": (scan.get("url") or "").rstrip("/").rsplit("/", 1)[-1],
         "viewport": [round(float(viewport.get("innerW") or 1440), 1), round(inner_h, 1)],
         "totalScrollHeight": round(doc_h, 1),
+        # P4: kontrak rentang gulir (lihat komentar di atas).
+        "maxScroll": round(max_scroll, 1),
+        "maxScrollAtScan": scan.get("maxScroll"),
+        "maxObservedY": round(max_observed_y, 1),
+        "scrollTailSamples": len(tail_frames),
+        "scrollClamped": scroll_clamped,
+        "scrollLagSamples": len(lag_frames),
+        "scrollLagExcluded": bool(lag_frames),
+        "scrollComplete": scroll_complete,
+        "scrollCoverage": scroll_coverage,
+        "recordStatus": meta.get("status"),
         "scrollSteps": [f.get("pos", {}).get("y", 0) for f in v],
+        **({"scrollBounds": [round(b, 1) for b in scroll_bounds]} if scroll_clamped else {}),
         "denseScanCount": len(v),
         "keyframeCoverage": 1.0,
         "sampledAt": (

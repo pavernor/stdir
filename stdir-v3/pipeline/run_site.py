@@ -259,6 +259,13 @@ def main() -> int:
         print("[stdir] handoff → ekstensi (BEGIN_EXTRACTION)")
         conductor.begin_extraction(cfg)
 
+        # SCAN datang SETELAH protokol font/media ekstensi (≤ ~18 s): jangan
+        # hitung estimasi dari scan=None (doc_h 0 → est 99 s → foodnia timeout
+        # pada 887/2424 frame, trace parsial). Tunggu SCAN dulu.
+        scan_deadline = time.time() + 60
+        while (conductor.scan is None and not conductor.finished.is_set()
+               and not conductor.failed and time.time() < scan_deadline):
+            time.sleep(0.2)
         doc_h = (conductor.scan or {}).get("docHeight", 0)
         est = (doc_h / cfg.scroll_step + 20) * (cfg.frame_s * 2 + 0.15) + 60
         if conductor.finished.wait(timeout=est):
