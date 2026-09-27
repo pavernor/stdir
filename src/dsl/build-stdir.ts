@@ -285,21 +285,18 @@ export interface BuildSTDIROptions {
    */
   layoutMode?: 'flow' | 'measured';
   /**
-   * Viewport-anchor Fase D — arm counterfactual OPT-IN (default = perilaku saat
-   * ini; tidak ada yang berubah tanpa opsi eksplisit; lock v8 tak tersentuh).
-   * - fixedGuard 'allow-constant-transform': elemen dengan transform KONSTAN
-   *   (string `t` identik di semua state) boleh menjadi fixed root (kasus
-   *   q0.1.26 moremedia-r: translateX(-430px) + lm slope 1,0). Default
-   *   'strict' menolak setiap t/ax.
-   * - fixedSubtree 'root-only': keturunan sebuah fixed root TIDAK menjadi fixed
-   *   root sendiri (tetap absolute terukur di dalam root). Default
-   *   'per-element' menjadikan setiap keturunan ber-lm slope 1 fixed root
-   *   dengan inset relatif-parent → position:fixed bersarang menumpuk di
-   *   containing block (q0.1.13: 34/35 simpul bergeser, cucu jatuh ke (0,0)).
-   * - measuredInset 'pre-transform': inset terukur dikurangi translasi matriks
-   *   awal elemen sendiri bila `visual.transform` diemisikan (rect sensor sudah
-   *   pasca-transform → transform konstan terpasang dua kali: q0.1.26 −430 px).
-   *   Default 'post-transform' = perilaku saat ini.
+   * Viewport-anchor Fase D — dipromosikan ke DEFAULT (lock v10, held-out
+   * vai-hold memenuhi §4: sensitivitas 100% subtree pinned, 0 FP baru,
+   * determinisme identik, fidelity/EPR naik di mux-home + written-in-the-stars).
+   * - fixedGuard 'strict' (default, TAK dipromosikan): menolak setiap t/ax.
+   *   'allow-constant-transform' tetap opt-in — held-out menunjukkan churn
+   *   klasifikasi (+174 fixed) tanpa manfaat geometri.
+   * - fixedSubtree 'root-only' (DEFAULT): keturunan sebuah fixed root TIDAK
+   *   menjadi fixed root sendiri (tetap absolute terukur di dalam root).
+   *   'per-element' = perilaku lama (opt-out eksplisit).
+   * - measuredInset 'pre-transform' (DEFAULT): inset terukur dikurangi translasi
+   *   matriks awal elemen sendiri bila `visual.transform` diemisikan.
+   *   'post-transform' = perilaku lama (opt-out eksplisit).
    */
   fixedGuard?: 'strict' | 'allow-constant-transform';
   fixedSubtree?: 'per-element' | 'root-only';
@@ -836,7 +833,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // BATAS: hanya aktif bila state pertama adalah s === 0 (sama dengan cabang
     // depth-1 di bawah); trace bridge v3 selalu memulai di y=0, trace tanpa
     // state awal tidak dikoreksi (dicatat di runs/vai-track/notes.md).
-    const m0 = options.measuredInset === 'pre-transform' && el.states[0]?.s === 0
+    // Promosi lock v10: pre-transform adalah DEFAULT (opt-out eksplisit
+    // 'post-transform' mengembalikan perilaku lama).
+    const m0 = (options.measuredInset ?? 'pre-transform') === 'pre-transform' && el.states[0]?.s === 0
       ? parseMatrix2D(el.states[0]?.t ?? null)
       : null;
     const dx = Math.round(rect[0] - parentRect[0] - (m0?.e ?? 0));
@@ -934,7 +933,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     return dlm / dy > 0.5 && dlm > el.rect[3] * 2;
   };
   const fixedRootIds = new Set(elements.filter(isFixedElement).map((el) => el.id));
-  if (options.fixedSubtree === 'root-only') {
+  // Promosi lock v10: root-only adalah DEFAULT (opt-out eksplisit
+  // 'per-element' mengembalikan fixed bersarang per-elemen).
+  if ((options.fixedSubtree ?? 'root-only') === 'root-only') {
     // Fase D arm: hanya root terluar yang fixed; keturunannya tetap absolute
     // terukur di dalam root (lm track-nya sudah dibuang via fixedSubtreeIds).
     for (const id of [...fixedRootIds]) {

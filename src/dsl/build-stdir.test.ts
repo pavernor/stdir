@@ -278,9 +278,12 @@ function walk(node: STDIRNode): STDIRNode[] {
 }
 
 
-// ── Test 5: opsi opt-in viewport-anchor Fase D (default TIDAK berubah) ──────
+// ── Test 5: viewport-anchor Fase D — M1+M2 PROMOSI default (lock v10) ─────
 // Subtree pinned: root ber-transform KONSTAN (pola q0.1.26) di bawah body,
-// child + cucu statis (lm slope 1,0). Lihat BuildSTDIROptions.
+// child + cucu statis (lm slope 1,0). Held-out vai-hold (mux-home +
+// written-in-the-stars) memenuhi §4 → root-only + pre-transform menjadi
+// default; guard strict TIDAK dipromosikan; per-element/post-transform hanya
+// via opt-out eksplisit.
 {
   const pinnedStates = (withTransform: boolean) => Array.from({ length: 60 }, (_, i) => {
     const y = i * 25;
@@ -296,23 +299,32 @@ function walk(node: STDIRNode): STDIRNode[] {
   const trace = makeTrace([body, root, child, grandchild]);
   const byId = (spec: STDIRSpec) => new Map(walk(spec.root).map((node) => [node.id, node]));
 
-  // Default = perilaku saat ini: root ditolak guard (t/ax), child & cucu masing-
-  // masing menjadi fixed root (per-element) dengan inset relatif-parent;
-  // inset root pasca-transform + visual.transform (terpasang dua kali).
+  // Default (M1+M2): root ditolak guard strict (t/ax) → absolute dengan inset
+  // pre-transform (rect − translasi awal); child = root fixed terluar; cucu
+  // absolute di dalam child (root-only, tidak menumpuk di containing block).
   const current = byId(buildSTDIR(trace).spec);
-  assert.equal(current.get('q0.1.5')?.layout?.position, 'absolute', 'default: root ber-transform konstan bukan fixed');
-  assert.equal(current.get('q0.1.5')?.layout?.inset, 'left-[100px] top-[200px]', 'default: inset root = rect pasca-transform');
-  assert.equal(current.get('q0.1.5')?.visual?.transform, 'translate3d(50px, 0px, 0px)', 'default: transform konstan diemisikan');
-  assert.equal(current.get('q0.1.5.0')?.layout?.position, 'fixed', 'default: child menjadi fixed root sendiri');
-  assert.equal(current.get('q0.1.5.0.0')?.layout?.position, 'fixed', 'default: cucu menjadi fixed root sendiri');
-  assert.equal(current.get('q0.1.5.0.0')?.layout?.inset, 'left-[0px] top-[0px]', 'default: inset cucu relatif-parent (menumpuk di containing block)');
-  assert.deepEqual(buildSTDIR(trace, { fixedGuard: 'strict', fixedSubtree: 'per-element', measuredInset: 'post-transform' }).spec.root, buildSTDIR(trace).spec.root, 'opsi default eksplisit == tanpa opsi');
+  assert.equal(current.get('q0.1.5')?.layout?.position, 'absolute', 'default: root ber-transform konstan bukan fixed (guard strict)');
+  assert.equal(current.get('q0.1.5')?.layout?.inset, 'left-[50px] top-[200px]', 'default: inset root = rect − translasi awal (pre-transform)');
+  assert.equal(current.get('q0.1.5')?.visual?.transform, 'translate3d(50px, 0px, 0px)', 'default: transform konstan diemisikan (sekali)');
+  assert.equal(current.get('q0.1.5.0')?.layout?.position, 'fixed', 'default: child = root fixed terluar');
+  assert.equal(current.get('q0.1.5.0.0')?.layout?.position, 'absolute', 'default: cucu absolute di dalam root (root-only)');
+  assert.equal(current.get('q0.1.5.0')?.layout?.inset, 'left-[20px] top-[20px]', 'default: inset child relatif root');
+  assert.deepEqual(buildSTDIR(trace, { fixedGuard: 'strict', fixedSubtree: 'root-only', measuredInset: 'pre-transform' }).spec.root, buildSTDIR(trace).spec.root, 'opsi default eksplisit == tanpa opsi');
 
-  // allow-constant-transform: root ikut fixed; geometri lain tak berubah.
+  // Opt-out perilaku lama (terkunci di sini agar regresi ke per-element
+  // bersarang langsung ketahuan): inset pasca-transform + fixed per-elemen.
+  const legacy = byId(buildSTDIR(trace, { fixedGuard: 'strict', fixedSubtree: 'per-element', measuredInset: 'post-transform' }).spec);
+  assert.equal(legacy.get('q0.1.5')?.layout?.inset, 'left-[100px] top-[200px]', 'legacy: inset root = rect pasca-transform');
+  assert.equal(legacy.get('q0.1.5.0')?.layout?.position, 'fixed', 'legacy: child menjadi fixed root sendiri');
+  assert.equal(legacy.get('q0.1.5.0.0')?.layout?.position, 'fixed', 'legacy: cucu menjadi fixed root sendiri');
+  assert.equal(legacy.get('q0.1.5.0.0')?.layout?.inset, 'left-[0px] top-[0px]', 'legacy: inset cucu relatif-parent (menumpuk di containing block)');
+
+  // allow-constant-transform (tetap opt-in): root ikut fixed; di atas default
+  // root-only, child/cucu tetap absolute — geometri lain tak berubah.
   const allow = byId(buildSTDIR(trace, { fixedGuard: 'allow-constant-transform' }).spec);
   assert.equal(allow.get('q0.1.5')?.layout?.position, 'fixed', 'allow: root ber-transform konstan menjadi fixed');
-  assert.equal(allow.get('q0.1.5')?.layout?.inset, 'left-[100px] top-[200px]', 'allow: inset tetap pasca-transform');
-  assert.equal(allow.get('q0.1.5.0')?.layout?.position, 'fixed', 'allow: child tetap fixed root (per-element)');
+  assert.equal(allow.get('q0.1.5')?.layout?.inset, 'left-[50px] top-[200px]', 'allow: inset pre-transform');
+  assert.equal(allow.get('q0.1.5.0')?.layout?.position, 'absolute', 'allow: child absolute (root-only default)');
 
   // root-only: hanya root terluar yang fixed; keturunan absolute di dalamnya.
   const rootOnly = byId(buildSTDIR(trace, { fixedGuard: 'allow-constant-transform', fixedSubtree: 'root-only' }).spec);
@@ -333,11 +345,11 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.equal(preTx.get('q0.1.5')?.layout?.inset, 'left-[50px] top-[200px]', 'pre-transform: inset root = rect − translasi awal');
   assert.equal(preTx.get('q0.1.5')?.visual?.transform, 'translate3d(50px, 0px, 0px)', 'pre-transform: transform konstan tetap diemisikan (sekali)');
   assert.equal(preTx.get('q0.1.5.0')?.layout?.inset, 'left-[20px] top-[20px]', 'pre-transform: child tanpa transform tidak berubah');
-  // Catatan: ini mengunci perilaku default pada subtree SINTETIS. Identitas
-  // default pada data nyata (moremedia-r vai-c) diverifikasi harness
-  // `scripts/vai-fixture-d.ts --check-default` (root+kinetics deep-equal +
-  // sha256 tercatat di runs/vai-track/fixture-d.json), bukan oleh test ini.
-  console.log('  ✓ Test 5: Fase D opt-in options on a synthetic pinned subtree (default unchanged here; root-only & pre-transform change only what they claim)');
+  // Catatan: ini mengunci perilaku default (M1+M2) pada subtree SINTETIS.
+  // Identitas default pada data nyata pasca-promosi = old rootonly-pretx:
+  // moremedia-r vai-c diverifikasi harness (`--check-default` kini EXPECTED
+  // DIFFER vs spec pra-promosi; held-out vai-hold §4 di heldout-vai-hold.md).
+  console.log('  ✓ Test 5: Fase D M1+M2 promoted default + legacy opt-out locked (synthetic pinned subtree)');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');
