@@ -1278,3 +1278,26 @@ pinned) → kasus Fase D. Foodnia full-range terekam valid (2371 frame, 99,7%)
 tetapi spec 420 MB / 4,4 juta pivot membuat halaman kandidat crash — batas
 skala compiler, dicatat di `runs/vai-track/notes.md`, di luar scope track ini.
 Fixture post-clamp 10/10 gate (ditambah `sensor_complete`). `npm test` hijau.
+
+**Viewport-anchor Fase D — counterfactual constant-transform pada rantai produksi (2026-09-27).**
+`scripts/vai-fixture-d.ts` + `fixtures/vai/d.html` (root pinned mandiri
+ber-transform konstan, kontrol root plain, flow): tiap arm = opsi opt-in
+`BuildSTDIROptions` (`fixedGuard`, `fixedSubtree`, `measuredInset`; default
+byte-identik, dikunci Test 5 build-stdir) → compiler → playground → probe →
+evaluator; diukur Δrect per peran, simpul subtree bergeser, span viewportY,
+violation, fidelity/EPR — pada fixture, dev moremedia-r vai-c (q0.1.13,
+q0.1.26), dan wearecollins (non-regresi). Temuan: residual q0.1.26/q0.1.13
+bukan kanal anchor melainkan dua mekanisme geometri — M1 position:fixed
+bersarang (setiap keturunan ber-lm slope 1 jadi fixed root sendiri; cucu
+menumpuk di containing block: q0.1.13 34/35 bergeser) dan M2 transform konstan
+terpasang dua kali (inset pasca-transform + `visual.transform`: q0.1.26 Δx −430
+persis). Allowance guard (M3) **tidak berdampak** (arm `allow` identik dengan
+`current`) — guard tetap. Arm `rootonly-pretx` (M1+M2, guard tak disentuh):
+fixture 0/4 · 0/4 bergeser, fidelity 1,000; moremedia-r 0/35 · 0/12, fidelity
+0,950→0,979, EPR 0,923→0,997, drift 14→6; wearecollins 0,993→0,994. Semua
+masih opt-in; promosi ke default = perubahan generator (lock) → keputusan
+terpisah via held-out. Celah evaluator: geometri rusak sebesar itu tidak
+memunculkan violation apa pun (hanya EPR/fidelity) → Fase E perlu tipe
+violation posisi di samping cabang ref-stable vs candidate natural-flow.
+foodnia q0.1.4.0.0 = pin bersyarat pada ambang (lompat 0→494 px), mekanisme
+lain, follow-up terpisah. Bukti: `runs/vai-track/fixture-d.{json,md}`, notes.md.
