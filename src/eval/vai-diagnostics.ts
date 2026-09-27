@@ -1,0 +1,244 @@
+/**
+ * Viewport-anchor Fase E — kanal DIAGNOSTIK (bukan gate).
+ *
+ * Modul ini sengaja terpisah dari `metrics-v3.ts` / `v3-adapter.ts` yang
+ * di-hash lock stage72 (scripts/stage72-lock.ts HASHED): ia tidak mengubah
+ * verdict, violation, ambang, atau skor evaluator. Keluarannya dilaporkan
+ * berdampingan oleh harness (`scripts/vai-fixture-d.ts`) sebagai bukti
+ * kalibrasi dev sebelum keputusan bump lock + held-out (protokol §4).
+ *
+ * Dua celah yang ditutup secara diagnostik (runs/vai-track/notes.md):
+ *  (a) VIEWPORT_ANCHOR_FLOW — reference viewport-stabil, kandidat ikut scroll
+ *      TANPA translasi sendiri (natural document flow). Kedua cabang
+ *      VIEWPORT_ANCHOR_INVERSION di metrics-v3 diam pada pola ini (cabang-1
+ *      butuh genOwnTy > 100, cabang-2 butuh genAnchored).
+ *  (b) GEOMETRY_DISPLACEMENT — kotak kandidat (viewport, scroll 0) bergeser
+ *      dari kotak referensi melebihi toleransi; dikelompokkan per leluhur
+ *      bergeser terluar agar subtree yang runtuh (q0.1.13: 34/35) tidak
+ *      membanjiri laporan. Berbeda dari ALIGNMENT_DRIFT (offset lateral
+ *      relatif kontainer pada busur aligned_center yang putus, tol 4 px) —
+ *      tumpang tindih ditandai eksplisit (`alsoAlignmentDrift`), tidak
+ *      dihitung dua kali.
+ *
+ * Toleransi (usulan rekonsiliasi protokol): 8 px = epsilon stabilitas
+ * viewport (refAnchored/genAnchored) DAN geometri; 4 px = ALIGNMENT_DRIFT
+ * lateral; 3 px = HCError host↔content media. Tiga konstanta, tiga semantik.
+ *
+ * Batas: state kandidat dari trace kompak probe bersifat SPARSE (dicatat saat
+ * berubah) — cukup untuk span, bukan trajektori penuh; state referensi dengan
+ * y > maxScroll (ekor pra-P4) diabaikan.
+ */
+import type { CompactElement, ProbeOutput } from '../probe/types.js';
+import { parseMatrixNumbers } from '../probe/scroll-sampler.js';
+
+export const VIEWPORT_STABLE_EPS_PX = 8;       // = ambang refAnchored/genAnchored (metrics-v3)
+export const GEOMETRY_DISPLACEMENT_TOL_PX = 8; // diselaraskan dengan epsilon viewport
+export const OWN_TRANSLATE_MAX_PX = 100;       // = ambang genOwnTy cabang-1 (metrics-v3)
+export const SCROLLED_MIN_PX = 100;            // = ambang refSpan cabang-2 (metrics-v3)
+export const MIN_SCROLL_FRACTION = 0.3;        // = rScrollSpan cabang anchor (metrics-v3)
+
+export interface AnchorFlowDiagnostic {
+  type: 'VIEWPORT_ANCHOR_FLOW';
+  target: string;
+  tag: string;
+  refSpan: number;
+  genSpan: number;
+  genOwnTy: number;
+  refStates: number;
+  genStates: number;
+  /** true = deret kandidat direkonstruksi dari encoding sparse (tanpa state penyimpangan = ikut scroll). */
+  reconstructedFlow: boolean;
+  diagnosis: string;
+}
+
+export interface GeometryDisplacement {
+  type: 'GEOMETRY_DISPLACEMENT';
+  target: string;
+  tag: string;
+  delta: [number, number];
+  refRect: [number, number, number, number];
+  candRect: [number, number, number, number];
+  /** Leluhur bergeser terluar (dirinya sendiri bila root pergeseran). */
+  root: string;
+  alsoAlignmentDrift: boolean;
+}
+
+export interface GeometrySummary {
+  tolerancePx: number;
+  compared: number;
+  matched: number;
+  displaced: number;
+  missing: number;
+  /** Simpul bergeser yang sudah dilaporkan ALIGNMENT_DRIFT/INVERSION (tidak dihitung dua kali). */
+  overlapAlignment: number;
+  netNew: number;
+  roots: Array<{ id: string; tag: string; nodes: number; displaced: number; maxDelta: number }>;
+  entries: GeometryDisplacement[];
+}
+
+const span = (values: number[]): number => (values.length ? Math.max(...values) - Math.min(...values) : 0);
+const round1 = (v: number): number => Math.round(v * 10) / 10;
+
+export function maxScrollOf(trace: ProbeOutput): number {
+  const meta = trace.metadata;
+  return meta.maxScroll ?? Math.max(0, (meta.totalScrollHeight ?? 0) - (meta.viewport?.[1] ?? 0));
+}
+
+/** viewportY referensi (bridge v3): docY − scrollY, hanya state pada rentang valid. */
+export function referenceViewportSeries(element: CompactElement, maxScroll: number): { series: number[]; scrollFraction: number } {
+  const valid = (element.states ?? []).filter((s) => typeof s.y === 'number' && s.y <= maxScroll + 0.5);
+  const series = valid.map((s) => element.rect[1] + (s.lm?.[1] ?? 0) + (s.ax?.t?.[1] ?? 0) - s.y);
+  const ys = valid.map((s) => s.y);
+  return { series, scrollFraction: maxScroll > 0 ? span(ys) / maxScroll : 0 };
+}
+
+/**
+ * viewportY kandidat (trace kompak probe): `y` state SUDAH viewport-relatif,
+ * tetapi encoding-nya SPARSE — probe hanya menyimpan state saat elemen
+ * MENYIMPANG dari aliran dokumen (flowDeviation > ambang), berubah pin/
+ * opacity/transform, atau berganti visibilitas (src/probe/extractor.ts).
+ * Elemen natural-flow karena itu hanya punya ~2 state (awal + keluar viewport)
+ * dan tidak boleh dibaca sebagai "tidak bergerak". Bila tidak ada state pin
+ * dan state tercatat < 4, deret direkonstruksi dari semantik encoding:
+ * viewportY = rect.y − scrollY pada setiap langkah scroll kandidat.
+ */
+export function candidateViewportSeries(element: CompactElement, trace?: ProbeOutput): { series: number[]; reconstructedFlow: boolean; unmeasured: boolean } {
+  const states = element.states ?? [];
+  const recorded = states.map((s) => s.y).filter((y): y is number => typeof y === 'number');
+  const pinned = states.some((s) => s.p === 1);
+  if (pinned || recorded.length >= 4 || !trace) return { series: recorded, reconstructedFlow: false, unmeasured: false };
+  const maxScroll = maxScrollOf(trace);
+  // Rekonstruksi hanya sah bila state yang TERSIMPAN tidak membantahnya:
+  //  - elemen terlihat pada state awal (v=1);
+  //  - antar state beruntun, viewportY turun sebesar Δscroll (toleransi 8 px /
+  //    10 %). Elemen yang "hilang di tempat" (v→0 dengan y tetap walau scroll
+  //    bergerak — q0.1.26.0.0 pada arm allow-rootonly) BUKAN natural-flow:
+  //    dilabeli tak terukur, bukan didiagnosis.
+  if (states.length === 0 || states[0]?.v !== 1) return { series: recorded, reconstructedFlow: false, unmeasured: true };
+  for (let i = 1; i < states.length; i += 1) {
+    const prev = states[i - 1]!; const cur = states[i]!;
+    if (typeof prev.y !== 'number' || typeof cur.y !== 'number') continue;
+    const expectedDrop = (cur.s - prev.s) * maxScroll;
+    const actualDrop = prev.y - cur.y;
+    if (Math.abs(actualDrop - expectedDrop) > Math.max(VIEWPORT_STABLE_EPS_PX, 0.1 * Math.abs(expectedDrop))) {
+      return { series: recorded, reconstructedFlow: false, unmeasured: true };
+    }
+  }
+  const steps = (trace.metadata.scrollSteps ?? []).filter((v): v is number => typeof v === 'number');
+  const fractions = steps.length >= 2
+    ? steps.map((v) => (v <= 1 ? v : maxScroll > 0 ? v / maxScroll : 0))
+    : [0, 0.25, 0.5, 0.75, 1];
+  return { series: fractions.map((f) => element.rect[1] - f * maxScroll), reconstructedFlow: true, unmeasured: false };
+}
+
+function translateYOf(transform: string | undefined): number {
+  if (!transform) return 0;
+  const n = parseMatrixNumbers(transform);
+  if (n.length === 6) return n[5] ?? 0;
+  if (n.length === 16) return n[13] ?? 0;
+  return 0;
+}
+
+/** Span translasi Y milik elemen sendiri di kandidat (dari `t` per state). */
+export function candidateOwnTySpan(element: CompactElement): number {
+  const values = (element.states ?? []).map((s) => (s.ax?.t?.[1] ?? translateYOf(s.t)));
+  return span(values);
+}
+
+/** (a) reference stabil + kandidat natural-flow. */
+export function diagnoseAnchorFlow(reference: ProbeOutput, candidate: ProbeOutput): AnchorFlowDiagnostic[] {
+  const maxScroll = maxScrollOf(reference);
+  const candBy = new Map(candidate.elements.map((e) => [e.id, e]));
+  const out: AnchorFlowDiagnostic[] = [];
+  for (const ref of reference.elements) {
+    const cand = candBy.get(ref.id);
+    if (!cand) continue;
+    const { series: refSeries, scrollFraction } = referenceViewportSeries(ref, maxScroll);
+    const { series: genSeries, reconstructedFlow, unmeasured } = candidateViewportSeries(cand, candidate);
+    if (unmeasured || refSeries.length < 4 || genSeries.length < 4 || scrollFraction < MIN_SCROLL_FRACTION) continue;
+    const refSpan = span(refSeries);
+    const genSpan = span(genSeries);
+    const genOwnTy = candidateOwnTySpan(cand);
+    const refAnchored = refSpan <= VIEWPORT_STABLE_EPS_PX;
+    const genAnchored = genSpan <= VIEWPORT_STABLE_EPS_PX;
+    if (!refAnchored || genAnchored) continue;             // bukan pola ini
+    if (genOwnTy > OWN_TRANSLATE_MAX_PX) continue;        // domain cabang-1 metrics-v3 (translasi sendiri)
+    if (genSpan <= SCROLLED_MIN_PX) continue;              // belum "ikut scroll" secara berarti
+    out.push({
+      type: 'VIEWPORT_ANCHOR_FLOW',
+      target: ref.id,
+      tag: cand.tag,
+      refSpan: round1(refSpan),
+      genSpan: round1(genSpan),
+      genOwnTy: round1(genOwnTy),
+      refStates: refSeries.length,
+      genStates: genSeries.length,
+      reconstructedFlow,
+      diagnosis: 'Reference holds a stable viewport position; the candidate scrolls with the document without any own translation (pin dropped in synthesis). Neither VIEWPORT_ANCHOR_INVERSION branch covers this pattern.',
+    });
+  }
+  return out;
+}
+
+/** (b) pergeseran kotak kandidat vs referensi pada scroll 0, dikelompokkan per leluhur bergeser terluar. */
+export function diagnoseGeometry(
+  reference: ProbeOutput,
+  candidate: ProbeOutput,
+  options: { tolerancePx?: number; alignmentTargets?: Iterable<string> } = {},
+): GeometrySummary {
+  const tol = options.tolerancePx ?? GEOMETRY_DISPLACEMENT_TOL_PX;
+  const alignment = new Set([...(options.alignmentTargets ?? [])].map((t) => t.replace(/^[a-z0-9-]+#/i, '')));
+  const refBy = new Map(reference.elements.map((e) => [e.id, e]));
+  const candBy = new Map(candidate.elements.map((e) => [e.id, e]));
+  const displacedIds = new Set<string>();
+  const deltas = new Map<string, [number, number]>();
+  let compared = 0; let matched = 0; let missing = 0;
+  for (const ref of reference.elements) {
+    const cand = candBy.get(ref.id);
+    if (!cand) { missing += 1; continue; }
+    compared += 1;
+    const dx = cand.rect[0] - ref.rect[0];
+    const dy = cand.rect[1] - ref.rect[1];
+    if (Math.abs(dx) <= tol && Math.abs(dy) <= tol) { matched += 1; continue; }
+    displacedIds.add(ref.id);
+    deltas.set(ref.id, [Math.round(dx), Math.round(dy)]);
+  }
+  const rootOf = (id: string): string => {
+    let root = id;
+    let cursor = refBy.get(id)?.p;
+    while (cursor) {
+      if (displacedIds.has(cursor)) root = cursor;
+      cursor = refBy.get(cursor)?.p;
+    }
+    return root;
+  };
+  const entries: GeometryDisplacement[] = [];
+  const rootAgg = new Map<string, { id: string; tag: string; nodes: number; displaced: number; maxDelta: number }>();
+  for (const id of displacedIds) {
+    const ref = refBy.get(id)!; const cand = candBy.get(id)!;
+    const root = rootOf(id);
+    const delta = deltas.get(id)!;
+    entries.push({
+      type: 'GEOMETRY_DISPLACEMENT', target: id, tag: cand.tag, delta,
+      refRect: ref.rect.map(Math.round) as [number, number, number, number],
+      candRect: cand.rect.map(Math.round) as [number, number, number, number],
+      root, alsoAlignmentDrift: alignment.has(id),
+    });
+    const agg = rootAgg.get(root) ?? { id: root, tag: refBy.get(root)?.tag ?? '?', nodes: 0, displaced: 0, maxDelta: 0 };
+    agg.displaced += 1;
+    agg.maxDelta = Math.max(agg.maxDelta, Math.abs(delta[0]), Math.abs(delta[1]));
+    rootAgg.set(root, agg);
+  }
+  // Ukuran subtree per root (simpul referensi yang ada di kandidat)
+  for (const agg of rootAgg.values()) {
+    agg.nodes = reference.elements.filter((e) => (e.id === agg.id || e.id.startsWith(`${agg.id}.`)) && candBy.has(e.id)).length;
+  }
+  entries.sort((a, b) => Math.abs(b.delta[0]) + Math.abs(b.delta[1]) - Math.abs(a.delta[0]) - Math.abs(a.delta[1]));
+  const overlap = entries.filter((e) => e.alsoAlignmentDrift).length;
+  return {
+    tolerancePx: tol, compared, matched, displaced: displacedIds.size, missing,
+    overlapAlignment: overlap, netNew: displacedIds.size - overlap,
+    roots: [...rootAgg.values()].sort((a, b) => b.displaced - a.displaced),
+    entries,
+  };
+}

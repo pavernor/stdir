@@ -333,7 +333,11 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.equal(preTx.get('q0.1.5')?.layout?.inset, 'left-[50px] top-[200px]', 'pre-transform: inset root = rect − translasi awal');
   assert.equal(preTx.get('q0.1.5')?.visual?.transform, 'translate3d(50px, 0px, 0px)', 'pre-transform: transform konstan tetap diemisikan (sekali)');
   assert.equal(preTx.get('q0.1.5.0')?.layout?.inset, 'left-[20px] top-[20px]', 'pre-transform: child tanpa transform tidak berubah');
-  console.log('  ✓ Test 5: Fase D opt-in options (default unchanged; root-only & pre-transform change only what they claim)');
+  // Catatan: ini mengunci perilaku default pada subtree SINTETIS. Identitas
+  // default pada data nyata (moremedia-r vai-c) diverifikasi harness
+  // `scripts/vai-fixture-d.ts --check-default` (root+kinetics deep-equal +
+  // sha256 tercatat di runs/vai-track/fixture-d.json), bukan oleh test ini.
+  console.log('  ✓ Test 5: Fase D opt-in options on a synthetic pinned subtree (default unchanged here; root-only & pre-transform change only what they claim)');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

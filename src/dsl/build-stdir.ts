@@ -833,6 +833,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // Fase D arm 'pre-transform': rect sensor = kotak PASCA-transform, sementara
     // compiler mengemisikan `visual.transform` dari ax0 → translasi konstan
     // terpasang dua kali. Kurangi translasi matriks awal elemen sendiri.
+    // BATAS: hanya aktif bila state pertama adalah s === 0 (sama dengan cabang
+    // depth-1 di bawah); trace bridge v3 selalu memulai di y=0, trace tanpa
+    // state awal tidak dikoreksi (dicatat di runs/vai-track/notes.md).
     const m0 = options.measuredInset === 'pre-transform' && el.states[0]?.s === 0
       ? parseMatrix2D(el.states[0]?.t ?? null)
       : null;
