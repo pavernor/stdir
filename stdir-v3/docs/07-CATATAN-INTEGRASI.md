@@ -1191,6 +1191,9 @@ terbukti tidak menambah collision. Collision beku held-out tetap menunggu
 track posisi/drift.
 
 **Viewport-anchor Fase A selesai (2026-09-26) — hipotesis fixed-inference terkonfirmasi di audit.**
+*[Dikoreksi 2026-09-27, lihat Fase B/C di bawah: judul ini usang — 48/48 refSpan
+moremedia-r ternyata artefak ekor overshoot sensor, bukan inferensi fixed yang salah;
+klaim salah-klasifikasi q0.1.1.0 dicabut. Rekonsiliasi: `runs/vai-track/notes.md`.]*
 `scripts/vai-audit.py` (read-only, dev saja): moremedia-r 48/48 target anchor
 berada dalam subtree yang diklasifikasikan fixed oleh `isFixedElement`
 (q0.1.13 sendiri 35; 47 dalam subtree + 1 root q0.1.26 yang anak-anaknya fixed
@@ -1208,13 +1211,70 @@ harness: record sensor v3 untuk bukti compiler, probe Playwright untuk
 pasangan evaluator; data-node kandidat = q-path reference seperti produksi).
 Pola pra-fix terkunci persis seperti prediksi: pair1={hdr (artefak), pinned
 (genuine)}, pair3=+{flow, flowCopy}, compiler pinned_offset TIDAK fixed.
+*[Dikoreksi 2026-09-27: label "pinned (genuine)" DICABUT — pinnedOffset ikut
+menyala karena artefak ekor yang sama (span valid 0), dan ia berada di dalam
+header fixed sehingga `pinned_offset_fixed=false` bukan bukti salah-render.]*
 Temuan terbesar turn ini: **overshoot scroll sensor** (~965px moremedia-r,
 ~985px fixture — tepat ~satu viewport; pos.y melampaui max-scroll dengan rect
 beku) menggerakkan SEMUA 48 refSpan anchor — kedua arm sepakat pada rentang
 valid (48/48 stabil). Klaim salah-klasifikasi q0.1.1.0 DICABUT (header-nya
 benar-benar fixed). Satu kasus genuine: q0.1.26 (transform konstan -430px,
 guard over-broad) — dan tak ada cabang detector yang meliputnya (perlu cabang
-baru atau acceptance berbasis span terpangkas). Prasyarat Fase D ditulis ulang:
+baru atau acceptance berbasis span terpangkas).
+*[Dikoreksi 2026-09-27: q0.1.26 = classification gap compiler TERKONFIRMASI;
+residual renderer/evaluator BELUM terbukti pada rentang valid — bukan "genuine
+viewport-anchor failure". Fase B ditutup sebagai diagnosis + re-scoping selesai,
+perbaikan dimulai Fase C.]* Prasyarat Fase D ditulis ulang:
 overshoot-clamp dulu, lalu constant-transform allowance + cabang detector.
 Infra: `--skip-pilot` berpacu dengan injeksi pada halaman lokal cepat (0/3);
 server mandiri + pilot penuh 4/4.
+
+**Viewport-anchor Fase B ditutup sebagai diagnosis; Fase C overshoot-clamp selesai (2026-09-27).**
+Review eksternal: Fase B lulus sebagai diagnosis + re-scoping, BELUM sebagai
+bukti residual evaluator — dua klaim dicabut (pinnedOffset "genuine": ikut
+artefak ekor dan berada di dalam header fixed; q0.1.26: classification gap
+compiler terkonfirmasi, residual renderer/evaluator belum terbukti). Rekonsiliasi
+klaim: `runs/vai-track/notes.md`; entri Fase A/B di atas diberi penanda koreksi.
+Fase C (sensor producer): `02-scroller.js` berhenti di `maxScroll =
+scrollHeight − clientHeight` dan mencatat `pos.y` = scrollY AKTUAL (+
+`requested`, `maxScroll`; SCAN memuat `maxScroll`/`clientHeight`); frame
+`lag` (scrollY < diminta, reset transien situs) dicatat dan ditandai, sweep
+berhenti hanya bila macet ≥3 frame. Bridge: metadata `maxScroll`,
+`maxObservedY`, `scrollTailSamples`, `scrollClamped`, `scrollLagSamples`;
+trace lama TIDAK di-clamp (ekor ditandai), trace P4 yang melanggar y ≤
+maxScroll ditolak. Audit (`vai-audit.py --stage`) kini menghitung span
+viewportY penuh vs valid secara eksplisit: stage74 moremedia-r 48/48
+tail-driven (reproducible dari script, bukan tulisan tangan). Bukti utama =
+rekaman ulang dev stage `vai-c` (bukan held-out): moremedia-r anchor **48 → 0**
+dengan kanal lain identik (drift 14, inversion 6, appearance 142, typo 3);
+wearecollins 0 → 0; foodnia 2 → 1 — sisa `q0.1.4.0.0` bukan tail-driven
+(reference bergerak 494 px pada rentang valid, kandidat pinned) → kasus Fase D.
+Fixture: gate post-clamp 9/9 (pair1 kosong, pair3 = {flow, flow-copy},
+hdr/pinnedOffset senyap); baseline pra-clamp tersimpan `fixture-b-baseline.json`.
+Ekspektasi post-constant-transform sengaja belum didefinisikan: pinnedOffset di
+dalam header fixed bukan diskriminator bersih — butuh root pinned mandiri.
+Berikutnya (urutan reviewer): Fase D uji constant-transform pada root mandiri
+(current vs allowance, diukur viewportY/geometri/collision — guard tidak diubah
+demi fixedIds); Fase E cabang detector ref-stable vs candidate natural-flow +
+unit test (ambang media/lifecycle tak disentuh); lalu alignment drift.
+Guard/threshold/generator tidak berubah di turn ini; `npm test` 10/10 hijau.
+
+**Viewport-anchor Fase C — review kedua: urutan frame, kontrak bound, label parsial (2026-09-27).**
+Tiga koreksi sebelum Fase D: (1) bridge mengurutkan frame per `fid` (emisi),
+bukan `pos.y` — frame `lag` foodnia (reset scroll transien) tidak lagi
+terlempar ke awal `scrollSteps`; frame lag dikeluarkan dari states secara
+eksplisit (`scrollLagSamples`, tetap di trace mentah). (2) Kontrak maxScroll:
+invarian `pos.y ≤ pos.maxScroll` divalidasi PER FRAME (dokumen tumbuh saat
+digulir), `maxScroll` = bound terbesar, `maxScrollAtScan` + `scrollBounds`
+disimpan. (3) `scrollComplete`/`scrollCoverage`/`recordStatus` menandai trace
+parsial; audit menulis LENGKAP/PARSIAL. Akar timeout foodnia = `run_site.py`
+menghitung estimasi dari `scan=None` (SCAN datang setelah protokol font/media)
+→ diperbaiki (tunggu SCAN). `cand.viewport_span` audit kini dari `state.y`
+kandidat (= viewportY langsung). Hasil final stage `vai-c`: moremedia-r
+48 → 0 (kanal lain identik), wearecollins 0 → 0, foodnia 2 → 1 pada rekaman
+**PARSIAL eksplisit 41%** (`cft-partial-967.yaml`, cakupan = baseline stage74):
+sisa `q0.1.4.0.0` (img, ref bergerak 494 px tanpa transform sendiri, kandidat
+pinned) → kasus Fase D. Foodnia full-range terekam valid (2371 frame, 99,7%)
+tetapi spec 420 MB / 4,4 juta pivot membuat halaman kandidat crash — batas
+skala compiler, dicatat di `runs/vai-track/notes.md`, di luar scope track ini.
+Fixture post-clamp 10/10 gate (ditambah `sensor_complete`). `npm test` hijau.
