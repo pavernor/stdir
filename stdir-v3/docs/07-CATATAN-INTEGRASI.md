@@ -1301,3 +1301,25 @@ memunculkan violation apa pun (hanya EPR/fidelity) → Fase E perlu tipe
 violation posisi di samping cabang ref-stable vs candidate natural-flow.
 foodnia q0.1.4.0.0 = pin bersyarat pada ambang (lompat 0→494 px), mekanisme
 lain, follow-up terpisah. Bukti: `runs/vai-track/fixture-d.{json,md}`, notes.md.
+
+**Viewport-anchor — review Fase D diterima; Fase E diagnostik (2026-09-27).**
+Keputusan: M1+M2 tetap opt-in (held-out dulu); Fase E dipecah dua dan
+diagnostik dulu karena `metrics-v3.ts` di-hash lock. Temuan lock: lock v8
+SUDAH basi sejak Fase C (`src/probe/types.ts`, `legacy_bridge.py`,
+`stage74-dev-rerecord.sh` berubah; `build-stdir.ts` tidak pernah di-hash) —
+bump v9 perlu apa pun keputusannya, waktunya milik pemilik protokol. Koreksi:
+harness mengklon referensi per arm (`buildSTDIR` memutasi input), subtree
+diukur terhadap pohon spec (pruned dihitung), toleransi 8 px, klaim Test 5
+diperjelas (sintetis) + identitas default data nyata dicatat harness
+(`--check-default`: IDENTIK, sha256 tercatat), batas `states[0].s === 0`
+didokumentasikan. Rerun 18 arm: angka identik. Fase E:
+`src/eval/vai-diagnostics.ts` (modul terpisah, tidak menyentuh berkas
+ter-lock; 5 unit test, dijalankan manual karena `package.json` di-hash):
+(a) `VIEWPORT_ANCHOR_FLOW` — pada pasangan `d-c-flow.html` evaluator diam,
+diagnostik menyala 8/8 simpul pinned, diam pada flow (4/4 ekspektasi); 0 hit
+pada 18 arm dev setelah rekonstruksi encoding sparse diperketat (3 positif
+palsu "hilang di tempat" dihilangkan). (b) `GEOMETRY_DISPLACEMENT` — dev
+moremedia-r 180/543 → 13/543 (rootonly-pretx), wearecollins 83 → 51, fixture
+7 → 0; populasi cacat jauh lebih luas dari anchor → butuh kalibrasi sebelum
+gate. Rekonsiliasi toleransi (8/4/3 px) diusulkan di notes.md. Status kanal:
+RETAIN_DIAGNOSTIC. Bukti: `runs/vai-track/fixture-d.{json,md}`, notes.md.
