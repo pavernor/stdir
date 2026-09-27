@@ -31,6 +31,7 @@ const HASHED = [
   'src/eval/v3-adapter.ts',
   'src/eval/run.ts',
   'src/dsl/media-canonical.ts',
+  'src/dsl/build-stdir.ts',
   'src/compiler/react-generator.ts',
   'src/probe/extractor.ts',
   'src/probe/types.ts',
