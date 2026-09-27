@@ -33,6 +33,8 @@ runs/vai-track/record-*/profile/
 runs/vai-track/record-*/trace-v3.jsonl
 runs/vai-track/record-*/chrome-stderr.log
 runs/vai-track/record-*/.Xauthority
+# Fase D: keluaran arm (spec/candidate/report per arm, ratusan MB) lokal saja; bukti = fixture-d.{json,md}
+runs/vai-track/d/
 !/runs/eval-v2/
 !/runs/eval-direct/
 !/runs/eval-generic/
