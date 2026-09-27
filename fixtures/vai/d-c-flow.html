@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VAI Fase D — standalone pinned roots (constant transform vs plain)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f8f8f7; color: #140700; font-family: system-ui, sans-serif; }
+  /* Root pinned MANDIRI (tanpa leluhur fixed) dengan transform KONSTAN:
+     pola q0.1.26 moremedia-r (position:fixed + translateX konstan). */
+  #pin-t { position: fixed; top: 120px; left: 0; width: 520px; box-sizing: border-box; padding: 24px;
+           background: #140700; color: #f8f8f7; transform: translateX(160px); z-index: 30; }
+  /* Kontrol: root pinned mandiri TANPA transform (pola q0.1.13). */
+  #pin-p { position: fixed; top: 520px; left: 0; width: 520px; box-sizing: border-box; padding: 24px;
+           background: #2b4c7e; color: #f8f8f7; z-index: 30; }
+  .inner { padding: 16px; background: rgba(255,255,255,0.08); }
+  .inner p { margin: 0 0 12px; font-size: 16px; max-width: 420px; }
+  .inner button { font-size: 14px; padding: 8px 14px; }
+  .spacer { height: 1400px; }
+  #flow { margin-left: 760px; width: 600px; background: #e8e4de; min-height: 900px; padding: 32px; box-sizing: border-box; }
+  #flow p { font-size: 16px; max-width: 480px; }
+  .tail { height: 1400px; }
+</style>
+<style>#pin-t,#pin-p{position:static !important;transform:none !important;}</style></head>
+<body>
+  <aside id="pin-t" data-node="q0.1.0"><div class="inner" id="pin-t-inner" data-node="q0.1.0.0"><p id="pin-t-copy" data-node="q0.1.0.0.0">Standalone pinned root with a constant transform and no fixed ancestor.</p><button id="pin-t-btn" data-node="q0.1.0.0.1">Pinned T button</button></div></aside>
+  <aside id="pin-p" data-node="q0.1.1"><div class="inner" id="pin-p-inner" data-node="q0.1.1.0"><p id="pin-p-copy" data-node="q0.1.1.0.0">Standalone pinned root without any transform, the plain control.</p><button id="pin-p-btn" data-node="q0.1.1.0.1">Pinned P button</button></div></aside>
+  <div class="spacer"></div>
+  <section id="flow">
+    <h2>Flow section (never fixed)</h2>
+    <p id="flow-copy" data-node="q0.1.3.1">Static editorial copy in normal document flow. It scrolls with the document and must never be classified as viewport-fixed.</p>
+  </section>
+  <div class="tail"></div>
+</body>
+</html>

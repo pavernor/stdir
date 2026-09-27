@@ -27,12 +27,18 @@
  *
  * Usage: npx tsx scripts/vai-fixture-d.ts [--serve-port 4311] [--skip-record]
  *          [--arms current,allow,...] [--dev moremedia-r] [--skip-fixture]
+ *          [--tol 8] [--check-default <spec pra-perubahan>] [--skip-flow-pair] [--rediagnose]
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { buildSTDIR, type BuildSTDIROptions } from '../src/dsl/build-stdir.js';
+import { createConfig, runProbe, closeAllBrowsers } from '../src/probe/extractor.js';
+import { evaluateV3 } from '../src/eval/v3-adapter.js';
+import { referenceEnvironment, candidateProbeSettings } from '../src/eval/protocol.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX } from '../src/eval/vai-diagnostics.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -61,7 +67,14 @@ const ARMS: Record<string, BuildSTDIROptions> = {
 };
 const ARM_NAMES = argValue('--arms', Object.keys(ARMS).join(',')).split(',').map((s) => s.trim()).filter((s) => s in ARMS);
 
-const TOL = 4; // px — toleransi geometri (setara ambang stabil Δviewport ≤ 8 / 2)
+// Toleransi geometri: default 8 px = epsilon stabilitas viewport (refAnchored) dan
+// GEOMETRY_DISPLACEMENT_TOL_PX; BUKAN 4 px ALIGNMENT_DRIFT lateral, bukan 3 px HCError media.
+const TOL = Number.parseInt(argValue('--tol', String(GEOMETRY_DISPLACEMENT_TOL_PX)), 10);
+const CHECK_DEFAULT = argv.includes('--check-default') ? argValue('--check-default', '') : '';
+const SKIP_FLOW_PAIR = argv.includes('--skip-flow-pair');
+// --rediagnose: hitung ulang measure()/diagnostik dari artefak arm yang sudah ada
+// (spec, candidate trace, report-v3) tanpa mengulang compile/build/probe.
+const REDIAGNOSE = argv.includes('--rediagnose');
 
 async function waitForServer(url: string, timeoutMs = 15000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -134,7 +147,11 @@ function measure(reference: any, spec: any, candidate: any, report: any, roles: 
   }
   const subtreeRows: Record<string, any> = {};
   for (const rootId of subtrees) {
-    const ids = reference.elements.map((e: any) => e.id).filter((id: string) => id === rootId || id.startsWith(`${rootId}.`));
+    // Simpul subtree = elemen referensi yang ADA di pohon spec arm ini (elemen
+    // yang dipangkas builder dihitung terpisah, bukan sebagai "missing").
+    const allIds = reference.elements.map((e: any) => e.id).filter((id: string) => id === rootId || id.startsWith(`${rootId}.`));
+    const ids = allIds.filter((id: string) => specBy.has(id));
+    const pruned = allIds.length - ids.length;
     let matched = 0; let displaced = 0; let missing = 0; let fixedNodes = 0;
     const worst: Array<[string, number, number]> = [];
     for (const id of ids) {
@@ -145,11 +162,20 @@ function measure(reference: any, spec: any, candidate: any, report: any, roles: 
       if (Math.abs(dx) <= TOL && Math.abs(dy) <= TOL) matched += 1; else { displaced += 1; worst.push([id, Math.round(dx), Math.round(dy)]); }
     }
     worst.sort((a, b) => Math.abs(b[1]) + Math.abs(b[2]) - Math.abs(a[1]) - Math.abs(a[2]));
-    subtreeRows[rootId] = { nodes: ids.length, fixedNodes, matched, displaced, missing, worst: worst.slice(0, 3) };
+    subtreeRows[rootId] = { nodes: ids.length, pruned, fixedNodes, matched, displaced, missing, worst: worst.slice(0, 3) };
   }
+  // Fase E diagnostik (modul terpisah, tidak menyentuh evaluator yang di-lock).
+  const alignmentTargets = (report?.topological_evaluation?.violations ?? [])
+    .filter((v: any) => v.type === 'ALIGNMENT_DRIFT' || v.type === 'ALIGNMENT_INVERSION').map((v: any) => v.target);
+  const geometry = diagnoseGeometry(reference, candidate, { tolerancePx: TOL, alignmentTargets });
+  const anchorFlow = diagnoseAnchorFlow(reference, candidate);
   return {
     roles: roleRows,
     subtrees: subtreeRows,
+    diagnostics: {
+      anchorFlow: anchorFlow.map((d) => ({ target: d.target, tag: d.tag, refSpan: d.refSpan, genSpan: d.genSpan, genOwnTy: d.genOwnTy })),
+      geometry: { tolerancePx: geometry.tolerancePx, compared: geometry.compared, matched: geometry.matched, displaced: geometry.displaced, missing: geometry.missing, overlapAlignment: geometry.overlapAlignment, netNew: geometry.netNew, roots: geometry.roots.slice(0, 8) },
+    },
     evaluator: {
       verdict: report?.verdict ?? null,
       fidelity: report?.fidelity_score ?? null,
@@ -162,9 +188,17 @@ function measure(reference: any, spec: any, candidate: any, report: any, roles: 
 
 /** Jalankan satu arm lewat rantai produksi: spec → compiler → eval (playground build + probe). */
 function runArm(slug: string, refDir: string, evalOut: string, suffix: string, reference: any, slugDir: string, options: BuildSTDIROptions) {
-  const { spec } = buildSTDIR(reference, { slugDir, ...options });
   fs.mkdirSync(path.join(refDir, slug), { recursive: true });
   const specPath = path.join(refDir, slug, `stdir${suffix}.json`);
+  if (REDIAGNOSE) {
+    const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+    const candidate = JSON.parse(fs.readFileSync(path.join(evalOut, slug, `candidate${suffix}`, 'trace.json'), 'utf8'));
+    const report = JSON.parse(fs.readFileSync(path.join(evalOut, slug, `report-v3${suffix}.json`), 'utf8'));
+    return { spec, candidate, report };
+  }
+  // buildSTDIR MEMUTASI input (pruneElements splice pada trace.elements) —
+  // setiap arm membangun dari klon agar arm tidak saling mewarisi pemangkasan.
+  const { spec } = buildSTDIR(structuredClone(reference), { slugDir, ...options });
   fs.writeFileSync(specPath, JSON.stringify(spec));
   const outDir = path.join('src', 'generated', `${slug}${suffix}`);
   sh('npx', ['tsx', 'src/compiler/run.ts', '--spec', path.relative(ROOT, specPath), '--out', outDir]);
@@ -217,7 +251,50 @@ async function fixture(results: Record<string, any>): Promise<void> {
     const { spec, candidate, report } = runArm(slug, refDir, path.join(D_DIR, 'eval'), `-${arm}`, reference, RECORD_DIR, ARMS[arm]);
     const m = measure(reference, spec, candidate, report, roles, [roles.pinT, roles.pinP], maxScroll);
     results.fixture.arms[arm] = { options: ARMS[arm], ...m };
-    console.log(`[fixture-d]   ${arm}: pinT Δ=${JSON.stringify(m.roles.pinT.delta)} span=${m.roles.pinT.cand?.viewportSpan} pinned=${m.roles.pinT.cand?.pinned} | pinTCopy Δ=${JSON.stringify(m.roles.pinTCopy.delta)} | pinP Δ=${JSON.stringify(m.roles.pinP.delta)} pinPCopy Δ=${JSON.stringify(m.roles.pinPCopy.delta)} | subtree T ${m.subtrees[roles.pinT].displaced}/${m.subtrees[roles.pinT].nodes} displaced, P ${m.subtrees[roles.pinP].displaced}/${m.subtrees[roles.pinP].nodes} | fidelity=${m.evaluator.fidelity} epr=${m.evaluator.epr} violations=${JSON.stringify(m.evaluator.violations)}`);
+    console.log(`[fixture-d]   ${arm}: pinT Δ=${JSON.stringify(m.roles.pinT.delta)} span=${m.roles.pinT.cand?.viewportSpan} pinned=${m.roles.pinT.cand?.pinned} | pinTCopy Δ=${JSON.stringify(m.roles.pinTCopy.delta)} | pinP Δ=${JSON.stringify(m.roles.pinP.delta)} pinPCopy Δ=${JSON.stringify(m.roles.pinPCopy.delta)} | subtree T ${m.subtrees[roles.pinT].displaced}/${m.subtrees[roles.pinT].nodes} displaced, P ${m.subtrees[roles.pinP].displaced}/${m.subtrees[roles.pinP].nodes} | fidelity=${m.evaluator.fidelity} epr=${m.evaluator.epr} violations=${JSON.stringify(m.evaluator.violations)} | diag: geometry ${m.diagnostics.geometry.displaced}/${m.diagnostics.geometry.compared} (roots ${m.diagnostics.geometry.roots.map((r: any) => `${r.id}:${r.displaced}`).join(',')}) anchorFlow ${m.diagnostics.anchorFlow.length}`);
+  }
+  if (!SKIP_FLOW_PAIR) await flowPair(reference, roles, results);
+}
+
+/**
+ * Pasangan natural-flow (celah detector q0.1.26): kandidat = d.html dengan root
+ * pinned DIPAKSA static (scroll ikut dokumen), di-probe langsung (bukan
+ * dikompilasi) dengan data-node = q-path referensi. Evaluator terkunci harus
+ * diam (kedua cabang tak meliputi), diagnostik VIEWPORT_ANCHOR_FLOW harus
+ * menyala pada pin-t & pin-p — bukan pada flow.
+ */
+async function flowPair(reference: any, roles: Record<string, string>, results: Record<string, any>): Promise<void> {
+  const template = fs.readFileSync(path.join(FIXTURES, 'd.html'), 'utf8');
+  const idToRole: Record<string, string> = { 'pin-t': 'pinT', 'pin-t-inner': 'pinTInner', 'pin-t-copy': 'pinTCopy', 'pin-t-btn': 'pinTBtn', 'pin-p': 'pinP', 'pin-p-inner': 'pinPInner', 'pin-p-copy': 'pinPCopy', 'pin-p-btn': 'pinPBtn', 'flow-copy': 'flowCopy' };
+  const injected = template
+    .replace(/id="(pin-t|pin-t-inner|pin-t-copy|pin-t-btn|pin-p|pin-p-inner|pin-p-copy|pin-p-btn|flow-copy)"/g, (match, id) => (roles[idToRole[id]!] ? `id="${id}" data-node="${roles[idToRole[id]!]}"` : match))
+    .replace('</head>', '<style>#pin-t,#pin-p{position:static !important;transform:none !important;}</style></head>');
+  fs.writeFileSync(path.join(FIXTURES, 'd-c-flow.html'), injected);
+  const server = await serve();
+  try {
+    const probeSettings = candidateProbeSettings(referenceEnvironment(reference));
+    const candidate = await runProbe(createConfig({
+      url: `http://127.0.0.1:${PORT}/d-c-flow.html`, outDir: path.join(D_DIR, 'probe-d-c-flow'),
+      denseScan: true, denseStepPx: 250, denseSettleMs: 60, captureScreenshots: false, maxElements: 200, ...probeSettings,
+    }));
+    const report = evaluateV3(structuredClone(reference), candidate);
+    const anchorInversion = (report.kinematic_evaluation?.violations ?? []).filter((v: any) => v.type === 'VIEWPORT_ANCHOR_INVERSION').map((v: any) => v.target);
+    const flow = diagnoseAnchorFlow(reference, candidate);
+    results.fixture.flowPair = {
+      candidate: 'fixtures/vai/d-c-flow.html (pin-t & pin-p dipaksa static)',
+      evaluator: { verdict: report.verdict, anchorInversionTargets: anchorInversion, violations: violationCounts(report) },
+      diagnostic: { anchorFlow: flow.map((d) => ({ target: d.target, tag: d.tag, refSpan: d.refSpan, genSpan: d.genSpan, genOwnTy: d.genOwnTy })) },
+      expectations: {
+        evaluator_silent_on_pins: !anchorInversion.includes(roles.pinT) && !anchorInversion.includes(roles.pinP),
+        diagnostic_fires_pinT: flow.some((d) => d.target === roles.pinT),
+        diagnostic_fires_pinP: flow.some((d) => d.target === roles.pinP),
+        diagnostic_silent_flowCopy: !flow.some((d) => d.target === roles.flowCopy),
+      },
+    };
+    console.log(`[fixture-d] flow pair: evaluator anchor=${JSON.stringify(anchorInversion)} | diagnostic anchorFlow=${JSON.stringify(results.fixture.flowPair.diagnostic.anchorFlow)} | expectations=${JSON.stringify(results.fixture.flowPair.expectations)}`);
+  } finally {
+    server.kill('SIGTERM');
+    await closeAllBrowsers().catch(() => undefined);
   }
 }
 
@@ -232,6 +309,19 @@ async function dev(slug: string, results: Record<string, any>): Promise<void> {
   const subtrees = slug === 'moremedia-r' ? ['q0.1.13', 'q0.1.26'] : [];
   results.dev = results.dev ?? {};
   results.dev[slug] = { stage: 'vai-c', maxScroll, arms: {} };
+  if (CHECK_DEFAULT) {
+    // Identitas default pada data NYATA: bangun tanpa opsi dari klon dan
+    // bandingkan root+kinetics dengan spec yang dibangun SEBELUM opsi Fase D
+    // ada (mis. runs/demo-vai-c/moremedia-r/stdir.json dari rerecord vai-c).
+    // Test 5 build-stdir hanya mengunci subtree sintetis; ini pelengkapnya.
+    const canonical = (spec: any): string => JSON.stringify({ root: spec.root, kinetics: spec.kinetics });
+    const before = JSON.parse(fs.readFileSync(CHECK_DEFAULT, 'utf8'));
+    const now = buildSTDIR(structuredClone(reference), { slugDir: path.join(refDir, slug) }).spec;
+    const identical = canonical(before) === canonical(now);
+    const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+    results.dev[slug].defaultIdentity = { specPath: path.relative(ROOT, CHECK_DEFAULT), identical, sha256Before: sha(canonical(before)), sha256Now: sha(canonical(now)) };
+    console.log(`[fixture-d] default identity vs ${path.relative(ROOT, CHECK_DEFAULT)}: ${identical ? 'IDENTICAL' : 'DIFFERENT'} (root+kinetics)`);
+  }
   // Arm dev ditulis ke ref-dir terpisah agar stdir.json vai-c (default) tidak tersentuh.
   const devRefDir = path.join(D_DIR, 'dev-ref');
   fs.mkdirSync(path.join(devRefDir, slug), { recursive: true });
@@ -242,7 +332,7 @@ async function dev(slug: string, results: Record<string, any>): Promise<void> {
     const { spec, candidate, report } = runArm(slug, devRefDir, path.join(D_DIR, 'eval-dev'), `-vai-c-${arm}`, reference, path.join(refDir, slug), ARMS[arm]);
     const m = measure(reference, spec, candidate, report, roles, subtrees, maxScroll);
     results.dev[slug].arms[arm] = { options: ARMS[arm], ...m };
-    console.log(`[fixture-d]   ${arm}: ${subtrees.map((s) => `${s} ${m.subtrees[s].displaced}/${m.subtrees[s].nodes} displaced (fixed ${m.subtrees[s].fixedNodes})`).join(' | ')} | q0.1.26 Δ=${JSON.stringify(m.roles['q0.1.26']?.delta)} span=${m.roles['q0.1.26']?.cand?.viewportSpan} pinned=${m.roles['q0.1.26']?.cand?.pinned} | fidelity=${m.evaluator.fidelity} epr=${m.evaluator.epr} violations=${JSON.stringify(m.evaluator.violations)}`);
+    console.log(`[fixture-d]   ${arm}: ${subtrees.map((s) => `${s} ${m.subtrees[s].displaced}/${m.subtrees[s].nodes} displaced (fixed ${m.subtrees[s].fixedNodes}, pruned ${m.subtrees[s].pruned})`).join(' | ')} | q0.1.26 Δ=${JSON.stringify(m.roles['q0.1.26']?.delta)} span=${m.roles['q0.1.26']?.cand?.viewportSpan} pinned=${m.roles['q0.1.26']?.cand?.pinned} | fidelity=${m.evaluator.fidelity} epr=${m.evaluator.epr} violations=${JSON.stringify(m.evaluator.violations)} | diag: geometry ${m.diagnostics.geometry.displaced}/${m.diagnostics.geometry.compared} netNew ${m.diagnostics.geometry.netNew} (top roots ${m.diagnostics.geometry.roots.slice(0, 3).map((r: any) => `${r.id}:${r.displaced}`).join(',')}) anchorFlow ${m.diagnostics.anchorFlow.length}`);
   }
 }
 

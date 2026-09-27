@@ -85,3 +85,4 @@ paper/*.out
 /runs/site/*/chrome-stderr.log
 /runs/site/*/trace-v3.jsonl
 !/runs/site/
+scripts/__pycache__/
