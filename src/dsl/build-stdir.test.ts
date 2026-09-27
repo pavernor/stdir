@@ -352,4 +352,66 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 5: Fase D M1+M2 promoted default + legacy opt-out locked (synthetic pinned subtree)');
 }
 
+// ── Test 6: sticky Fase G (default detect; dipromosikan lock v11) ──────────
+// Trajektori flow → kunci-viewport (190 px, ~73% rentang) → lepas, pola
+// wits q0.1.4.1.3. Emisi: position:sticky + top kunci + mt-/ml- kompensasi
+// ke posisi dokumen; tanpa track scrub __wrap (gerak CSS-driven).
+// Terkunci-penuh tanpa lepas = domain fixed (preseden sticky atas fixed).
+{
+  const flowLockRelease = () => Array.from({ length: 60 }, (_, i) => {
+    const y = i * 25;
+    const lmY = i < 12 ? 0 : i <= 55 ? y - 310 : 1065;
+    return { s: y / 2000, y, v: 1 as const, lm: [0, lmY] as [number, number] };
+  });
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const sticky = element({ id: 'q0.1.7', tag: 'section', role: 'container', rect: [120, 500, 400, 300], p: 'q0.1', states: flowLockRelease() });
+  const nested = element({ id: 'q0.1.7.0', tag: 'p', role: 'typography', rect: [130, 520, 200, 30], p: 'q0.1.7', text: 'rides along', states: flowLockRelease() });
+  const trace = makeTrace([body, sticky, nested]);
+  const byId = (spec: STDIRSpec) => new Map(walk(spec.root).map((node) => [node.id, node]));
+
+  // Opt-out eksplisit: heuristik fixed ikut menyala pada trajektori berkunci
+  // (over-deteksi yang didokumentasikan di bedah q0.1.4) → pin permanen.
+  const off = byId(buildSTDIR(trace, { stickySupport: 'off' }).spec);
+  assert.equal(off.get('q0.1.7')?.layout?.position, 'fixed', 'sticky off: fixed permanen (salah di zona lepas)');
+
+  // Default = detect (promosi lock v11).
+  const specDefault = buildSTDIR(trace).spec;
+  assert.equal(byId(specDefault).get('q0.1.7')?.layout?.position, 'sticky', 'default: sticky terdeteksi');
+
+  // Detect: sticky + top kunci + kompensasi dokumen.
+  const spec = buildSTDIR(trace, { stickySupport: 'detect' }).spec;
+  const det = byId(spec);
+  assert.equal(det.get('q0.1.7')?.layout?.position, 'sticky', 'detect: position sticky');
+  assert.equal(det.get('q0.1.7')?.layout?.inset, 'left-[0px] top-[190px]', 'detect: inset = level kunci');
+  assert.equal(det.get('q0.1.7')?.sizing?.offsetY, '500px', 'detect: mt kompensasi ke posisi dokumen');
+  assert.equal(det.get('q0.1.7')?.sizing?.offsetX, '120px', 'detect: ml kompensasi ke posisi dokumen');
+  const wrapTargets = spec.kinetics.flatMap((tl) => tl.tracks.map((t) => t.targetId));
+  assert.ok(!wrapTargets.includes('q0.1.7__wrap'), 'detect: tanpa track scrub __wrap (CSS-driven)');
+  assert.equal(det.get('q0.1.7.0')?.layout?.position, 'absolute', 'detect: keturunan sticky tetap absolute (mewarisi kekakuan leluhur)');
+
+  // Terkunci penuh (tanpa fase flow/lepas) bukan sticky — tetap fixed.
+  const alwaysLocked = () => Array.from({ length: 60 }, (_, i) => {
+    const y = i * 25;
+    return { s: y / 2000, y, v: 1 as const, lm: [0, y] as [number, number] };
+  });
+  const fixedEl = element({ id: 'q0.1.8', tag: 'div', role: 'container', rect: [0, 0, 400, 50], p: 'q0.1', states: alwaysLocked() });
+  const detFixed = byId(buildSTDIR(makeTrace([body, fixedEl]), { stickySupport: 'detect' }).spec);
+  assert.equal(detFixed.get('q0.1.8')?.layout?.position, 'fixed', 'detect: terkunci-penuh tetap fixed, bukan sticky');
+
+  // Ber-transform (sintetis q0.1.20 moremedia: widget fixed + animasi keluar)
+  // bukan sticky walau trajektorinya mengunci-melepas.
+  const xformed = element({ id: 'q0.1.9', tag: 'div', role: 'container', rect: [120, 500, 400, 300], p: 'q0.1', states: flowLockRelease().map((s) => ({ ...s, t: 'matrix(1, 0, 0, 1, 0, -10)', ax: { t: [0, -10, 0] as [number, number, number] } })) });
+  const detX = byId(buildSTDIR(makeTrace([body, xformed]), { stickySupport: 'detect' }).spec);
+  assert.notEqual(detX.get('q0.1.9')?.layout?.position, 'sticky', 'detect: ber-transform tidak sticky');
+
+  // Saudara sebaris (flex-row: pita-y sama, x beda) bukan sticky — anak
+  // sticky akan menjadi flex-item dan terlempar (q0.1.20 moremedia +136 px).
+  const rowA = element({ id: 'q0.1.10', tag: 'div', role: 'container', rect: [120, 500, 100, 30], p: 'q0.1', states: flowLockRelease() });
+  const rowB = element({ id: 'q0.1.11', tag: 'div', role: 'container', rect: [300, 505, 100, 30], p: 'q0.1', states: flowLockRelease() });
+  const detRow = byId(buildSTDIR(makeTrace([body, rowA, rowB]), { stickySupport: 'detect' }).spec);
+  assert.notEqual(detRow.get('q0.1.10')?.layout?.position, 'sticky', 'detect: saudara sebaris tidak sticky');
+  assert.notEqual(detRow.get('q0.1.11')?.layout?.position, 'sticky', 'detect: saudara sebaris tidak sticky');
+  console.log('  ✓ Test 6: Fase G sticky promoted default + exclusions locked (synthetic flow-lock-release)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

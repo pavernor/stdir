@@ -64,6 +64,7 @@ const ARMS: Record<string, BuildSTDIROptions> = {
   'allow-rootonly': { fixedGuard: 'allow-constant-transform', fixedSubtree: 'root-only' },
   'rootonly-pretx': { fixedSubtree: 'root-only', measuredInset: 'pre-transform' },
   'allow-rootonly-pretx': { fixedGuard: 'allow-constant-transform', fixedSubtree: 'root-only', measuredInset: 'pre-transform' },
+  sticky: { stickySupport: 'detect' },
 };
 const ARM_NAMES = argValue('--arms', Object.keys(ARMS).join(',')).split(',').map((s) => s.trim()).filter((s) => s in ARMS);
 

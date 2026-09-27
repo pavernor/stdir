@@ -301,6 +301,19 @@ export interface BuildSTDIROptions {
   fixedGuard?: 'strict' | 'allow-constant-transform';
   fixedSubtree?: 'per-element' | 'root-only';
   measuredInset?: 'post-transform' | 'pre-transform';
+  /**
+   * Viewport-anchor Fase G — sticky (default 'detect'; dipromosikan lock v11,
+   * held-out vai-hold §4: 148/149 inversi wits teratasi, paritas eksak di
+   * mux/moremedia/wearecollins, determinisme 2x identik, npm test hijau).
+   * - 'detect': elemen dengan trajektori flow → kunci-viewport (±8 px pada
+   *   ≥30% rentang scroll) → lepas, tanpa transform sendiri, tanpa induk
+   *   inline, tanpa saudara sebaris, dan tanpa kunci-warisan dari leluhur,
+   *   diemisikan `position:sticky` + `top` terukur + kompensasi mt-/ml-.
+   *   Hanya sticky terluar (keturunan mewarisi seperti DOM).
+   *   Terkunci-penuh tanpa lepas tetap domain fixed (bukan sticky).
+   * - 'off': opt-out eksplisit (perilaku pra-Fase G).
+   */
+  stickySupport?: 'off' | 'detect';
 }
 
 /** Read captured font families from the asset manifest, ranked by byte weight. */
@@ -482,6 +495,7 @@ function buildTracks(
   hxOwners?: Set<string>,
   scrollScale = 1,
   fixedSubtreeIds?: Set<string>,
+  stickyIds?: Set<string>,
 ): STDIRScrollTimeline | null {
   // Pivot dari trace dinormalisasi ke totalScrollHeight; GSAP men-scrub atas
   // rentang scroll (totalScrollHeight - viewportHeight). Tanpa koreksi ini
@@ -637,8 +651,9 @@ function buildTracks(
   }
 
   // Subtree FIXED: track lm (pembalik-scroll) dibuang — posisi viewport
-  // dikunci CSS native oleh leluhur ber-position:fixed.
-  if (hasWrapperMotion && !fixedSubtreeIds?.has(element.id)) {
+  // dikunci CSS native oleh leluhur ber-position:fixed. Sama untuk STICKY
+  // Fase G: gerak kunci-lepas dikerjakan `position:sticky` native, bukan scrub.
+  if (hasWrapperMotion && !fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id)) {
     const wrapperY = states.map((state) => ({ progress: state.s, value: state.lm?.[1] ?? 0 }));
     if (wrapperY.some((point) => Math.abs(point.value) > 1)) {
       tracks.push({ targetId: `${element.id}__wrap`, property: 'translateY', pivots: makePivots(wrapperY) });
@@ -947,6 +962,116 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     }
   }
   const fixedSubtreeIds = new Set<string>();
+  // Fase G: deteksi sticky dari bentuk trajektori (flow → kunci ±8 px pada
+  // ≥30% rentang → lepas). Sticky menang atas fixed: pin permanen salah di
+  // zona lepas, flow salah di zona kunci (wits q0.1.4: 146 absolute + 2 fixed
+  // dari 149 inversi). Keturunan sticky tetap absolute (mewarisi kekakuan
+  // dari leluhur, seperti DOM asli) — hanya akarnya yang diemisikan sticky.
+  // Tag inline (phrasing content): bukan containing block yang stabil
+  // untuk sticky (lihat pengecualian detektor Fase G).
+  const INLINE_TAGS = new Set(['span', 'a', 'em', 'strong', 'i', 'b', 'u', 's', 'small', 'label', 'code']);
+  const stickyInfo = new Map<string, { top: number }>();
+  const stickyMt = new Map<string, number>();
+  if ((options.stickySupport ?? 'detect') === 'detect') {
+    const stickyVy = (el: CompactElement, st: { lm?: [number, number]; ax?: { t?: [number, number, number] }; y?: number }): number => {
+      const axt = st.ax?.t?.[1] ?? 0;
+      return el.rect[1] + (st.lm?.[1] ?? 0) + axt - (st.y ?? 0);
+    };
+    for (const el of elements) {
+      if (el.rect[2] <= 0 || el.rect[3] <= 0) continue;
+      // Sticky CSS murni digerakkan scroll (tanpa transform sendiri); elemen
+      // ber-transform (widget fixed dengan animasi keluar, parallax) memakai
+      // jalur fixed/trigger. Tanpa pengecualian ini q0.1.20 moremedia
+      // (t/ax di 256/271 state) terdeteksi palsu dan menggeser 15 simpul.
+      if (el.states.some((st) => st.t || st.ax)) continue;
+      // Sticky butuh containing block yang stabil: bukan induk inline
+      // (span/a/… — posisi statis tak terdefinisi; wits q0.1.4.5.0.1.0.0.0
+      // meleset 87 px) dan bukan baris flex (saudara sejalur horizontal:
+      // anak sticky menjadi flex-item justify:between — q0.1.20 moremedia
+      // terlempar +136 px). Deteksi baris dari geometri trace.
+      const parentEl = el.p ? byId.get(el.p) : undefined;
+      if (parentEl && INLINE_TAGS.has(parentEl.tag)) continue;
+      const siblings = el.p ? (childrenOf.get(el.p) ?? []) : [];
+      const band = (r: [number, number, number, number]): [number, number] => [r[1], r[1] + r[3]];
+      const [y0, y1] = band(el.rect);
+      const rowSibling = siblings.some((sib) => {
+        if (sib.id === el.id) return false;
+        const [a, b] = band(sib.rect);
+        const overlap = Math.min(y1, b) - Math.max(y0, a);
+        if (overlap < Math.min(el.rect[3], sib.rect[3]) * 0.5) return false;
+        return Math.abs(sib.rect[0] - el.rect[0]) > 10;
+      });
+      if (rowSibling) continue;
+      // Kunci warisan bukan kunci sendiri: lewati bila leluhur mengunci
+      // (sticky terdeteksi / fixed / ber-transform — mis. anak widget fixed
+      // q0.1.20 moremedia mewarisi trajektori kunci lalu lolos saat induknya
+      // dikecualikan). Hanya sumber-kunci terluar yang dimodelkan; keturunan
+      // mewarisi secara alami seperti DOM.
+      let inherited = false;
+      let cursor: string | undefined = el.p;
+      while (cursor) {
+        const anc = byId.get(cursor);
+        if (!anc) break;
+        if (stickyInfo.has(cursor) || fixedRootIds.has(cursor) || anc.states.some((st) => st.t || st.ax)) { inherited = true; break; }
+        cursor = anc.p;
+      }
+      if (inherited) continue;
+      const sts = el.states.filter((st) => typeof st.y === 'number');
+      if (sts.length < 50) continue;
+      const total = (sts[sts.length - 1]!.y ?? 0) - (sts[0]!.y ?? 0);
+      if (total < 500) continue;
+      const vys = sts.map((st) => stickyVy(el, st));
+      const sorted = [...vys].sort((a, b) => a - b);
+      const med = sorted[sorted.length >> 1]!;
+      let best = 0; let bestI = 0; let bestJ = 0;
+      let runI = 0;
+      for (let k = 0; k <= vys.length; k++) {
+        if (k < vys.length && Math.abs(vys[k]! - med) <= 8) continue;
+        if (k - runI > best) { best = k - runI; bestI = runI; bestJ = k - 1; }
+        runI = k + 1;
+      }
+      if (best < 2) continue;
+      const lockSpan = (sts[bestJ]!.y ?? 0) - (sts[bestI]!.y ?? 0);
+      if (lockSpan / total < 0.3) continue;
+      const released = vys.some((v, idx) => (idx < bestI || idx > bestJ) && Math.abs(v - med) > 8);
+      if (!released) continue; // terkunci penuh tanpa lepas = domain fixed
+      stickyInfo.set(el.id, { top: Math.round(med) });
+    }
+    for (const id of stickyInfo.keys()) fixedRootIds.delete(id);
+    // Seperti root-only pada fixed: hanya sticky TERLUAR yang diemisikan.
+    // Keturunan mewarisi kekakuan dari leluhur yang menempel (semantik DOM);
+    // men-sticky-kan semuanya mengembalikan 194 simpul ke dalam flow
+    // (reflow dokumen: drift 22→266, fidelity 0,988→0,73 pada validasi awal).
+    for (const id of [...stickyInfo.keys()]) {
+      let ancestor = byId.get(id)?.p;
+      while (ancestor) {
+        if (stickyInfo.has(ancestor)) { stickyInfo.delete(id); break; }
+        ancestor = byId.get(ancestor)?.p;
+      }
+    }
+    // Kompensasi margin-top sticky: posisi statis elemen = atas-konten induk
+    // + tinggi saudara sticky yang mendahului (mereka kembali in-flow).
+    // Tanpa koreksi kursor, mt dihitung dari atas induk dan meleset setinggi
+    // saudara sticky di atasnya (q0.1.4.1: +880 px karena hero sticky 880 px).
+    // Induk absolute/sticky selalu tepat di posisi dokumen (induksi), jadi
+    // satu level sudah eksak untuk layout blok/flex-col.
+    stickyMt.clear();
+    const stickyGroups: CompactElement[][] = [...childrenOf.values(), roots];
+    for (const group of stickyGroups) {
+      if (!group.some((el) => stickyInfo.has(el.id))) continue;
+      const first = group[0]!;
+      const parent = first.p ? byId.get(first.p) : undefined;
+      const parentDocY = parent ? designRect(parent)[1] : 0;
+      let cursor = 0;
+      for (const el of group) {
+        if (!stickyInfo.has(el.id)) continue;
+        const rect = designRect(el);
+        const mt = Math.round(rect[1] - (parentDocY + cursor));
+        stickyMt.set(el.id, mt);
+        cursor += mt + rect[3];
+      }
+    }
+  }
   if (fixedRootIds.size > 0) {
     const markDescendants = (id: string): void => {
       fixedSubtreeIds.add(id);
@@ -1185,12 +1310,27 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const sizing: STDIRNode['sizing'] | undefined = (() => {
       if (layoutMode === 'measured' && (width > 0 || height > 0)) {
         const rect = designRect(element);
+        // Fase G sticky: kompensasi posisi statis (atas-konten induk + saudara
+        // sticky sebelumnya, pra-hitung di stickyMt) ke posisi dokumen agar
+        // fase pra-kunci tepat; `top` inset = level kunci.
+        let stickyOffY: string | undefined;
+        let stickyOffX: string | undefined;
+        if (stickyInfo.has(element.id)) {
+          const parent = element.p ? byId.get(element.p) : undefined;
+          const parentRect: [number, number, number, number] = parent ? designRect(parent) : [0, 0, 0, 0];
+          const offY = stickyMt.get(element.id) ?? Math.round(rect[1] - parentRect[1]);
+          const offX = Math.round(rect[0] - parentRect[0]);
+          if (offY !== 0) stickyOffY = `${offY}px`;
+          if (offX !== 0) stickyOffX = `${offX}px`;
+        }
         return {
           ...(rect[2] > 0 ? { width: `${rect[2]}px` } : {}),
           ...(rect[3] > 0 ? { minHeight: `${rect[3]}px` } : {}),
           ...(element.hscroll && element.hscroll.sw > rect[2]
             ? { scrollExtent: `${Math.round(element.hscroll.sw * 10) / 10}px` }
             : {}),
+          ...(stickyOffY ? { offsetY: stickyOffY } : {}),
+          ...(stickyOffX ? { offsetX: stickyOffX } : {}),
         };
       }
       if (isHeroForeground || isHeroFloating) {
@@ -1351,6 +1491,17 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       nodeLayout.zIndex = 30;
     }
 
+    // Elemen sticky Fase G: kunci-viewport bersyarat native. `top` = level
+    // kunci terukur; penempatan pra-kunci dikembalikan ke posisi dokumen via
+    // mt-/ml- (sizing.offsetY/offsetX di bawah) karena posisi statis sticky =
+    // atas induk, bukan rect dokumen.
+    const stickyTop = stickyInfo.get(element.id)?.top;
+    if (stickyTop !== undefined && nodeLayout) {
+      nodeLayout.position = 'sticky';
+      nodeLayout.inset = `left-[0px] top-[${stickyTop}px]`;
+      nodeLayout.zIndex = 30;
+    }
+
     return {
       id: element.id,
       tag: element.tag,
@@ -1399,7 +1550,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
 
   for (const element of elements) {
     if (element.states.length === 0) continue;
-    const timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds);
+    const timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()));
     if (timeline) kinetics.push(timeline);
     for (const triggerTimeline of buildTriggerTimeline(element, scrollScale)) kinetics.push(triggerTimeline);
   }

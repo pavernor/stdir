@@ -41,6 +41,7 @@ const ARMS: Record<string, BuildSTDIROptions> = {
   allow: { fixedGuard: 'allow-constant-transform' },
   rootonly: { fixedSubtree: 'root-only' },
   'rootonly-pretx': { fixedSubtree: 'root-only', measuredInset: 'pre-transform' },
+  sticky: { stickySupport: 'detect' },
 };
 const ARM_NAMES = argValue('--arms', Object.keys(ARMS).join(',')).split(',').map((s) => s.trim()).filter((s) => s in ARMS);
 const SKIP_BUILD = argv.includes('--skip-build');
@@ -150,13 +151,16 @@ function runArm(slug: string, reference: any, suffix: string, options: BuildSTDI
 
 async function main(): Promise<void> {
   fs.mkdirSync(HOLD_DIR, { recursive: true });
-  const results: Record<string, any> = { generatedAt: new Date().toISOString(), stage: 'vai-hold', lock: 9, arms: ARM_NAMES, tolerancePx: TOL, sites: {} };
+  const prevPath = path.join(OUT, 'heldout-vai-hold.json');
+  const prev = fs.existsSync(prevPath) ? JSON.parse(fs.readFileSync(prevPath, 'utf8')) : {};
+  const results: Record<string, any> = { generatedAt: new Date().toISOString(), stage: 'vai-hold', lock: 10, arms: [...new Set([...(prev.arms ?? []), ...ARM_NAMES])], tolerancePx: TOL, sites: { ...(prev.sites ?? {}) } };
   for (const slug of SLUGS) {
     const reference = JSON.parse(fs.readFileSync(path.join(DEMO, slug, 'trace.json'), 'utf8'));
     const meta = reference.metadata ?? {};
     fs.mkdirSync(path.join(HOLD_DIR, slug), { recursive: true });
     fs.copyFileSync(path.join(DEMO, slug, 'trace.json'), path.join(HOLD_DIR, slug, 'trace.json'));
-    const site: Record<string, any> = { sensor: { maxScroll: meta.maxScroll ?? null, tail: meta.scrollTailSamples ?? null, complete: meta.scrollComplete ?? null, elements: reference.elements.length }, arms: {} };
+    const prevSite = (results.sites as Record<string, any>)[slug] ?? {};
+    const site: Record<string, any> = { sensor: { maxScroll: meta.maxScroll ?? null, tail: meta.scrollTailSamples ?? null, complete: meta.scrollComplete ?? null, elements: reference.elements.length }, arms: { ...(prevSite.arms ?? {}) } };
     // Determinisme: build spec rootonly-pretx 2x, bandingkan sha root+kinetics.
     const sha = (o: any): string => createHash('sha256').update(JSON.stringify(o)).digest('hex');
     const s1 = buildSTDIR(structuredClone(reference), { slugDir: path.join(DEMO, slug), ...ARMS['rootonly-pretx'] }).spec;
@@ -169,6 +173,11 @@ async function main(): Promise<void> {
       console.log(`[heldout] ${slug} arm ${arm} ...`);
       const { spec, candidate, report } = runArm(slug, reference, `-hold-${arm}`, ARMS[arm]!);
       if (arm === 'current') roots = fixedRootsOf(spec);
+      if (roots.length === 0) {
+        // Validasi parsial (--arms tanpa current): pakai spec current tersimpan.
+        const curPath = path.join(HOLD_DIR, slug, 'stdir-hold-current.json');
+        if (fs.existsSync(curPath)) roots = fixedRootsOf(JSON.parse(fs.readFileSync(curPath, 'utf8')));
+      }
       const m = measure(reference, spec, candidate, report, roots);
       site.arms[arm] = { options: ARMS[arm], ...m };
       console.log(`[heldout]   ${arm}: roots=${roots.length} displaced geometry=${m.diagnostics.geometry.displaced}/${m.diagnostics.geometry.compared} netNew=${m.diagnostics.geometry.netNew} anchorFlow=${m.diagnostics.anchorFlow.length} fidelity=${m.evaluator.fidelity} epr=${m.evaluator.epr} violations=${JSON.stringify(m.evaluator.violations)}`);
