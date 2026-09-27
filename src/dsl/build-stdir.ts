@@ -284,6 +284,26 @@ export interface BuildSTDIROptions {
    * 'flow': perilaku lama (margin flow + inferensi).
    */
   layoutMode?: 'flow' | 'measured';
+  /**
+   * Viewport-anchor Fase D — arm counterfactual OPT-IN (default = perilaku saat
+   * ini; tidak ada yang berubah tanpa opsi eksplisit; lock v8 tak tersentuh).
+   * - fixedGuard 'allow-constant-transform': elemen dengan transform KONSTAN
+   *   (string `t` identik di semua state) boleh menjadi fixed root (kasus
+   *   q0.1.26 moremedia-r: translateX(-430px) + lm slope 1,0). Default
+   *   'strict' menolak setiap t/ax.
+   * - fixedSubtree 'root-only': keturunan sebuah fixed root TIDAK menjadi fixed
+   *   root sendiri (tetap absolute terukur di dalam root). Default
+   *   'per-element' menjadikan setiap keturunan ber-lm slope 1 fixed root
+   *   dengan inset relatif-parent → position:fixed bersarang menumpuk di
+   *   containing block (q0.1.13: 34/35 simpul bergeser, cucu jatuh ke (0,0)).
+   * - measuredInset 'pre-transform': inset terukur dikurangi translasi matriks
+   *   awal elemen sendiri bila `visual.transform` diemisikan (rect sensor sudah
+   *   pasca-transform → transform konstan terpasang dua kali: q0.1.26 −430 px).
+   *   Default 'post-transform' = perilaku saat ini.
+   */
+  fixedGuard?: 'strict' | 'allow-constant-transform';
+  fixedSubtree?: 'per-element' | 'root-only';
+  measuredInset?: 'post-transform' | 'pre-transform';
 }
 
 /** Read captured font families from the asset manifest, ranked by byte weight. */
@@ -810,8 +830,14 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const parentRect: [number, number, number, number] = parent
       ? designRect(parent)
       : [0, 0, 0, 0];
-    const dx = Math.round(rect[0] - parentRect[0]);
-    const dy = Math.round(rect[1] - parentRect[1]);
+    // Fase D arm 'pre-transform': rect sensor = kotak PASCA-transform, sementara
+    // compiler mengemisikan `visual.transform` dari ax0 → translasi konstan
+    // terpasang dua kali. Kurangi translasi matriks awal elemen sendiri.
+    const m0 = options.measuredInset === 'pre-transform' && el.states[0]?.s === 0
+      ? parseMatrix2D(el.states[0]?.t ?? null)
+      : null;
+    const dx = Math.round(rect[0] - parentRect[0] - (m0?.e ?? 0));
+    const dy = Math.round(rect[1] - parentRect[1] - (m0?.f ?? 0));
     // offset negatif SAH: hero COLLINS mulai di x=-63,5 (gambar "cover" yang
     // meluber simetris). Klamp ke >=0 menyebabkan drift ~60 px (F1).
     return `left-[${dx}px] top-[${dy}px]`;
@@ -895,13 +921,27 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const dy = (last.y ?? 0) - (first.y ?? 0);
     const dlm = (last.lm?.[1] ?? 0) - (first.lm?.[1] ?? 0);
     if (dy < 500 || dlm <= 0) return false;
-    if (!sts.every((st) => !st.t && !st.ax)) return false;
+    if (options.fixedGuard === 'allow-constant-transform') {
+      // Fase D arm: transform boleh ada asal KONSTAN (identik di semua state).
+      if (new Set(sts.map((st) => st.t ?? '')).size > 1) return false;
+    } else if (!sts.every((st) => !st.t && !st.ax)) return false;
     // bergerak mengikuti scroll (rasio besar — parallax biasanya < 0,5×)
     // dan jauh melebihi tinggi elemen sendiri; kurva boleh tak linear
     // (nav asli menyisipkan slide hide-on-scroll ke dalam lm).
     return dlm / dy > 0.5 && dlm > el.rect[3] * 2;
   };
   const fixedRootIds = new Set(elements.filter(isFixedElement).map((el) => el.id));
+  if (options.fixedSubtree === 'root-only') {
+    // Fase D arm: hanya root terluar yang fixed; keturunannya tetap absolute
+    // terukur di dalam root (lm track-nya sudah dibuang via fixedSubtreeIds).
+    for (const id of [...fixedRootIds]) {
+      let ancestor = byId.get(id)?.p;
+      while (ancestor) {
+        if (fixedRootIds.has(ancestor)) { fixedRootIds.delete(id); break; }
+        ancestor = byId.get(ancestor)?.p;
+      }
+    }
+  }
   const fixedSubtreeIds = new Set<string>();
   if (fixedRootIds.size > 0) {
     const markDescendants = (id: string): void => {

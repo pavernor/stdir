@@ -277,4 +277,63 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 4: kinetics target the canonical host only; no dropped-id leaks');
 }
 
+
+// ── Test 5: opsi opt-in viewport-anchor Fase D (default TIDAK berubah) ──────
+// Subtree pinned: root ber-transform KONSTAN (pola q0.1.26) di bawah body,
+// child + cucu statis (lm slope 1,0). Lihat BuildSTDIROptions.
+{
+  const pinnedStates = (withTransform: boolean) => Array.from({ length: 60 }, (_, i) => {
+    const y = i * 25;
+    return {
+      s: y / 2000, y, v: 1 as const, lm: [0, y] as [number, number],
+      ...(withTransform ? { t: 'matrix(1, 0, 0, 1, 50, 0)', ax: { t: [50, 0, 0] as [number, number, number] } } : {}),
+    };
+  });
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const root = element({ id: 'q0.1.5', tag: 'div', role: 'container', rect: [100, 200, 400, 100], p: 'q0.1', states: pinnedStates(true) });
+  const child = element({ id: 'q0.1.5.0', tag: 'div', role: 'container', rect: [120, 220, 300, 50], p: 'q0.1.5', states: pinnedStates(false) });
+  const grandchild = element({ id: 'q0.1.5.0.0', tag: 'p', role: 'typography', rect: [120, 220, 200, 20], p: 'q0.1.5.0', text: 'pinned copy', states: pinnedStates(false) });
+  const trace = makeTrace([body, root, child, grandchild]);
+  const byId = (spec: STDIRSpec) => new Map(walk(spec.root).map((node) => [node.id, node]));
+
+  // Default = perilaku saat ini: root ditolak guard (t/ax), child & cucu masing-
+  // masing menjadi fixed root (per-element) dengan inset relatif-parent;
+  // inset root pasca-transform + visual.transform (terpasang dua kali).
+  const current = byId(buildSTDIR(trace).spec);
+  assert.equal(current.get('q0.1.5')?.layout?.position, 'absolute', 'default: root ber-transform konstan bukan fixed');
+  assert.equal(current.get('q0.1.5')?.layout?.inset, 'left-[100px] top-[200px]', 'default: inset root = rect pasca-transform');
+  assert.equal(current.get('q0.1.5')?.visual?.transform, 'translate3d(50px, 0px, 0px)', 'default: transform konstan diemisikan');
+  assert.equal(current.get('q0.1.5.0')?.layout?.position, 'fixed', 'default: child menjadi fixed root sendiri');
+  assert.equal(current.get('q0.1.5.0.0')?.layout?.position, 'fixed', 'default: cucu menjadi fixed root sendiri');
+  assert.equal(current.get('q0.1.5.0.0')?.layout?.inset, 'left-[0px] top-[0px]', 'default: inset cucu relatif-parent (menumpuk di containing block)');
+  assert.deepEqual(buildSTDIR(trace, { fixedGuard: 'strict', fixedSubtree: 'per-element', measuredInset: 'post-transform' }).spec.root, buildSTDIR(trace).spec.root, 'opsi default eksplisit == tanpa opsi');
+
+  // allow-constant-transform: root ikut fixed; geometri lain tak berubah.
+  const allow = byId(buildSTDIR(trace, { fixedGuard: 'allow-constant-transform' }).spec);
+  assert.equal(allow.get('q0.1.5')?.layout?.position, 'fixed', 'allow: root ber-transform konstan menjadi fixed');
+  assert.equal(allow.get('q0.1.5')?.layout?.inset, 'left-[100px] top-[200px]', 'allow: inset tetap pasca-transform');
+  assert.equal(allow.get('q0.1.5.0')?.layout?.position, 'fixed', 'allow: child tetap fixed root (per-element)');
+
+  // root-only: hanya root terluar yang fixed; keturunan absolute di dalamnya.
+  const rootOnly = byId(buildSTDIR(trace, { fixedGuard: 'allow-constant-transform', fixedSubtree: 'root-only' }).spec);
+  assert.equal(rootOnly.get('q0.1.5')?.layout?.position, 'fixed', 'root-only: root fixed');
+  assert.equal(rootOnly.get('q0.1.5.0')?.layout?.position, 'absolute', 'root-only: child absolute di dalam root');
+  assert.equal(rootOnly.get('q0.1.5.0.0')?.layout?.position, 'absolute', 'root-only: cucu absolute di dalam root');
+  assert.equal(rootOnly.get('q0.1.5.0')?.layout?.inset, 'left-[20px] top-[20px]', 'root-only: inset child relatif root');
+  const rootOnlyStrict = byId(buildSTDIR(trace, { fixedSubtree: 'root-only' }).spec);
+  assert.equal(rootOnlyStrict.get('q0.1.5')?.layout?.position, 'absolute', 'root-only strict: root tetap ditolak guard');
+  assert.equal(rootOnlyStrict.get('q0.1.5.0')?.layout?.position, 'fixed', 'root-only strict: child = root fixed terluar');
+  assert.equal(rootOnlyStrict.get('q0.1.5.0.0')?.layout?.position, 'absolute', 'root-only strict: cucu absolute');
+  const wrapTracks = buildSTDIR(trace, { fixedSubtree: 'root-only' }).spec.kinetics.flatMap((tl) => tl.tracks.map((t) => t.targetId));
+  assert.ok(wrapTracks.includes('q0.1.5__wrap'), 'root-only strict: root non-fixed tetap membawa track wrapper (simulasi pin)');
+  assert.ok(!wrapTracks.includes('q0.1.5.0.0__wrap'), 'root-only strict: cucu di subtree fixed tidak membawa track wrapper');
+
+  // pre-transform: inset terukur dikurangi translasi matriks awal elemen sendiri.
+  const preTx = byId(buildSTDIR(trace, { fixedSubtree: 'root-only', measuredInset: 'pre-transform' }).spec);
+  assert.equal(preTx.get('q0.1.5')?.layout?.inset, 'left-[50px] top-[200px]', 'pre-transform: inset root = rect − translasi awal');
+  assert.equal(preTx.get('q0.1.5')?.visual?.transform, 'translate3d(50px, 0px, 0px)', 'pre-transform: transform konstan tetap diemisikan (sekali)');
+  assert.equal(preTx.get('q0.1.5.0')?.layout?.inset, 'left-[20px] top-[20px]', 'pre-transform: child tanpa transform tidak berubah');
+  console.log('  ✓ Test 5: Fase D opt-in options (default unchanged; root-only & pre-transform change only what they claim)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
