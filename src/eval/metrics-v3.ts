@@ -1475,13 +1475,21 @@ export function evaluateSpatiotemporalV3(params: {
     // Satu simpul bisa memutus busur aligned_center ke beberapa kontainer
     // bersarang; laporkan sekali per simpul.
     if (alignmentReported.has(gNode.id)) continue;
-    const lateralDrift = Math.abs(gNode.x - (rNode?.x ?? gNode.x));
-    // Guard presisi: drift sub-piksel (mis. 0,31 px akibat pembulatan lebar)
-    // bukan inversi perataan. Tanpa ini evaluator "menangis serigala" pada
-    // halaman yang sudah benar (12 false positive pada render COLLINS).
-    // Kotak yang tak bergeser tetap diperiksa aturan atribut di bawah: F1
-    // aslinya adalah h1 selebar kontainer yang teksnya kehilangan 'center'.
+    // Fase H: penyimpangan diukur dari PUSAT kotak, bukan tepi kiri. Busur
+    // aligned_center menegaskan perataan pusat; kotak yang diskalakan seragam
+    // dengan tepat (pusat tetap: tarot wits 954,1 vs 954,5) namun menyusut
+    // sisi kiri (841 vs 851) bukanlah misalignment — membandingkan tepi kiri
+    // menghukum reproduksi skala yang tepat (17 drift palsu q0.1.13).
+    // Geser rigid (ukuran sama) tak terpengaruh: Δpusat == Δtepi. Perubahan
+    // ukuran murni (rotasi/aspek) tetap terpantau diagnostik
+    // GEOMETRY_DISPLACEMENT (Fase E) yang membandingkan kotak penuh.
+    const refCx = (rNode?.x ?? gNode.x) + (rNode?.w ?? gNode.w) / 2;
+    const genCx = gNode.x + gNode.w / 2;
+    const lateralDrift = Math.abs(genCx - refCx);
     if (lateralDrift <= ALIGNMENT_DRIFT_TOLERANCE_PX) continue;
+    // (Komentar guard presisi menyatu dengan kondisi di atas: drift sub-piksel,
+    // mis. 0,31 px akibat pembulatan lebar, bukan inversi perataan — kecuali
+    // ukuran berubah nyata yang tetap dilaporkan.)
     alignmentReported.add(gNode.id);
     const refAlign = normalizeTextAlign(rNode?.textAlign);
     const genAlign = normalizeTextAlign(gNode.textAlign);
@@ -1502,9 +1510,9 @@ export function evaluateSpatiotemporalV3(params: {
       : {
           type: 'ALIGNMENT_DRIFT',
           target: `${gNode.tag}#${gNode.id}`,
-          expected: `box centered in container ${edge.source} at x=${Math.round((rNode?.x ?? gNode.x) * 10) / 10}`,
-          actual: `box offset ${roundedDrift}px (x=${Math.round(gNode.x * 10) / 10}; text-align ${genAlign ?? 'unmeasured'} matches reference)`,
-          diagnosis: `Box geometry drifted off the container centerline (position/offset synthesis error, not text-align).`,
+          expected: `box centered in container ${edge.source} at cx=${Math.round(((rNode?.x ?? gNode.x) + (rNode?.w ?? gNode.w) / 2) * 10) / 10}`,
+          actual: `box center offset ${roundedDrift}px (cx=${Math.round(genCx * 10) / 10}; left-edge Δ ${Math.round((gNode.x - (rNode?.x ?? gNode.x)) * 10) / 10}px; text-align ${genAlign ?? 'unmeasured'} matches reference)`,
+          diagnosis: `Box center drifted off the container centerline (position/offset synthesis error, not text-align).`,
           severity: 'HIGH',
         });
   }

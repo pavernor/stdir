@@ -1449,4 +1449,49 @@ const el = (id: string, tag: string, rect: [number, number, number, number], ext
   console.log('  ✓ Test 31: per-media readiness gates HIGH violations — OBSERVED gates, UNOBSERVED/UNMEASURED stay diagnostic');
 }
 
+// ── Test 32 (Fase H): drift diukur dari PUSAT kotak, bukan tepi kiri ───────
+// Busur aligned_center menegaskan perataan pusat: kotak yang diskalakan
+// dengan tepat (pusat tetap, sisi kiri bergeser — tarot wits 954,1 vs 954,5)
+// bukanlah misalignment. Geser rigid (ukuran sama) tetap menyala.
+{
+  const box = (id: string, x: number, y: number, w: number, h: number) => ({ id, tag: 'div', x, y, w, h });
+  // Kasus skala-sepusat SERAGAM: pusat sama (200), tepi kiri beda 10 px,
+  // aspek identik (1,0 → 1,0: bukan squash anisotropik).
+  // Kontainer gen digeser agar busur putus (seperti fan-out stack).
+  const scaled = evaluateSpatiotemporalV3({
+    refNodes: [box('wrap', 0, 0, 400, 400), box('card', 150, 100, 100, 100)],
+    genNodes: [box('wrap', 30, 0, 400, 400), box('card', 160, 100, 80, 80)],
+    refTraj: [],
+    genTraj: [],
+  });
+  const scaledDrift = scaled.topological_evaluation.violations.filter((v) => v.type === 'ALIGNMENT_DRIFT');
+  if (scaledDrift.length !== 0) {
+    throw new Error(`Test 32 Failed: same-center scaled box must not drift, got ${JSON.stringify(scaledDrift.map((v) => v.target))}`);
+  }
+  // Kontrol geser rigid: pusat beda 40 px → tetap ALIGNMENT_DRIFT.
+  const shifted = evaluateSpatiotemporalV3({
+    refNodes: [box('wrap', 0, 0, 400, 400), box('card', 150, 100, 100, 100)],
+    genNodes: [box('wrap', 0, 0, 400, 400), box('card', 190, 100, 100, 100)],
+    refTraj: [],
+    genTraj: [],
+  });
+  if (!shifted.topological_evaluation.violations.some((v) => v.type === 'ALIGNMENT_DRIFT' && v.target === 'div#card')) {
+    throw new Error('Test 32 Failed: rigid 40px shift must still be ALIGNMENT_DRIFT');
+  }
+  // Kotak terotasi (pusat sama, aspek terbalik 57×21 → 21×57, keluar dari
+  // containment sehingga busur putus): SENGAJA tidak menyala di kanal ini —
+  // pusatnya tepat (bukan misalignment); cacat ukurannya terpantau
+  // diagnostik GEOMETRY_DISPLACEMENT (Δ36 > tol 8, Fase E), bukan gate drift.
+  const rotated = evaluateSpatiotemporalV3({
+    refNodes: [box('wrap', 1300, 3600, 100, 60), box('card', 1335, 3623, 57, 21)],
+    genNodes: [box('wrap', 1300, 3600, 100, 60), box('card', 1354, 3606, 21, 57)],
+    refTraj: [],
+    genTraj: [],
+  });
+  if (rotated.topological_evaluation.violations.some((v) => v.type === 'ALIGNMENT_DRIFT' && v.target === 'div#card')) {
+    throw new Error('Test 32 Failed: same-center rotated box must not be ALIGNMENT_DRIFT (geometry diagnostic covers size)');
+  }
+  console.log('  ✓ Test 32: drift from box centers — same-center scale is silent, rigid shift still fires');
+}
+
 console.log('[test] All metrics-v3 tests passed successfully!\n');
