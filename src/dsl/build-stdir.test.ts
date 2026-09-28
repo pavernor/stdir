@@ -445,4 +445,22 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 7: Fase H anti-ganda — ax konstan hanya statis, ax bervariasi tetap scrub');
 }
 
+// ── Test 8: depth-1 ber-transform tanpa clamp/anchor (bedah shelf mux) ─────
+// Inset cabang depth-1 adalah kotak PRA-transform (M2). Clamp `docH − h`
+// dan right-anchor untuk pasca-transform: kolom 2728 px terpangkas 557 px,
+// strip 19880 px terlempar ke luar layar. Elemen ber-transform memakai
+// inset mentah; tanpa transform berperilaku lama (terkunci di sini).
+{
+  const st = (t?: string, ax?: [number, number, number]) => (t
+    ? { s: 0, y: 0, v: 1 as const, t, ax: ax ? { t: ax } : undefined }
+    : { s: 0, y: 0, v: 1 as const });
+  const moved = element({ id: 'q0.9', tag: 'div', role: 'container', rect: [705, 1900, 429, 300], states: [st('matrix(1, 0, 0, 1, 0, -318)', [0, -318, 0]), st()] });
+  const plain = element({ id: 'q0.8', tag: 'div', role: 'container', rect: [705, 1900, 429, 300], states: [st(), st()] });
+  const byId = (spec: STDIRSpec) => new Map(walk(spec.root).map((node) => [node.id, node]));
+  const det = byId(buildSTDIR(makeTrace([moved, plain])).spec);
+  assert.equal(det.get('q0.9')?.layout?.inset, 'top-[2218px] left-[705px]', 'depth-1 ber-transform: inset mentah pra-transform tanpa clamp');
+  assert.equal(det.get('q0.8')?.layout?.inset, 'top-[1700px] left-[705px]', 'depth-1 tanpa transform: clamp lama dipertahankan');
+  console.log('  ✓ Test 8: depth-1 ber-transform tanpa clamp/right-anchor; tanpa transform tidak berubah');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

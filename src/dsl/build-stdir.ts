@@ -1272,10 +1272,23 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         const m0 = firstState && firstState.s === 0 ? parseMatrix2D(firstState.t ?? null) : null;
         const layoutX = Math.round(x - (m0?.e ?? 0));
         const layoutYRaw = Math.round(y - (m0?.f ?? 0));
-        const layoutY = Math.min(Math.max(0, layoutYRaw), Math.max(0, trace.metadata.totalScrollHeight - height));
+        // Bedah shelf mux (lock v14): inset di sini adalah kotak PRA-transform
+        // (M2 mengurangi translasi awal). Clamp `docH − height` dan
+        // right-anchor ditulis untuk kotak pasca-transform — untuk elemen
+        // ber-transform keduanya salah: clamp memenggal kolom 2728 px
+        // sebesar 557 px (4636 → 4079); right-anchor melempar strip 19880 px
+        // ke luar layar (left-949 tepat → right-0 salah). Elemen
+        // ber-transform (|e|>0,5 atau |f|>0,5) memakai inset mentah
+        // (render = inset + transform = posisi dokumen eksak); sisanya
+        // berperilaku lama (nol perubahan di luar kasus ini).
+        const hasOwnTransform = Boolean(m0 && (Math.abs(m0.e) > 0.5 || Math.abs(m0.f) > 0.5));
+        const layoutY = hasOwnTransform
+          ? Math.max(0, layoutYRaw)
+          : Math.min(Math.max(0, layoutYRaw), Math.max(0, trace.metadata.totalScrollHeight - height));
         // Kotak yang berawal di tepi kiri tetap dijangkar kiri: kotak full-bleed
         // (100vw > lebar layout) dijangkar kanan akan keluar ke x negatif.
-        const isRightAligned = layoutX > 0 && layoutX + width >= frameWidth - 100;
+        // (Elemen ber-transform dikecualikan — lihat komentar clamp di atas.)
+        const isRightAligned = !hasOwnTransform && layoutX > 0 && layoutX + width >= frameWidth - 100;
         const topInset = `top-[${Math.max(0, layoutY)}px]`;
         const horizInset = isRightAligned
           ? `right-[${Math.max(0, frameWidth - (layoutX + width))}px]`
