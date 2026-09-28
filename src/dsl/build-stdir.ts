@@ -567,12 +567,30 @@ function buildTracks(
       }
     } else {
       // ax (matrix3d) processing
+      // Anti-ganda Fase H (.3.1 wits: translasi konstan -152 terpasang DUA
+      // kali — statis visual.transform DARI ax0 + track scrub translateY
+      // konstan yang sama → terukur -304): track TRANSLATE scrub yang
+      // KONSTAN di-skip, tercakup penuh oleh visual.transform statis
+      // (ambang emisi |v|>1 >> ambang statis 0,01 → cakupan terjamin).
+      // SENGAJA hanya translate: skip pada rotate mengubah serialisasi
+      // matriks terkomputasi (matrix3d → matrix) sehingga probe kehilangan
+      // rx dan F4 palsu menyala (span wearecollins q0.1.0.0.1.0.0.2.1.0.2:
+      // rotateX -180 const → AXIS_COLLAPSE_F4). Scale/skew konstan
+      // dipertahankan seperti semula (status quo, tanpa kasus ganda
+      // teramati). Opacity/warna/clip tidak disentuh (tanpa padanan statis).
+      // Cabang matrix di atas TIDAK diubah (tanpa statis — track esensial).
+      const constTrack = (points: Array<{ progress: number; value: number }>, eps: number): boolean => {
+        if (points.length === 0) return true;
+        let lo = points[0]!.value; let hi = lo;
+        for (const p of points) { if (p.value < lo) lo = p.value; if (p.value > hi) hi = p.value; }
+        return hi - lo <= eps;
+      };
       const txPoints = states.map((state) => ({ progress: state.s, value: state.ax?.t?.[0] ?? 0 }));
-      if (txPoints.some((p) => Math.abs(p.value) > 1)) tracks.push({ targetId: element.id, property: 'translateX', pivots: makePivots(txPoints) });
+      if (txPoints.some((p) => Math.abs(p.value) > 1) && !constTrack(txPoints, 0.05)) tracks.push({ targetId: element.id, property: 'translateX', pivots: makePivots(txPoints) });
       const tyPoints = states.map((state) => ({ progress: state.s, value: state.ax?.t?.[1] ?? 0 }));
-      if (tyPoints.some((p) => Math.abs(p.value) > 1)) tracks.push({ targetId: element.id, property: 'translateY', pivots: makePivots(tyPoints) });
+      if (tyPoints.some((p) => Math.abs(p.value) > 1) && !constTrack(tyPoints, 0.05)) tracks.push({ targetId: element.id, property: 'translateY', pivots: makePivots(tyPoints) });
       const tzPoints = states.map((state) => ({ progress: state.s, value: state.ax?.t?.[2] ?? 0 }));
-      if (tzPoints.some((p) => Math.abs(p.value) > 1)) tracks.push({ targetId: element.id, property: 'translateZ', pivots: makePivots(tzPoints) });
+      if (tzPoints.some((p) => Math.abs(p.value) > 1) && !constTrack(tzPoints, 0.05)) tracks.push({ targetId: element.id, property: 'translateZ', pivots: makePivots(tzPoints) });
 
       const sxPoints = states.map((state) => ({ progress: state.s, value: state.ax?.s?.[0] ?? 1 }));
       if (sxPoints.some((p) => Math.abs(p.value - 1) > 0.01)) tracks.push({ targetId: element.id, property: 'scaleX', pivots: makePivots(sxPoints) });
@@ -587,7 +605,7 @@ function buildTracks(
       if (ryPoints.some((p) => Math.abs(p.value) > 0.5)) tracks.push({ targetId: element.id, property: 'rotateY', pivots: makePivots(ryPoints) });
       const rzPoints = states.map((state) => ({ progress: state.s, value: state.ax?.r?.[2] ?? 0 }));
       if (rzPoints.some((p) => Math.abs(p.value) > 0.5)) tracks.push({ targetId: element.id, property: 'rotateZ', pivots: makePivots(rzPoints) });
-      
+
       const kxPoints = states.map((state) => ({ progress: state.s, value: state.ax?.k?.[0] ?? 0 }));
       if (kxPoints.some((p) => Math.abs(p.value) > 0.01)) tracks.push({ targetId: element.id, property: 'skewX', pivots: makePivots(kxPoints) });
       const kyPoints = states.map((state) => ({ progress: state.s, value: state.ax?.k?.[1] ?? 0 }));

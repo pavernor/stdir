@@ -414,4 +414,35 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 6: Fase G sticky promoted default + exclusions locked (synthetic flow-lock-release)');
 }
 
+// ── Test 7: anti-ganda Fase H — ax konstan → statis saja, tanpa scrub ──────
+// q0.1.13.3.1 wits: translasi konstan -152 terpasang dua kali (statis
+// visual.transform + track scrub translateY konstan yang sama → terukur
+// -304). Track gerak scrub yang konstan di-skip (tercakup statis);
+// yang bervariasi tetap ada.
+{
+  const constAx = () => Array.from({ length: 60 }, (_, i) => {
+    const y = i * 25;
+    return { s: y / 2000, y, v: 1 as const, lm: [0, y] as [number, number], ax: { t: [0, -152, 0] as [number, number, number] } };
+  });
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const fixed = element({ id: 'q0.1.9', tag: 'div', role: 'container', rect: [100, 200, 400, 100], p: 'q0.1', states: constAx() });
+  const spec = buildSTDIR(makeTrace([body, fixed])).spec;
+  const byId = (s: STDIRSpec) => new Map(walk(s.root).map((node) => [node.id, node]));
+  assert.ok((byId(spec).get('q0.1.9')?.visual as any)?.transform?.includes('-152'), 'konstan: statis visual.transform dipertahankan');
+  const motionTracks = spec.kinetics.flatMap((tl) => tl.tracks)
+    .filter((t) => t.targetId === 'q0.1.9' && ['translateX', 'translateY', 'translateZ', 'scaleX', 'scaleY', 'scaleZ', 'rotateX', 'rotateY', 'rotateZ', 'skewX', 'skewY'].includes(t.property));
+  assert.equal(motionTracks.length, 0, `konstan: tanpa track scrub gerak (dapat ${motionTracks.map((t) => t.property).join(',')})`);
+
+  // Kontrol bervariasi: scrub dipertahankan.
+  const varyingAx = () => Array.from({ length: 60 }, (_, i) => {
+    const y = i * 25;
+    return { s: y / 2000, y, v: 1 as const, lm: [0, y] as [number, number], ax: { t: [0, -y / 10, 0] as [number, number, number] } };
+  });
+  const moving = element({ id: 'q0.1.10', tag: 'div', role: 'container', rect: [100, 200, 400, 100], p: 'q0.1', states: varyingAx() });
+  const spec2 = buildSTDIR(makeTrace([body, moving])).spec;
+  const kept = spec2.kinetics.flatMap((tl) => tl.tracks).filter((t) => t.targetId === 'q0.1.10' && t.property === 'translateY');
+  assert.ok(kept.length > 0, 'bervariasi: track scrub translateY dipertahankan');
+  console.log('  ✓ Test 7: Fase H anti-ganda — ax konstan hanya statis, ax bervariasi tetap scrub');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
