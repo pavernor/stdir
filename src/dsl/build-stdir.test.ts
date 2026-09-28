@@ -422,7 +422,7 @@ function walk(node: STDIRNode): STDIRNode[] {
 {
   const constAx = () => Array.from({ length: 60 }, (_, i) => {
     const y = i * 25;
-    return { s: y / 2000, y, v: 1 as const, lm: [0, y] as [number, number], ax: { t: [0, -152, 0] as [number, number, number] } };
+    return { s: y / 2000, y, v: 1 as const, lm: [0, y] as [number, number], ax: { t: [0, -152, 0] as [number, number, number], s: [0.9, 0.9, 1] as [number, number, number] } };
   });
   const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
   const fixed = element({ id: 'q0.1.9', tag: 'div', role: 'container', rect: [100, 200, 400, 100], p: 'q0.1', states: constAx() });
