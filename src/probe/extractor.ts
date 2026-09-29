@@ -463,6 +463,7 @@ function buildKeyframeStates(
       Math.abs(current.viewportY - previous.viewportY) <= 2
     ) {
       current.isPinned = true;
+      current.isPinVerified = true; // kontrak A: verifikasi perilaku
     }
   }
 
@@ -510,6 +511,7 @@ function buildKeyframeStates(
     if (state.transformMatrix) compact.t = state.transformMatrix;
     if (state.clipPath) compact.clip = state.clipPath;
     if (state.isPinned) compact.p = 1;
+    if (state.isPinVerified) compact.pv = 1; // kontrak A: bukti perilaku (bukan klaim CSS)
     const residual = residuals?.get(index);
     if (residual && (Math.abs(residual[0]) > LM_THRESHOLD_PX || Math.abs(residual[1]) > LM_THRESHOLD_PX)) {
       compact.lm = [

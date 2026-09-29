@@ -170,12 +170,15 @@ independen situs yang sudah terpakai.
    rekaman fixture kontrol.** Klasifikasi builder default BELUM berubah —
    arm `sensor-anchored` lolos kontrol 13/13 (MEASUREMENT_CONTRACT §7) dan
    menunggu kalibrasi 30 pasang sebelum keputusan promosi (kontrak §5).
-4. **KEPUTUSAN `p:1` (wajib sebelum beku)**: kandidat yang benar-benar
-   pinned menghasilkan encoding sparse → kanal tak bisa mengonfirmasi
-   kebenaran (fixture: relevan 8, terukur 0). Pilih salah satu: (a) marker
-   `p:1` probe dihitung sebagai bukti terukur-anchored — wajib disertai
-   validasi FP/FN marker itu sendiri; atau (b) cakupan kanal dideklarasikan
-   terbatas pada deteksi pelanggaran (konfirmasi kebenaran di luar klaim).
+4. **KEPUTUSAN `p:1` — bukti sudah ada, rekomendasi `pv`**: validasi
+   ground-truth-by-construction (`runs/stage73/p-marker-validation.json`,
+   MEASUREMENT_CONTRACT §9): `p` menyatukan klaim-CSS dan bukti-perilaku;
+   kelas FP fixed-CSS-dalam-leluhur-ber-transform menyala `p` tetapi
+   **tidak pernah `pv`** (verifikasi perilaku). Instrumen terpisah
+   diimplementasi (`state.pv`). Rekomendasi pembekuan: konfirmasi
+   kebenaran kanal = `pv` (8/8 TP, 0 FP termasuk kelas leluhur);
+   `p`-tanpa-`pv` tetap BUKTI-KURANG. Kalibrasi final wajib menghitung
+   ulang coverage dengan `pv` pada kandidat yang di-reprobe.
 5. Semua patch di atas bersifat **observabilitas/definisi-saja**: setiap
    perubahan diverifikasi dengan delta kalibrasi eksplisit (verdict, hits,
    coverage per tingkat) — bukan sekadar FAIL→FAIL.

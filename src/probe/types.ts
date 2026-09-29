@@ -39,6 +39,14 @@ export interface ScrollState {
   opacity: number;
   transformMatrix: string | null;
   isPinned: boolean;
+  /**
+   * Kontrak A (validasi p:1, 2026-09-30): anchoring terverifikasi secara
+   * PERILAKU (stabil-viewport melintasi lompatan scroll, atau sticky yang
+   * benar-benar menempel di offset-nya) — berbeda dari `isPinned` yang juga
+   * menyala untuk klaim CSS `position:fixed` (yang bisa berarti menempel
+   * leluhur ber-transform → ikut dokumen; kelas FP viewport-claim).
+   */
+  isPinVerified?: boolean;
   isVisible: boolean;
   /** Computed `clip-path` (null bila 'none'): kanal reveal (F5/Pilar 3). */
   clipPath?: string | null;
@@ -81,6 +89,14 @@ export interface CompactScrollState {
    * hilang; mis. reklasifikasi JS threshold-pin). Sparse by construction.
    */
   ps?: CssPosition | 'static';
+  /**
+   * Kontrak A (validasi p:1): anchoring terverifikasi PERILAKU (stabil
+   * viewport melintasi lompatan scroll / sticky menempel di offset).
+   * `p` = klaim (termasuk CSS fixed yang bisa berarti menempel leluhur
+   * ber-transform → ikut dokumen); `pv` = bukti. Konfirmasi kebenaran kanal
+   * anchor-flow memakai `pv`.
+   */
+  pv?: 1;
 }
 
 export type CssPosition = 'fixed' | 'sticky' | 'absolute' | 'relative';

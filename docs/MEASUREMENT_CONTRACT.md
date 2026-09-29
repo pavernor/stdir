@@ -181,6 +181,44 @@ fase-kunci-teramati, pengecualian detektor):
 Kesimpulan: selisih TIDAK menghasilkan false-negative; keputusan tidak
 mengonsumsi sensor-sticky sebagai default tetap sahih (kini dengan bukti).
 
+## 9. Validasi marker `p:1` dan pemisahan klaim/bukti `pv` (2026-09-30)
+
+Keputusan pembekuan §8.4 menunggu bukti FP/FN marker. Rancangan: ground
+truth by construction — pasangan-diri fixture (`d-pval.html` = d.html
+terinstrumentasi; `d-anchor-controls.html`) + kandidat rusak (anchor
+dilepas) + situs nyata. Artefak:
+`runs/stage73/p-marker-validation.json`.
+
+**Temuan instrumen:** `p:1` menyatukan tiga detektor (CSS `position:fixed`;
+sticky menempel di offset; stabil-viewport melintasi lompatan scroll ≥ 40px).
+Kelas FP-nya pasti: elemen `fixed`-CSS di dalam leluhur ber-transform
+menempel LEluhur (ikut dokumen) tetapi `p:1` menyala — marker mengklaim
+fixedness CSS, bukan anchoredness viewport.
+
+**Pemisahan (implementasi):** `state.pv = 1` = verifikasi PERILAKU
+(stabil-viewport lintas lompatan / sticky menempel); `p` tetap klaim.
+Probe: `scroll-sampler.ts` (sticky-stuck → pv) + `extractor.ts` (traj → pv).
+
+| Ground truth (fixture) | p | pv | hasil |
+|---|---|---|---|
+| 8 anchored (fixed polos, +transform konstan, +fade, +slide, anak transitif) | 8/8 | **8/8** | TP, FN 0 |
+| 10 not-anchored (3 pasang anchor dilepas, parallax, flow) | 0/10 | 0/10 | TN, FP perilaku 0 |
+| 2 fixed-CSS-dalam-leluhur-ber-transform | 2/2 | **0/2** | FP-klaim; pv bersih |
+
+**Rekomendasi keputusan §8.4**: konsumsi **`pv`** sebagai bukti
+terukur-anchored (konfirmasi kebenaran kanal); `p` tanpa `pv` tetap
+BUKTI-KURANG. Dengan itu konfirmasi-kebenaran menjadi terdefinisi dan
+tervalidasi (8/8 sensitivitas, 0 FP termasuk kelas leluhur), sementara
+deteksi pelanggaran tetap jalur `hits` yang ada.
+
+Angka dampak (situs nyata, jejak LAMA tanpa pv — hitung ulang dengan pv
+saat kalibrasi final): konsumsi p:1 mentah akan menaikkan coverage
+konfirmatori ke 64/66 (mux/sticky), 322/342 (wits/sticky), 303/342
+(wits/sensor); 222 simpul wits ber-p:1 berada dalam akar geometri
+tergeser — BUKAN masking bagi kanal anchoring (mereka anchored tapi salah
+posisi = domain kanal geometri), dan justru memisahkan dua jenis
+kegagalan itu adalah pokok kontrak ini.
+
 ## Log
 
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor

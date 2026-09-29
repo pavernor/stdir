@@ -164,11 +164,13 @@ export function installScrollSampler(): void {
         r.left < window.innerWidth - 2;
 
       let pinned = false;
+      let pinVerified = false; // Kontrak A: bukti PERILAKU (bukan klaim CSS)
       if (cs.position === 'fixed') {
-        pinned = true;
+        pinned = true; // klaim CSS — bisa berarti menempel leluhur ber-transform (ikut dokumen)
       } else if (cs.position === 'sticky') {
         const topOffset = parseFloat(cs.top);
         pinned = Number.isFinite(topOffset) && Math.abs(r.top - topOffset) < 2;
+        pinVerified = pinned; // stuck di offset-nya = perilaku terverifikasi
       }
 
       out[ids[index] ?? `elem_${index}`] = {
@@ -180,6 +182,7 @@ export function installScrollSampler(): void {
         opacity: round(parseFloat(cs.opacity) || 0, 2),
         transformMatrix: roundMatrix(cs.transform),
         isPinned: pinned,
+        isPinVerified: pinVerified, // kontrak A: stabil-viewport terverifikasi perilaku
         isVisible: visible,
         clipPath: cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null,
       };
