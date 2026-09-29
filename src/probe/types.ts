@@ -75,7 +75,15 @@ export interface CompactScrollState {
   bg?: string;
   /** Warna teks beranimasi per-state (sparse). */
   col?: string;
+  /**
+   * Kontrak pengukuran A: computed `position` pada state ini HIDUPKA nilai
+   * berubah dari frame sebelumnya — termasuk 'static' (non-static sebelumnya
+   * hilang; mis. reklasifikasi JS threshold-pin). Sparse by construction.
+   */
+  ps?: CssPosition | 'static';
 }
+
+export type CssPosition = 'fixed' | 'sticky' | 'absolute' | 'relative';
 
 export interface CompactStyle {
   fs?: number;
@@ -90,6 +98,12 @@ export interface CompactStyle {
   tt?: 'upper' | 'lower' | 'cap';
   /** object-fit kanonik pemutar media (omitted when default 'fill'). */
   of?: 'cover' | 'contain' | 'none' | 'scale-down';
+  /**
+   * Kontrak pengukuran A (docs/MEASUREMENT_CONTRACT.md): computed `position`
+   * non-static pertama yang teramati sensor ('static' difilter sebagai noise
+   * oleh sensor v3). Perubahan nilai per-frame ada di state.ps.
+   */
+  pos?: CssPosition;
 }
 
 export interface CompactElement {
@@ -132,6 +146,15 @@ export interface CompactElement {
   ic?: number;
   /** Respons H-pass: indeks scroller → seri [scrollLeft, x] (dicatat saat x berubah). */
   hx?: Record<string, [number, number][]>;
+  /**
+   * Kontrak pengukuran A: id leluhur containing-block efektif (sensor P5).
+   * Id = elemen yang lolos pruner; bila leluhur terprune, nilai = q-path mentah
+   * yang TIDAK ada di daftar elemen (konsumen wajib memeriksa keberadaan).
+   * Absent = tidak direkam (sensor lama) atau viewport/ICB.
+   */
+  cb?: string;
+  /** Kontrak A: leluhur scrollport terdekat (q-path) — konteks sticky/absolute-dalam-scroller. */
+  sc?: string;
 }
 
 export interface HScrollInfo {

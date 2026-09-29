@@ -640,10 +640,32 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
                     "hscroll": None, "depth": node.get("d"), "ta": None,
                     "flags": set(), "src": None, "poster": None,
                     "vr": None, "vn": None, "ic": None,
+                    "pos0": None, "_last_pos": None,
+                    "cb": None, "sc": None,
                 }
                 els[key] = e
             s = node.get("s", {})
             rect = node["r"]
+            # Kontrak pengukuran A (docs/MEASUREMENT_CONTRACT.md): computed
+            # `position` per-frame dari sensor diteruskan — nilai awal non-static
+            # ke style["pos"], perubahan nilai (termasuk kembali ke 'static',
+            # yang difilter sensor sebagai noise) ke state["ps"]. Sebelumnya
+            # fakta ini hilang di bridge dan builder harus menebak ulang
+            # mekanisme anchoring dari trajektori + guard.
+            pos_now = s.get("position")
+            if pos_now and e["pos0"] is None:
+                e["pos0"] = pos_now
+            # ps hanya untuk perubahan SETELAH frame observasi pertama
+            # (nilai awal sudah dibawa style["pos"]); frame 0 bukan switch.
+            pos_changed = bool(e["states"]) and pos_now != e["_last_pos"]
+            e["_last_pos"] = pos_now
+            # Identitas containing-block efektif (cb) + scrollport (sc) dari
+            # sensor P5; rekaman lama tidak memilikinya → tetap None (kontrak
+            # aditif, konsumen wajib memperlakukan null = tidak direkam).
+            if node.get("cb") and e["cb"] is None:
+                e["cb"] = node["cb"]
+            if node.get("sc") and e["sc"] is None:
+                e["sc"] = node["sc"]
             if not e["style"]:
                 e["style"] = map_style(s)
                 # `color` on replaced/media hosts is normally inherited CSS
@@ -707,6 +729,11 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
             vis = 1 if (rect[1] + rect[3] > y and rect[1] < y + inner_h) else 0
             state = {"s": round(min(1.0, max(0.0, y / doc_h)), 4), "y": y,
                      "v": vis, "x": round(rect[0], 2)}
+            if pos_changed:
+                # Reklasifikasi JS teramati pada frame ini (mis. threshold-pin
+                # foodnia, consent bar yang muncul). 'static' eksplisit = nilai
+                # non-static sebelumnya hilang dari computed style.
+                state["ps"] = pos_now if pos_now is not None else "static"
             op = s.get("opacity")
             if op:
                 try:
@@ -935,8 +962,21 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
         }
         if e["text"]:
             element["text"] = e["text"][:160]
-        if e["style"]:
-            element["style"] = e["style"]
+        if e["style"] or e["pos0"]:
+            st = dict(e["style"])
+            if e["pos0"]:
+                st["pos"] = e["pos0"]
+            element["style"] = st
+        # cb/sc: id leluhur bila lolos pruner; q-path mentah bila terprune
+        # (konsumen wajib memeriksa keberadaan id di daftar elemen).
+        if e["cb"]:
+            cb_prefix = f"q{e['cb']}|"
+            cb_id = next((ids[k] for k in kept_keys if k.startswith(cb_prefix)), None)
+            element["cb"] = cb_id if cb_id else f"q{e['cb']}"
+        if e["sc"]:
+            sc_prefix = f"q{e['sc']}|"
+            sc_id = next((ids[k] for k in kept_keys if k.startswith(sc_prefix)), None)
+            element["sc"] = sc_id if sc_id else f"q{e['sc']}"
         parent = parent_id(e["key"])
         if parent:
             element["p"] = parent
@@ -1156,6 +1196,12 @@ def build(trace_path: str, meta_path: str | None, max_elements: int) -> dict:
             "shadow": sum(1 for el in elements if el.get("shadow")),
             "text": sum(1 for el in elements if el.get("text")),
             "parentLinked": sum(1 for el in elements if el.get("p")),
+            # Kontrak A: fakta anchoring yang bertahan melewati bridge.
+            "position": sum(1 for el in elements if (el.get("style") or {}).get("pos")),
+            "positionSwitched": sum(
+                1 for el in elements
+                if any("ps" in st for st in el["states"])),
+            "containingBlock": sum(1 for el in elements if el.get("cb")),
         },
     }
 

@@ -198,31 +198,63 @@
   // DFS ber-path — identitas antar-frame untuk bridge v2 (docs/07 §3.2).
   // `q` = indeks anak berjenjang ("0.3.2"); root bayangan ditandai 's'
   // ("0s.1" = anak ke-1 di shadow root milik elemen "0"). `d` = kedalaman.
-  function* walk(root, prefix = '') {
+  // `chain` = tumpukan leluhur [{el, q}] (kontrak pengukuran A).
+  function* walk(root, prefix = '', stack = []) {
     let i = 0;
     for (const el of root.children) {
       const q = prefix ? `${prefix}.${i}` : `${i}`;
-      yield [el, q];
+      const chain = stack.concat([{ el, q }]);
+      yield [el, q, chain];
       // Batas atomik: pemutar media tidak ditembus (shadow root maupun
       // light-DOM fallback) — mencegah puluhan node internal bertumpuk.
       if (!atomicMediaHost(el)) {
-        if (el.shadowRoot) yield* walk(el.shadowRoot, `${q}s`);
-        yield* walk(el, q);              // turun ke anak elemen biasa
+        if (el.shadowRoot) yield* walk(el.shadowRoot, `${q}s`, chain);
+        yield* walk(el, q, chain);           // turun ke anak elemen biasa
       }
       i++;
     }
   }
 
+  // Kontrak pengukuran A (docs/MEASUREMENT_CONTRACT.md): untuk simpul
+  // ber-position non-static, rekam identitas leluhur yang menentukan
+  // geometrinya — cb = containing block efektif (fixed: leluhur ber-transform;
+  // absolute/relative: leluhur ber-position atau ber-transform; null = viewport
+  // /ICB), sc = scrollport terdekat (konteks sticky & absolute-dalam-scroller;
+  // null = scrollport dokumen). Hanya untuk simpul non-static agar payload kecil.
+  const TRANSFORMISH = (cs) =>
+    (cs.transform && cs.transform !== 'none') ||
+    (cs.perspective && cs.perspective !== 'none') ||
+    (cs.filter && cs.filter !== 'none') ||
+    (cs.backdropFilter && cs.backdropFilter !== 'none') ||
+    /transform|perspective|filter/.test(cs.willChange || '') ||
+    /paint|layout/.test(cs.contain || '');
+
+  function anchorContext(el, chain, out) {
+    const own = getComputedStyle(el).position || 'static';
+    if (own === 'static') return;
+    let cb = null;
+    let sc = null;
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const cs = getComputedStyle(chain[i].el);
+      if (sc === null && /(auto|scroll|hidden)/.test(`${cs.overflowY} ${cs.overflowX}`)) sc = chain[i].q;
+      if (cb === null && (TRANSFORMISH(cs) ||
+          (own !== 'fixed' && cs.position && cs.position !== 'static'))) cb = chain[i].q;
+    }
+    if (cb) out.cb = cb;
+    if (sc) out.sc = sc;
+  }
+
   function snapshot(cap = 2500) {
     const nodes = [];
     let total = 0;
-    for (const [el, q] of walk(document)) {
+    for (const [el, q, chain] of walk(document)) {
       total++;
       if (nodes.length >= cap) return { nodes, truncated: true, total };
       const c = compactEl(el);
       if (c) {
         c.q = q;                                  // path stabil antar-frame
         c.d = q.split('.').length;                // kedalaman (1 = root)
+        anchorContext(el, chain, c);
         nodes.push(c);
       }
     }
