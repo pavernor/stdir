@@ -99,20 +99,22 @@ export interface CompactScrollState {
   pv?: 1;
 }
 
-/** Kontrak A §10 — semantik temporal bukti anchoring (frame jangkar): */
+/** Kontrak A §10/§11 — semantik temporal bukti anchoring (frame jangkar): */
 export interface AnchorSpanEvidence {
   /**
-   * Interval s [a,b] dengan anchoring TERVERIFIKASI perilaku: posisi jangkar
-   * (viewportY − translasi-sendiri) stabil ≤ 2 px melintasi lompatan scroll
-   * ≥ 40 px, kedua sampel terlihat. Bukti LOKAL per interval — satu interval
-   * TIDAK menutupi kehilangan anchor di bagian rentang lain.
+   * Interval s [a,b] + DRIFT NET (px, elemen ketiga) dengan anchoring
+   * TERVERIFIKASI perilaku: posisi jangkar (viewportY − translasi-sendiri)
+   * stabil ≤ 2 px melintasi lompatan scroll ≥ 40 px, kedua sampel terlihat.
+   * Drift neto = |posisi jangkar akhir − awal| span itu. Bukti LOKAL per
+   * interval — konsumen WAJIB menjumlahkan drift terhadap acuan bersama
+   * sepanjang jendela klaim: kestabilan per-langkah ≠ kestabilan jendela
+   * (60 lompatan × 2 px = 120 px drift kumulatif lolos per-langkah).
    */
-  pvc?: Array<[number, number]>;
+  pvc?: Array<[number, number, number]>;
   /**
    * Interval s dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
-   * max(8 px, 0,5×Δscroll) — konsisten ikut dokumen. Konsumsi bukti WAJIB
-   * memeriksa ini: pv di satu bagian tidak boleh menutup temuan flow di
-   * bagian lain (kasus pembeda: pinned-lalu-jatuh).
+   * max(8 px, 0,5×Δscroll) — konsisten ikut dokumen. Bukti bertentangan
+   * yang sah TIDAK BOLEH ditimpa menjadi clean (kontrak §11).
    */
   pfc?: Array<[number, number]>;
 }
@@ -189,8 +191,8 @@ export interface CompactElement {
   cb?: string;
   /** Kontrak A: leluhur scrollport terdekat (q-path) — konteks sticky/absolute-dalam-scroller. */
   sc?: string;
-  /** Kontrak A §10 — semantik temporal bukti anchoring (lihat AnchorSpanEvidence). */
-  pvc?: Array<[number, number]>;
+  /** Kontrak A §10/§11 — semantik temporal bukti anchoring (lihat AnchorSpanEvidence). */
+  pvc?: Array<[number, number, number]>;
   pfc?: Array<[number, number]>;
 }
 

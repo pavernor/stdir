@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
-import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, referenceViewportSeries, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, referenceViewportSeries, confirmAnchorEvidence, ANCHOR_CONFIRM_MIN_COVERAGE, ANCHOR_CONFIRM_MAX_DRIFT_PX, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
 
 console.log('[test] Starting vai-diagnostics.test.ts...');
 
@@ -163,6 +163,42 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   assert.ok(diagnosticsToViolations([], small).every((v) => v.type !== 'GEOMETRY_DISPLACEMENT'));
   assert.equal(GEOMETRY_GATE_MIN_DISPLACED, 3);
   console.log('  ✓ Test 5: gate mapping — per-node flow HIGH, per-root geometry HIGH at >= 3');
+}
+
+// ── Test 7: KONSUMEN bukti interval (kontrak §11) — kestabilan per-langkah
+// ≠ kestabilan jendela; kontradiksi sah tak boleh jadi clean ──────────────
+{
+  const W: [number, number] = [0, 1];
+  // (i) Contoh analitis validator: 60 lompatan × 2 px = drift kumulatif
+  // 120 px — pvc "penuh" + pfc kosong TIDAK boleh confirmed.
+  const drift = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 1, 120]], pfc: [] });
+  assert.equal(drift.status, 'insufficient');
+  assert.equal(drift.reason, 'drift');
+  assert.ok(Math.abs((drift as any).driftPx - 120) < 0.01, `drift tercatat: ${(drift as any).driftPx}`);
+  // (ii) Cakupan di bawah ambang → insufficient (bagian tak teramati tetap
+  // ketidakpastian, bukan bersih).
+  const cov = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 0.6, 0]], pfc: [] });
+  assert.equal(cov.status, 'insufficient');
+  assert.equal(cov.reason, 'coverage');
+  // (iii) Bukti bertentangan pada jendela → contradicted; tidak tertimpa clean.
+  const contra = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 0.9, 0]], pfc: [[0.2, 0.3]] });
+  assert.equal(contra.status, 'contradicted');
+  // (iv) Tanpa bukti → insufficient (ketiadaan pfc ≠ bukti kebenaran).
+  const none = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [], pfc: [] });
+  assert.equal(none.status, 'insufficient');
+  assert.equal(none.reason, 'no-evidence');
+  // (v) Kasus positif: cakupan penuh + drift kecil → confirmed.
+  const ok = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 1, 1.5]], pfc: [] });
+  assert.equal(ok.status, 'confirmed');
+  // (vi) Gabungan interval (bukan titik-awal-ke-akhir): dua span terpisah
+  // dengan celah besar → coverage = gabungan, bukan 0→1.
+  const twoSpans = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 0.3, 0], [0.7, 1, 0]], pfc: [] });
+  assert.equal(twoSpans.status, 'insufficient');
+  assert.ok(Math.abs((twoSpans as any).coverage - 0.6) < 0.01, `coverage gabungan: ${(twoSpans as any).coverage}`);
+  // (vii) Ambang konstanta eksplisit (klaim konfirmasi menyebut batasnya).
+  assert.equal(ANCHOR_CONFIRM_MIN_COVERAGE, 0.95);
+  assert.equal(ANCHOR_CONFIRM_MAX_DRIFT_PX, 8);
+  console.log('  ✓ Test 7: consumer — cumulative drift bound, coverage union, contradiction precedence, uncertainty preserved');
 }
 
 // ── Test 6: akuntansi empat-tingkat (STAGE73 §3.3 / kontrak A §2) — relevansi

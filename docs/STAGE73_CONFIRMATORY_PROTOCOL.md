@@ -200,10 +200,16 @@ independen situs yang sudah terpakai.
    coverage per tingkat) — bukan sekadar FAIL→FAIL.
 
 **Beku:** tulis `runs/stage73/protocol-lock.json` berisi commit hash +
-sha256 dari: dokumen ini, `src/eval/vai-diagnostics.ts`,
-`src/eval/v3-adapter.ts`, `src/eval/metrics-v3.ts`, dan runner evaluasi.
-Setelah beku: hanya kalibrasi/evaluasi/adjudikasi. Temuan → catatan,
-bukan perubahan aturan (perubahan = protokol baru + kohor baru).
+sha256 **seluruh jalur produksi bukti (daftar §8.5 — jangan memakai daftar
+pendek lama)**: dokumen protokol ini, `docs/MEASUREMENT_CONTRACT.md`,
+`src/eval/vai-diagnostics.ts`, `src/eval/v3-adapter.ts`,
+`src/eval/metrics-v3.ts`, `src/probe/scroll-sampler.ts` (klaim p),
+`src/probe/extractor.ts` (pv/pvc/pfc), `src/probe/types.ts`,
+`src/dsl/build-stdir.ts` (arm generator), `stdir-v3/pipeline/legacy_bridge.py`,
+`stdir-v3/extension/content/01-sensor.js`, runner evaluasi, DAN konfigurasi
+sampling yang menentukan bukti (`denseStepPx`, settle, viewport — kontrak
+lingkungan P0). Setelah beku: hanya kalibrasi/evaluasi/adjudikasi. Temuan →
+catatan, bukan perubahan aturan (perubahan = protokol baru + kohor baru).
 
 ## 9. Template laporan hasil
 

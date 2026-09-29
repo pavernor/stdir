@@ -23,7 +23,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createConfig, runProbe, closeAllBrowsers } from '../src/probe/extractor.js';
 import { candidateProbeSettings } from '../src/eval/protocol.js';
-import { diagnoseAnchorFlow, diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX, maxScrollOf } from '../src/eval/vai-diagnostics.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, confirmAnchorEvidence, GEOMETRY_DISPLACEMENT_TOL_PX, maxScrollOf } from '../src/eval/vai-diagnostics.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -179,28 +179,31 @@ async function main(): Promise<void> {
       const pvcSlide = cover(animSlide.pvc); const slideEarly = coversEarly(animSlide.pvc, 0, 0.2);
       const pvcFlow = cover(flowCopy.pvc); const pfcFlow = cover(flowCopy.pfc);
       const stickyClaimOnce = (stickyPass.states ?? []).some((s: any) => s.p === 1);
+      // Validator: kasus pembeda diperiksa melalui KEPUTUSAN KONSUMEN
+      // (confirmAnchorEvidence, jendela klaim [0,1]), bukan hanya nilai mentah.
+      const consumer = (el2: any) => confirmAnchorEvidence([0, 1], el2);
       out.discriminators = {
         page,
         rows: {
-          dropPin: { pvc: pvcDrop, pfc: pfcDrop, p: (dropPin.states ?? []).some((s: any) => s.p === 1) },
-          stickyPass: { pvc: pvcSticky, pClaimAtLeastOnce: stickyClaimOnce },
-          animSlide: { pvc: pvcSlide, earlyPhaseCoverage: slideEarly },
-          flowCopy: { pvc: pvcFlow, pfc: pfcFlow },
+          dropPin: { pvc: pvcDrop, pfc: pfcDrop, p: (dropPin.states ?? []).some((s: any) => s.p === 1), consumer: consumer(dropPin).status },
+          stickyPass: { pvc: pvcSticky, pClaimAtLeastOnce: stickyClaimOnce, consumer: consumer(stickyPass).status },
+          animSlide: { pvc: pvcSlide, earlyPhaseCoverage: slideEarly, consumer: consumer(animSlide).status },
+          flowCopy: { pvc: pvcFlow, pfc: pfcFlow, consumer: consumer(flowCopy).status },
         },
         expectations: {
           // Pembeda 1: bukti lokal TIDAK boleh clean sepanjang rentang —
           // interval flow pasca-lepas wajib tercatat sebagai bukti
           // bertentangan (teramati selama elemen terlihat).
-          dropPin_partial_with_contradiction: pvcDrop < 0.6 && pfcDrop > 0.1,
+          dropPin_partial_with_contradiction: pvcDrop < 0.6 && pfcDrop > 0.1 && consumer(dropPin).status === 'contradicted',
           // Pembeda 2: kebetulan di offset sesaat = klaim; bukti interval
-          // paling singkat (stick nyata yang singkat), TIDAK pernah penuh —
-          // clean membutuhkan cakupan proporsional klaim.
-          stickyPass_instant_is_claim_not_full_evidence: pvcSticky < 0.3,
+          // paling singkat — konsumen TIDAK boleh mengonfirmasi (insufficient
+          // oleh cakupan, atau contradicted oleh bukti pasca-lepas).
+          stickyPass_instant_is_claim_not_full_evidence: pvcSticky < 0.3 && consumer(stickyPass).status !== 'confirmed',
           // Pembeda 3: verifikasi frame-jangkar menembus fase animasi.
-          animSlide_verified_through_animation: pvcSlide >= 0.85 && slideEarly >= 0.7,
+          animSlide_verified_through_animation: pvcSlide >= 0.85 && slideEarly >= 0.7 && consumer(animSlide).status === 'confirmed',
           // Negatif: flow hanya teramati selama terlihat (batas jendela
           // viewport) — pfc dibatasi observabilitas, pvc wajib nol.
-          flowCopy_no_verification: pvcFlow === 0 && pfcFlow >= 0.1,
+          flowCopy_no_verification: pvcFlow === 0 && pfcFlow >= 0.1 && consumer(flowCopy).status !== 'confirmed',
         },
       };
       console.log(`[p-val] pembeda: dropPin pvc=${pvcDrop.toFixed(3)} pfc=${pfcDrop.toFixed(3)} | stickyPass pvc=${pvcSticky.toFixed(3)} klaim-p=${stickyClaimOnce} | animSlide pvc=${pvcSlide.toFixed(3)} awal=${slideEarly.toFixed(2)} | flow pvc=${pvcFlow} pfc=${pfcFlow.toFixed(3)}`);

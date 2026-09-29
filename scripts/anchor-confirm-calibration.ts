@@ -1,0 +1,100 @@
+/**
+ * Kalibrasi langkah-3 (kontrak §11, validator): transisi keputusan
+ * KONSUMEN LAMA vs KONSUMEN BARU pada TRACE REPROBE YANG SAMA.
+ *
+ * Konsumen lama = diagnoseAnchorFlow(confirm:false) — tanpa konfirmasi bukti
+ * interval. Konsumen baru = confirm:true — BUKTI-KURANG dapat naik menjadi
+ * terukur-benar HANYA melalui pvc (cakupan ≥ 0,95 ∩ jendela klaim + drift
+ * ≤ 8 px + tanpa pfc). Konfirmasi tidak pernah menambah violation, jadi
+ * hit/clean-terukur/verdict invariant by construction — transisi yang mungkin
+ * hanya BUKTI-KURANG → clean (dengan bukti) atau → contradicted (tercatat).
+ *
+ * Pemakaian: npx tsx scripts/anchor-confirm-calibration.ts
+ * Output: runs/stage73/anchor-confirm-calibration.json + ringkasan transisi.
+ */
+import fs from 'node:fs';
+import { diagnoseAnchorFlow } from '../src/eval/vai-diagnostics.js';
+
+const REF = 'runs/vai-track/record-d/trace.json';
+const ARMS = ['current', 'allow', 'rootonly', 'allow-rootonly', 'rootonly-pretx', 'allow-rootonly-pretx', 'sticky'];
+
+type Tier = 'clean' | 'delegated' | 'hit' | 'confirmed-clean' | 'insufficient' | 'contradicted' | 'not-relevant' | 'rel-undetermined' | 'no-candidate';
+
+function tierOf(reference: any, candidate: any, id: string, confirm: boolean): Tier {
+  // Trik trace-tunggal: keputusan per-simpul tanpa replikasi logika kanal.
+  // Metadata masing-masing trace DIPERTAHANKAN (maxScroll/scrollSteps menentukan
+  // toleransi rekonstruksi — memakai metadata referensi untuk kandidat
+  // mengubah keputusan).
+  const refEl = reference.elements.find((e: any) => e.id === id);
+  const candEl = candidate.elements.find((e: any) => e.id === id);
+  const { hits, coverage } = diagnoseAnchorFlow(
+    { ...reference, elements: refEl ? [refEl] : [] },
+    { ...candidate, elements: candEl ? [candEl] : [] },
+    { confirm },
+  );
+  if (hits.length > 0) return 'hit';
+  if (coverage.relevant === 0) {
+    if (coverage.relevanceUndetermined > 0) return 'rel-undetermined';
+    return 'not-relevant';
+  }
+  if (coverage.evidenceReasons.noCandidate > 0) return 'no-candidate';
+  if (coverage.evidenceReasons.candidateContradicted > 0) return 'contradicted';
+  if (coverage.evidenceInsufficient > 0) return 'insufficient';
+  if (coverage.confirmedClean > 0) return 'confirmed-clean';
+  if (coverage.delegated > 0) return 'delegated';
+  return 'clean';
+}
+
+function main(): void {
+  const reference = JSON.parse(fs.readFileSync(REF, 'utf8'));
+  const out: Record<string, any> = { generatedAt: new Date().toISOString(), consumer: { old: 'confirm:false', new: 'confirm:true' }, pairs: {} };
+  const transitions: Record<string, number> = {};
+  const detail: Array<{ pair: string; id: string; from: Tier; to: Tier; evidence?: any }> = [];
+
+  const pairs: Array<{ name: string; cand: string }> = [
+    ...ARMS.map((arm) => ({ name: `fixture:${arm}`, cand: `runs/vai-track/d/eval/vai-d/candidate-${arm}/trace.json` })),
+    { name: 'flowPair:d-c-flow', cand: 'runs/vai-track/d/probe-d-c-flow/trace.json' },
+    { name: 'controlsPair:broken', cand: 'runs/vai-track/d/probe-anchor-ctl-broken/trace.json' },
+  ];
+
+  for (const pair of pairs) {
+    if (!fs.existsSync(pair.cand)) { console.warn(`[kal] lewati (tanpa artefak): ${pair.name}`); continue; }
+    const candidate = JSON.parse(fs.readFileSync(pair.cand, 'utf8'));
+    const oldFull = diagnoseAnchorFlow(reference, candidate, { confirm: false });
+    const newFull = diagnoseAnchorFlow(reference, candidate, { confirm: true });
+    const perElement: Array<{ id: string; from: Tier; to: Tier; pvc?: any; pfc?: any }> = [];
+    for (const el of reference.elements) {
+      const from = tierOf(reference, candidate, el.id, false);
+      const to = tierOf(reference, candidate, el.id, true);
+      if (from !== to) {
+        transitions[`${from} → ${to}`] = (transitions[`${from} → ${to}`] ?? 0) + 1;
+        const candEl = candidate.elements.find((e: any) => e.id === el.id);
+        detail.push({ pair: pair.name, id: el.id, from, to, evidence: { pvc: candEl?.pvc, pfc: candEl?.pfc } });
+      }
+      perElement.push({ id: el.id, from, to });
+    }
+    out.pairs[pair.name] = {
+      verdictInvariantNote: 'konfirmasi tidak menambah violation — verdict identik by construction',
+      coverageOld: oldFull.coverage,
+      coverageNew: newFull.coverage,
+      hitsOld: oldFull.hits.length,
+      hitsNew: newFull.hits.length,
+      changedElements: perElement.filter((p) => p.from !== p.to),
+    };
+    const cO = oldFull.coverage; const cN = newFull.coverage;
+    console.log(`[kal] ${pair.name}: relevan=${cN.relevant} terukur ${cO.measured}→${cN.measured} (clean ${cO.clean}→${cN.clean}, confirmed=${cN.confirmedClean}) BK ${cO.evidenceInsufficient}→${cN.evidenceInsufficient} (kontradiksi=${cN.evidenceReasons.candidateContradicted}) hits ${oldFull.hits.length}→${newFull.hits.length}`);
+  }
+
+  out.transitions = transitions;
+  out.transitionDetail = detail;
+  out.byDesign = {
+    'BUKTI-KURANG → hit': 0, 'clean → BUKTI-KURANG': 0, 'hit → clean': 0,
+    alasan: 'konfirmasi hanya menaikkan BUKTI-KURANG → clean via bukti pvc; jalur terukur/hit tidak tersentuh (urutan keputusan kontrak §11)',
+  };
+  fs.mkdirSync('runs/stage73', { recursive: true });
+  fs.writeFileSync('runs/stage73/anchor-confirm-calibration.json', JSON.stringify(out, null, 2));
+  console.log('[kal] transisi:', JSON.stringify(transitions));
+  console.log('[kal] → runs/stage73/anchor-confirm-calibration.json');
+}
+
+main();

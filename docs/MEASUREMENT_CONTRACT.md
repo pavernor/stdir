@@ -205,19 +205,19 @@ Probe: `scroll-sampler.ts` (sticky-stuck → pv) + `extractor.ts` (traj → pv).
 | 10 not-anchored (3 pasang anchor dilepas, parallax, flow) | 0/10 | 0/10 | TN, FP perilaku 0 |
 | 2 fixed-CSS-dalam-leluhur-ber-transform | 2/2 | **0/2** | FP-klaim; pv bersih |
 
-**Rekomendasi keputusan §8.4**: konsumsi **`pv`** sebagai bukti
-terukur-anchored (konfirmasi kebenaran kanal); `p` tanpa `pv` tetap
-BUKTI-KURANG. Dengan itu konfirmasi-kebenaran menjadi terdefinisi dan
-tervalidasi (8/8 sensitivitas, 0 FP termasuk kelas leluhur), sementara
-deteksi pelanggaran tetap jalur `hits` yang ada.
+**Rekomendasi (SUPERSEDED oleh §10–§11 — dibaca sebagai historikal)**: saat
+§9 ditulis, rekomendasinya konsumsi `pv` langsung. Putusan validator
+mempersempitnya: kelas FP tidak lagi muncul **pada fixture yang diuji** (bukan
+jaminan atas variasi kelas), dan bukti lokal ≠ benar sepanjang rentang.
+Konsumsi final diatur §11 (konsumen + drift kumulatif + cakupan gabungan).
 
-Angka dampak (situs nyata, jejak LAMA tanpa pv — hitung ulang dengan pv
-saat kalibrasi final): konsumsi p:1 mentah akan menaikkan coverage
-konfirmatori ke 64/66 (mux/sticky), 322/342 (wits/sticky), 303/342
-(wits/sensor); 222 simpul wits ber-p:1 berada dalam akar geometri
-tergeser — BUKAN masking bagi kanal anchoring (mereka anchored tapi salah
-posisi = domain kanal geometri), dan justru memisahkan dua jenis
-kegagalan itu adalah pokok kontrak ini.
+Angka dampak (situs nyata, jejak LAMA tanpa pv — perlu reprobe): 64/66
+(mux/sticky), 322/342 (wits/sticky), 303/342 (wits/sensor) simpul relevan
+**ber-klaim p**; 222 di antaranya berada dalam akar geometri tergeser.
+Interpretasi yang sahih (dikoreksi §10): mereka ber-KLAIM dalam akar dengan
+pelanggaran geometri — bukan "terverifikasi anchored tapi salah posisi" —
+status definitif menunggu reprobe pv; dan bukti anchoring tidak pernah
+menghapus temuan geometri (dua kanal, dua properti).
 
 ## 10. Semantik temporal bukti anchoring — `pvc`/`pfc` (putusan validator 2026-09-30)
 
@@ -261,6 +261,53 @@ Interpretasi 222 simpul wits (dikoreksi validator): mereka **ber-klaim p**
 dalam akar dengan pelanggaran geometri — BUKAN "terverifikasi anchored tapi
 salah posisi" sampai reprobe pv; dan bukti anchoring tidak pernah boleh
 menghapus temuan geometri (dua kanal, dua properti).
+
+## 11. Konsumen bukti — drift kumulatif, cakupan gabungan, kalibrasi transisi (2026-09-30)
+
+Konsekuensi matematis (validator): merger interval menghapus hitungan
+lompatan — 60 lompatan × 40 px dengan pergeseran jangkar 2 px/lompatan
+menghasilkan pvc penuh + pfc kosong, padahal drift total 120 px. Kestabilan
+per-langkah ≠ kestabilan jendela. Penanganan:
+
+1. **Format bukti**: `pvc` = `[a, b, driftNetPx]` — drift neto per span
+   tergabung, dihitung dari seri mentah pra-decimation.
+2. **Konsumen** `confirmAnchorEvidence(window, candidate)` — urutan keputusan
+   mengikat: (i) pfc ∩ jendela → `contradicted` (bukti bertentangan sah tidak
+   boleh ditimpa clean); (ii) cakupan = |jendela ∩ ∪pvc| / |jendela|
+   (**gabungan interval**, bukan jumlah sampel / titik-awal-ke-akhir;
+   kandidat yang menghilang tidak memperpendek denominator — jendela klaim
+   dari referensi); (iii) drift kumulatif = Σ drift-neto proporsional ∩
+   jendela ≤ 8 px; (iv) `confirmed` ⇔ tanpa kontradiksi ∧ cakupan ≥ 0,95 ∧
+   drift ≤ 8. Ambang (<1 ⇒ klaim menyebut batas cakupannya) dibekukan
+   bersama protokol. Ketiadaan pfc ≠ bukti; bagian tanpa bukti tetap
+   ketidakpastian; konfirmasi TIDAK menambah violation (verdict invariant
+   by construction).
+3. **Integrasi kanal**: konfirmasi hanya dipanggil saat deret kandidat tak
+   terukur (BUKTI-KURANG) — jalur terukur/hit tidak tersentuh.
+
+### Kalibrasi transisi (langkah 3, tingkat fixture — trace reprobe yang sama)
+
+`runs/stage73/anchor-confirm-calibration.json`; konsumen lama
+(`confirm:false`) vs baru (`confirm:true`) pada trace hasil reprobe penuh
+(6 arm fixture + d-c-flow + controls-broken, extractor ber-drift):
+
+| Transisi | Jumlah | Bukti |
+|---|---|---|
+| BUKTI-KURANG → clean (confirmed) | **56** | pvc gabungan menutup jendela klaim (mis. `[0,0.25,0]+[0.261,0.739,0]+[0.75,1,0]`), drift 0 |
+| BUKTI-KURANG → hit | 0 | by design (konfirmasi tak membuat hit) |
+| clean → BUKTI-KURANG | 0 | by design (tak ada pencabutan) |
+| hit → clean | 0 | **terverifikasi**: 8 hit d-c-flow + 3 hit controls-broken tetap — tidak ada yang tertutup aturan baru |
+| BUKTI-KURANG → contradicted | 0 di fixture benar; pembeda: dropPin/stickyPass/flowCopy | bukti pasca-lepas tercatat, tidak jadi clean |
+
+Reprobe ulang: kontrol 13/13, pasangan flow 8 hit, geometri/fidelity semua
+arm identik dengan baseline. Pembeda melalui **keputusan konsumen** (bukan
+nilai mentah): dropPin `contradicted`, stickyPass `contradicted` (bukti
+pasca-lepas), animSlide `confirmed` (menembus fase animasi), flowCopy
+`contradicted` — 4/4.
+
+Sisa langkah 3: **reprobe situs** (mux/wits × arm — kandidat kompilasi
+reprobe dengan extractor baru) + tabel transisi yang sama pada populasi
+relevan 66/342; kemudian audit independen (roadmap §8.6 langkah 4).
 
 ## Log
 
