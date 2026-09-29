@@ -135,3 +135,23 @@ Tidak ada perubahan perilaku klasifikasi sampai:
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor
   `cb`/`sc` untuk rekaman berikutnya, tipe kompak). Determinisme aditif
   terbukti; mode bayangan kohort penuh dijalankan; hasil di §3.
+- 2026-09-30 — **Arm `sensor-anchored` (anchoring-vs-animasi) dijalankan pada
+  2 situs regresi** (`vai-heldout --arms sensor`, artefak
+  `runs/vai-track/heldout-vai-hold.json`):
+  - *mux-home*: paritas EKSAK dengan baseline lock-v14 (geometri 32/1455,
+    netNew 17, fidelity 0,960, EPR 0,972, anchorFlow 0) meski akar fixed
+    bertukar ke simpul sensor-fixed sejati (q0.1.5.1 → q0.1.5.1.0.0.2) —
+    tukar akar netral-geometri, nol FP baru.
+  - *wits*: **q0.1.14 teratasi di generator** (absolute→fixed; residual
+    anchorFlow 1→0 — kanal tak lagi punya tangkapan = lokasi perbaikan yang
+    benar); inversi q0.1.3 terkoreksi (akar fixed, 15 anak absolute);
+    geometri 249→233, fidelity 0,988→0,989, EPR 0,977→0,989; sticky Fase G
+    tak tersentuh (q0.1.4.0 tetap sticky).
+  - Akuntansi coverage baru menyingkap denominator yang selama ini tak
+    terlihat: kanal flow hanya mengukur 843/1500 simpul (mux) dan 76/989
+    (wits) — mayoritas BUKTI-KURANG (encoding sparse / state kurang). Klaim
+    "0 FP" kanal selama ini berlaku pada subpopulasi terukur saja; kini
+    terukur eksplisit.
+  - BELUM dipromosikan: perlu fixture kontrol eksplisit (fixed+fade,
+    fixed+slide, parent-ber-transform, parallax non-fixed) + kalibrasi 30
+    pasang, sesuai §5. Sensor-sticky (mux 1, wits 3) belum dikonsumsi.

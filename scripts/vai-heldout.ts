@@ -42,6 +42,10 @@ const ARMS: Record<string, BuildSTDIROptions> = {
   rootonly: { fixedSubtree: 'root-only' },
   'rootonly-pretx': { fixedSubtree: 'root-only', measuredInset: 'pre-transform' },
   sticky: { stickySupport: 'detect' },
+  // Kontrak A — arm eksperimen anchoring-vs-animasi (MEASUREMENT_CONTRACT §5):
+  // fakta sensor pos='fixed' + transform diizinkan; sisanya default (root-only,
+  // pretx, sticky detect). Tidak dipromosikan tanpa perbandingan berlabel.
+  sensor: { fixedGuard: 'sensor-anchored' },
 };
 const ARM_NAMES = argValue('--arms', Object.keys(ARMS).join(',')).split(',').map((s) => s.trim()).filter((s) => s in ARMS);
 const SKIP_BUILD = argv.includes('--skip-build');

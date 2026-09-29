@@ -291,6 +291,16 @@ export interface BuildSTDIROptions {
    * - fixedGuard 'strict' (default, TAK dipromosikan): menolak setiap t/ax.
    *   'allow-constant-transform' tetap opt-in — held-out menunjukkan churn
    *   klasifikasi (+174 fixed) tanpa manfaat geometri.
+   *   'sensor-anchored' (KONTRAK A, opt-in, arm eksperimen — lihat
+   *   docs/MEASUREMENT_CONTRACT.md §5): fakta anchoring sensor
+   *   (`style.pos === 'fixed'`) menjadi syarat PERLU; transform TIDAK lagi
+   *   menolak klasifikasi (anchoring dipisahkan dari animasi-visual;
+   *   komposisi tepat sekali tetap ditangani pre-transform + root-only).
+   *   Korroborasi trajektori (dy/dlm) TETAP dipakai selama rekaman belum
+   *   membawa `cb` — tanpa identitas containing-block, pos='fixed' saja
+   *   tak membedakan viewport-fixed dari fixed-di-dalam-leluhur-ber-transform
+   *   (kasus q0.1.3 wits). Setelah sensor P5 merekam cb, korroborasi ini
+   *   diganti keputusan cb (invarian I3).
    * - fixedSubtree 'root-only' (DEFAULT): keturunan sebuah fixed root TIDAK
    *   menjadi fixed root sendiri (tetap absolute terukur di dalam root).
    *   'per-element' = perilaku lama (opt-out eksplisit).
@@ -298,7 +308,7 @@ export interface BuildSTDIROptions {
    *   matriks awal elemen sendiri bila `visual.transform` diemisikan.
    *   'post-transform' = perilaku lama (opt-out eksplisit).
    */
-  fixedGuard?: 'strict' | 'allow-constant-transform';
+  fixedGuard?: 'strict' | 'allow-constant-transform' | 'sensor-anchored';
   fixedSubtree?: 'per-element' | 'root-only';
   measuredInset?: 'post-transform' | 'pre-transform';
   /**
@@ -957,7 +967,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     const dy = (last.y ?? 0) - (first.y ?? 0);
     const dlm = (last.lm?.[1] ?? 0) - (first.lm?.[1] ?? 0);
     if (dy < 500 || dlm <= 0) return false;
-    if (options.fixedGuard === 'allow-constant-transform') {
+    if (options.fixedGuard === 'sensor-anchored') {
+      // Kontrak A: fakta anchoring sensor = syarat perlu; transform
+      // (konstan/berubah) diizinkan sebagai animasi di atas jangkar.
+      if (el.style?.pos !== 'fixed') return false;
+    } else if (options.fixedGuard === 'allow-constant-transform') {
       // Fase D arm: transform boleh ada asal KONSTAN (identik di semua state).
       if (new Set(sts.map((st) => st.t ?? '')).size > 1) return false;
     } else if (!sts.every((st) => !st.t && !st.ax)) return false;
