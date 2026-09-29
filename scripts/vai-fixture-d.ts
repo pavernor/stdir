@@ -169,12 +169,13 @@ function measure(reference: any, spec: any, candidate: any, report: any, roles: 
   const alignmentTargets = (report?.topological_evaluation?.violations ?? [])
     .filter((v: any) => v.type === 'ALIGNMENT_DRIFT' || v.type === 'ALIGNMENT_INVERSION').map((v: any) => v.target);
   const geometry = diagnoseGeometry(reference, candidate, { tolerancePx: TOL, alignmentTargets });
-  const anchorFlow = diagnoseAnchorFlow(reference, candidate);
+  const { hits: anchorFlow, coverage: anchorFlowCoverage } = diagnoseAnchorFlow(reference, candidate);
   return {
     roles: roleRows,
     subtrees: subtreeRows,
     diagnostics: {
       anchorFlow: anchorFlow.map((d) => ({ target: d.target, tag: d.tag, refSpan: d.refSpan, genSpan: d.genSpan, genOwnTy: d.genOwnTy })),
+      anchorFlowCoverage,
       geometry: { tolerancePx: geometry.tolerancePx, compared: geometry.compared, matched: geometry.matched, displaced: geometry.displaced, missing: geometry.missing, overlapAlignment: geometry.overlapAlignment, netNew: geometry.netNew, roots: geometry.roots.slice(0, 8) },
     },
     evaluator: {
@@ -280,11 +281,11 @@ async function flowPair(reference: any, roles: Record<string, string>, results: 
     }));
     const report = evaluateV3(structuredClone(reference), candidate);
     const anchorInversion = (report.kinematic_evaluation?.violations ?? []).filter((v: any) => v.type === 'VIEWPORT_ANCHOR_INVERSION').map((v: any) => v.target);
-    const flow = diagnoseAnchorFlow(reference, candidate);
+    const { hits: flow, coverage: flowCoverage } = diagnoseAnchorFlow(reference, candidate);
     results.fixture.flowPair = {
       candidate: 'fixtures/vai/d-c-flow.html (pin-t & pin-p dipaksa static)',
       evaluator: { verdict: report.verdict, anchorInversionTargets: anchorInversion, violations: violationCounts(report) },
-      diagnostic: { anchorFlow: flow.map((d) => ({ target: d.target, tag: d.tag, refSpan: d.refSpan, genSpan: d.genSpan, genOwnTy: d.genOwnTy })) },
+      diagnostic: { anchorFlow: flow.map((d) => ({ target: d.target, tag: d.tag, refSpan: d.refSpan, genSpan: d.genSpan, genOwnTy: d.genOwnTy })), anchorFlowCoverage: flowCoverage },
       expectations: {
         evaluator_silent_on_pins: !anchorInversion.includes(roles.pinT) && !anchorInversion.includes(roles.pinP),
         diagnostic_fires_pinT: flow.some((d) => d.target === roles.pinT),

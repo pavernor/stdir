@@ -52,6 +52,42 @@ export interface AnchorFlowDiagnostic {
   diagnosis: string;
 }
 
+/**
+ * Kontrak A / STAGE73 §3.3 — akuntansi tiga-lapis kanal anchor-flow.
+ * Setiap simpul referensi berakhir di TEPAT SATU lapis:
+ *  - terukur-benar  (clean)  : dinilai, pola tidak berlaku / tidak melanggar;
+ *  - terukur-salah (hits)    : dinilai, pin jatuh di sintesis;
+ *  - BUKTI-KURANG  (unmeasured*): tidak layak dinilai dengan alasan tercatat —
+ *    NOL hit pada populasi ini TIDAK bisa dibaca sebagai kanal sukses.
+ */
+export interface AnchorFlowCoverage {
+  /** Simpul referensi yang diperiksa kanal. */
+  considered: number;
+  /** Terukur & dinilai = clean + hits. */
+  measured: number;
+  hits: number;
+  clean: number;
+  /** BUKTI-KURANG per alasan. */
+  noCandidate: number;
+  unmeasuredSeries: number;
+  insufficientStates: number;
+  shortScrollRange: number;
+  /** Contoh target per alasan (maks 8) untuk auditabilitas. */
+  samples: Array<{ target: string; reason: AnchorFlowSkipReason }>;
+}
+
+export type AnchorFlowSkipReason =
+  | 'no-candidate-correspondence'
+  | 'candidate-series-unmeasured'
+  | 'reference-insufficient-states'
+  | 'candidate-insufficient-states'
+  | 'reference-scroll-range-short';
+
+export interface AnchorFlowResult {
+  hits: AnchorFlowDiagnostic[];
+  coverage: AnchorFlowCoverage;
+}
+
 export interface GeometryDisplacement {
   type: 'GEOMETRY_DISPLACEMENT';
   target: string;
@@ -147,24 +183,39 @@ export function candidateOwnTySpan(element: CompactElement): number {
 }
 
 /** (a) reference stabil + kandidat natural-flow. */
-export function diagnoseAnchorFlow(reference: ProbeOutput, candidate: ProbeOutput): AnchorFlowDiagnostic[] {
+export function diagnoseAnchorFlow(reference: ProbeOutput, candidate: ProbeOutput): AnchorFlowResult {
   const maxScroll = maxScrollOf(reference);
   const candBy = new Map(candidate.elements.map((e) => [e.id, e]));
   const out: AnchorFlowDiagnostic[] = [];
+  const coverage: AnchorFlowCoverage = {
+    considered: 0, measured: 0, hits: 0, clean: 0,
+    noCandidate: 0, unmeasuredSeries: 0, insufficientStates: 0, shortScrollRange: 0,
+    samples: [],
+  };
+  const skip = (reason: AnchorFlowSkipReason, target: string): void => {
+    if (coverage.samples.length < 8) coverage.samples.push({ target, reason });
+  };
   for (const ref of reference.elements) {
+    coverage.considered += 1;
     const cand = candBy.get(ref.id);
-    if (!cand) continue;
+    if (!cand) { coverage.noCandidate += 1; skip('no-candidate-correspondence', ref.id); continue; }
     const { series: refSeries, scrollFraction } = referenceViewportSeries(ref, maxScroll);
     const { series: genSeries, reconstructedFlow, unmeasured } = candidateViewportSeries(cand, candidate);
-    if (unmeasured || refSeries.length < 4 || genSeries.length < 4 || scrollFraction < MIN_SCROLL_FRACTION) continue;
+    // Gerbang kelayakan: lompatan diam-diam dilarang (STAGE73 §8 pra-beku #1)
+    // — setiap skip dihitung sebagai BUKTI-KURANG dengan alasan.
+    if (unmeasured) { coverage.unmeasuredSeries += 1; skip('candidate-series-unmeasured', ref.id); continue; }
+    if (refSeries.length < 4) { coverage.insufficientStates += 1; skip('reference-insufficient-states', ref.id); continue; }
+    if (genSeries.length < 4) { coverage.insufficientStates += 1; skip('candidate-insufficient-states', ref.id); continue; }
+    if (scrollFraction < MIN_SCROLL_FRACTION) { coverage.shortScrollRange += 1; skip('reference-scroll-range-short', ref.id); continue; }
+    coverage.measured += 1;
     const refSpan = span(refSeries);
     const genSpan = span(genSeries);
     const genOwnTy = candidateOwnTySpan(cand);
     const refAnchored = refSpan <= VIEWPORT_STABLE_EPS_PX;
     const genAnchored = genSpan <= VIEWPORT_STABLE_EPS_PX;
-    if (!refAnchored || genAnchored) continue;             // bukan pola ini
-    if (genOwnTy > OWN_TRANSLATE_MAX_PX) continue;        // domain cabang-1 metrics-v3 (translasi sendiri)
-    if (genSpan <= SCROLLED_MIN_PX) continue;              // belum "ikut scroll" secara berarti
+    if (!refAnchored || genAnchored) { coverage.clean += 1; continue; }   // bukan pola ini (terukur, tidak melanggar)
+    if (genOwnTy > OWN_TRANSLATE_MAX_PX) { coverage.clean += 1; continue; } // domain cabang-1 metrics-v3 (terukur)
+    if (genSpan <= SCROLLED_MIN_PX) { coverage.clean += 1; continue; }     // belum "ikut scroll" berarti (terukur)
     out.push({
       type: 'VIEWPORT_ANCHOR_FLOW',
       target: ref.id,
@@ -178,7 +229,9 @@ export function diagnoseAnchorFlow(reference: ProbeOutput, candidate: ProbeOutpu
       diagnosis: 'Reference holds a stable viewport position; the candidate scrolls with the document without any own translation (pin dropped in synthesis). Neither VIEWPORT_ANCHOR_INVERSION branch covers this pattern.',
     });
   }
-  return out;
+  coverage.hits = out.length;
+  coverage.clean = coverage.measured - out.length;
+  return { hits: out, coverage };
 }
 
 /** (b) pergeseran kotak kandidat vs referensi pada scroll 0, dikelompokkan per leluhur bergeser terluar. */

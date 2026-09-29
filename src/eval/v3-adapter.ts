@@ -627,7 +627,9 @@ export function evaluateV3(
   // (satu-satunya masukan: dua trace); skor, ambang, dan kanal evaluator
   // tidak berubah. Aturan gate (per-simpul flow, per-akar geometri ≥3)
   // dikalibrasi di runs/vai-track/heldout-vai-hold.md.
-  const anchorFlowHits = diagnoseAnchorFlow(reference, candidate);
+  // Kontrak A (STAGE73 §8): coverage tiga-lapis dihitung; verdict BELUM
+  // memakainya (aturan PASS-butuh-cakupan = keputusan saat pembekuan).
+  const { hits: anchorFlowHits, coverage: anchorFlowCoverage } = diagnoseAnchorFlow(reference, candidate);
   const alignmentTargets = (report.topological_evaluation?.violations ?? [])
     .filter((v) => v.type === 'ALIGNMENT_DRIFT' || v.type === 'ALIGNMENT_INVERSION')
     .map((v) => v.target);

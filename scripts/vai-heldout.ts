@@ -108,12 +108,13 @@ function measure(reference: any, spec: any, candidate: any, report: any, roots: 
   const alignmentTargets = (report?.topological_evaluation?.violations ?? [])
     .filter((v: any) => v.type === 'ALIGNMENT_DRIFT' || v.type === 'ALIGNMENT_INVERSION').map((v: any) => v.target);
   const geometry = diagnoseGeometry(reference, candidate, { tolerancePx: TOL, alignmentTargets });
-  const anchorFlow = diagnoseAnchorFlow(reference, candidate);
+  const { hits: anchorFlow, coverage: anchorFlowCoverage } = diagnoseAnchorFlow(reference, candidate);
   return {
     fixedRoots: roots,
     subtrees,
     diagnostics: {
       anchorFlow: anchorFlow.map((d) => ({ target: d.target, tag: d.tag, refSpan: d.refSpan, genSpan: d.genSpan, genOwnTy: d.genOwnTy })),
+      anchorFlowCoverage,
       geometry: { compared: geometry.compared, displaced: geometry.displaced, netNew: geometry.netNew, overlapAlignment: geometry.overlapAlignment, roots: geometry.roots.slice(0, 5) },
     },
     evaluator: {
