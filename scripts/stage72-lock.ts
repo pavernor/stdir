@@ -29,6 +29,8 @@ const HASHED = [
   'docs/STAGE72_CALIBRATION_PROTOCOL.md',
   'src/eval/metrics-v3.ts',
   'src/eval/v3-adapter.ts',
+  'src/eval/vai-diagnostics.ts',
+  'src/eval/vai-diagnostics.test.ts',
   'src/eval/run.ts',
   'src/dsl/media-canonical.ts',
   'src/dsl/build-stdir.ts',

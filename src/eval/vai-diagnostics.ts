@@ -30,6 +30,7 @@
  */
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
 import { parseMatrixNumbers } from '../probe/scroll-sampler.js';
+import type { DiagnosticViolation } from './metrics-v3.js';
 
 export const VIEWPORT_STABLE_EPS_PX = 8;       // = ambang refAnchored/genAnchored (metrics-v3)
 export const GEOMETRY_DISPLACEMENT_TOL_PX = 8; // diselaraskan dengan epsilon viewport
@@ -241,4 +242,46 @@ export function diagnoseGeometry(
     roots: [...rootAgg.values()].sort((a, b) => b.displaced - a.displaced),
     entries,
   };
+}
+
+/**
+ * Fase E — promosi gate (lock v16). Aturan:
+ * - VIEWPORT_ANCHOR_FLOW: per-simpul HIGH (populasi kecil dan tepat: 8/8
+ *   sintetis d-c-flow, 1 TP residu wits q0.1.14, 0 di 30+ arm dev+held-out).
+ * - GEOMETRY_DISPLACEMENT: per-akar-terluar HIGH bila displaced >=
+ *   GEOMETRY_GATE_MIN_DISPLACED (kalibrasi awal 3 = akar positif-terkecil
+ *   fixture q0.1.1.0; menangkap semua regresi historis 34/124/41/55/49;
+ *   agregasi per-akar mencegah banjir per-simpul pada shelf).
+ * Keduanya murni turunan diagnostik di atas (tidak mengubah skor/ambang
+ * evaluator); verdict FAIL mengikuti HIGH seperti kanal lain.
+ */
+export const GEOMETRY_GATE_MIN_DISPLACED = 3;
+
+export function diagnosticsToViolations(
+  flow: AnchorFlowDiagnostic[],
+  geometry: GeometrySummary,
+): DiagnosticViolation[] {
+  const out: DiagnosticViolation[] = [];
+  for (const d of flow) {
+    out.push({
+      type: 'VIEWPORT_ANCHOR_FLOW',
+      target: `${d.tag}#${d.target}`,
+      expected: 'viewport-stable (pinned) like the reference',
+      actual: `candidate scrolls with the document (refSpan ${d.refSpan}px, genSpan ${d.genSpan}px, own translation ${d.genOwnTy}px)`,
+      diagnosis: d.diagnosis,
+      severity: 'HIGH',
+    });
+  }
+  for (const root of geometry.roots) {
+    if (root.displaced < GEOMETRY_GATE_MIN_DISPLACED) continue;
+    out.push({
+      type: 'GEOMETRY_DISPLACEMENT',
+      target: `${root.tag}#${root.id}`,
+      expected: `subtree boxes match the reference (tolerance ${geometry.tolerancePx}px)`,
+      actual: `${root.displaced}/${root.nodes} subtree nodes displaced (max ${root.maxDelta}px)`,
+      diagnosis: 'Outermost displaced ancestor groups a collapsed/misplaced subtree (position/offset synthesis error). Members already covered by ALIGNMENT_DRIFT/INVERSION are marked overlap, not double-counted in netNew.',
+      severity: 'HIGH',
+    });
+  }
+  return out;
 }

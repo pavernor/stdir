@@ -10,6 +10,7 @@ import type {
   TrajectorySample,
 } from './metrics-v3.js';
 import { evaluateSpatiotemporalV3, isTextBearingNode, normalizeTextAlign, SVG_INTERNAL_TAGS } from './metrics-v3.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, GEOMETRY_DISPLACEMENT_TOL_PX } from './vai-diagnostics.js';
 import { candidateEnvironment, compareEvaluationContext, referenceEnvironment } from './protocol.js';
 import { clipRevealScalar } from '../dsl/clip.js';
 import { buildCanonicalMediaGraph } from '../dsl/media-canonical.js';
@@ -620,6 +621,28 @@ export function evaluateV3(
     horizontal,
     media: mediaInput,
   });
+
+  // ── Fase E gate (lock v16): diagnostik viewport-anchor/geometri menjadi
+  // violation HIGH yang memblokir PASS. Murni turunan modul diagnostik
+  // (satu-satunya masukan: dua trace); skor, ambang, dan kanal evaluator
+  // tidak berubah. Aturan gate (per-simpul flow, per-akar geometri ≥3)
+  // dikalibrasi di runs/vai-track/heldout-vai-hold.md.
+  const anchorFlowHits = diagnoseAnchorFlow(reference, candidate);
+  const alignmentTargets = (report.topological_evaluation?.violations ?? [])
+    .filter((v) => v.type === 'ALIGNMENT_DRIFT' || v.type === 'ALIGNMENT_INVERSION')
+    .map((v) => v.target);
+  const geometrySummary = diagnoseGeometry(reference, candidate, {
+    tolerancePx: GEOMETRY_DISPLACEMENT_TOL_PX,
+    alignmentTargets,
+  });
+  const gateViolations = diagnosticsToViolations(anchorFlowHits, geometrySummary);
+  for (const violation of gateViolations) {
+    if (violation.type === 'VIEWPORT_ANCHOR_FLOW') report.kinematic_evaluation.violations.push(violation);
+    else report.topological_evaluation.violations.push(violation);
+  }
+  if (report.verdict === 'PASS' && gateViolations.some((v) => v.severity === 'HIGH' || v.severity === 'FATAL')) {
+    report.verdict = 'FAIL';
+  }
 
   // ── Audit observabilitas: mengapa setiap simpul referensi tidak teramati ──
   const audit = candidate.metadata.observability?.dataNodes;

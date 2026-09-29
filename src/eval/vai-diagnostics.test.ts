@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
-import { diagnoseAnchorFlow, diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX } from './vai-diagnostics.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
 
 console.log('[test] Starting vai-diagnostics.test.ts...');
 
@@ -106,6 +106,42 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   const summary = diagnoseGeometry(ref, cand);
   assert.equal(summary.displaced, 0); assert.equal(summary.matched, 2); assert.equal(summary.missing, 1); assert.equal(summary.roots.length, 0);
   console.log('  ✓ Test 4: GEOMETRY_DISPLACEMENT silent within tolerance; missing nodes counted separately');
+}
+
+// ── Test 5: pemetaan gate — flow per-simpul HIGH; geometri per-akar ≥3 ──────
+{
+  const flow = diagnoseAnchorFlow(
+    trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef() })]),
+    trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })]),
+  );
+  assert.equal(flow.length, 1);
+  const ref = trace([
+    el('q0.1', [0, 0, 1440, 2000]),
+    el('q0.1.5', [100, 200, 400, 100], { p: 'q0.1' }),
+    el('q0.1.5.0', [120, 220, 300, 50], { p: 'q0.1.5' }),
+    el('q0.1.5.0.0', [130, 230, 100, 20], { p: 'q0.1.5.0' }),
+    el('q0.1.6', [800, 200, 100, 50], { p: 'q0.1' }),
+  ]);
+  const cand = trace([
+    el('q0.1', [0, 0, 1440, 2000]),
+    el('q0.1.5', [150, 250, 400, 100], { p: 'q0.1' }),
+    el('q0.1.5.0', [170, 270, 300, 50], { p: 'q0.1.5' }),
+    el('q0.1.5.0.0', [180, 280, 100, 20], { p: 'q0.1.5.0' }),
+    el('q0.1.6', [850, 200, 100, 50], { p: 'q0.1' }),
+  ]);
+  const geometry = diagnoseGeometry(ref, cand);
+  assert.equal(geometry.roots.length, 2);
+  assert.equal(geometry.roots[0]!.id, 'q0.1.5');
+  assert.equal(geometry.roots[0]!.displaced, 3);
+  const violations = diagnosticsToViolations(flow, geometry);
+  const types = violations.map((v) => `${v.type}:${v.target}`).sort();
+  assert.deepEqual(types, ['GEOMETRY_DISPLACEMENT:div#q0.1.5', 'VIEWPORT_ANCHOR_FLOW:div#q0.1.0']);
+  assert.ok(violations.every((v) => v.severity === 'HIGH'));
+  // Di bawah ambang akar (2 < 3): geometri tidak naik jadi gate.
+  const small: typeof geometry = { ...geometry, roots: [{ id: 'q0.1.5', tag: 'div', nodes: 3, displaced: 2, maxDelta: 50 }] };
+  assert.ok(diagnosticsToViolations([], small).every((v) => v.type !== 'GEOMETRY_DISPLACEMENT'));
+  assert.equal(GEOMETRY_GATE_MIN_DISPLACED, 3);
+  console.log('  ✓ Test 5: gate mapping — per-node flow HIGH, per-root geometry HIGH at >= 3');
 }
 
 console.log('[test] All vai-diagnostics tests passed successfully!\n');

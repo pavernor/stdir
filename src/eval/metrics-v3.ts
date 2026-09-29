@@ -541,7 +541,9 @@ export interface DiagnosticViolation {
     | 'MEDIA_CONTENT_MISSING'
     | 'MEDIA_FALLBACK_UNAVAILABLE'
     | 'MEDIA_ARM_INVALID'
-    | 'VIEWPORT_ANCHOR_INVERSION';
+    | 'VIEWPORT_ANCHOR_INVERSION'
+    | 'VIEWPORT_ANCHOR_FLOW'
+    | 'GEOMETRY_DISPLACEMENT';
   target: string;
   expected: string | Record<string, unknown>;
   actual: string | Record<string, unknown>;
