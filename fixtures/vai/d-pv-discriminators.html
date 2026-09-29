@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VAI kontrak A §10 — kasus pembeda semantik temporal pv</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f8f8f7; color: #140700; font-family: system-ui, sans-serif; }
+  /* Pembeda 1 — pinned lalu JATUH ke flow: fixed hingga scroll 1200, lalu JS
+     melepas position. Diletakkan di TENGAH viewport agar tetap terlihat
+     setelah lepas — kontradiksi hanya teramati selama elemen terlihat. */
+  #drop-pin { position: fixed; top: 400px; left: 0; width: 480px; box-sizing: border-box; padding: 18px 24px;
+              background: #140700; color: #f8f8f7; z-index: 40; }
+  /* Pembeda 2 — sticky berimpit sesaat: menempel hanya sampai akhir jendela
+     containing block (160–640), lalu lepas membawa ujung bawah rentangnya.
+     SATU sampel kebetulan tepat di offset = KLAIM (p), bukan bukti interval
+     (pvc harus kosong). Geometri: langkah sampel aktual ~500px. */
+  #sticky-wrap { position: relative; margin: 640px 60px 0; height: 560px; background: #e8e4de; }
+  #sticky-pass { position: sticky; top: 480px; width: 420px; height: 80px; box-sizing: border-box;
+                 padding: 12px 16px; background: #2b4c7e; color: #f8f8f7; }
+  /* Pembeda 3 — fixed + entrance slide: verifikasi memakai FRAME JANGKAR,
+     sehingga fase animasi (translasi sendiri berubah) tetap terverifikasi
+     stabil — konsisten dengan deret jangkar kanal. */
+  #anim-slide { position: fixed; top: 140px; right: 24px; width: 320px; box-sizing: border-box; padding: 14px 18px;
+                background: #6d5a3f; color: #f8f8f7; z-index: 39; }
+  .spacer { height: 1400px; }
+  #flow { margin: 60px; width: 600px; background: #e8e4de; min-height: 600px; padding: 32px; box-sizing: border-box; }
+  #flow p { font-size: 16px; max-width: 480px; }
+  .tail { height: 1400px; }
+</style>
+</head>
+<body>
+  <aside id="drop-pin" data-node="q0.1.0"><p data-node="q0.1.0.0" style="margin:0">Pinned until the midpoint of the scroll range, then deliberately released to normal flow. Early anchoring evidence must not certify the whole range.</p></aside>
+  <div id="sticky-wrap" data-node="q0.1.1">
+    <div id="sticky-pass" data-node="q0.1.1.0"><p data-node="q0.1.1.0.0" style="margin:0">Sticky for a window shorter than one sampling jump, then released with its container. Coinciding with the offset for an instant is a claim, not evidence.</p></div>
+  </div>
+  <aside id="anim-slide" data-node="q0.1.2"><p data-node="q0.1.2.0" style="margin:0">Anchored badge with an entrance slide. Anchor-frame verification must hold through the animation phase.</p></aside>
+  <div class="spacer"></div>
+  <section id="flow" data-node="q0.1.4">
+    <h2>Flow section (never fixed)</h2>
+    <p id="flow-copy" data-node="q0.1.4.1">Static editorial copy in normal document flow. It scrolls with the document and must never be classified as viewport-fixed.</p>
+  </section>
+  <div class="tail"></div>
+  <script>
+    var drop = document.getElementById('drop-pin');
+    var slide = document.getElementById('anim-slide');
+    var released = false;
+    function apply() {
+      var y = window.scrollY || 0;
+      // Pembeda 1: lepas anchoring di tengah rentang — elemen KEMUDIAN IKUT
+      // DOKUMEN dari posisinya (mode kegagalan kandidat: pin jatuh), bukan
+      // dikembalikan ke flow atas dokumen (itu langsung keluar viewport dan
+      // kontradiksinya tak teramati).
+      if (!released && y > 1200) {
+        released = true;
+        drop.style.position = 'absolute';
+        drop.style.top = (400 + y) + 'px';
+        drop.style.left = '0';
+      }
+      slide.style.transform = 'translateY(' + ((Math.max(0, 600 - y) / 600) * -90).toFixed(1) + 'px)';
+    }
+    window.addEventListener('scroll', apply, { passive: true });
+    apply();
+  </script>
+</body>
+</html>

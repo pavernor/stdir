@@ -219,6 +219,49 @@ tergeser — BUKAN masking bagi kanal anchoring (mereka anchored tapi salah
 posisi = domain kanal geometri), dan justru memisahkan dua jenis
 kegagalan itu adalah pokok kontrak ini.
 
+## 10. Semantik temporal bukti anchoring — `pvc`/`pfc` (putusan validator 2026-09-30)
+
+Putusan: pemisahan p/pv **disetujui untuk kalibrasi pra-beku**; pembekuan
+final dan klaim "konfirmasi-kebenaran tuntas" **belum**. Frasa yang sahih:
+"kelas FP tersebut tidak lagi muncul pada fixture yang diuji".
+
+Prinsip yang dikunci: **bukti anchoring lokal ≠ kesimpulan benar sepanjang
+rentang evaluasi.** Implementasi:
+
+1. `pv` per-state = verifikasi perilaku pada pengamatan tertentu (frame
+   jangkar stabil ≤ 2 px melintasi lompatan scroll ≥ 40 px). Bukti TITIK.
+2. `pvc` = interval terverifikasi (digabung; dihitung dari seri MENTAH
+   pra-decimation). `pfc` = interval bukti bertentangan (posisi jangkar
+   bergeser ≥ max(8 px, 0,5×Δscroll) — konsisten ikut dokumen).
+3. **Aturan clean (mengikat konsumsi, langkah 3)**: simpul relevan menjadi
+   terukur-benar hanya bila (a) cakupan `pvc` ≥ ambang proporsional jendela
+   klaim referensi, DAN (b) `pfc` kosong pada jendela itu. `pfc` hadir →
+   bukan clean — satu `pv` tidak boleh menutup kehilangan anchor di bagian
+   lain. Aturan ambang dibekukan bersama protokol.
+4. Jalur sticky sesaat: sampler hanya menghasilkan KLAIM (`p`); verifikasi
+   EKSKLUSIF dari interval lintas lompatan (extractor).
+5. Verifikasi memakai FRAME JANGKAR (viewportY − translasi-sendiri) —
+   konsisten dengan deret jangkar kanal; animasi entrance pada fixed tidak
+   memutus verifikasi (pembeda 3).
+6. Batas observabilitas (terdokumentasi dari pembeda): bukti bertentangan
+   hanya teramati selama elemen terlihat; pelepasan yang melempar elemen keluar
+   viewport menghasilkan BUKTI-KURANG, bukan clean.
+
+**Kasus pembeda** (`fixtures/vai/d-pv-discriminators.html`,
+`runs/stage73/p-marker-validation.json` → `discriminators`), 4/4 lulus:
+
+| Pembeda | Hasil | Makna |
+|---|---|---|
+| pinned-lalu-jatuh (fixed → ikut dokumen dari posisinya, tengah rentang) | pvc 0,333 + **pfc 0,134** | bukti lokal TIDAK clean-kan seluruh rentang; kontradiksi tercatat |
+| sticky berimpit sesaat | klaim p menyala, pvc 0,066 | kebetulan sesaat = klaim; bukti interval proporsional stick nyata, tak pernah penuh |
+| fixed + entrance slide | pvc 1,000 termasuk fase animasi | frame jangkar = konsisten dengan kanal |
+| flow copy | pvc 0, pfc 0,25 (batas jendela terlihat) | negatif bersih + batas observabilitas tercatat |
+
+Interpretasi 222 simpul wits (dikoreksi validator): mereka **ber-klaim p**
+dalam akar dengan pelanggaran geometri — BUKAN "terverifikasi anchored tapi
+salah posisi" sampai reprobe pv; dan bukti anchoring tidak pernah boleh
+menghapus temuan geometri (dua kanal, dua properti).
+
 ## Log
 
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor

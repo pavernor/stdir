@@ -164,13 +164,15 @@ export function installScrollSampler(): void {
         r.left < window.innerWidth - 2;
 
       let pinned = false;
-      let pinVerified = false; // Kontrak A: bukti PERILAKU (bukan klaim CSS)
       if (cs.position === 'fixed') {
         pinned = true; // klaim CSS — bisa berarti menempel leluhur ber-transform (ikut dokumen)
       } else if (cs.position === 'sticky') {
         const topOffset = parseFloat(cs.top);
         pinned = Number.isFinite(topOffset) && Math.abs(r.top - topOffset) < 2;
-        pinVerified = pinned; // stuck di offset-nya = perilaku terverifikasi
+        // Kontrak A (validator: jalur sticky sesaat): kebetulan BERADA di
+        // offset ≠ menahan selama interval. isPinned di sini = KLAIM;
+        // verifikasi perilaku (isPinVerified/pv/pvc) hanya dari rentang
+        // stabil lintas lompatan scroll di extractor.
       }
 
       out[ids[index] ?? `elem_${index}`] = {
@@ -182,7 +184,8 @@ export function installScrollSampler(): void {
         opacity: round(parseFloat(cs.opacity) || 0, 2),
         transformMatrix: roundMatrix(cs.transform),
         isPinned: pinned,
-        isPinVerified: pinVerified, // kontrak A: stabil-viewport terverifikasi perilaku
+        // isPinVerified tidak diisi sampler (klaim sesaat ≠ bukti interval);
+        // extractor yang menetapkannya dari kestabilan lintas lompatan.
         isVisible: visible,
         clipPath: cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null,
       };

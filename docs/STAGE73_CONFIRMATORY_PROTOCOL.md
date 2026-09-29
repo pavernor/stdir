@@ -170,15 +170,31 @@ independen situs yang sudah terpakai.
    rekaman fixture kontrol.** Klasifikasi builder default BELUM berubah —
    arm `sensor-anchored` lolos kontrol 13/13 (MEASUREMENT_CONTRACT §7) dan
    menunggu kalibrasi 30 pasang sebelum keputusan promosi (kontrak §5).
-4. **KEPUTUSAN `p:1` — bukti sudah ada, rekomendasi `pv`**: validasi
-   ground-truth-by-construction (`runs/stage73/p-marker-validation.json`,
-   MEASUREMENT_CONTRACT §9): `p` menyatukan klaim-CSS dan bukti-perilaku;
-   kelas FP fixed-CSS-dalam-leluhur-ber-transform menyala `p` tetapi
-   **tidak pernah `pv`** (verifikasi perilaku). Instrumen terpisah
-   diimplementasi (`state.pv`). Rekomendasi pembekuan: konfirmasi
-   kebenaran kanal = `pv` (8/8 TP, 0 FP termasuk kelas leluhur);
-   `p`-tanpa-`pv` tetap BUKTI-KURANG. Kalibrasi final wajib menghitung
-   ulang coverage dengan `pv` pada kandidat yang di-reprobe.
+4. **KEPUTUSAN `p:1` — pemisahan p/pv disetujui validator untuk kalibrasi
+   pra-beku (bukan pembekuan final)**: bukti lokal ≠ benar sepanjang rentang.
+   Semantik temporal terimplementasi (MEASUREMENT_CONTRACT §10): `pv` =
+   bukti titik; `pvc`/`pfc` = interval bukti/kontradiksi dari seri mentah;
+   aturan clean = cakupan proporsional + tanpa kontradiksi; sticky-sesaat =
+   klaim saja. Kasus pembeda 4/4 lulus. Konsumsi pv (bersama reprobe +
+   kalibrasi final 30 pasang) menunggu langkah roadmap di bawah.
+5. **Daftar kunci (lock) diperluas — seluruh jalur produksi bukti**:
+   dokumen protokol, `src/eval/vai-diagnostics.ts`, `src/eval/v3-adapter.ts`,
+   `src/eval/metrics-v3.ts`, `src/probe/scroll-sampler.ts` (produsen klaim p),
+   `src/probe/extractor.ts` (produsen pv/pvc/pfc), `src/probe/types.ts`,
+   `src/dsl/build-stdir.ts` (arm generator), `stdir-v3/pipeline/legacy_bridge.py`,
+   `stdir-v3/extension/content/01-sensor.js`, dan runner evaluasi + konfigurasi
+   viewport/langkah sampling yang menentukan bukti (denseStepPx dsb.).
+
+### Roadmap pra-beku → kohor (dengan bukti selesai per langkah)
+
+| # | Langkah | Bukti selesai |
+|---|---|---|
+| 1 | Semantik temporal pv + aturan clean | ✅ kontrak §10 + implementasi pvc/pfc |
+| 2 | Kasus pembeda (pinned-lalu-jatuh; sticky sesaat; slide fase animasi) | ✅ 4/4 (runs/stage73/p-marker-validation.json) |
+| 3 | Konsumsi pv → reprobe → kalibrasi final 30 pasang | delta relevansi/coverage/clean/hit/BUKTI-KURANG + FP/FN per kanal; **evaluator lama vs baru pada trace reprobe yang sama** (memisahkan aturan pv dari variasi antar-perekaman) |
+| 4 | Audit sampel terukur DAN BUKTI-KURANG | label independen mendukung perubahan status, bukan sekadar kenaikan coverage |
+| 5 | Pembekuan STAGE73 | kontrak, kriteria, arm, seluruh produsen bukti terkunci (§8.5) |
+| 6 | Evaluasi 7 situs baru | adjudikasi buta, denominator lengkap, hasil negatif dilaporkan |
 5. Semua patch di atas bersifat **observabilitas/definisi-saja**: setiap
    perubahan diverifikasi dengan delta kalibrasi eksplisit (verdict, hits,
    coverage per tingkat) — bukan sekadar FAIL→FAIL.

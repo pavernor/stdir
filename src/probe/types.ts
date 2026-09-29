@@ -99,6 +99,24 @@ export interface CompactScrollState {
   pv?: 1;
 }
 
+/** Kontrak A §10 — semantik temporal bukti anchoring (frame jangkar): */
+export interface AnchorSpanEvidence {
+  /**
+   * Interval s [a,b] dengan anchoring TERVERIFIKASI perilaku: posisi jangkar
+   * (viewportY − translasi-sendiri) stabil ≤ 2 px melintasi lompatan scroll
+   * ≥ 40 px, kedua sampel terlihat. Bukti LOKAL per interval — satu interval
+   * TIDAK menutupi kehilangan anchor di bagian rentang lain.
+   */
+  pvc?: Array<[number, number]>;
+  /**
+   * Interval s dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
+   * max(8 px, 0,5×Δscroll) — konsisten ikut dokumen. Konsumsi bukti WAJIB
+   * memeriksa ini: pv di satu bagian tidak boleh menutup temuan flow di
+   * bagian lain (kasus pembeda: pinned-lalu-jatuh).
+   */
+  pfc?: Array<[number, number]>;
+}
+
 export type CssPosition = 'fixed' | 'sticky' | 'absolute' | 'relative';
 
 export interface CompactStyle {
@@ -171,6 +189,9 @@ export interface CompactElement {
   cb?: string;
   /** Kontrak A: leluhur scrollport terdekat (q-path) — konteks sticky/absolute-dalam-scroller. */
   sc?: string;
+  /** Kontrak A §10 — semantik temporal bukti anchoring (lihat AnchorSpanEvidence). */
+  pvc?: Array<[number, number]>;
+  pfc?: Array<[number, number]>;
 }
 
 export interface HScrollInfo {

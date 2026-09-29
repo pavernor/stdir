@@ -155,8 +155,64 @@ async function main(): Promise<void> {
     }
     out.fixtureGroundTruth = { confusion, rows };
 
+    // ── 2b) Kasus pembeda semantik temporal (validator, kontrak §10) ──────
+    {
+      const reference = JSON.parse(fs.readFileSync('runs/vai-track/record-d/trace.json', 'utf8'));
+      const probeSettings = candidateProbeSettings((await import('../src/eval/protocol.js')).referenceEnvironment(reference));
+      const page = 'd-pv-discriminators.html';
+      const trace = await runProbe(createConfig({
+        url: `http://127.0.0.1:${PORT}/${page}`, outDir: 'runs/vai-track/d/probe-pv-discriminators',
+        denseScan: true, denseStepPx: 250, denseSettleMs: 60, captureScreenshots: false, maxElements: 200, ...probeSettings,
+      }));
+      const byId = new Map<string, any>((trace?.elements ?? []).map((e: any) => [e.id, e]));
+      const cover = (spans: Array<[number, number]> | undefined): number =>
+        (spans ?? []).reduce((acc, [a, b]) => acc + Math.max(0, b - a), 0);
+      const coversEarly = (spans: Array<[number, number]> | undefined, a: number, b: number): number =>
+        (spans ?? []).reduce((acc, [s0, s1]) => acc + Math.max(0, Math.min(b, s1) - Math.max(a, s0)), 0) / (b - a);
+      const row = (id: string): any => byId.get(id) ?? {};
+      const dropPin = row('q0.1.0');
+      const stickyPass = row('q0.1.1.0');
+      const animSlide = row('q0.1.2');
+      const flowCopy = row('q0.1.4.1');
+      const pvcDrop = cover(dropPin.pvc); const pfcDrop = cover(dropPin.pfc);
+      const pvcSticky = cover(stickyPass.pvc);
+      const pvcSlide = cover(animSlide.pvc); const slideEarly = coversEarly(animSlide.pvc, 0, 0.2);
+      const pvcFlow = cover(flowCopy.pvc); const pfcFlow = cover(flowCopy.pfc);
+      const stickyClaimOnce = (stickyPass.states ?? []).some((s: any) => s.p === 1);
+      out.discriminators = {
+        page,
+        rows: {
+          dropPin: { pvc: pvcDrop, pfc: pfcDrop, p: (dropPin.states ?? []).some((s: any) => s.p === 1) },
+          stickyPass: { pvc: pvcSticky, pClaimAtLeastOnce: stickyClaimOnce },
+          animSlide: { pvc: pvcSlide, earlyPhaseCoverage: slideEarly },
+          flowCopy: { pvc: pvcFlow, pfc: pfcFlow },
+        },
+        expectations: {
+          // Pembeda 1: bukti lokal TIDAK boleh clean sepanjang rentang —
+          // interval flow pasca-lepas wajib tercatat sebagai bukti
+          // bertentangan (teramati selama elemen terlihat).
+          dropPin_partial_with_contradiction: pvcDrop < 0.6 && pfcDrop > 0.1,
+          // Pembeda 2: kebetulan di offset sesaat = klaim; bukti interval
+          // paling singkat (stick nyata yang singkat), TIDAK pernah penuh —
+          // clean membutuhkan cakupan proporsional klaim.
+          stickyPass_instant_is_claim_not_full_evidence: pvcSticky < 0.3,
+          // Pembeda 3: verifikasi frame-jangkar menembus fase animasi.
+          animSlide_verified_through_animation: pvcSlide >= 0.85 && slideEarly >= 0.7,
+          // Negatif: flow hanya teramati selama terlihat (batas jendela
+          // viewport) — pfc dibatasi observabilitas, pvc wajib nol.
+          flowCopy_no_verification: pvcFlow === 0 && pfcFlow >= 0.1,
+        },
+      };
+      console.log(`[p-val] pembeda: dropPin pvc=${pvcDrop.toFixed(3)} pfc=${pfcDrop.toFixed(3)} | stickyPass pvc=${pvcSticky.toFixed(3)} klaim-p=${stickyClaimOnce} | animSlide pvc=${pvcSlide.toFixed(3)} awal=${slideEarly.toFixed(2)} | flow pvc=${pvcFlow} pfc=${pfcFlow.toFixed(3)}`);
+      console.log(`[p-val] pembeda expectations: ${JSON.stringify(out.discriminators.expectations)}`);
+    }
+
     // ── 2) Situs nyata: p:1 di antara simpul RELEVAN + masking check ──────
-    out.sites = {};
+    // CATATAN INTERPRETASI (validator #3): jejak situs lama hanya membawa
+    // marker p (KLAIM, terbukti bukan bukti anchoring). Semua angka di bawah
+    // = "simpul ber-klaim", BUKAN "terverifikasi anchored" — status
+    // definitif menunggu reprobe dengan pv/pvc/pfc.
+    out.sites = { markerUsed: 'p (klaim lama — bukan pv)', note: 'angka = klaim, bukti menunggu reprobe' };
     for (const slug of ['mux-home', 'written-in-the-stars']) {
       const ref = JSON.parse(fs.readFileSync(`runs/demo-vai-hold/${slug}/trace.json`, 'utf8'));
       const maxScroll = maxScrollOf(ref);
@@ -209,6 +265,7 @@ async function main(): Promise<void> {
   console.log('[p-val] tabel kebenaran fixture:', JSON.stringify(out.fixtureGroundTruth.confusion));
   for (const r of out.fixtureGroundTruth.rows) console.log(`  ${r.page} ${r.id} expect=${r.expect} p=${r.p} → ${r.verdict} (${r.note})`);
   for (const [slug, s] of Object.entries<any>(out.sites)) {
+    if (!s?.arms) continue;
     for (const [arm, a] of Object.entries<any>(s.arms)) {
       console.log(`[p-val] ${slug}/${arm}: relevan=${s.relevantDenominator} p:1=${a.relevantWithP} tanpa-p=${a.relevantWithoutP} p-di-akar-bergeser=${a.pInsideDisplacedRootCount} hits=${a.currentHits}`);
     }

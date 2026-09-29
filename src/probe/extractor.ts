@@ -440,14 +440,78 @@ function decimateKeyframes(
   return [...chosen].sort((a, b) => a - b);
 }
 
+/** Translasi-Y dari matriks transform (px); 0 bila tak ada/ tak terbaca. */
+function ownTyOf(matrix: string | null): number {
+  if (!matrix) return 0;
+  const nums = parseMatrixNumbers(matrix);
+  if (nums.length === 6) return nums[5] ?? 0;
+  if (nums.length === 16) return nums[13] ?? 0;
+  return 0;
+}
+
+const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+
+export const PIN_ANCHOR_EPS_PX = 2;      // kestabilan jangkar lintas lompatan
+export const FLOW_CONTRA_MIN_PX = 8;     // gerak bermakna melawan klaim anchor
+export const FLOW_CONTRA_RATIO = 0.5;    // …dan sebanding scroll (≈ ikut dokumen)
+
+export interface AnchorEvidenceSpans {
+  /** Rentang s [a,b] dengan anchoring TERVERIFIKASI perilaku (frame jangkar
+   *  stabil melintasi lompatan scroll ≥ PIN_SCROLL_DELTA, kedua sampel
+   *  terlihat). Bukti LOKAL per interval — bukan jaminan sepanjang rentang. */
+  pvc: Array<[number, number]>;
+  /** Rentang s dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
+   *  max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO×Δscroll) — konsisten ikut
+   *  dokumen. Konsumsi pv WAJIB memeriksa ini (kontrak temporal §10). */
+  pfc: Array<[number, number]>;
+}
+
+function mergeSpans(spans: Array<[number, number]>): Array<[number, number]> {
+  if (spans.length === 0) return [];
+  const sorted = [...spans].sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [sorted[0]!];
+  for (const [start, end] of sorted.slice(1)) {
+    const last = out[out.length - 1]!;
+    if (start <= last[1] + 1e-6) last[1] = Math.max(last[1], end);
+    else out.push([start, end]);
+  }
+  return out;
+}
+
+/** Bukti anchoring dari seri MENTAH (pra-decimation): verifikasi perilaku
+ *  per interval + interval bertentangan. Frame JANGKAR (viewportY −
+ *  translasi-sendiri) — konsisten dengan kanal anchor-flow, sehingga
+ *  animasi entrance pada elemen fixed tidak memutus verifikasi. */
+function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEvidenceSpans {
+  const verified: Array<[number, number]> = [];
+  const contradicted: Array<[number, number]> = [];
+  const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
+  for (let index = 1; index < samples.length; index += 1) {
+    const current = samples[index]?.states[id];
+    const previous = samples[index - 1]?.states[id];
+    if (!current || !previous) continue;
+    const scrollDelta = Math.abs((samples[index]?.actualY ?? 0) - (samples[index - 1]?.actualY ?? 0));
+    if (scrollDelta < PIN_SCROLL_DELTA) continue;
+    if (!current.isVisible || !previous.isVisible) continue;
+    const s0 = samples[index - 1]!.progress;
+    const s1 = samples[index]!.progress;
+    const delta = Math.abs(anchorY(current) - anchorY(previous));
+    if (delta <= PIN_ANCHOR_EPS_PX) verified.push([s0, s1]);
+    else if (delta >= Math.max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO * scrollDelta)) contradicted.push([s0, s1]);
+  }
+  return { pvc: mergeSpans(verified), pfc: mergeSpans(contradicted) };
+}
+
 function buildKeyframeStates(
   id: string,
   parentRef: string | null,
   samples: DenseScrollSample[],
   maxKeyframes: number,
-): CompactScrollState[] {
+): { states: CompactScrollState[]; evidence: AnchorEvidenceSpans } {
   const raw = samples.map((sample) => sample.states[id] ?? null);
   const residuals = parentRef ? computeLocalMotionResidual(samples, id, parentRef) : null;
+  const evidence = anchorEvidenceSpans(id, samples);
+  const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
 
   for (let index = 1; index < raw.length; index += 1) {
     const current = raw[index];
@@ -460,10 +524,13 @@ function buildKeyframeStates(
       current.isVisible &&
       previous.isVisible &&
       scrollDelta >= PIN_SCROLL_DELTA &&
-      Math.abs(current.viewportY - previous.viewportY) <= 2
+      // FRAME JANGKAR (bukan visual): konsisten dengan kanal — animasi
+      // entrance pada fixed tidak memutus verifikasi; fixed-di-dalam-leluhur
+      // ber-transform tetap TIDAK terverifikasi (jangkarnya ikut dokumen).
+      Math.abs(anchorY(current) - anchorY(previous)) <= PIN_ANCHOR_EPS_PX
     ) {
       current.isPinned = true;
-      current.isPinVerified = true; // kontrak A: verifikasi perilaku
+      current.isPinVerified = true; // kontrak A: verifikasi perilaku (interval ada di evidence.pvc)
     }
   }
 
@@ -499,7 +566,7 @@ function buildKeyframeStates(
   }
 
   const selected = decimateKeyframes(raw, samples, kept, Math.max(2, maxKeyframes));
-  return selected.flatMap((index) => {
+  const states = selected.flatMap((index) => {
     const state = raw[index];
     if (!state) return [];
     const compact: CompactScrollState = {
@@ -511,7 +578,7 @@ function buildKeyframeStates(
     if (state.transformMatrix) compact.t = state.transformMatrix;
     if (state.clipPath) compact.clip = state.clipPath;
     if (state.isPinned) compact.p = 1;
-    if (state.isPinVerified) compact.pv = 1; // kontrak A: bukti perilaku (bukan klaim CSS)
+    if (state.isPinVerified) compact.pv = 1; // kontrak A: bukti perilaku (rentang penuh ada di evidence.pvc)
     const residual = residuals?.get(index);
     if (residual && (Math.abs(residual[0]) > LM_THRESHOLD_PX || Math.abs(residual[1]) > LM_THRESHOLD_PX)) {
       compact.lm = [
@@ -521,6 +588,7 @@ function buildKeyframeStates(
     }
     return [compact];
   });
+  return { states, evidence };
 }
 
 function pxToNumber(value: string): number | undefined {
@@ -584,8 +652,17 @@ function toCompactElement(
     tag: item.tagName,
     role: item.semanticRole,
     rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height],
-    states: buildKeyframeStates(item.id, item.parentRef, samples, maxKeyframes),
+    states: [],
   };
+  // Kontrak A §10 (semantik temporal): bukti anchoring sebagai RENTANG, bukan
+  // titik — pvc = interval terverifikasi perilaku (frame jangkar stabil
+  // lintas lompatan), pfc = interval bukti bertentangan (ikut dokumen).
+  {
+    const built = buildKeyframeStates(item.id, item.parentRef, samples, maxKeyframes);
+    compact.states = built.states;
+    if (built.evidence.pvc.length > 0) compact.pvc = built.evidence.pvc.map(([a, b]) => [round3(a), round3(b)]);
+    if (built.evidence.pfc.length > 0) compact.pfc = built.evidence.pfc.map(([a, b]) => [round3(a), round3(b)]);
+  }
   // P1: text-align terukur untuk SETIAP simpul (nilai computed mentah;
   // normalisasi start/end → left/right dilakukan evaluator).
   if (item.styles.textAlign) compact.ta = item.styles.textAlign;
