@@ -190,7 +190,7 @@ To guarantee zero layout shift even when binary font assets cannot be immediatel
 \text{ascent-override} &= \frac{a_{\text{target}}}{\text{size-adjust}} \label{eq:ascent} \\[0.4em]
 \text{descent-override} &= \frac{d_{\text{target}}}{\text{size-adjust}} \label{eq:descent}
 \end{align}
-where $w, a, d$ represent the advance width, font ascent, and font descent measured under headless browser Canvas2D \texttt{TextMetrics}. By injecting these override descriptors into a fallback \texttt{@font-face} rule, the fallback font occupies the exact spatial bounding box of the authentic webfont, completely eliminating Flash of Unstyled Content (FOUC) and clipping.
+where $w, a, d$ represent the advance width, font ascent, and font descent measured under headless browser Canvas2D \texttt{TextMetrics}. By injecting these override descriptors into a fallback \texttt{@font-face} rule, the fallback font approximates the spatial bounding box of the authentic webfont, substantially reducing (but not eliminating) Flash of Unstyled Content (FOUC) and clipping.
 
 \vspace{1em}
 

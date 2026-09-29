@@ -110,7 +110,7 @@
 %  Theorem.
 % ---------------------------------------------------------------
 \theoremstyle{plain}
-\newtheorem{theorem}{Theorem}
+\newtheorem{construction}{Construction Rule}
 
 % ---------------------------------------------------------------
 %  One quiet callout: left accent rule on a faint field.
@@ -225,15 +225,17 @@ where each element's state vector is defined by its spatial bounding box, opacit
 \end{equation}
 with $[x, y, w, h] \in \mathbb{R}^4$, opacity $\alpha \in [0, 1]$, and $\mathbf{T} \in \mathbb{SE}(2)$ denoting the 2D affine transform (translation, scaling, rotation).
 
-\subsection{The kinetics lock theorem}
+\subsection{The kinetics lock: construction rule and soundness conditions}
 
-\begin{theorem}[Kinetics lock]
-Let $\mathcal{A}_{\text{LLM}}$ be the abstract syntax tree synthesized by a probabilistic neural model, and let $\mathcal{T}_{\text{sensor}}$ be the ground-truth physical trace measured by the headless sensory probe. Physical invariance requires that, for every element $e$,
+\begin{construction}[Kinetics lock]
+Let $\mathcal{A}_{\text{LLM}}$ be the abstract syntax tree synthesized by a probabilistic neural model, and let $\mathcal{T}_{\text{sensor}}$ be the ground-truth physical trace measured by the headless sensory probe. The lock requires that, for every element $e$,
 \begin{equation}
 \forall e \in \mathcal{A}_{\text{LLM}},\quad \mathbf{Kinetics}(e) \equiv \mathcal{T}_{\text{sensor}}(e.\text{id}).
 \end{equation}
 The neural model is constrained to topology alone: semantic roles, component grouping, and theme tokens. All floating-point coordinates and animation pivots are injected deterministically from $\mathcal{T}_{\text{sensor}}$.
-\end{theorem}
+\end{construction}
+
+We state the kinetics lock as a \emph{construction rule with soundness conditions}, not as a theorem: copying sensor parameters into emitted code preserves rendered kinematics only when the surrounding coordinate semantics are preserved, and parameter identity in the trace does not by itself guarantee rendered equivalence. Development-time interventions on our own pipeline documented at least three concrete soundness conditions whose violation silently corrupts geometry despite a fully locked trace: (i)~\emph{explicit reference frames} --- pre-transform layout insets must not be read as post-transform viewport positions; (ii)~\emph{single transform composition} --- each transform must be applied exactly once along the sensor--representation--compiler chain; (iii)~\emph{containing-block inheritance} --- descendants must inherit the anchoring behavior of fixed or transformed ancestors. Each condition was identified by a targeted mechanism experiment (nested-fixed, double-transform, and classification-change arms) rather than by aggregate score movement, and each violation found reproduced a real geometry failure that the locked trace alone could not explain.
 
 When the model invents grouping containers $P \notin \mathcal{T}_{\text{sensor}}$ to express semantic hierarchy, the compiler synthesizes a \emph{spatial envelope} $\mathcal{E}(P)$, the bounding hull of all descendants:
 \begin{equation}

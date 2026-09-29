@@ -48,7 +48,7 @@ To overcome these limitations, we formulate the reverse engineering and generati
 
 Our architecture deploys an instrumented headless browser probe that captures DOM elements and CSSOM transformations across dense scroll increments. To prevent the LLM from hallucinating spatial coordinates or animation intervals, we introduce \textbf{ST-DIR v2} (Spatiotemporal Declarative Intermediate Representation) combined with a \textit{kinetics lock}. Under this mechanism, the neural model infers semantic roles, hierarchy, and typographic palettes, while kinematic curves and spatial boundaries remain strictly anchored to ground-truth sensory observations. 
 
-Furthermore, we solve the cross-browser font discrepancy problem by capturing raw WOFF2 binaries and constructing Canvas2D metric-clone fallbacks with synthetic \texttt{size-adjust} and override metrics, completely eliminating Flash of Unstyled Content (FOUC) and line-wrap displacement.
+Furthermore, we address the cross-browser font discrepancy problem by capturing raw WOFF2 binaries and constructing Canvas2D metric-clone fallbacks with synthetic \texttt{size-adjust} and override metrics, substantially reducing Flash of Unstyled Content (FOUC) and line-wrap displacement (34.8\% fewer overflowing text nodes in paired ablation).
 
 The contributions of this paper are:
 \begin{itemize}
@@ -204,7 +204,7 @@ Table~\ref{tab:main_results} presents the quantitative evaluation across the 91-
 
 Crucially, in the non-degenerate cohort (excluding 14 sites with probe-time network/bot-detection blocking), both methods achieve a mean vertical document-height error of exactly \textbf{0 px}. The deterministic arm locks height unconditionally, while the LLM hybrid averages $6\,\text{px}$ drift across the full 91-site cohort (bounded to minor overflow on isolated cards).
 
-In head-to-head KTF$_{\text{win}}$ timing evaluations across the 77 non-degenerate sites, the LLM hybrid surpassed the deterministic compiler on 27 sites, tied on 19, and the deterministic arm led on 31. This demonstrates statistical parity, proving that the LLM contributes semantic structure and readability without degrading motion fidelity.
+In head-to-head KTF$_{\text{win}}$ timing evaluations across the 77 non-degenerate sites, the LLM hybrid surpassed the deterministic compiler on 27 sites, tied on 19, and the deterministic arm led on 31. We report these win counts as descriptive evidence only: they are consistent with parity but do not establish equivalence, which would require a pre-registered margin and a paired test on per-site KTF differences. The observation supports the weaker claim that the LLM contributes semantic structure without a pronounced cohort-level timing penalty.
 
 \subsection{Typographic Performance and Font Scaffolding}
 As detailed in Table~\ref{tab:fonts}, the font extraction engine successfully extracted authentic webfonts on 84 out of 91 reachable sites (92.3\%), discovering 627 font binaries totaling 25.8\,MB. CSSOM mapping matched 2,411 distinct \texttt{@font-face} declarations across 80 sites.
@@ -259,10 +259,12 @@ LLM Hybrid & 0.948 & 64.0\% & 50.8\% & 41.6\% \\
 \subsection{Direct-to-JSX Vision Baseline Comparison}
 To test whether a multi-stage sensory pipeline is necessary, we evaluated two frontier vision-language models: Qwen-3.8-Flash and DeepSeek-v4.1-Flash. Each baseline model received five full-page screenshots covering the entire scroll range and was prompted, one-shot, to emit a single React component recreating the interface.
 
+This comparison is information-asymmetric by construction: our pipeline consumes instrumented traces and captured font assets, whereas the baselines receive only five screenshots. It therefore evaluates capability packages (probe + pipeline versus vision-only prompting) rather than model quality in isolation, and the observed gap should be attributed primarily to the measurement instrumentation rather than to the underlying models.
+
 As presented in Table~\ref{tab:direct_baseline}, both direct models fail fundamentally on geometry and kinetics:
 \begin{enumerate}
     \item \textbf{Catastrophic Height Mismatch:} Direct models incur an average document-height error exceeding $10,900\,\text{px}$ (55\% relative error), hallucinating compact desktop layouts and discarding 50--60\% of page content.
-    \item \textbf{Zero Kinematic Grounding:} Because direct models emit arbitrary markup without persistent element identity, correspondence-guarded KVF drops to 0.000.
+    \item \textbf{No Correspondence-Safe Kinematics:} Direct models emit arbitrary markup without persistent element identity, so correspondence-guarded KVF is 0.000. This figure is partly a consequence of the evaluation contract (KVF requires identifier correspondence) and thus indicates the absence of trackable element identity rather than a measured wrongness of every emitted trajectory.
     \item \textbf{Typographic Degradation:} Without asset extraction or font metrics, the direct baseline $\text{GBP}_{\text{em}}$ plateaus at $0.637$--$0.649$, compared to $0.916$--$0.921$ for our pipeline on the identical subset.
 \end{enumerate}
 
@@ -274,10 +276,12 @@ To evaluate applicability beyond standard 2D DOM elements, our asset sniffer ext
     \item \textbf{Cross-Visit Probe Drift:} Websites with video scrubbing, canvas noise, or dynamic ads exhibit variance between distinct browser sessions. In our same-visit control experiment on 15 sites, evaluating generated code against same-visit traces yielded $\text{KVF} = 0.993$, compared to 0.913 when evaluated against prior visits.
     \item \textbf{Desktop-Centric Spatial Envelopes:} As shown in Table~\ref{tab:width_sweep}, horizontal spill rate reaches 64.0--79.8\% when tested at $390\,\text{px}$ mobile viewports. Our current pipeline optimizes for faithful desktop reconstruction; synthesizing fluid multi-breakpoint responsive rules remains future work.
     \item \textbf{Static Prior in Dense KVF:} Because dense scroll grids contain elements that remain static across initial intervals, naive un-instrumented KVF carries a baseline floor of 0.939. We therefore guard all evaluations with strict identifier correspondence.
+    \item \textbf{Observation Coverage on Very Long Pages:} On very long documents the probe may observe only part of the scroll range (e.g., a 59{,}250\,px reference observed to 41\% of its range). Metrics and residual diagnostics on such pages apply to the observed range only; candidate behavior over the unobserved range remains an open audit item.
+    \item \textbf{Benchmark Provenance vs.\ Decision Gates:} The 91-site results validate the synthesis pipeline. They do not by themselves validate the later decision-gate mechanisms (anchor-flow and geometry gating), which are calibrated on a separate developer cohort and await confirmatory evaluation on sites not used for any method decision.
 \end{enumerate}
 
 \section{Conclusion}
-We have presented a neurosymbolic pipeline for synthesizing scroll-animated web interfaces from live spatiotemporal traces. By enforcing a strict separation between neural design-intent inference and deterministic physical measurement via our kinetics lock, we eliminate spatial hallucination and achieve $0\,\text{px}$ document-height error on production web interfaces up to 20,340\,px tall. Furthermore, autonomous webfont extraction and metric-clone synthesis resolve cross-platform typographic drift. Benchmark evaluations across 91 production sites confirm that our perception-and-compilation approach decisively outperforms direct visual code generation. All artifacts, benchmarks, and reproduction harnesses are publicly released.
+We have presented a neurosymbolic pipeline for synthesizing scroll-animated web interfaces from live spatiotemporal traces. By enforcing a strict separation between neural design-intent inference and deterministic physical measurement via our kinetics lock, we bound spatial hallucination to a documented residual class and achieve $0\,\text{px}$ document-height error on the non-degenerate production cohort, on references up to 20,340\,px tall. Autonomous webfont extraction and metric-clone synthesis substantially mitigate cross-platform typographic drift in paired ablations. Across 91 production sites, the perception-and-compilation approach outperforms direct visual code generation under an information-asymmetric comparison (instrumented traces and captured assets versus screenshots); we attribute this gap primarily to the measurement instrumentation rather than to the models alone. All artifacts, benchmarks, and reproduction harnesses are publicly released.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
