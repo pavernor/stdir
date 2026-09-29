@@ -38,7 +38,7 @@ import { buildSTDIR, type BuildSTDIROptions } from '../src/dsl/build-stdir.js';
 import { createConfig, runProbe, closeAllBrowsers } from '../src/probe/extractor.js';
 import { evaluateV3 } from '../src/eval/v3-adapter.js';
 import { referenceEnvironment, candidateProbeSettings } from '../src/eval/protocol.js';
-import { diagnoseAnchorFlow, diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX } from '../src/eval/vai-diagnostics.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, referenceViewportSeries, GEOMETRY_DISPLACEMENT_TOL_PX } from '../src/eval/vai-diagnostics.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -76,6 +76,7 @@ const SKIP_FLOW_PAIR = argv.includes('--skip-flow-pair');
 // --rediagnose: hitung ulang measure()/diagnostik dari artefak arm yang sudah ada
 // (spec, candidate trace, report-v3) tanpa mengulang compile/build/probe.
 const REDIAGNOSE = argv.includes('--rediagnose');
+const SKIP_CONTROLS = argv.includes('--skip-controls-pair');
 
 async function waitForServer(url: string, timeoutMs = 15000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -300,6 +301,111 @@ async function flowPair(reference: any, roles: Record<string, string>, results: 
   }
 }
 
+/**
+ * Kontrak A §5 — pasangan KONTROL anchoring-vs-animasi. Kriteria validator:
+ * kontrol harus "terukur dan benar" — senyap karena BUKTI-KURANG TIDAK
+ * dihitung lulus.
+ *
+ * Referensi: d-anchor-controls.html (direkam sensor v3; sensor P5 merekam cb
+ * untuk kontrol fixed-di-dalam-leluhur-ber-transform). Kandidat rusak:
+ * halaman yang sama dengan anchor fade/slide dilepas (di-probe langsung,
+ * pola flowPair). Spec-level: default vs arm sensor-anchored.
+ *
+ * Ekspektasi per kontrol:
+ *  - fade/slide (rusak): RELEVAN (dari referensi) + TERUKUR + HIT;
+ *  - parentT/parallax/flowCopy: TIDAK-RELEVAN yang DITENTUKAN (bukan BUKTI-KURANG);
+ *  - default: fade fixed; slide TIDAK fixed (celah guard strict, terdokumentasi);
+ *    parallax & parentT tidak fixed;
+ *  - arm sensor-anchored: fade DAN slide fixed; parallax & parentT tetap tidak.
+ */
+async function controlsPair(results: Record<string, any>): Promise<void> {
+  const recordDir = path.join(OUT, 'record-anchor-ctl');
+  const server = await serve();
+  try {
+    if (!SKIP_RECORD || !fs.existsSync(path.join(recordDir, 'trace.json'))) {
+      console.log(`[fixture-d] recording d-anchor-controls.html → ${path.relative(ROOT, recordDir)} ...`);
+      sh('stdir-v3/.venv/bin/python', ['stdir-v3/pipeline/run_site.py', '--url', `http://127.0.0.1:${PORT}/d-anchor-controls.html`, '--slug', 'vai-anchor-ctl', '--config', 'stdir-v3/config/cft.yaml', '--out', path.relative(ROOT, recordDir)]);
+      sh('stdir-v3/.venv/bin/python', ['stdir-v3/pipeline/legacy_bridge.py', path.join(path.relative(ROOT, recordDir), 'trace-v3.jsonl'), '--meta', path.join(path.relative(ROOT, recordDir), 'meta.json'), '-o', path.join(path.relative(ROOT, recordDir), 'trace.json')]);
+    }
+  } finally {
+    server.kill('SIGTERM');
+  }
+  const reference = JSON.parse(fs.readFileSync(path.join(recordDir, 'trace.json'), 'utf8'));
+  const maxScroll: number = reference.metadata?.maxScroll ?? Math.max(0, (reference.metadata?.totalScrollHeight ?? 0) - (reference.metadata?.viewport?.[1] ?? 900));
+  const refBy = new Map<string, any>(reference.elements.map((e: any) => [e.id, e]));
+  const relevanceOf = (id: string): string => {
+    const el = refBy.get(id);
+    if (!el) return 'missing-from-reference';
+    const series: number[] = [];
+    const { scrollFraction } = (() => { const r = referenceViewportSeries(el, maxScroll); series.push(...r.series); return r; })();
+    if (series.length < 4 || scrollFraction < 0.3) return 'relevance-undetermined';
+    const s = series.length ? Math.max(...series) - Math.min(...series) : 0;
+    return s <= 8 ? 'relevant' : 'not-relevant';
+  };
+  const CTLS: Record<string, string> = { fade: 'q0.1.0', slide: 'q0.1.1', parentT: 'q0.1.2.0', parallax: 'q0.1.3', flowCopy: 'q0.1.5.1' };
+
+  let broken: any;
+  const server2 = await serve();
+  try {
+    const probeSettings = candidateProbeSettings(referenceEnvironment(reference));
+    broken = await runProbe(createConfig({
+      url: `http://127.0.0.1:${PORT}/d-anchor-controls-broken.html`, outDir: path.join(D_DIR, 'probe-anchor-ctl-broken'),
+      denseScan: true, denseStepPx: 250, denseSettleMs: 60, captureScreenshots: false, maxElements: 200, ...probeSettings,
+    }));
+  } finally {
+    server2.kill('SIGTERM');
+    await closeAllBrowsers().catch(() => undefined);
+  }
+  const brokenReport = evaluateV3(structuredClone(reference), broken);
+  const brokenDiag = diagnoseAnchorFlow(reference, broken);
+  const hitIds = new Set<string>(brokenDiag.hits.map((d: any) => d.target));
+  const expectations: Record<string, boolean> = {};
+  const tiers: Record<string, string> = {};
+  for (const [name, id] of Object.entries(CTLS)) {
+    const rel = relevanceOf(id);
+    tiers[name] = rel;
+    if (name === 'fade' || name === 'slide') expectations[`${name}_relevant_measured_hit`] = rel === 'relevant' && hitIds.has(id);
+    else expectations[`${name}_determined_not_relevant`] = rel === 'not-relevant';
+  }
+
+  const specPosOf = (options: BuildSTDIROptions): Map<string, string> => {
+    const { spec } = buildSTDIR(structuredClone(reference), { slugDir: recordDir, ...options });
+    const pos = new Map<string, string>();
+    const rec = (n: any) => {
+      if (n?.id && n.layout?.position) pos.set(String(n.id).replace(/#.*$/, ''), n.layout.position);
+      for (const c of n.children ?? []) rec(c);
+    };
+    rec(spec.root);
+    return pos;
+  };
+  const defPos = specPosOf({});
+  const armPos = specPosOf({ fixedGuard: 'sensor-anchored' });
+  expectations.default_fade_fixed = defPos.get(CTLS.fade!) === 'fixed';
+  expectations.default_slide_gap_not_fixed = defPos.get(CTLS.slide!) !== 'fixed';
+  expectations.default_parallax_not_fixed = defPos.get(CTLS.parallax!) !== 'fixed';
+  expectations.default_parentT_not_viewport_fixed = defPos.get(CTLS.parentT!) !== 'fixed';
+  expectations.arm_fade_fixed = armPos.get(CTLS.fade!) === 'fixed';
+  expectations.arm_slide_fixed = armPos.get(CTLS.slide!) === 'fixed';
+  expectations.arm_parallax_not_fixed = armPos.get(CTLS.parallax!) !== 'fixed';
+  expectations.arm_parentT_not_viewport_fixed = armPos.get(CTLS.parentT!) !== 'fixed';
+
+  const parentEl = refBy.get(CTLS.parentT);
+  results.fixture = results.fixture ?? {};
+  results.fixture.controlsPair = {
+    reference: 'fixtures/vai/d-anchor-controls.html',
+    broken: 'fixtures/vai/d-anchor-controls-broken.html (#ctl-fade,#ctl-slide dipaksa static)',
+    sensor: { maxScroll, elements: reference.elements.length, containingBlockOnParentT: parentEl?.cb ?? null },
+    brokenPair: { verdict: brokenReport.verdict, hits: [...hitIds], coverage: brokenDiag.coverage, referenceTiers: tiers, expectations },
+    specPositions: {
+      default: Object.fromEntries(Object.entries(CTLS).map(([n, id]) => [n, defPos.get(id) ?? 'static'])),
+      'sensor-anchored': Object.fromEntries(Object.entries(CTLS).map(([n, id]) => [n, armPos.get(id) ?? 'static'])),
+    },
+  };
+  console.log(`[fixture-d] controls pair: verdict(broken)=${brokenReport.verdict} hits=[${[...hitIds].sort().join(',')}] tiers=${JSON.stringify(tiers)}`);
+  console.log(`[fixture-d] controls spec: default=${JSON.stringify(results.fixture.controlsPair.specPositions.default)} arm=${JSON.stringify(results.fixture.controlsPair.specPositions['sensor-anchored'])} cb(parentT)=${parentEl?.cb ?? null}`);
+  console.log(`[fixture-d] controls expectations: ${JSON.stringify(expectations)}`);
+}
+
 async function dev(slug: string, results: Record<string, any>): Promise<void> {
   const refDir = path.join(ROOT, 'runs', 'demo-vai-c');
   const reference = JSON.parse(fs.readFileSync(path.join(refDir, slug, 'trace.json'), 'utf8'));
@@ -342,6 +448,7 @@ async function main(): Promise<void> {
   fs.mkdirSync(D_DIR, { recursive: true });
   const results: Record<string, any> = { generatedAt: new Date().toISOString(), arms: ARM_NAMES, tolerancePx: TOL };
   if (!SKIP_FIXTURE) await fixture(results);
+  if (!SKIP_CONTROLS) await controlsPair(results);
   if (DEV_SLUG) await dev(DEV_SLUG, results);
   const outPath = path.join(OUT, 'fixture-d.json');
   const previous = fs.existsSync(outPath) ? JSON.parse(fs.readFileSync(outPath, 'utf8')) : {};

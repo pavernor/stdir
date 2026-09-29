@@ -72,12 +72,22 @@ boleh muncul di `runs/` mana pun.
    - **non-regresi**: verdict per pasang (bukti lemah, syarat perlu);
    - **diskriminasi**: TP/FP/FN **per kanal** dibanding label adjudikasi
      (bukti utama).
-3. Akuntansi tiga-lapis per kanal: **terukur-benar / terukur-salah /
-   BUKTI-KURANG (UNMEASURED)**. UNMEASURED tidak pernah dibaca bersih.
-   Preseden: kanal horizontal `metrics-v3.ts` (`INCOMPLETE_OBSERVATION`).
-4. "0 FP" wajib dilaporkan dengan n kontrol eksplisit: jumlah situs, arm,
+3. Denominator kanal = **empat tingkat** (implementasi: `AnchorFlowCoverage`;
+   relevansi ditentukan DARI REFERENSI saja — kandidat yang sparse/gagal
+   diamati tidak mengeluarkan simpul dari denominator):
+   (1) semua simpul referensi → (2a) relevansi-tak-terdeterminasi (sisi
+   referensi) + (2b) tidak-relevan DITENTUKAN → (3) **relevan** (denominator)
+   → (4a) terukur (clean/delegated/hits) + (4b) BUKTI-KURANG per alasan.
+   Nol hit pada populasi relevan yang mayoritas BUKTI-KURANG tidak boleh
+   dibaca sebagai kanal sukses.
+4. Kalibrasi ulang wajib melaporkan **delta coverage** per kanal: BUKTI-KURANG
+   yang menjadi terukur (dan apakah klasifikasinya benar), coverage yang
+   hilang, serta FP/FN kanal baru — FAIL→FAIL pada verdict tidak cukup.
+5. Audit independen sampel dari KEDUA kelompok: terukur DAN BUKTI-KURANG
+   (blind spot terbesar justru di kelompok kedua).
+6. "0 FP" wajib dilaporkan dengan n kontrol eksplisit: jumlah situs, arm,
    akar, dan simpul yang diperiksa, plus prosedur labeling-nya (§4).
-5. Interval kepercayaan hanya pada unit independen (mis. per-situs);
+7. Interval kepercayaan hanya pada unit independen (mis. per-situs);
    angka per-simpul dilaporkan apa adanya tanpa CI.
 
 ## 4. Label kebenaran (ground truth)
@@ -144,20 +154,31 @@ independen situs yang sudah terpakai.
 
 **Pra-beku (boleh masuk sekarang, sebelum lock):**
 
-1. Patch akuntansi readiness pada `diagnoseAnchorFlow`
-   (`src/eval/vai-diagnostics.ts:159`): cabang `{unmeasured, <4 state,
-   scrollFraction rendah}` dihitung sebagai readiness BUKTI-KURANG dan
-   dilaporkan — tidak boleh dilewati diam-diam tanpa jejak.
-2. Patch pelaporan tiga-lapis di runner evaluasi (TP/FP/FN/UNMEASURED
-   per kanal per level unit).
+1. ~~Patch akuntansi readiness pada `diagnoseAnchorFlow`~~ — **SELESAI
+   2026-09-30, empat-tingkat** (`AnchorFlowCoverage`; verdict identik
+   terverifikasi ulang seluruh arm fixture-d + situs). Termasuk deret
+   **frame-jangkar** (visual − translasi-sendiri, kedua sisi): delta
+   kalibrasi NOL pada semua pasangan beku; kontrol slide jadi
+   relevan+terukur+hit (MEASUREMENT_CONTRACT §6–7).
+2. Patch pelaporan tiga-lapis di runner evaluasi (TP/FP/FN/BUKTI-KURANG per
+   kanal per level unit) — coverage masuk artefak fixture-d/heldout; runner
+   stage73 wajib format §9.
 3. Kontrak pengukuran Tahap A (`docs/MEASUREMENT_CONTRACT.md`):
    bridge meneruskan `style.pos`/`state.ps` + `cb`/`sc`; sensor P5 merekam
    containing-block/scrollport. **Terimplementasi 2026-09-30, terbukti aditif
-   murni (sha256 root+kinetics identik); klasifikasi builder BELUM berubah**
-   — perubahan aturan klasifikasi menunggu perbandingan berlabel (kontrak §5).
-4. Ketiga patch bersifat **observabilitas-saja**: diverifikasi dengan
-   rerun 30 pasang kalibrasi v16 — verdict per pasang harus identik
-   bit-per-bit; bila berubah, patch direvisi (bukan kalibrasinya).
+   murni (sha256 root+kinetics identik); cb terverifikasi terekam di rantai
+   rekaman fixture kontrol.** Klasifikasi builder default BELUM berubah —
+   arm `sensor-anchored` lolos kontrol 13/13 (MEASUREMENT_CONTRACT §7) dan
+   menunggu kalibrasi 30 pasang sebelum keputusan promosi (kontrak §5).
+4. **KEPUTUSAN `p:1` (wajib sebelum beku)**: kandidat yang benar-benar
+   pinned menghasilkan encoding sparse → kanal tak bisa mengonfirmasi
+   kebenaran (fixture: relevan 8, terukur 0). Pilih salah satu: (a) marker
+   `p:1` probe dihitung sebagai bukti terukur-anchored — wajib disertai
+   validasi FP/FN marker itu sendiri; atau (b) cakupan kanal dideklarasikan
+   terbatas pada deteksi pelanggaran (konfirmasi kebenaran di luar klaim).
+5. Semua patch di atas bersifat **observabilitas/definisi-saja**: setiap
+   perubahan diverifikasi dengan delta kalibrasi eksplisit (verdict, hits,
+   coverage per tingkat) — bukan sekadar FAIL→FAIL.
 
 **Beku:** tulis `runs/stage73/protocol-lock.json` berisi commit hash +
 sha256 dari: dokumen ini, `src/eval/vai-diagnostics.ts`,

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VAI kontrak A — kontrol anchoring-vs-animasi (referensi)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f8f8f7; color: #140700; font-family: system-ui, sans-serif; }
+  /* Kontrol 1 — fixed + fade: anchoring + animasi VISUAL (opacity) berbarengan.
+     Harus tetap diklasifikasi fixed; perubahan opacity bukan alasan menolak. */
+  #ctl-fade { position: fixed; top: 0; left: 0; right: 0; box-sizing: border-box; padding: 18px 28px;
+              background: #140700; color: #f8f8f7; z-index: 40; }
+  /* Kontrol 2 — fixed + slide-in: anchoring + transform BERPINDAH awal scroll
+     lalu diam (animasi di atas jangkar). Guard strict menolak kasus ini;
+     arm sensor-anchored harus tetap fixed. */
+  #ctl-slide { position: fixed; top: 96px; right: 24px; width: 300px; box-sizing: border-box; padding: 14px 18px;
+               background: #2b4c7e; color: #f8f8f7; z-index: 39; }
+  /* Kontrol 3 — fixed DI DALAM leluhur ber-transform: menempel pada leluhur
+     (containing block), BUKAN viewport → ikut dokumen. Tidak boleh dipromosi
+     jadi viewport-fixed; sensor P5 merekam cb leluhur. */
+  #ctl-parent-t { position: relative; margin: 180px 40px 0; height: 320px; background: #e8e4de;
+                  transform: translateZ(0); }
+  #ctl-parent-t-inner { position: fixed; top: 84px; left: 520px; width: 420px; box-sizing: border-box;
+                        padding: 16px 20px; background: #6d5a3f; color: #f8f8f7; }
+  /* Kontrol 4 — parallax NON-fixed: translasi sendiri sebanding scroll.
+     Tidak boleh dianggap fixed maupun pelanggaran anchor-flow. */
+  #ctl-parallax { margin: 120px 40px 0; min-height: 640px; padding: 32px; box-sizing: border-box;
+                  background: #dcd5cb; will-change: transform; }
+  .spacer { height: 1400px; }
+  #flow { margin: 40px; width: 600px; background: #e8e4de; min-height: 600px; padding: 32px; box-sizing: border-box; }
+  #flow p { font-size: 16px; max-width: 480px; }
+  .tail { height: 1400px; }
+</style>
+</head>
+<body>
+  <header id="ctl-fade" data-node="q0.1.0"><p data-node="q0.1.0.0" style="margin:0">Anchored header with a scroll-driven opacity fade. The anchor never moves; only visibility animates.</p></header>
+  <aside id="ctl-slide" data-node="q0.1.1"><p data-node="q0.1.1.0" style="margin:0">Anchored badge that slides in early and then rests. Transform animates on top of the anchor.</p></aside>
+  <div id="ctl-parent-t" data-node="q0.1.2">
+    <div id="ctl-parent-t-inner" data-node="q0.1.2.0"><p data-node="q0.1.2.0.0" style="margin:0">Position fixed inside a transformed ancestor. It is anchored to the ancestor, scrolls with the document, and must never become a viewport-fixed root.</p></div>
+  </div>
+  <section id="ctl-parallax" data-node="q0.1.3">
+    <h2>Parallax section (never fixed)</h2>
+    <p data-node="q0.1.3.1">This section translates itself at half the scroll rate. Own motion, no anchoring: it must not be classified fixed and must not raise an anchor-flow finding.</p>
+  </section>
+  <div class="spacer"></div>
+  <section id="flow" data-node="q0.1.5">
+    <h2>Flow section (never fixed)</h2>
+    <p id="flow-copy" data-node="q0.1.5.1">Static editorial copy in normal document flow. It scrolls with the document and must never be classified as viewport-fixed.</p>
+  </section>
+  <div class="tail"></div>
+  <script>
+    // Setter sinkron (tanpa rAF/transition) agar computed style pada setiap
+    // posisi scroll terekam sensor apa adanya.
+    var fade = document.getElementById('ctl-fade');
+    var slide = document.getElementById('ctl-slide');
+    var par = document.getElementById('ctl-parallax');
+    function apply() {
+      var y = window.scrollY || 0;
+      fade.style.opacity = (1 - Math.min(y, 1500) / 1500 * 0.85).toFixed(3);
+      slide.style.transform = 'translateY(' + ((Math.max(0, 600 - y) / 600) * -90).toFixed(1) + 'px)';
+      par.style.transform = 'translateY(' + (-(y * 0.5)).toFixed(1) + 'px)';
+    }
+    window.addEventListener('scroll', apply, { passive: true });
+    apply();
+  </script>
+</body>
+</html>

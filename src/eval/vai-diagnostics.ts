@@ -53,35 +53,56 @@ export interface AnchorFlowDiagnostic {
 }
 
 /**
- * Kontrak A / STAGE73 §3.3 — akuntansi tiga-lapis kanal anchor-flow.
- * Setiap simpul referensi berakhir di TEPAT SATU lapis:
- *  - terukur-benar  (clean)  : dinilai, pola tidak berlaku / tidak melanggar;
- *  - terukur-salah (hits)    : dinilai, pin jatuh di sintesis;
- *  - BUKTI-KURANG  (unmeasured*): tidak layak dinilai dengan alasan tercatat —
- *    NOL hit pada populasi ini TIDAK bisa dibaca sebagai kanal sukses.
+ * Kontrak A / STAGE73 §3.3 — akuntansi empat-tingkat kanal anchor-flow.
+ * Denominator ditentukan bertingkat dan relevansi DARI REFERENSI SAJA
+ * (kandidat yang sparse/gagal diamati TIDAK boleh mengeluarkan simpul dari
+ * denominator — ia menjadi BUKTI-KURANG di antara simpul relevan):
+ *
+ *  (1) allRef                  — semua simpul referensi;
+ *  (2) relevanceUndetermined   — relevansi tak dapat ditentukan (sisi referensi:
+ *                                state kurang / rentang scroll pendek);
+ *      notRelevant             — referensi TIDAK anchored → pola tak berlaku
+ *                                (ditentukan, bukan tak terukur);
+ *  (3) relevant                — denominator kanal = (1) − (2a) − (2b);
+ *  (4) outcome untuk simpul relevan:
+ *        measured = clean + delegated + hits   (terukur),
+ *        evidenceInsufficient                  (BUKTI-KURANG per alasan).
+ *
+ * NOL hit pada populasi relevan yang mayoritas BUKTI-KURANG tidak dapat
+ * dibaca sebagai kanal sukses; laporan wajib membawa tabel ini apa adanya.
  */
 export interface AnchorFlowCoverage {
-  /** Simpul referensi yang diperiksa kanal. */
-  considered: number;
-  /** Terukur & dinilai = clean + hits. */
+  /** (1) Semua simpul referensi yang diperiksa kanal. */
+  allRef: number;
+  /** (2a) Relevansi tak terdeterminasi — sisi referensi. */
+  relevanceUndetermined: number;
+  /** (2b) Referensi tidak anchored — pola tak berlaku (ditentukan). */
+  notRelevant: number;
+  /** (3) Denominator kanal: simpul relevan (referensi anchored + teramati cukup). */
+  relevant: number;
+  /** (4a) Terukur = clean + delegated + hits. */
   measured: number;
-  hits: number;
+  /** Terukur-benar: anchor dipertahankan (gen anchored / gerak sub-ambang). */
   clean: number;
-  /** BUKTI-KURANG per alasan. */
-  noCandidate: number;
-  unmeasuredSeries: number;
-  insufficientStates: number;
-  shortScrollRange: number;
+  /** Terukur, namun dinilai kanal cabang-1 metrics-v3 (translasi sendiri). */
+  delegated: number;
+  /** Terukur-salah: pin jatuh di sintesis. */
+  hits: number;
+  /** (4b) BUKTI-KURANG di antara simpul relevan. */
+  evidenceInsufficient: number;
+  evidenceReasons: { noCandidate: number; candidateUnmeasured: number; candidateInsufficientStates: number };
+  /** (2a) rincian alasan sisi referensi. */
+  relevanceReasons: { refInsufficientStates: number; refScrollRangeShort: number };
   /** Contoh target per alasan (maks 8) untuk auditabilitas. */
-  samples: Array<{ target: string; reason: AnchorFlowSkipReason }>;
+  samples: Array<{ target: string; stage: 'relevance' | 'outcome'; reason: string }>;
 }
 
 export type AnchorFlowSkipReason =
+  | 'reference-insufficient-states'
+  | 'reference-scroll-range-short'
   | 'no-candidate-correspondence'
   | 'candidate-series-unmeasured'
-  | 'reference-insufficient-states'
-  | 'candidate-insufficient-states'
-  | 'reference-scroll-range-short';
+  | 'candidate-insufficient-states';
 
 export interface AnchorFlowResult {
   hits: AnchorFlowDiagnostic[];
@@ -121,51 +142,68 @@ export function maxScrollOf(trace: ProbeOutput): number {
   return meta.maxScroll ?? Math.max(0, (meta.totalScrollHeight ?? 0) - (meta.viewport?.[1] ?? 0));
 }
 
-/** viewportY referensi (bridge v3): docY − scrollY, hanya state pada rentang valid. */
-export function referenceViewportSeries(element: CompactElement, maxScroll: number): { series: number[]; scrollFraction: number } {
+/**
+ * Deret frame-jangkar referensi (bridge v3): docY − scrollY − translasi-sendiri,
+ * hanya state pada rentang valid. Kontrak A (temuan kontrol d-anchor-controls):
+ * stabilitas ANCHOR dinilai pada frame jangkar (visual − animasi sendiri) —
+ * elemen fixed dengan entrance-slide tetap RELEVAN; animasi visual ≠ hilangnya
+ * anchoring. Untuk elemen tanpa translasi-sendiri, deret = deret visual
+ * (kompatibel dengan kalibrasi v16: pin fixture t[1]=0/translateX saja).
+ */
+export function referenceViewportSeries(element: CompactElement, maxScroll: number): { series: number[]; scrollFraction: number; visualSeries: number[] } {
   const valid = (element.states ?? []).filter((s) => typeof s.y === 'number' && s.y <= maxScroll + 0.5);
-  const series = valid.map((s) => element.rect[1] + (s.lm?.[1] ?? 0) + (s.ax?.t?.[1] ?? 0) - s.y);
+  const visual = valid.map((s) => element.rect[1] + (s.lm?.[1] ?? 0) + (s.ax?.t?.[1] ?? 0) - s.y);
+  const anchor = valid.map((s) => element.rect[1] + (s.lm?.[1] ?? 0) - s.y);
   const ys = valid.map((s) => s.y);
-  return { series, scrollFraction: maxScroll > 0 ? span(ys) / maxScroll : 0 };
+  return { series: anchor, visualSeries: visual, scrollFraction: maxScroll > 0 ? span(ys) / maxScroll : 0 };
 }
 
 /**
- * viewportY kandidat (trace kompak probe): `y` state SUDAH viewport-relatif,
- * tetapi encoding-nya SPARSE — probe hanya menyimpan state saat elemen
- * MENYIMPANG dari aliran dokumen (flowDeviation > ambang), berubah pin/
- * opacity/transform, atau berganti visibilitas (src/probe/extractor.ts).
- * Elemen natural-flow karena itu hanya punya ~2 state (awal + keluar viewport)
- * dan tidak boleh dibaca sebagai "tidak bergerak". Bila tidak ada state pin
- * dan state tercatat < 4, deret direkonstruksi dari semantik encoding:
- * viewportY = rect.y − scrollY pada setiap langkah scroll kandidat.
+ * Deret frame-jangkar kandidat (trace kompak probe): `y` state = viewportY
+ * VISUAL (termasuk transform sendiri); deret jangkar = y − translasi-sendiri
+ * per-state (kontrak A, temuan kontrol d-anchor-controls: animasi entrance
+ * pada kandidat rusak tidak boleh membuat serial flow "tak terukur").
+ * Encoding SPARSE — probe hanya menyimpan state saat elemen menyimpang dari
+ * aliran dokumen, berubah pin/opacity/transform, atau berganti visibilitas.
+ * Elemen natural-flow karena itu hanya punya ~2 state dan tidak boleh
+ * dibaca sebagai "tidak bergerak". Bila tidak ada state pin dan state
+ * tercatat < 4, deret direkonstruksi dari semantik encoding pada frame
+ * jangkar: posisiFlow(awal) − scrollY per langkah.
  */
 export function candidateViewportSeries(element: CompactElement, trace?: ProbeOutput): { series: number[]; reconstructedFlow: boolean; unmeasured: boolean } {
   const states = element.states ?? [];
-  const recorded = states.map((s) => s.y).filter((y): y is number => typeof y === 'number');
+  const tyOf = (s: { y?: number; t?: string; ax?: { t?: [number, number, number] } }): number =>
+    s.ax?.t?.[1] ?? translateYOf(s.t);
+  const anchor = (s: { y?: number }): number | undefined =>
+    typeof s.y === 'number' ? s.y - (tyOf(s as never) ?? 0) : undefined;
+  const recordedRaw = states.map((s) => s.y).filter((y): y is number => typeof y === 'number');
   const pinned = states.some((s) => s.p === 1);
-  if (pinned || recorded.length >= 4 || !trace) return { series: recorded, reconstructedFlow: false, unmeasured: false };
+  if (pinned || recordedRaw.length >= 4 || !trace) return { series: states.map(anchor).filter((y): y is number => typeof y === 'number'), reconstructedFlow: false, unmeasured: false };
   const maxScroll = maxScrollOf(trace);
-  // Rekonstruksi hanya sah bila state yang TERSIMPAN tidak membantahnya:
+  // Rekonstruksi hanya sah bila state yang TERSIMPAN tidak membantahnya —
+  // diuji pada FRAME JANGKAR (visual − translasi sendiri):
   //  - elemen terlihat pada state awal (v=1);
-  //  - antar state beruntun, viewportY turun sebesar Δscroll (toleransi 8 px /
-  //    10 %). Elemen yang "hilang di tempat" (v→0 dengan y tetap walau scroll
-  //    bergerak — q0.1.26.0.0 pada arm allow-rootonly) BUKAN natural-flow:
-  //    dilabeli tak terukur, bukan didiagnosis.
-  if (states.length === 0 || states[0]?.v !== 1) return { series: recorded, reconstructedFlow: false, unmeasured: true };
+  //  - antar state beruntun, posisi jangkar turun sebesar Δscroll (toleransi
+  //    8 px / 10 %). Elemen yang "hilang di tempat" (v→0 dengan posisi tetap
+  //    walau scroll bergerak) BUKAN natural-flow: dilabeli tak terukur.
+  if (states.length === 0 || states[0]?.v !== 1) return { series: [], reconstructedFlow: false, unmeasured: true };
   for (let i = 1; i < states.length; i += 1) {
     const prev = states[i - 1]!; const cur = states[i]!;
-    if (typeof prev.y !== 'number' || typeof cur.y !== 'number') continue;
+    const prevY = anchor(prev); const curY = anchor(cur);
+    if (prevY === undefined || curY === undefined) continue;
     const expectedDrop = (cur.s - prev.s) * maxScroll;
-    const actualDrop = prev.y - cur.y;
+    const actualDrop = prevY - curY;
     if (Math.abs(actualDrop - expectedDrop) > Math.max(VIEWPORT_STABLE_EPS_PX, 0.1 * Math.abs(expectedDrop))) {
-      return { series: recorded, reconstructedFlow: false, unmeasured: true };
+      return { series: [], reconstructedFlow: false, unmeasured: true };
     }
   }
   const steps = (trace.metadata.scrollSteps ?? []).filter((v): v is number => typeof v === 'number');
   const fractions = steps.length >= 2
     ? steps.map((v) => (v <= 1 ? v : maxScroll > 0 ? v / maxScroll : 0))
     : [0, 0.25, 0.5, 0.75, 1];
-  return { series: fractions.map((f) => element.rect[1] - f * maxScroll), reconstructedFlow: true, unmeasured: false };
+  // Posisi flow awal pada frame jangkar = rect visual awal − translasi awal.
+  const flowStart = element.rect[1] - (tyOf(states[0]!) ?? 0);
+  return { series: fractions.map((f) => flowStart - f * maxScroll), reconstructedFlow: true, unmeasured: false };
 }
 
 function translateYOf(transform: string | undefined): number {
@@ -188,34 +226,69 @@ export function diagnoseAnchorFlow(reference: ProbeOutput, candidate: ProbeOutpu
   const candBy = new Map(candidate.elements.map((e) => [e.id, e]));
   const out: AnchorFlowDiagnostic[] = [];
   const coverage: AnchorFlowCoverage = {
-    considered: 0, measured: 0, hits: 0, clean: 0,
-    noCandidate: 0, unmeasuredSeries: 0, insufficientStates: 0, shortScrollRange: 0,
+    allRef: 0,
+    relevanceUndetermined: 0,
+    notRelevant: 0,
+    relevant: 0,
+    measured: 0, clean: 0, delegated: 0, hits: 0,
+    evidenceInsufficient: 0,
+    evidenceReasons: { noCandidate: 0, candidateUnmeasured: 0, candidateInsufficientStates: 0 },
+    relevanceReasons: { refInsufficientStates: 0, refScrollRangeShort: 0 },
     samples: [],
   };
-  const skip = (reason: AnchorFlowSkipReason, target: string): void => {
-    if (coverage.samples.length < 8) coverage.samples.push({ target, reason });
+  const sample = (stage: 'relevance' | 'outcome', reason: string, target: string): void => {
+    if (coverage.samples.length < 8) coverage.samples.push({ target, stage, reason });
   };
   for (const ref of reference.elements) {
-    coverage.considered += 1;
-    const cand = candBy.get(ref.id);
-    if (!cand) { coverage.noCandidate += 1; skip('no-candidate-correspondence', ref.id); continue; }
+    coverage.allRef += 1;
+    // ── Tahap 1: RELEVANSI — dari referensi saja, tanpa melihat kandidat ──
     const { series: refSeries, scrollFraction } = referenceViewportSeries(ref, maxScroll);
-    const { series: genSeries, reconstructedFlow, unmeasured } = candidateViewportSeries(cand, candidate);
-    // Gerbang kelayakan: lompatan diam-diam dilarang (STAGE73 §8 pra-beku #1)
-    // — setiap skip dihitung sebagai BUKTI-KURANG dengan alasan.
-    if (unmeasured) { coverage.unmeasuredSeries += 1; skip('candidate-series-unmeasured', ref.id); continue; }
-    if (refSeries.length < 4) { coverage.insufficientStates += 1; skip('reference-insufficient-states', ref.id); continue; }
-    if (genSeries.length < 4) { coverage.insufficientStates += 1; skip('candidate-insufficient-states', ref.id); continue; }
-    if (scrollFraction < MIN_SCROLL_FRACTION) { coverage.shortScrollRange += 1; skip('reference-scroll-range-short', ref.id); continue; }
-    coverage.measured += 1;
+    if (refSeries.length < 4) {
+      coverage.relevanceUndetermined += 1;
+      coverage.relevanceReasons.refInsufficientStates += 1;
+      sample('relevance', 'reference-insufficient-states', ref.id);
+      continue;
+    }
+    if (scrollFraction < MIN_SCROLL_FRACTION) {
+      coverage.relevanceUndetermined += 1;
+      coverage.relevanceReasons.refScrollRangeShort += 1;
+      sample('relevance', 'reference-scroll-range-short', ref.id);
+      continue;
+    }
     const refSpan = span(refSeries);
+    if (refSpan > VIEWPORT_STABLE_EPS_PX) {
+      coverage.notRelevant += 1;        // referensi ikut scroll — pola tak berlaku (DITENTUKAN)
+      continue;
+    }
+    coverage.relevant += 1;
+    // ── Tahap 2: OUTCOME — kandidat TIDAK boleh mengeluarkan simpul dari denominator ──
+    const cand = candBy.get(ref.id);
+    if (!cand) {
+      coverage.evidenceInsufficient += 1;
+      coverage.evidenceReasons.noCandidate += 1;
+      sample('outcome', 'no-candidate-correspondence', ref.id);
+      continue;
+    }
+    const { series: genSeries, reconstructedFlow, unmeasured } = candidateViewportSeries(cand, candidate);
+    if (unmeasured) {
+      coverage.evidenceInsufficient += 1;
+      coverage.evidenceReasons.candidateUnmeasured += 1;
+      sample('outcome', 'candidate-series-unmeasured', ref.id);
+      continue;
+    }
+    if (genSeries.length < 4) {
+      coverage.evidenceInsufficient += 1;
+      coverage.evidenceReasons.candidateInsufficientStates += 1;
+      sample('outcome', 'candidate-insufficient-states', ref.id);
+      continue;
+    }
+    coverage.measured += 1;
     const genSpan = span(genSeries);
     const genOwnTy = candidateOwnTySpan(cand);
-    const refAnchored = refSpan <= VIEWPORT_STABLE_EPS_PX;
     const genAnchored = genSpan <= VIEWPORT_STABLE_EPS_PX;
-    if (!refAnchored || genAnchored) { coverage.clean += 1; continue; }   // bukan pola ini (terukur, tidak melanggar)
-    if (genOwnTy > OWN_TRANSLATE_MAX_PX) { coverage.clean += 1; continue; } // domain cabang-1 metrics-v3 (terukur)
-    if (genSpan <= SCROLLED_MIN_PX) { coverage.clean += 1; continue; }     // belum "ikut scroll" berarti (terukur)
+    if (genAnchored) { coverage.clean += 1; continue; }                  // anchor dipertahankan
+    if (genOwnTy > OWN_TRANSLATE_MAX_PX) { coverage.delegated += 1; continue; } // domain cabang-1 (terukur)
+    if (genSpan <= SCROLLED_MIN_PX) { coverage.clean += 1; continue; }   // gerak sub-ambang
     out.push({
       type: 'VIEWPORT_ANCHOR_FLOW',
       target: ref.id,
@@ -230,7 +303,6 @@ export function diagnoseAnchorFlow(reference: ProbeOutput, candidate: ProbeOutpu
     });
   }
   coverage.hits = out.length;
-  coverage.clean = coverage.measured - out.length;
   return { hits: out, coverage };
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
-import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, referenceViewportSeries, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
 
 console.log('[test] Starting vai-diagnostics.test.ts...');
 
@@ -33,6 +33,27 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   assert.equal(out.hits[0]!.target, 'q0.1.0');
   assert.ok(out.hits[0]!.refSpan <= 8 && out.hits[0]!.genSpan > 100 && out.hits[0]!.genOwnTy === 0, JSON.stringify(out.hits[0]));
   console.log('  ✓ Test 1: VIEWPORT_ANCHOR_FLOW fires when the reference pins and the candidate scrolls without own translation');
+}
+
+// ── Test 1b: (a) deret frame-jangkar — fixed + entrance-slide tetap RELEVAN
+// (temuan kontrol d-anchor-controls: visual span 90 px BUKAN bukti lepas jangkar) ──
+{
+  // Emulasi bridge: elemen fixed top:96 dengan translateY −90 → 0 (slide-in
+  // awal scroll). rect0 = 6 (posisi doc awal); lm = 90 + y; ax.t bervariasi.
+  const slideRefStates = Array.from({ length: 12 }, (_, i) => {
+    const y = (3000 * i) / 11;
+    const t = -90 * (1 - Math.min(1, y / 600));
+    return { s: i / 11, y, v: 1 as const, lm: [0, 90 + y] as [number, number], ax: { t: [0, Math.round(t * 10) / 10, 0] as [number, number, number] } };
+  });
+  const slideEl = el('q0.1.0', [0, 6, 400, 80], { states: slideRefStates });
+  const { series, visualSeries } = referenceViewportSeries(slideEl, 3000);
+  const sp = (arr: number[]) => Math.max(...arr) - Math.min(...arr);
+  assert.ok(sp(series) <= 8, `anchor series harus stabil (span ${sp(series)})`);
+  assert.ok(sp(visualSeries) >= 85, `visual series membawa slide-in (span ${sp(visualSeries)})`);
+  const out = diagnoseAnchorFlow(trace([slideEl]), trace([el('q0.1.0', [0, 6, 400, 80], { states: flowCand(96) })]));
+  assert.equal(out.hits.length, 1, 'anchor dropped in candidate while reference anchor is stable → HIT');
+  assert.equal(out.coverage.relevant, 1);
+  console.log('  ✓ Test 1b: anchor-frame series — entrance-slide on a fixed element stays RELEVANT; own animation ≠ lost anchoring');
 }
 
 // ── Test 2: (a) diam bila kedua arm pinned, bila kandidat punya translasi sendiri (domain cabang-1), atau ref tidak stabil ──
@@ -144,42 +165,60 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   console.log('  ✓ Test 5: gate mapping — per-node flow HIGH, per-root geometry HIGH at >= 3');
 }
 
-// ── Test 6: akuntansi tiga-lapis (STAGE73 §3.3 / kontrak A §2) — setiap simpul
-// berakhir di TEPAT SATU lapis; lompatan diam-diam dilarang ─────────────────
+// ── Test 6: akuntansi empat-tingkat (STAGE73 §3.3 / kontrak A §2) — relevansi
+// dari REFERENSI saja; kandidat tidak mengeluarkan simpul dari denominator ──
 {
   const ref = trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef() })]);
-  // (i) terukur-salah: hit + coverage konsisten.
+  // (i) terukur-salah: hit.
   const hit = diagnoseAnchorFlow(ref, trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })]));
   assert.deepEqual(
-    { considered: hit.coverage.considered, measured: hit.coverage.measured, hits: hit.coverage.hits, clean: hit.coverage.clean },
-    { considered: 1, measured: 1, hits: 1, clean: 0 },
+    { allRef: hit.coverage.allRef, relevant: hit.coverage.relevant, measured: hit.coverage.measured, hits: hit.coverage.hits },
+    { allRef: 1, relevant: 1, measured: 1, hits: 1 },
   );
-  // (ii) terukur-benar: kandidat pinned → clean, bukan unmeasured.
+  // (ii) terukur-benar: kandidat pinned → clean, bukan BUKTI-KURANG.
   const clean = diagnoseAnchorFlow(ref, trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedCand(100) })]));
   assert.deepEqual(
-    { measured: clean.coverage.measured, hits: clean.coverage.hits, clean: clean.coverage.clean, unmeasuredTotal: clean.coverage.noCandidate + clean.coverage.unmeasuredSeries + clean.coverage.insufficientStates + clean.coverage.shortScrollRange },
-    { measured: 1, hits: 0, clean: 1, unmeasuredTotal: 0 },
+    { relevant: clean.coverage.relevant, measured: clean.coverage.measured, clean: clean.coverage.clean, insuff: clean.coverage.evidenceInsufficient },
+    { relevant: 1, measured: 1, clean: 1, insuff: 0 },
   );
-  // (iii) BUKTI-KURANG tanpa korespondensi kandidat.
+  // (iii) tidak relevan (DITENTUKAN, bukan tak terukur): referensi ikut scroll.
+  const scrollingRef = trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef().map((s) => ({ ...s, lm: [0, 0] as [number, number] })) })]);
+  const nr = diagnoseAnchorFlow(scrollingRef, trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })]));
+  assert.deepEqual({ notRelevant: nr.coverage.notRelevant, relevant: nr.coverage.relevant }, { notRelevant: 1, relevant: 0 });
+  // (iv) relevansi tak terdeterminasi (sisi referensi): state kurang; rentang pendek.
+  const shortStates = trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef(3) })]);
+  assert.equal(diagnoseAnchorFlow(shortStates, trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })])).coverage.relevanceReasons.refInsufficientStates, 1);
+  const shortRange = trace([el('q0.1.0', [0, 100, 400, 80], { states: Array.from({ length: 8 }, (_, i) => ({ s: i / 7, y: (400 * i) / 7, v: 1 as const, lm: [0, (400 * i) / 7] as [number, number] })) })]);
+  assert.equal(diagnoseAnchorFlow(shortRange, trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })])).coverage.relevanceReasons.refScrollRangeShort, 1);
+  // (v) BUKTI-KURANG DI ANTARA RELEVAN: kandidat hilang / tak terukur — tetap di denominator.
   const noCand = diagnoseAnchorFlow(ref, trace([el('q0.1.9', [0, 100, 400, 80], { states: flowCand(100) })]));
-  assert.equal(noCand.coverage.noCandidate, 1);
-  assert.equal(noCand.coverage.measured, 0);
-  assert.ok(noCand.coverage.samples.some((s) => s.reason === 'no-candidate-correspondence' && s.target === 'q0.1.0'));
-  // (iv) BUKTI-KURANG deret kandidat tak terukur (hilang di tempat).
+  assert.deepEqual(
+    { relevant: noCand.coverage.relevant, measured: noCand.coverage.measured, insuff: noCand.coverage.evidenceInsufficient, reason: noCand.coverage.evidenceReasons.noCandidate },
+    { relevant: 1, measured: 0, insuff: 1, reason: 1 },
+  );
+  assert.ok(noCand.coverage.samples.some((s) => s.stage === 'outcome' && s.reason === 'no-candidate-correspondence' && s.target === 'q0.1.0'));
   const vanished = trace([el('q0.1.0', [0, 100, 400, 80], { states: [{ s: 0, y: 100, v: 1 as const }, { s: 0.0175, y: 100, v: 0 as const }] })]);
   vanished.metadata.scrollSteps = [0, 0.25, 0.5, 0.75, 1];
-  assert.equal(diagnoseAnchorFlow(ref, vanished).coverage.unmeasuredSeries, 1, 'vanished-in-place counted as unmeasured, not silently skipped');
-  // (v) BUKTI-KURANG state referensi kurang (< 4).
-  const shortStates = trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef(3) })]);
-  assert.equal(diagnoseAnchorFlow(shortStates, trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })])).coverage.insufficientStates, 1);
-  // (vi) BUKTI-KURANG rentang scroll referensi pendek (< 30% maxScroll).
-  const shortRange = trace([el('q0.1.0', [0, 100, 400, 80], { states: Array.from({ length: 8 }, (_, i) => ({ s: i / 7, y: (400 * i) / 7, v: 1 as const, lm: [0, (400 * i) / 7] as [number, number] })) })]);
-  assert.equal(diagnoseAnchorFlow(shortRange, trace([el('q0.1.0', [0, 100, 400, 80], { states: flowCand(100) })])).coverage.shortScrollRange, 1);
-  // Invarian: considered = measured + semua lapis BUKTI-KURANG.
-  for (const c of [hit.coverage, clean.coverage, noCand.coverage]) {
-    assert.equal(c.considered, c.measured + c.noCandidate + c.unmeasuredSeries + c.insufficientStates + c.shortScrollRange);
+  const vh = diagnoseAnchorFlow(ref, vanished);
+  assert.deepEqual(
+    { relevant: vh.coverage.relevant, insuff: vh.coverage.evidenceInsufficient, unmeas: vh.coverage.evidenceReasons.candidateUnmeasured },
+    { relevant: 1, insuff: 1, unmeas: 1 },
+    'vanished-in-place: relevan tapi BUKTI-KURANG — bukan keluar denominator',
+  );
+  // (vi) delegated: JANGKAR ikut flow + translasi sendiri besar → terukur,
+  // domain cabang-1 metrics-v3. (Catatan semantik frame-jangkar: kandidat
+  // "pinned + transform-sendiri" kini CLEAN — y − t konstan = anchor
+  // tersimpan; pola itu bukan delegated lagi.)
+  const ownTy = flowCand(100).map((s, i) => ({ ...s, y: 100 - (2 * MAX_SCROLL * i) / 11, t: `matrix(1, 0, 0, 1, 0, ${-(MAX_SCROLL * i) / 11})` }));
+  const dg = diagnoseAnchorFlow(ref, trace([el('q0.1.0', [0, 100, 400, 80], { states: ownTy })]));
+  assert.equal(dg.coverage.delegated, 1);
+  // Invarian empat-tingkat.
+  for (const c of [hit.coverage, clean.coverage, nr.coverage, noCand.coverage, vh.coverage, dg.coverage]) {
+    assert.equal(c.allRef, c.relevanceUndetermined + c.notRelevant + c.relevant);
+    assert.equal(c.relevant, c.measured + c.evidenceInsufficient);
+    assert.equal(c.measured, c.clean + c.delegated + c.hits);
   }
-  console.log('  ✓ Test 6: three-outcome coverage — measured split into clean/hits, every skip counted with a reason, no silent drops');
+  console.log('  ✓ Test 6: four-tier coverage — relevance from reference alone; candidate failures stay in the denominator as BUKTI-KURANG');
 }
 
 console.log('[test] All vai-diagnostics tests passed successfully!\n');

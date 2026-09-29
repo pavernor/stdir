@@ -69,7 +69,6 @@ di `\n` (seperti bridge Python). Terdokumentasi di `position-shadow.ts`.
 
 Artefak: `runs/stage73/position-shadow.json`. Klasifikasi builder dibangun
 ulang dengan default saat ini; fakta sensor dibaca dari jsonl mentah.
-
 | Situs | non-static (sensor) | akar disagree¹ | spec fixed/sticky tanpa dukungan sensor² | switch `ps` |
 |---|---|---|---|---|
 | mux-home | 492 | 1 | 0 | 0 |
@@ -130,28 +129,71 @@ Tidak ada perubahan perilaku klasifikasi sampai:
 3. pembekuan STAGE73 §8 dilakukan SETELAH keputusan ini, agar kohor baru
    menguji aturan final, bukan aturan yang masih bergerak.
 
+## 6. Deret frame-jangkar (temuan kontrol, 2026-09-30)
+
+Fixture kontrol `fixtures/vai/d-anchor-controls{,-broken}.html` menemukan
+konflasi definisional di kanal anchor-flow: `referenceViewportSeries` semula
+mengukur posisi **visual** (termasuk translasi-sendiri), sehingga elemen fixed
+dengan entrance-slide 90 px terbaca "tidak stabil viewport" → tidak relevan.
+Prinsip §1 (anchoring ≠ animasi-visual) kini diterapkan di KEDUA sisi:
+
+- referensi: deret jangkar = visual − translasi-sendiri (fixed top:96 +
+  slide-in → span jangkar 0, span visual 90);
+- kandidat: rekonstruksi flow divalidasi pada frame jangkar (kandidat rusak
+  yang animasinya tetap berjalan tidak lagi "tak terukur").
+
+**Kalibrasi-delta (disyaratkan validator #3): identik penuh** — 6 arm fixture
++ pasangan d-c-flow + 4 pasangan situs (mux/wits × sticky/sensor): verdict,
+hits, relevansi, dan tier BUKTI-KURANG tidak berubah satu pun. Kontrol slide
+menjadi relevan+terukur+hit tanpa efek samping pada keputusan beku.
+
+## 7. Kriteria kontrol "terukur dan benar" (validator #2) — hasil 13/13
+
+| Kontrol | Hasil |
+|---|---|
+| fixed + fade (rusak) | RELEVAN + TERUKUR + HIT ✓ |
+| fixed + slide (rusak) | RELEVAN + TERUKUR + HIT ✓ (butuh §6) |
+| fixed dalam leluhur ber-transform | TIDAK-RELEVAN DITENTUKAN ✓; `cb=q0.1.2` TEREKAM sensor P5 di rantai rekaman nyata ✓; tidak dipromosi viewport-fixed di default & arm ✓ |
+| parallax non-fixed | TIDAK-RELEVAN DITENTUKAN ✓; tidak fixed di default & arm ✓ |
+| spec default | fade fixed ✓; slide TIDAK fixed (celah guard strict, terdokumentasi) |
+| arm sensor-anchored | fade DAN slide fixed ✓; parallax/parentT tetap tidak ✓ |
+
+Celah yang masih terbuka (ditemukan fixture-d, empat-tingkat): kandidat yang
+**benar-benar pinned** menghasilkan encoding sparse (<4 state) → kanal tidak
+bisa mengonfirmasi kebenaran (arm rootonly-pretx fixture: relevan 8, terukur
+0, BK 8). Marker `p:1` probe adalah kandidat bukti yang belum dikonsumsi —
+**keputusan kontrak wajib sebelum pembekuan**: apakah `p:1` dihitung sebagai
+bukti terukur-anchored (dengan validasi FP/FN-nya), atau cakupan kanal
+dideklarasikan terbatas pada deteksi pelanggaran.
+
+## 8. Rekonsiliasi sensor-sticky (validator #4) — tuntas, tanpa FN
+
+Artefak: `runs/stage73/sticky-reconcile.json` (R1–R4: pruning, akar-terluar,
+fase-kunci-teramati, pengecualian detektor):
+
+- wits 3 (sensor) vs 2 (spec): q0.1.4.0/q0.1.4.1 RECONCILED-detected;
+  q0.1.4.5 RECONCILED-inert (run-stabil terpanjang 0,238 < 0,3 — properti
+  sticky ada, tak pernah mengunci dalam rentang; detektor benar).
+- mux 1 vs 0: q0.1.5.1 OPEN-equivalence — mengunci sepanjang rentang
+  (run=1,0), spec meng-emisi `fixed` → identik dalam observasi; berbeda
+  hanya di luar rentang. Bukan FN dalam domain klaim.
+
+Kesimpulan: selisih TIDAK menghasilkan false-negative; keputusan tidak
+mengonsumsi sensor-sticky sebagai default tetap sahih (kini dengan bukti).
+
 ## Log
 
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor
   `cb`/`sc` untuk rekaman berikutnya, tipe kompak). Determinisme aditif
   terbukti; mode bayangan kohort penuh dijalankan; hasil di §3.
-- 2026-09-30 — **Arm `sensor-anchored` (anchoring-vs-animasi) dijalankan pada
-  2 situs regresi** (`vai-heldout --arms sensor`, artefak
-  `runs/vai-track/heldout-vai-hold.json`):
-  - *mux-home*: paritas EKSAK dengan baseline lock-v14 (geometri 32/1455,
-    netNew 17, fidelity 0,960, EPR 0,972, anchorFlow 0) meski akar fixed
-    bertukar ke simpul sensor-fixed sejati (q0.1.5.1 → q0.1.5.1.0.0.2) —
-    tukar akar netral-geometri, nol FP baru.
-  - *wits*: **q0.1.14 teratasi di generator** (absolute→fixed; residual
-    anchorFlow 1→0 — kanal tak lagi punya tangkapan = lokasi perbaikan yang
-    benar); inversi q0.1.3 terkoreksi (akar fixed, 15 anak absolute);
-    geometri 249→233, fidelity 0,988→0,989, EPR 0,977→0,989; sticky Fase G
-    tak tersentuh (q0.1.4.0 tetap sticky).
-  - Akuntansi coverage baru menyingkap denominator yang selama ini tak
-    terlihat: kanal flow hanya mengukur 843/1500 simpul (mux) dan 76/989
-    (wits) — mayoritas BUKTI-KURANG (encoding sparse / state kurang). Klaim
-    "0 FP" kanal selama ini berlaku pada subpopulasi terukur saja; kini
-    terukur eksplisit.
-  - BELUM dipromosikan: perlu fixture kontrol eksplisit (fixed+fade,
-    fixed+slide, parent-ber-transform, parallax non-fixed) + kalibrasi 30
-    pasang, sesuai §5. Sensor-sticky (mux 1, wits 3) belum dikonsumsi.
+- 2026-09-30 — Arm `sensor-anchored` (§5) pada 2 situs regresi: q0.1.14
+  teratasi di generator, inversi q0.1.3 terkoreksi, paritas mux. Tidak
+  dipromosikan.
+- 2026-09-30 — Akuntansi empat-tingkat (relevansi dari referensi saja):
+  denominator relevan sebenarnya = 66/1500 (mux) dan 342/989 (wits) — angka
+  "terukur" 843/76 sebelumnya terkontaminasi simpul tak-relevan. Kandidat
+  yang benar-benar pinned → sparse → BUKTI-KURANG sistematis (lihat §7).
+  Kalibrasi-delta identik penuh (validator #3).
+- 2026-09-30 — Fixture kontrol 13/13 (§7); deret frame-jangkar (§6) dengan
+  delta kalibrasi nol; rekonsiliasi sensor-sticky tuntas tanpa FN (§8);
+  `cb` sensor P5 terbukti terekam di rantai rekaman nyata (parentT → q0.1.2).
