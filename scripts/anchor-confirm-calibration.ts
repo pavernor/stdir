@@ -51,21 +51,32 @@ function main(): void {
   const transitions: Record<string, number> = {};
   const detail: Array<{ pair: string; id: string; from: Tier; to: Tier; evidence?: any }> = [];
 
-  const pairs: Array<{ name: string; cand: string }> = [
+  const pairs: Array<{ name: string; cand: string; ref?: string }> = [
     ...ARMS.map((arm) => ({ name: `fixture:${arm}`, cand: `runs/vai-track/d/eval/vai-d/candidate-${arm}/trace.json` })),
     { name: 'flowPair:d-c-flow', cand: 'runs/vai-track/d/probe-d-c-flow/trace.json' },
     { name: 'controlsPair:broken', cand: 'runs/vai-track/d/probe-anchor-ctl-broken/trace.json' },
+    // Situs (langkah 3, reprobe extractor baru): populasi relevan 66 / 342.
+    ...(['mux-home', 'written-in-the-stars'] as const).flatMap((slug) =>
+      (['sticky', 'sensor'] as const).map((arm) => ({
+        name: `site:${slug}:${arm}`,
+        cand: `runs/vai-track/hold/eval/${slug}/candidate-hold-${arm}/trace.json`,
+        ref: `runs/demo-vai-hold/${slug}/trace.json`,
+      })),
+    ),
   ];
 
   for (const pair of pairs) {
     if (!fs.existsSync(pair.cand)) { console.warn(`[kal] lewati (tanpa artefak): ${pair.name}`); continue; }
+    const referencePair = pair.ref && fs.existsSync(pair.ref)
+      ? JSON.parse(fs.readFileSync(pair.ref, 'utf8'))
+      : reference;
     const candidate = JSON.parse(fs.readFileSync(pair.cand, 'utf8'));
-    const oldFull = diagnoseAnchorFlow(reference, candidate, { confirm: false });
-    const newFull = diagnoseAnchorFlow(reference, candidate, { confirm: true });
+    const oldFull = diagnoseAnchorFlow(referencePair, candidate, { confirm: false });
+    const newFull = diagnoseAnchorFlow(referencePair, candidate, { confirm: true });
     const perElement: Array<{ id: string; from: Tier; to: Tier; pvc?: any; pfc?: any }> = [];
-    for (const el of reference.elements) {
-      const from = tierOf(reference, candidate, el.id, false);
-      const to = tierOf(reference, candidate, el.id, true);
+    for (const el of referencePair.elements) {
+      const from = tierOf(referencePair, candidate, el.id, false);
+      const to = tierOf(referencePair, candidate, el.id, true);
       if (from !== to) {
         transitions[`${from} → ${to}`] = (transitions[`${from} → ${to}`] ?? 0) + 1;
         const candEl = candidate.elements.find((e: any) => e.id === el.id);

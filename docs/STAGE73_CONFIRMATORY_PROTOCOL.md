@@ -191,7 +191,7 @@ independen situs yang sudah terpakai.
 |---|---|---|
 | 1 | Semantik temporal pv + aturan clean | ✅ kontrak §10 + implementasi pvc/pfc |
 | 2 | Kasus pembeda (pinned-lalu-jatuh; sticky sesaat; slide fase animasi) | ✅ 4/4 (runs/stage73/p-marker-validation.json) |
-| 3 | Konsumsi pv → reprobe → kalibrasi final 30 pasang | delta relevansi/coverage/clean/hit/BUKTI-KURANG + FP/FN per kanal; **evaluator lama vs baru pada trace reprobe yang sama** (memisahkan aturan pv dari variasi antar-perekaman) |
+| 3 | Konsumsi pv → reprobe → kalibrasi final 30 pasang | ✅ (kontrak §11): 756 BK→confirmed DENGAN bukti; 48 BK→contradicted; 0 BK→hit / clean→BK / hit→clean; hit q0.1.14 & d-c-flow tetap. **Bahan audit langkah 4: 44 kontradiksi mux/sensor (subtree akar-bertukar)** |
 | 4 | Audit sampel terukur DAN BUKTI-KURANG | label independen mendukung perubahan status, bukan sekadar kenaikan coverage |
 | 5 | Pembekuan STAGE73 | kontrak, kriteria, arm, seluruh produsen bukti terkunci (§8.5) |
 | 6 | Evaluasi 7 situs baru | adjudikasi buta, denominator lengkap, hasil negatif dilaporkan |

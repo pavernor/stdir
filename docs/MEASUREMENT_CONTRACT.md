@@ -285,29 +285,36 @@ per-langkah ≠ kestabilan jendela. Penanganan:
 3. **Integrasi kanal**: konfirmasi hanya dipanggil saat deret kandidat tak
    terukur (BUKTI-KURANG) — jalur terukur/hit tidak tersentuh.
 
-### Kalibrasi transisi (langkah 3, tingkat fixture — trace reprobe yang sama)
+### Kalibrasi transisi (langkah 3 — TRACE REPROBE YANG SAMA; fixture + situs)
 
 `runs/stage73/anchor-confirm-calibration.json`; konsumen lama
 (`confirm:false`) vs baru (`confirm:true`) pada trace hasil reprobe penuh
-(6 arm fixture + d-c-flow + controls-broken, extractor ber-drift):
+(7 arm fixture + d-c-flow + controls-broken + 4 pasangan situs mux/wits ×
+sticky/sensor, extractor ber-drift):
 
-| Transisi | Jumlah | Bukti |
-|---|---|---|
-| BUKTI-KURANG → clean (confirmed) | **56** | pvc gabungan menutup jendela klaim (mis. `[0,0.25,0]+[0.261,0.739,0]+[0.75,1,0]`), drift 0 |
-| BUKTI-KURANG → hit | 0 | by design (konfirmasi tak membuat hit) |
-| clean → BUKTI-KURANG | 0 | by design (tak ada pencabutan) |
-| hit → clean | 0 | **terverifikasi**: 8 hit d-c-flow + 3 hit controls-broken tetap — tidak ada yang tertutup aturan baru |
-| BUKTI-KURANG → contradicted | 0 di fixture benar; pembeda: dropPin/stickyPass/flowCopy | bukti pasca-lepas tercatat, tidak jadi clean |
+| Pasangan | relevan | terukur lama→baru | confirmed | BK lama→baru | kontradiksi | hit lama→baru |
+|---|---|---|---|---|---|---|
+| fixture ×7 (benar) | 8 | 0→8 | 8 | 8→0 | 0 | 0→0 |
+| d-c-flow (rusak) | 8 | 8→8 | 0 | 0→0 | 0 | **8→8** |
+| controls-broken | 8 | 3→3 | 0 | 5→5 | 0 | **3→3** |
+| mux/sticky | 66 | 0→64 | 64 | 66→2 | 0 | 0 |
+| mux/sensor | 66 | 0→17 | 17 | 66→49 | **44** | 0 |
+| wits/sticky | 342 | 1→318 | 317 | 341→24 | 4 | **1→1** (q0.1.14 tetap) |
+| wits/sensor | 342 | 0→302 | 302 | 342→40 | 0 | 0 |
 
-Reprobe ulang: kontrol 13/13, pasangan flow 8 hit, geometri/fidelity semua
-arm identik dengan baseline. Pembeda melalui **keputusan konsumen** (bukan
-nilai mentah): dropPin `contradicted`, stickyPass `contradicted` (bukti
-pasca-lepas), animSlide `confirmed` (menembus fase animasi), flowCopy
-`contradicted` — 4/4.
+Transisi agregat: **756 insufficient→confirmed-clean (dengan bukti pvc:
+cakupan gabungan + drift tercatat)**, **48 insufficient→contradicted**
+(bukti bertentangan tercatat — tidak menjadi clean), **0** untuk
+BK→hit / clean→BK / hit→clean (by design DAN terverifikasi: tidak ada hit
+yang tertutup aturan baru; q0.1.14 tetap hit di arm sticky).
 
-Sisa langkah 3: **reprobe situs** (mux/wits × arm — kandidat kompilasi
-reprobe dengan extractor baru) + tabel transisi yang sama pada populasi
-relevan 66/342; kemudian audit independen (roadmap §8.6 langkah 4).
+Temuan audit (langkah 4 — bahan, bukan kesimpulan): 44 kontradiksi di
+mux/sensor terkonsentrasi pada subtree akar-yang-bertukar (q0.1.5.1) —
+elemen relevan-referensi dengan bukti flow pada kandidat arm-sensor, PADA
+SAAT geometri identik (32/1455). Dua hipotesis yang harus dipisahkan
+adjudikasi buta: anchor-benar-benar jatuh tanpa perpindahan kotak, atau
+salah akar pohon. Konsumen tidak menutupinya — semuanya tercatat
+`contradicted`, bukan clean.
 
 ## Log
 
