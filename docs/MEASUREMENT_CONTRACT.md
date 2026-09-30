@@ -470,9 +470,26 @@ ditahan** (status arm opt-in tetap; klaim batas generator dicatat).
    confirmed; **10–13 konfirmasi dicabut** di wits/sticky (semua berprofil
    sama: pvo-deviation 13px atau 86px di kepala, pvc-coverage 0,975);
    q0.1.6 tetap contradicted; kontrol rusak & hit & fixture utuh.
-4. **Re-audit v3 tertarget** (11 kasus; label DIKOMIT pra-reveal):
-   9 blind-L2 (semua pencabutan tervalidasi independen), 2 kanari-L1
-   (konfirmasi sah), kontrol positif 2/2 SAH.
+4. **Re-audit v3 tertarget** (11 kasus; label DIKOMIT pra-reveal 80a8b22):
+   **5 pencabutan teradjudikasi independen** (q0.1.12.0/.1/.3/.4/.5 — semua
+   blind-L2 rentang ~13px), 2 contradicted tervalidasi (q0.1.6, q0.1.6.1.0),
+   2 kanari confirmed (L1), kontrol positif 2/2 SAH. Rekonsiliasi eksplisit
+   (reveal-v3.json): 13 profil = 3 sudah-contradicted (diblokir pfc, BUKAN
+   pencabutan) + 10 dicabut-neto; teradjudikasi = 5. Test 9 = REGRESI
+   KONSUMEN (pvo literal); bukti rantai produksi = reprobe terpisah.
+5. **Guard pvo-saja** (putusan validator final): pemicu pemeriksaan bukti
+   jalur clean kini mencakup pvo — dead-zone (pvc & pfc kosong, pvo
+   deviation >8px) tidak lagi memperoleh clean lewat aturan gerak
+   sub-ambang. Verifikasi LEVEL KANAL (Test 10, diagnoseAnchorFlow): clean
+   dicabut; bukti konsisten → clean tetap; trace lama → fallback §12.
+   Kalibrasi ulang trace-reprobe-sama: transisi IDENTIK (746/48) — nol
+   instance tambahan pada kohort (perbaikan preventif, terverifikasi unit).
+
+### Syarat kohor konfirmatori (mengikat pembekuan)
+
+Kohor 7 situs WAJIB memakai produsen bukti **pvo**; trace lama (fallback §12,
+tanpa pvo) TIDAK diberi cakupan klaim §13 — confirmed pada trace tanpa pvo
+dilaporkan tanpa jaminan deviasi-terukur.
 
 Status pembekuan: seluruh kriteria validator terpenuhi — ketidaksesuaian
 dijelaskan DAN ditutup (regresi + re-audit), ketidakpastian dipertahankan,
