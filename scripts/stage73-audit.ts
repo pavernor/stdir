@@ -50,7 +50,7 @@ const PAIRS: Record<string, PairCfg> = {
 
 /** PRAREGISTRASI v2 — protokol kesiapan + aturan label. */
 const PROTOCOL = {
-  readiness: 'KEADAAN SIAP setelah inisialisasi halaman selesai. Pengamat: fresh load (goto per kasus) → networkidle → init-nudge (scrollTo 1px lalu kembali 0 + dispatch scroll) → 2×rAF + 250 ms → ukur. Dasar: klaim yang diaudit = perilaku tunak jangkar sepanjang jendela; referensi (sensor sweep+settle) dan probe (settle per langkah) memakai fase siap yang sepadan.',
+  readiness: 'KEADAAN SIAP setelah inisialisasi halaman selesai. Pengamat: fresh load per kasus — goto(domiContentLoaded + tunggu 1200 ms; networkidle TIDAK dipakai karena koneksi media/font hidup terus) → init-nudge (scrollTo 1px lalu kembali 0 + dispatch scroll) → 2×rAF + 250 ms → ukur. Dasar: klaim yang diaudit = perilaku tunak jangkar sepanjang jendela. EKSPERIMEN PRAREGISTRASI (readiness-experiment.json): drift kepala q0.1.12.0 (12,6px) & q0.1.6 (86,2px) IDENTIK dengan/tanpa kesiapan pada fresh-load → pergeseran = perilaku NYATA halaman; kesetaraan kesiapan ketiga jalur TIDAK perlu asumsi pra-siap (R1).',
   stepPx: 50,
   settleMs: 80,
   readinessSettleMs: 250,
@@ -258,8 +258,8 @@ const OBSERVE_FN = `async (args) => {
   return { found: true, steps };
 }`;
 
-async function phaseAdjudicate(): Promise<void> {
-  const sample = readJson(path.join(AUDIT, 'sample-v2.json'));
+async function phaseAdjudicate(sampleFile: string, outPrefix: string): Promise<void> {
+  const sample = readJson(path.join(AUDIT, sampleFile));
   const byPair = new Map<string, any[]>();
   for (const c of sample.cases) byPair.set(c.pair, [...(byPair.get(c.pair) ?? []), c]);
   const browser = await chromium.launch({ headless: true });
@@ -285,7 +285,9 @@ async function phaseAdjudicate(): Promise<void> {
           await page.close();
           if (!obs.found) { results.push({ caseId: c.caseId, group: c.group, pair, id: c.id, label: 'L4', reason: 'element-not-found', window: claim.window }); continue; }
           const measurable = obs.steps.filter((s: any) => s.measurable);
-          // Coverage dari scroll AKTUAL yang tercapai.
+          // Coverage dari scroll AKTUAL yang tercapai (kontrak: pengulangan
+          // pengukuran pada posisi yang TIDAK tercapai tidak boleh
+          // mengesahkan jendela — validator).
           const actuals = obs.steps.map((s: any) => s.actual).filter((y: any) => typeof y === 'number');
           const achieved = actuals.length ? Math.min(w1, Math.max(...actuals)) - Math.max(w0, Math.min(...actuals.filter((y: any) => y >= w0))) : 0;
           const achievedFraction = Math.max(0, Math.min(1, achieved / (w1 - w0)));
@@ -294,6 +296,11 @@ async function phaseAdjudicate(): Promise<void> {
           if (measurable.length < PROTOCOL.minMeasurableSteps || observedFraction < PROTOCOL.minObservedFraction) {
             label = 'L3';
             reason = measurable.length === 0 ? 'unmeasurable' : 'observation-gaps';
+          } else if (achievedFraction < 0.9) {
+            // Jendela tidak tercapai penuh oleh scroll aktual — tidak sah
+            // mengesahkan seluruh jendela klaim.
+            label = 'L3';
+            reason = 'scroll-not-achieved';
           } else {
             const tops = measurable.map((s: any) => s.anchorTop);
             const range = Math.max(...tops) - Math.min(...tops);
@@ -326,9 +333,9 @@ async function phaseAdjudicate(): Promise<void> {
   } finally {
     await browser.close();
   }
-  fs.writeFileSync(path.join(AUDIT, 'adjudication-v2.json'), JSON.stringify({
+  fs.writeFileSync(path.join(AUDIT, `adjudication-${outPrefix}.json`), JSON.stringify({
     generatedAt: new Date().toISOString(),
-    methodSnapshot: 'snapshot-v2.json', methodSnapshotCommit: readJson(path.join(AUDIT, 'snapshot-v2.json')).commit,
+    methodSnapshot: 'snapshot-v2.json', methodSnapshotCommit: readJson(path.join(AUDIT, 'snapshot-v2.json')).commit, sampleFile,
     blinded: true, protocol: 'v2 readiness + fresh-load-per-case + actual-scroll coverage',
     results,
   }, null, 2));
@@ -338,8 +345,8 @@ async function phaseAdjudicate(): Promise<void> {
 }
 
 // ── FASE REVEAL ────────────────────────────────────────────────────────────
-async function phaseReveal(): Promise<void> {
-  const adj = readJson(path.join(AUDIT, 'adjudication-v2.json'));
+async function phaseReveal(_sampleFile: string, outPrefix: string): Promise<void> {
+  const adj = readJson(path.join(AUDIT, `adjudication-${outPrefix}.json`));
   const kal = readJson('runs/stage73/anchor-confirm-calibration.json');
   const rows: any[] = [];
   for (const r of adj.results) {
@@ -371,7 +378,7 @@ async function phaseReveal(): Promise<void> {
     : rows.filter((x) => x.group === 'A' && x.blindLabel.startsWith('L4')).length > clusterRows.length / 2
       ? 'KORESPONDENSI-SALAH'
       : 'BUKTI-TAK-CUKUP';
-  fs.writeFileSync(path.join(AUDIT, 'reveal-v2.json'), JSON.stringify({
+  fs.writeFileSync(path.join(AUDIT, `reveal-${outPrefix}.json`), JSON.stringify({
     generatedAt: new Date().toISOString(),
     provenance: {
       methodSnapshot: { file: 'snapshot-v2.json', commit: adj.methodSnapshotCommit },
@@ -392,10 +399,14 @@ async function phaseReveal(): Promise<void> {
 
 async function main(): Promise<void> {
   const phase = process.argv[process.argv.indexOf('--phase') + 1];
+  const fileArg = process.argv.indexOf('--file');
+  const prefixArg = process.argv.indexOf('--prefix');
+  const SAMPLE_FILE = fileArg >= 0 ? process.argv[fileArg + 1]! : 'sample-v2.json';
+  const OUT_PREFIX = prefixArg >= 0 ? process.argv[prefixArg + 1]! : 'v2';
   if (phase === 'freeze') phaseFreeze();
   else if (phase === 'sample') phaseSample();
-  else if (phase === 'adjudicate') await phaseAdjudicate();
-  else if (phase === 'reveal') await phaseReveal();
+  else if (phase === 'adjudicate') await phaseAdjudicate(SAMPLE_FILE, OUT_PREFIX);
+  else if (phase === 'reveal') await phaseReveal(SAMPLE_FILE, OUT_PREFIX);
   else throw new Error('fase tidak dikenal');
 }
 
