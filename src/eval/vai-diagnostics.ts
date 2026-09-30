@@ -93,11 +93,11 @@ export interface AnchorFlowCoverage {
   hits: number;
   /** (4b) BUKTI-KURANG di antara simpul relevan. */
   evidenceInsufficient: number;
-  evidenceReasons: { noCandidate: number; candidateUnmeasured: number; candidateInsufficientStates: number; candidateContradicted: number };
+  evidenceReasons: { noCandidate: number; candidateUnmeasured: number; candidateInsufficientStates: number; candidateContradicted: number; candidateEvidenceDeviation: number };
   /** (2a) rincian alasan sisi referensi. */
   relevanceReasons: { refInsufficientStates: number; refScrollRangeShort: number };
   /** Histogram alasan konfirmasi ditolak (di antara yang dicoba). */
-  confirmRejected: { coverage: number; drift: number; noEvidence: number };
+  confirmRejected: { coverage: number; deviation: number; noEvidence: number };
   /** Contoh target per alasan (maks 8) untuk auditabilitas. */
   samples: Array<{ target: string; stage: 'relevance' | 'outcome'; reason: string }>;
 }
@@ -107,38 +107,46 @@ export type AnchorFlowSkipReason =
   | 'reference-scroll-range-short'
   | 'no-candidate-correspondence'
   | 'candidate-series-unmeasured'
-  | 'candidate-insufficient-states';
+  | 'candidate-insufficient-states'
+  | 'candidate-evidence-deviation';
 
-/** Kontrak §11 — ambang konfirmasi anchoring (dibekukan bersama protokol). */
+/** Kontrak §11/§12 — ambang konfirmasi anchoring (dibekukan bersama protokol). */
 /** Cakupan bukti minimum relatif jendela klaim referensi (<1 ⇒ klaim
  *  konfirmasi WAJIB menyebut batas cakupannya; bagian tak teramati tetap
  *  ketidakpastian, bukan bersih). */
 export const ANCHOR_CONFIRM_MIN_COVERAGE = 0.95;
-/** Drift jangkar kumulatif maksimum terhadap acuan bersama sepanjang
- *  jendela klaim (px) — sama dengan epsilon stabilitas viewport kanal. */
-export const ANCHOR_CONFIRM_MAX_DRIFT_PX = 8;
+/** Simpangan jangkar maksimum terhadap ACUAN BERSAMA sepanjang jendela klaim
+ *  (px) — rentang GLOBAL min–maks posisi jangkar lintas span yang beririsan
+ *  jendela; sama dengan epsilon stabilitas viewport kanal. Menangkap drift
+ *  monoton (60×2px), gerak pergi–kembali (100→220→100: neto 0, simpangan
+ *  120), DAN dua span datar di level berbeda. */
+export const ANCHOR_CONFIRM_MAX_DEVIATION_PX = 8;
 
 export type AnchorConfirmation =
-  | { status: 'confirmed'; coverage: number; driftPx: number }
+  | { status: 'confirmed'; coverage: number; deviationPx: number }
   | { status: 'contradicted'; coverage: number; reason: 'pfc-in-window' }
-  | { status: 'insufficient'; coverage: number; driftPx: number; reason: 'coverage' | 'drift' | 'no-evidence' };
+  | { status: 'insufficient'; coverage: number; deviationPx: number; reason: 'coverage' | 'deviation' | 'no-evidence' };
 
 const intersect = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /**
- * Kontrak §11 — KONSUMEN bukti interval: mengubah pvc/pfc menjadi keputusan
- * yang sah terhadap JENDELA KLAIM REFERENI (urutan keputusan mengikat):
+ * Kontrak §11/§12 — KONSUMEN bukti interval: mengubah pvc/pfc menjadi
+ * keputusan yang sah terhadap JENDELA KLAIM REFERENI dalam KOORDINAT
+ * KANONIK piksel scroll aktual (urutan keputusan mengikat):
  *  1. pfc beririsan jendela → 'contradicted' — bukti bertentangan sah TIDAK
  *     boleh ditimpa clean;
- *  2. cakupan = |jendela ∩ ∪pvc| / |jendela| (gabungan interval, BUKAN jumlah
- *     sampel / rentang titik-awal-ke-akhir) — kandidat yang menghilang tidak
- *     memperpendek denominator;
- *  3. drift kumulatif = Σ drift-neto span pvc ∩ jendela (kestabilan
- *     per-langkah ≠ kestabilan jendela — 60×2px = 120px);
- *  4. confirmed ⇔ tanpa kontradiksi ∧ coverage ≥ ambang ∧ drift ≤ ambang;
- *     selain itu 'insufficient' — ketiadaan pfc ≠ bukti kebenaran, bagian
- *     tanpa bukti tetap ketidakpastian.
+ *  2. cakupan = |jendela ∩ ∪pvc| / |jendela| (gabungan interval px, BUKAN
+ *     jumlah sampel / rentang titik-awal-ke-akhir) — kandidat yang menghilang
+ *     tidak memperpendek denominator;
+ *  3. simpangan = rentang GLOBAL posisi jangkar lintas span beririsan
+ *     (maks anchorMax − min anchorMin) — ACUAN BERSAMA, TANPA pembagian
+ *     proporsional (pergeseran bisa terkonsentrasi di bagian yang beririsan
+ *     ⇒ setiap span beririsan dikenai rentang penuhnya: konservatif by
+ *     construction);
+ *  4. confirmed ⇔ tanpa kontradiksi ∧ coverage ≥ ambang ∧ simpangan ≤
+ *     ambang; selain itu 'insufficient' — ketiadaan pfc ≠ bukti kebenaran,
+ *     bagian tanpa bukti tetap ketidakpastian.
  * Konfirmasi TIDAK pernah menambah/menghapus violation: hit dan pelanggaran
  * geometri tetap dinilai jalurnya masing-masing.
  */
@@ -148,7 +156,7 @@ export function confirmAnchorEvidence(
 ): AnchorConfirmation {
   const [w0, w1] = window;
   const windowLen = w1 - w0;
-  if (windowLen <= 0) return { status: 'insufficient', coverage: 0, driftPx: 0, reason: 'no-evidence' };
+  if (windowLen <= 0) return { status: 'insufficient', coverage: 0, deviationPx: 0, reason: 'no-evidence' };
   const pfc = candidate.pfc ?? [];
   for (const [a, b] of pfc) {
     if (intersect(a, b, w0, w1) > 0) {
@@ -156,27 +164,28 @@ export function confirmAnchorEvidence(
     }
   }
   const pvc = candidate.pvc ?? [];
-  if (pvc.length === 0) return { status: 'insufficient', coverage: 0, driftPx: 0, reason: 'no-evidence' };
+  if (pvc.length === 0) return { status: 'insufficient', coverage: 0, deviationPx: 0, reason: 'no-evidence' };
   let covered = 0;
-  let drift = 0;
-  for (const [a, b, d] of pvc) {
+  let anchorMin = Infinity;
+  let anchorMax = -Infinity;
+  for (const [a, b, aMin, aMax] of pvc) {
     const overlap = intersect(a, b, w0, w1);
     if (overlap > 0) {
       covered += overlap;
-      // drift proporsional bagian span yang beririsan jendela (konservatif:
-      // span penuh bila sebagian besar di dalam; drift neto span).
-      const spanLen = Math.max(1e-9, b - a);
-      drift += d * (overlap / spanLen);
+      anchorMin = Math.min(anchorMin, aMin);
+      anchorMax = Math.max(anchorMax, aMax);
     }
   }
+  if (anchorMin === Infinity) return { status: 'insufficient', coverage: 0, deviationPx: 0, reason: 'no-evidence' };
   const coverage = covered / windowLen;
+  const deviation = anchorMax - anchorMin;
   if (coverage < ANCHOR_CONFIRM_MIN_COVERAGE) {
-    return { status: 'insufficient', coverage, driftPx: Math.round(drift * 10) / 10, reason: 'coverage' };
+    return { status: 'insufficient', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10, reason: 'coverage' };
   }
-  if (drift > ANCHOR_CONFIRM_MAX_DRIFT_PX) {
-    return { status: 'insufficient', coverage, driftPx: Math.round(drift * 10) / 10, reason: 'drift' };
+  if (deviation > ANCHOR_CONFIRM_MAX_DEVIATION_PX) {
+    return { status: 'insufficient', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10, reason: 'deviation' };
   }
-  return { status: 'confirmed', coverage: Math.round(coverage * 1000) / 1000, driftPx: Math.round(drift * 10) / 10 };
+  return { status: 'confirmed', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10 };
 }
 
 export interface AnchorFlowResult {
@@ -315,9 +324,9 @@ export function diagnoseAnchorFlow(
     relevant: 0,
     measured: 0, clean: 0, confirmedClean: 0, delegated: 0, hits: 0,
     evidenceInsufficient: 0,
-    evidenceReasons: { noCandidate: 0, candidateUnmeasured: 0, candidateInsufficientStates: 0, candidateContradicted: 0 },
+    evidenceReasons: { noCandidate: 0, candidateUnmeasured: 0, candidateInsufficientStates: 0, candidateContradicted: 0, candidateEvidenceDeviation: 0 },
     relevanceReasons: { refInsufficientStates: 0, refScrollRangeShort: 0 },
-    confirmRejected: { coverage: 0, drift: 0, noEvidence: 0 },
+    confirmRejected: { coverage: 0, deviation: 0, noEvidence: 0 },
     samples: [],
   };
   const sample = (stage: 'relevance' | 'outcome', reason: string, target: string): void => {
@@ -345,13 +354,16 @@ export function diagnoseAnchorFlow(
       continue;
     }
     coverage.relevant += 1;
-    // Jendela klaim referensi (kontrak §11): rentang s state valid referensi.
-    const refValidS = (ref.states ?? [])
+    // Jendela klaim referensi (kontrak §12): rentang PIKSEL SCROLL AKTUAL
+    // state valid referensi — koordinat kanonik yang sama dengan bukti
+    // interval kandidat (actualY). Normalisasi s bridge (y/docHeight) dan
+    // probe (y/maxScroll) BERBEDA dan tidak boleh dibandingkan langsung.
+    const refValidY = (ref.states ?? [])
       .filter((s) => typeof s.y === 'number' && (s.y ?? 0) <= maxScroll + 0.5)
-      .map((s) => s.s);
-    const claimWindow: [number, number] = refValidS.length >= 2
-      ? [Math.min(...refValidS), Math.max(...refValidS)]
-      : [0, 1];
+      .map((s) => s.y as number);
+    const claimWindow: [number, number] = refValidY.length >= 2
+      ? [Math.min(...refValidY), Math.max(...refValidY)]
+      : [0, maxScroll];
     // ── Tahap 2: OUTCOME — kandidat TIDAK boleh mengeluarkan simpul dari denominator ──
     const cand = candBy.get(ref.id);
     if (!cand) {
@@ -362,10 +374,35 @@ export function diagnoseAnchorFlow(
     }
     const { series: genSeries, reconstructedFlow, unmeasured } = candidateViewportSeries(cand, candidate);
     if (!unmeasured && genSeries.length >= 4) {
-      coverage.measured += 1;
       const genSpan = span(genSeries);
       const genOwnTy = candidateOwnTySpan(cand);
       const genAnchored = genSpan <= VIEWPORT_STABLE_EPS_PX;
+      const wouldBeClean = genAnchored || genSpan <= SCROLLED_MIN_PX;
+      // KONTRAK §12 (prioritas kontradiksi universal): setiap keputusan clean
+      // dari deret terkompresi WAJIB konsisten dengan bukti interval dari seri
+      // mentah pada jendela yang sama — pfc beririsan → contradicted; rentang
+      // jangkar global > ambang → clean dicabut (koreksi ilmiah, dilaporkan
+      // sebagai transisi). Berlaku bila bukti ADA; trace tanpa bukti (lama)
+      // memakai keputusan deret apa adanya. Delegated (domain cabang-1) dan
+      // hit tidak disentuh.
+      if (wouldBeClean && options.confirm !== false && ((cand.pvc?.length ?? 0) + (cand.pfc?.length ?? 0)) > 0) {
+        const conf = confirmAnchorEvidence(claimWindow, cand);
+        if (conf.status === 'contradicted') {
+          coverage.evidenceInsufficient += 1;
+          coverage.evidenceReasons.candidateContradicted += 1;
+          sample('outcome', 'candidate-evidence-contradicted', ref.id);
+          continue;
+        }
+        if (conf.status === 'insufficient' && conf.reason === 'deviation') {
+          coverage.evidenceInsufficient += 1;
+          coverage.evidenceReasons.candidateEvidenceDeviation += 1;
+          sample('outcome', 'candidate-evidence-deviation', ref.id);
+          continue;
+        }
+        // Bukti tidak melengkapi tapi juga tidak membantah (coverage/
+        // no-evidence) — keputusan deret terukur berlaku.
+      }
+      coverage.measured += 1;
       if (genAnchored) { coverage.clean += 1; continue; }                  // anchor dipertahankan (terukur langsung)
       if (genOwnTy > OWN_TRANSLATE_MAX_PX) { coverage.delegated += 1; continue; } // domain cabang-1 (terukur)
       if (genSpan <= SCROLLED_MIN_PX) { coverage.clean += 1; continue; }   // gerak sub-ambang

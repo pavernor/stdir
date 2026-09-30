@@ -47,7 +47,18 @@ function tierOf(reference: any, candidate: any, id: string, confirm: boolean): T
 
 function main(): void {
   const reference = JSON.parse(fs.readFileSync(REF, 'utf8'));
-  const out: Record<string, any> = { generatedAt: new Date().toISOString(), consumer: { old: 'confirm:false', new: 'confirm:true' }, pairs: {} };
+  const out: Record<string, any> = {
+    generatedAt: new Date().toISOString(),
+    inventory: {
+      // Rekonsiliasi inventaris (validator): kalibrasi KONSUMEN ini ≠
+      // kalibrasi gate v16 (30 pasang, Fase E). Jangan dicampur.
+      consumerCalibration: '13 pasang: 7 arm fixture (d.html) + 2 pasangan rusak (d-c-flow, controls-broken) + 4 pasangan situs (mux/wits × sticky/sensor)',
+      gateCalibrationV16: '30 pasang (dev + held-out + fixture) — kalibrasi ambang gate, lihat runs/vai-track/heldout-vai-hold.md Fase E',
+      coordinateSystem: 'scroll-px kanonik (kontrak §12)',
+    },
+    consumer: { old: 'confirm:false', new: 'confirm:true' },
+    pairs: {},
+  };
   const transitions: Record<string, number> = {};
   const detail: Array<{ pair: string; id: string; from: Tier; to: Tier; evidence?: any }> = [];
 
@@ -99,8 +110,9 @@ function main(): void {
   out.transitions = transitions;
   out.transitionDetail = detail;
   out.byDesign = {
-    'BUKTI-KURANG → hit': 0, 'clean → BUKTI-KURANG': 0, 'hit → clean': 0,
-    alasan: 'konfirmasi hanya menaikkan BUKTI-KURANG → clean via bukti pvc; jalur terukur/hit tidak tersentuh (urutan keputusan kontrak §11)',
+    'BUKTI-KURANG → hit': 0, 'hit → clean': 0,
+    'clean → BUKTI-KURANG': 'DIIZINKAN sebagai koreksi (putusan validator): bukti baru yang membantah clean lama = pencabutan ilmiah yang dilaporkan; pada kohort ini terjadi 0 kali karena tidak ada clean-terukur di jalur deret (semua clean berasal dari konfirmasi bukti; lihat Test 8 untuk guard-nya)',
+    alasan: 'konfirmasi hanya menaikkan BUKTI-KURANG → clean via bukti pvc; guard Gap-3 mencabut clean deret saat bukti menyangkal (candidateEvidenceDeviation / contradicted)',
   };
   fs.mkdirSync('runs/stage73', { recursive: true });
   fs.writeFileSync('runs/stage73/anchor-confirm-calibration.json', JSON.stringify(out, null, 2));

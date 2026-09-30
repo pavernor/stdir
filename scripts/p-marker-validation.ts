@@ -170,40 +170,71 @@ async function main(): Promise<void> {
       const coversEarly = (spans: Array<[number, number]> | undefined, a: number, b: number): number =>
         (spans ?? []).reduce((acc, [s0, s1]) => acc + Math.max(0, Math.min(b, s1) - Math.max(a, s0)), 0) / (b - a);
       const row = (id: string): any => byId.get(id) ?? {};
+      const pageMaxScroll = maxScrollOf(trace);
+      const frac = (v: number): number => (pageMaxScroll > 0 ? v / pageMaxScroll : 0);
+      const consumer = (el2: any) => confirmAnchorEvidence([0, pageMaxScroll], el2);
+      const coversEarlyPx = (spans: Array<[number, number]> | undefined, a: number, b: number): number => {
+        const winLen = b - a;
+        if (winLen <= 0) return 0;
+        return (spans ?? []).reduce((acc, [s0, s1]) => acc + Math.max(0, Math.min(b, s1) - Math.max(a, s0)), 0) / winLen;
+      };
+      const evidenceRange = (el2: any): number => {
+        const pvcList = el2.pvc ?? [];
+        if (pvcList.length === 0) return 0;
+        const minA = Math.min(...pvcList.map((s: any) => s[2]));
+        const maxA = Math.max(...pvcList.map((s: any) => s[3]));
+        return maxA - minA;
+      };
       const dropPin = row('q0.1.0');
       const stickyPass = row('q0.1.1.0');
       const animSlide = row('q0.1.2');
       const flowCopy = row('q0.1.4.1');
+      const goReturnRow = row('q0.1.6');
+      const levelJumpRow = row('q0.1.7');
       const pvcDrop = cover(dropPin.pvc); const pfcDrop = cover(dropPin.pfc);
       const pvcSticky = cover(stickyPass.pvc);
-      const pvcSlide = cover(animSlide.pvc); const slideEarly = coversEarly(animSlide.pvc, 0, 0.2);
+      const pvcSlide = cover(animSlide.pvc); const slideEarly = coversEarlyPx(animSlide.pvc, 0, 0.2 * pageMaxScroll);
       const pvcFlow = cover(flowCopy.pvc); const pfcFlow = cover(flowCopy.pfc);
       const stickyClaimOnce = (stickyPass.states ?? []).some((s: any) => s.p === 1);
-      // Validator: kasus pembeda diperiksa melalui KEPUTUSAN KONSUMEN
-      // (confirmAnchorEvidence, jendela klaim [0,1]), bukan hanya nilai mentah.
-      const consumer = (el2: any) => confirmAnchorEvidence([0, 1], el2);
+      const goReturn = goReturnRow;
+      const levelJump = levelJumpRow;
       out.discriminators = {
         page,
+        canonicalCoordinate: 'scroll-px (kontrak §12 — normalisasi s bridge vs probe berbeda)',
         rows: {
           dropPin: { pvc: pvcDrop, pfc: pfcDrop, p: (dropPin.states ?? []).some((s: any) => s.p === 1), consumer: consumer(dropPin).status },
           stickyPass: { pvc: pvcSticky, pClaimAtLeastOnce: stickyClaimOnce, consumer: consumer(stickyPass).status },
           animSlide: { pvc: pvcSlide, earlyPhaseCoverage: slideEarly, consumer: consumer(animSlide).status },
           flowCopy: { pvc: pvcFlow, pfc: pfcFlow, consumer: consumer(flowCopy).status },
+          goReturn: { pvc: cover(goReturn.pvc), producerAnchorRange: evidenceRange(goReturn), consumer: consumer(goReturn).status, consumerReason: (consumer(goReturn) as any).reason },
+          levelJump: { pvc: cover(levelJump.pvc), producerAnchorRange: evidenceRange(levelJump), consumer: consumer(levelJump).status, consumerReason: (consumer(levelJump) as any).reason },
         },
         expectations: {
           // Pembeda 1: bukti lokal TIDAK boleh clean sepanjang rentang —
           // interval flow pasca-lepas wajib tercatat sebagai bukti
           // bertentangan (teramati selama elemen terlihat).
-          dropPin_partial_with_contradiction: pvcDrop < 0.6 && pfcDrop > 0.1 && consumer(dropPin).status === 'contradicted',
+          dropPin_partial_with_contradiction: frac(pvcDrop) < 0.6 && frac(pfcDrop) > 0.1 && consumer(dropPin).status === 'contradicted',
           // Pembeda 2: kebetulan di offset sesaat = klaim; bukti interval
           // paling singkat — konsumen TIDAK boleh mengonfirmasi (insufficient
           // oleh cakupan, atau contradicted oleh bukti pasca-lepas).
-          stickyPass_instant_is_claim_not_full_evidence: pvcSticky < 0.3 && consumer(stickyPass).status !== 'confirmed',
+          stickyPass_instant_is_claim_not_full_evidence: frac(pvcSticky) < 0.3 && consumer(stickyPass).status !== 'confirmed',
           // Pembeda 3: verifikasi frame-jangkar menembus fase animasi.
-          animSlide_verified_through_animation: pvcSlide >= 0.85 && slideEarly >= 0.7 && consumer(animSlide).status === 'confirmed',
+          animSlide_verified_through_animation: frac(pvcSlide) >= 0.85 && slideEarly >= 0.7 && consumer(animSlide).status === 'confirmed',
           // Negatif: flow hanya teramati selama terlihat (batas jendela
           // viewport) — pfc dibatasi observabilitas, pvc wajib nol.
-          flowCopy_no_verification: pvcFlow === 0 && pfcFlow >= 0.1 && consumer(flowCopy).status !== 'confirmed',
+          flowCopy_no_verification: pvcFlow === 0 && frac(pfcFlow) >= 0.1 && consumer(flowCopy).status !== 'confirmed',
+          // Pembeda 4 — pergi–kembali RANTAI PENUH: produsen mempertahankan
+          // rentang posisi (bukan selisih ujung) DAN konsumen menolaknya
+          // dengan alasan simpangan.
+          goReturn_producer_retains_range_consumer_rejects:
+            evidenceRange(goReturn) >= 8 && consumer(goReturn).status === 'insufficient' && (consumer(goReturn) as any).reason === 'deviation',
+          // Pembeda 5 — dua span datar level berbeda: acuan bersama global
+          // menangkap 120px meski tiap span rentang 0. Lompatan level
+          // menciptakan celah satu interval → urutan keputusan yang jujur
+          // menolak dengan 'coverage' ATAU 'deviation' — keduanya bukan
+          // konfirmasi; rentang produsen tetap wajib ≥100.
+          levelJump_global_reference_rejects:
+            evidenceRange(levelJump) >= 100 && consumer(levelJump).status === 'insufficient',
         },
       };
       console.log(`[p-val] pembeda: dropPin pvc=${pvcDrop.toFixed(3)} pfc=${pfcDrop.toFixed(3)} | stickyPass pvc=${pvcSticky.toFixed(3)} klaim-p=${stickyClaimOnce} | animSlide pvc=${pvcSlide.toFixed(3)} awal=${slideEarly.toFixed(2)} | flow pvc=${pvcFlow} pfc=${pfcFlow.toFixed(3)}`);

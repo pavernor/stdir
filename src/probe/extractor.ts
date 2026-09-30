@@ -458,17 +458,21 @@ export const FLOW_CONTRA_RATIO = 0.5;    // …dan sebanding scroll (≈ ikut do
 
 export interface AnchorEvidenceSpans {
   /**
-   * Rentang s [a,b] dengan anchoring TERVERIFIKASI perilaku (frame jangkar
-   *  stabil melintasi lompatan scroll ≥ PIN_SCROLL_DELTA, kedua sampel
-   *  terlihat), + DRIFT NET elemen ketiga (px) = |posisi jangkar akhir − awal|
-   *  dalam span itu. Bukti LOKAL per interval — konsumen WAJIB menjumlahkan
-   *  drift terhadap acuan bersama sepanjang jendela klaim (60 lompatan ×
-   *  2 px = 120 px drift kumulatif lolos per-langkah; kontrak §11).
+   * Interval scroll-px [y0, y1] dengan anchoring TERVERIFIKASI perilaku (frame
+   *  jangkar stabil melintasi lompatan scroll ≥ PIN_SCROLL_DELTA, kedua sampel
+   *  terlihat), + RENTANG POSISI JANGKAR [anchorMin, anchorMax] (px) atas
+   *  sampel-sampel span itu — dihitung terhadap ACUAN BERSAMA (koordinat
+   *  viewport), bukan selisih ujung. Kontrak §12: drift neto |akhir − awal|
+   *  menyembunyikan gerak pergi–kembali (100→220→100: neto 0, simpangan 120)
+   *  dan dua span datar di posisi berbeda; rentang min–maks menangkap keduanya.
+   *  KOORDINAT KANONIK = piksel scroll aktual (actualY) — bukan progress
+   *  ternormalisasi (bridge referensi memakai y/docHeight, probe memakai
+   *  y/maxScroll; keduanya TIDAK sama dan tidak boleh dibandingkan langsung).
    */
-  pvc: Array<[number, number, number]>;
-  /** Rentang s dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
+  pvc: Array<[number, number, number, number]>;
+  /** Interval scroll-px dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
    *  max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO×Δscroll) — konsisten ikut
-   *  dokumen. Konsumsi pv WAJIB memeriksa ini (kontrak temporal §10). */
+   *  dokumen. Konsumsi WAJIB memeriksa ini (kontrak temporal §10). */
   pfc: Array<[number, number]>;
 }
 
@@ -484,34 +488,36 @@ function mergeSpans(spans: Array<[number, number]>): Array<[number, number]> {
   return out;
 }
 
-/** Gabungkan interval terverifikasi sambil MEMPERTAHANKAN drift neto kumulatif
- *  per span (kontrak §11: kestabilan per-langkah ≠ kestabilan jendela). */
+/** Gabungkan interval terverifikasi dalam koordinat scroll-px, mempertahankan
+ *  RENTANG POSISI JANGKAR (min–maks) per span terhadap acuan bersama.
+ *  Kontrak §12: simpangan sepanjang jendela, bukan selisih ujung. */
 function mergeVerified(
-  spans: Array<{ s0: number; s1: number; anchorStart: number; anchorEnd: number }>,
-): Array<[number, number, number]> {
+  spans: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }>,
+): Array<[number, number, number, number]> {
   if (spans.length === 0) return [];
-  const sorted = [...spans].sort((a, b) => a.s0 - b.s0);
-  const out: Array<{ s0: number; s1: number; a0: number; a1: number }> = [
-    { s0: sorted[0]!.s0, s1: sorted[0]!.s1, a0: sorted[0]!.anchorStart, a1: sorted[0]!.anchorEnd },
-  ];
+  const sorted = [...spans].sort((a, b) => a.y0 - b.y0);
+  const out: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }> = [sorted[0]!];
   for (const span of sorted.slice(1)) {
     const last = out[out.length - 1]!;
-    if (span.s0 <= last.s1 + 1e-6) {
-      last.s1 = Math.max(last.s1, span.s1);
-      last.a1 = span.anchorEnd;
+    if (span.y0 <= last.y1 + 1e-6) {
+      last.y1 = Math.max(last.y1, span.y1);
+      last.anchorMin = Math.min(last.anchorMin, span.anchorMin);
+      last.anchorMax = Math.max(last.anchorMax, span.anchorMax);
     } else {
-      out.push({ s0: span.s0, s1: span.s1, a0: span.anchorStart, a1: span.anchorEnd });
+      out.push({ ...span });
     }
   }
-  return out.map((sp) => [round3(sp.s0), round3(sp.s1), round1(Math.abs(sp.a1 - sp.a0))]);
+  return out.map((sp) => [round1(sp.y0), round1(sp.y1), round1(sp.anchorMin), round1(sp.anchorMax)]);
 }
 
 /** Bukti anchoring dari seri MENTAH (pra-decimation): verifikasi perilaku
  *  per interval + interval bertentangan. Frame JANGKAR (viewportY −
  *  translasi-sendiri) — konsisten dengan kanal anchor-flow, sehingga
- *  animasi entrance pada elemen fixed tidak memutus verifikasi. */
+ *  animasi entrance pada elemen fixed tidak memutus verifikasi.
+ *  Semua interval dalam PIKSEL SCROLL AKTUAL (kontrak §12 — koordinat
+ *  kanonik lintas produsen). */
 function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEvidenceSpans {
-  const verified: Array<{ s0: number; s1: number; anchorStart: number; anchorEnd: number }> = [];
+  const verified: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }> = [];
   const contradicted: Array<[number, number]> = [];
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
   for (let index = 1; index < samples.length; index += 1) {
@@ -521,11 +527,16 @@ function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEv
     const scrollDelta = Math.abs((samples[index]?.actualY ?? 0) - (samples[index - 1]?.actualY ?? 0));
     if (scrollDelta < PIN_SCROLL_DELTA) continue;
     if (!current.isVisible || !previous.isVisible) continue;
-    const s0 = samples[index - 1]!.progress;
-    const s1 = samples[index]!.progress;
-    const delta = Math.abs(anchorY(current) - anchorY(previous));
-    if (delta <= PIN_ANCHOR_EPS_PX) verified.push({ s0, s1, anchorStart: anchorY(previous), anchorEnd: anchorY(current) });
-    else if (delta >= Math.max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO * scrollDelta)) contradicted.push([s0, s1]);
+    const y0 = samples[index - 1]!.actualY;
+    const y1 = samples[index]!.actualY;
+    const a0 = anchorY(previous);
+    const a1 = anchorY(current);
+    const delta = Math.abs(a1 - a0);
+    if (delta <= PIN_ANCHOR_EPS_PX) {
+      verified.push({ y0, y1, anchorMin: Math.min(a0, a1), anchorMax: Math.max(a0, a1) });
+    } else if (delta >= Math.max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO * scrollDelta)) {
+      contradicted.push([y0, y1]);
+    }
   }
   return { pvc: mergeVerified(verified), pfc: mergeSpans(contradicted) };
 }

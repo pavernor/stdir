@@ -99,22 +99,26 @@ export interface CompactScrollState {
   pv?: 1;
 }
 
-/** Kontrak A §10/§11 — semantik temporal bukti anchoring (frame jangkar): */
+/** Kontrak A §10/§12 — semantik temporal bukti anchoring (frame jangkar): */
 export interface AnchorSpanEvidence {
   /**
-   * Interval s [a,b] + DRIFT NET (px, elemen ketiga) dengan anchoring
-   * TERVERIFIKASI perilaku: posisi jangkar (viewportY − translasi-sendiri)
-   * stabil ≤ 2 px melintasi lompatan scroll ≥ 40 px, kedua sampel terlihat.
-   * Drift neto = |posisi jangkar akhir − awal| span itu. Bukti LOKAL per
-   * interval — konsumen WAJIB menjumlahkan drift terhadap acuan bersama
-   * sepanjang jendela klaim: kestabilan per-langkah ≠ kestabilan jendela
-   * (60 lompatan × 2 px = 120 px drift kumulatif lolos per-langkah).
+   * Interval scroll-px [y0, y1] + RENTANG POSISI JANGKAR [anchorMin,
+   * anchorMax] (px) dengan anchoring terverifikasi perilaku: posisi jangkar
+   * (viewportY − translasi-sendiri) stabil ≤ 2 px melintasi lompatan scroll
+   * ≥ 40 px, kedua sampel terlihat. Rentang min–maks dihitung terhadap ACUAN
+   * BERSAMA — bukan selisih ujung: gerak pergi–kembali (100→220→100) dan dua
+   * span datar di level berbeda kini TERKANDUNG dalam bukti.
+   * KOORDINAT KANONIK = piksel scroll aktual (actualY) — bridge referensi
+   * (y/docHeight) dan probe (y/maxScroll) punya normalisasi BERBEDA dan tidak
+   * boleh dibandingkan langsung (kontrak §12).
    */
-  pvc?: Array<[number, number, number]>;
+  pvc?: Array<[number, number, number, number]>;
   /**
-   * Interval s dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
+   * Interval scroll-px dengan bukti BERTENTANGAN: posisi jangkar bergeser ≥
    * max(8 px, 0,5×Δscroll) — konsisten ikut dokumen. Bukti bertentangan
-   * yang sah TIDAK BOLEH ditimpa menjadi clean (kontrak §11).
+   * yang sah TIDAK BOLEH ditimpa menjadi clean — pada jalur keputusan
+   * MANA PUN (kontrak §12: berlaku universal, bukan hanya konsumen
+   * konfirmasi).
    */
   pfc?: Array<[number, number]>;
 }
@@ -191,8 +195,8 @@ export interface CompactElement {
   cb?: string;
   /** Kontrak A: leluhur scrollport terdekat (q-path) — konteks sticky/absolute-dalam-scroller. */
   sc?: string;
-  /** Kontrak A §10/§11 — semantik temporal bukti anchoring (lihat AnchorSpanEvidence). */
-  pvc?: Array<[number, number, number]>;
+  /** Kontrak A §10/§12 — semantik temporal bukti anchoring (frame jangkar). */
+  pvc?: Array<[number, number, number, number]>;
   pfc?: Array<[number, number]>;
 }
 

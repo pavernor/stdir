@@ -316,6 +316,65 @@ adjudikasi buta: anchor-benar-benar jatuh tanpa perpindahan kotak, atau
 salah akar pohon. Konsumen tidak menutupinya — semuanya tercatat
 `contradicted`, bukan clean.
 
+## 12. Tiga celah validitas + penutupannya (putusan validator 2026-09-30)
+
+Validator menolak status "langkah-3 tuntas" atas tiga celah konkret. Angka
+756 confirmed-clean diperlakukan sebagai **hasil instrumen sementara** sampai
+ketiganya ditutup. Penutupan (implementasi + bukti):
+
+### Celah 1 — drift neto menyembunyikan gerak pergi–kembali
+
+Bukti lama menyimpan |akhir − awal| per span: gerak 100→220→100 (tiap langkah
+≤2px) menghasilkan neto 0; dua span datar di level berbeda masing-masing
+neto 0 — jumlahnya tanpa acuan bersama. **Perbaikan**: `pvc` kini
+`[y0, y1, anchorMin, anchorMax]` — RENTANG posisi jangkar (min–maks) per span
+terhadap acuan bersama; konsumen menghitung rentang GLOBAL lintas span
+beririsan (maks maks − min min). Pembagian drift proporsional DIHAPUS: setiap
+span beririsan dikenai rentang penuhnya — konservatif by construction
+(pergeseran bisa terkonsentrasi di bagian irisan). Bukti rantai penuh
+produsen→konsumen: pembeda `#go-return` (simpangan 9px, neto ≈0) dan
+`#level-jump` (dua level datar, rentang global 120px) — produsen
+mempertahankan rentang, konsumen menolak (Test 7 i–vii; fixture 6/6).
+
+### Celah 2 — normalisasi scroll referensi vs kandidat berbeda
+
+Bridge referensi menulis s = y/docHeight; probe kandidat menulis s =
+y/maxScroll — ujung scroll 5000px/viewport 900 → 0,82 vs 1,00. Membandingkan
+langsung dapat mengeluarkan ekor kandidat dari jendela klaim. **Perbaikan**:
+KOORDINAT KANONIK = piksel scroll aktual (actualY) — jendela klaim referensi
+dari state.y px; bukti interval kandidat dalam actualY px. Paritas P0
+lingkungan tidak menyamakan normalisasi; px menyamakannya secara definisi.
+Kalibrasi ulang: transisi identik pada kohort ini (bukti kohort menutup
+jendela penuh atau gagal awal — mismatch hanya menggigit pada bukti parsial
+di ujung; pembeda + Test 7 membuktikan semantik px benar).
+
+### Celah 3 — prioritas kontradiksi belum universal
+
+Jalur deret terkompresi (≥4 state) bisa menghasilkan clean tanpa memeriksa
+pfc — kontrak "kontradiksi sah tidak tertimpa clean" hanya berlaku di
+konsumen konfirmasi. **Perbaikan**: guard pada SEMUA keputusan clean kanal —
+saat deret mengatakan clean DAN bukti interval ada: pfc ∩ jendela →
+`contradicted`; rentang global > 8px → clean dicabut
+(`candidateEvidenceDeviation`). Delegated (domain cabang-1, di mana posisi
+jangkar memang mengikuti dokumen) dan hit tidak disentuh. Trace tanpa bukti
+(lama): keputusan deret berlaku apa adanya. **Test 8**: deret tampak-anchored
++ rentang bukti 24px → clean dicabut; bukti konsisten → clean tetap; pfc →
+clean diblokir.
+
+### Kalibrasi ulang (13 pasang konsumer; inventaris direkonsiliasi)
+
+Transisi identik dengan pra-perbaikan pada kohort: 756 BUKTI-KURANG→
+confirmed-clean, 48 → contradicted, 0 hit→clean / BK→hit; **0 clean→BK** —
+karena pada kohort ini tidak ada clean-terukur jalur-deret di antara simpul
+relevan (semua clean berasal dari konfirmasi bukti; guard diuji Test 8).
+Perbaikan koordinat px tidak mengubah angka kohort ini (bukti menutup jendela
+penuh atau gagal jauh dari ambang) — namun makna 0,95 kini SAH di kedua sisi.
+
+Inventaris (direkonsiliasi sesuai validator): **kalibrasi konsumen = 13
+pasang** (7 arm fixture + 2 pasangan rusak + 4 situs) — BERBEDA dari
+**kalibrasi gate v16 = 30 pasang** (Fase E). Keduanya tercatat eksplisit di
+`runs/stage73/anchor-confirm-calibration.json` → `inventory`.
+
 ## Log
 
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor

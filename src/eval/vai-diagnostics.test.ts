@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
-import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, referenceViewportSeries, confirmAnchorEvidence, ANCHOR_CONFIRM_MIN_COVERAGE, ANCHOR_CONFIRM_MAX_DRIFT_PX, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
+import { diagnoseAnchorFlow, diagnoseGeometry, diagnosticsToViolations, referenceViewportSeries, confirmAnchorEvidence, ANCHOR_CONFIRM_MIN_COVERAGE, ANCHOR_CONFIRM_MAX_DEVIATION_PX, GEOMETRY_DISPLACEMENT_TOL_PX, GEOMETRY_GATE_MIN_DISPLACED } from './vai-diagnostics.js';
 
 console.log('[test] Starting vai-diagnostics.test.ts...');
 
@@ -165,40 +165,102 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   console.log('  ✓ Test 5: gate mapping — per-node flow HIGH, per-root geometry HIGH at >= 3');
 }
 
-// ── Test 7: KONSUMEN bukti interval (kontrak §11) — kestabilan per-langkah
-// ≠ kestabilan jendela; kontradiksi sah tak boleh jadi clean ──────────────
+// ── Test 7: KONSUMEN bukti interval (kontrak §11/§12) — simpangan terhadap
+// acuan bersama (rentang global min–maks), cakupan gabungan px, prioritas
+// kontradiksi, konservatisme irisan ────────────────────────────────────────
 {
-  const W: [number, number] = [0, 1];
-  // (i) Contoh analitis validator: 60 lompatan × 2 px = drift kumulatif
-  // 120 px — pvc "penuh" + pfc kosong TIDAK boleh confirmed.
-  const drift = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 1, 120]], pfc: [] });
+  const W: [number, number] = [0, 3000];
+  const mk = (pvc: any[], pfc: any[] = []): any => ({ ...el('q0.1.0', [0, 100, 400, 80]), pvc, pfc });
+  // (i) Contoh analitis validator: drift monoton 60×2px = 120px — rentang
+  // jangkar [100,220] TERTANGKAP meski selisih ujung tiap langkah ≤2px.
+  const drift = confirmAnchorEvidence(W, mk([[0, 3000, 100, 220]]));
   assert.equal(drift.status, 'insufficient');
-  assert.equal(drift.reason, 'drift');
-  assert.ok(Math.abs((drift as any).driftPx - 120) < 0.01, `drift tercatat: ${(drift as any).driftPx}`);
+  assert.equal(drift.reason, 'deviation');
+  assert.ok(Math.abs((drift as any).deviationPx - 120) < 0.01, `simpangan tercatat: ${(drift as any).deviationPx}`);
+  // (i-b) Gerak pergi–kembali 100→220→100: neto 0, simpangan 120 — rentang
+  // min–maks (bukan selisih ujung) yang menangkapnya.
+  const goReturn = confirmAnchorEvidence(W, mk([[0, 3000, 100, 220]]));
+  assert.equal(goReturn.status, 'insufficient');
+  assert.equal(goReturn.reason, 'deviation');
+  // (i-c) Dua span datar di level BERBEDA: masing-masing rentang 0, tetapi
+  // acuan bersama global = 120.
+  const twoLevels = confirmAnchorEvidence(W, mk([[0, 1500, 100, 100], [1500, 3000, 220, 220]]));
+  assert.equal(twoLevels.status, 'insufficient');
+  assert.equal(twoLevels.reason, 'deviation');
   // (ii) Cakupan di bawah ambang → insufficient (bagian tak teramati tetap
   // ketidakpastian, bukan bersih).
-  const cov = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 0.6, 0]], pfc: [] });
+  const cov = confirmAnchorEvidence(W, mk([[0, 1800, 100, 100]]));
   assert.equal(cov.status, 'insufficient');
   assert.equal(cov.reason, 'coverage');
   // (iii) Bukti bertentangan pada jendela → contradicted; tidak tertimpa clean.
-  const contra = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 0.9, 0]], pfc: [[0.2, 0.3]] });
+  const contra = confirmAnchorEvidence(W, mk([[0, 2700, 100, 100]], [[600, 900]]));
   assert.equal(contra.status, 'contradicted');
   // (iv) Tanpa bukti → insufficient (ketiadaan pfc ≠ bukti kebenaran).
-  const none = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [], pfc: [] });
+  const none = confirmAnchorEvidence(W, mk([]));
   assert.equal(none.status, 'insufficient');
   assert.equal(none.reason, 'no-evidence');
-  // (v) Kasus positif: cakupan penuh + drift kecil → confirmed.
-  const ok = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 1, 1.5]], pfc: [] });
+  // (v) Kasus positif: cakupan penuh + simpangan kecil → confirmed.
+  const ok = confirmAnchorEvidence(W, mk([[0, 3000, 100, 101.5]]));
   assert.equal(ok.status, 'confirmed');
   // (vi) Gabungan interval (bukan titik-awal-ke-akhir): dua span terpisah
-  // dengan celah besar → coverage = gabungan, bukan 0→1.
-  const twoSpans = confirmAnchorEvidence(W, { ...el('q0.1.0', [0, 100, 400, 80]), pvc: [[0, 0.3, 0], [0.7, 1, 0]], pfc: [] });
+  // dengan celah besar → coverage = gabungan (0,6), bukan 1,0.
+  const twoSpans = confirmAnchorEvidence(W, mk([[0, 900, 100, 100], [2100, 3000, 100, 100]]));
   assert.equal(twoSpans.status, 'insufficient');
   assert.ok(Math.abs((twoSpans as any).coverage - 0.6) < 0.01, `coverage gabungan: ${(twoSpans as any).coverage}`);
-  // (vii) Ambang konstanta eksplisit (klaim konfirmasi menyebut batasnya).
+  // (vii) Konservatisme irisan (tanpa pembagian proporsional): span
+  // menutup jendela penuh tetapi menjulur keluar dengan rentang besar —
+  // rentang PENUH dikenakan (pergeseran bisa terkonsentrasi di irisan).
+  const overhang = confirmAnchorEvidence([0, 1000], mk([[0, 1050, 100, 220]]));
+  assert.equal(overhang.status, 'insufficient');
+  assert.equal(overhang.reason, 'deviation');
+  // (viii) Ambang konstanta eksplisit (klaim konfirmasi menyebut batasnya).
   assert.equal(ANCHOR_CONFIRM_MIN_COVERAGE, 0.95);
-  assert.equal(ANCHOR_CONFIRM_MAX_DRIFT_PX, 8);
-  console.log('  ✓ Test 7: consumer — cumulative drift bound, coverage union, contradiction precedence, uncertainty preserved');
+  assert.equal(ANCHOR_CONFIRM_MAX_DEVIATION_PX, 8);
+  console.log('  ✓ Test 7: consumer — global anchor range (go-and-return + two-level spans), coverage union px, contradiction precedence, overhang conservatism');
+}
+
+// ── Test 8: GUARD GAP-3 — keputusan clean dari deret terkompresi WAJIB
+// konsisten dengan bukti interval mentah pada jendela yang sama ───────────
+{
+  // Kandidat: deret terkompresi tampak anchored (4 state y konstan), TETAPI
+  // bukti interval dari seri mentah memuat rentang jangkar 24px (pergi–
+  // kembali lambat yang tak terlihat di deret terkompresi).
+  const ref = trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef() })]);
+  const compressedClean = [
+    { s: 0, y: 100, v: 1 as const },
+    { s: 0.3, y: 100, v: 1 as const },
+    { s: 0.6, y: 100, v: 1 as const },
+    { s: 1, y: 100, v: 1 as const },
+  ];
+  const cand = trace([el('q0.1.0', [0, 100, 400, 80], {
+    states: compressedClean,
+    pvc: [[0, 3000, 100, 124]],
+    pfc: [],
+  })]);
+  const out = diagnoseAnchorFlow(ref, cand, { confirm: true });
+  assert.equal(out.hits.length, 0, 'bukan hit — deret tampak anchored');
+  assert.equal(out.coverage.evidenceReasons.candidateEvidenceDeviation, 1, 'clean DERET dicabut oleh rentang bukti 24px (koreksi, bukan masking)');
+  assert.equal(out.coverage.clean, 0);
+  assert.equal(out.coverage.evidenceInsufficient, 1);
+  // Kontrol: bukti konsisten (rentang 1px) → clean deret tetap.
+  const candOk = trace([el('q0.1.0', [0, 100, 400, 80], {
+    states: compressedClean,
+    pvc: [[0, 3000, 100, 101]],
+    pfc: [],
+  })]);
+  const outOk = diagnoseAnchorFlow(ref, candOk, { confirm: true });
+  assert.equal(outOk.coverage.clean, 1, 'bukti konsisten → clean dipertahankan');
+  // Kontrol: pfc pada jendela → clean deret TIDAK boleh lolos (prioritas
+  // kontradiksi universal).
+  const candContra = trace([el('q0.1.0', [0, 100, 400, 80], {
+    states: compressedClean,
+    pvc: [[0, 2900, 100, 100]],
+    pfc: [[1200, 1500]],
+  })]);
+  const outContra = diagnoseAnchorFlow(ref, candContra, { confirm: true });
+  assert.equal(outContra.coverage.evidenceReasons.candidateContradicted, 1, 'kontradiksi mentah memblokir clean deret');
+  assert.equal(outContra.coverage.clean, 0);
+  console.log('  ✓ Test 8: Gap-3 guard — raw-evidence deviation/contradiction revokes compressed-series clean (universal precedence)');
 }
 
 // ── Test 6: akuntansi empat-tingkat (STAGE73 §3.3 / kontrak A §2) — relevansi
