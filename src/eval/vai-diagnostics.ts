@@ -380,14 +380,17 @@ export function diagnoseAnchorFlow(
       const genOwnTy = candidateOwnTySpan(cand);
       const genAnchored = genSpan <= VIEWPORT_STABLE_EPS_PX;
       const wouldBeClean = genAnchored || genSpan <= SCROLLED_MIN_PX;
-      // KONTRAK §12 (prioritas kontradiksi universal): setiap keputusan clean
+      // KONTRAK §12/§13 (prioritas kontradiksi universal): setiap keputusan clean
       // dari deret terkompresi WAJIB konsisten dengan bukti interval dari seri
       // mentah pada jendela yang sama — pfc beririsan → contradicted; rentang
       // jangkar global > ambang → clean dicabut (koreksi ilmiah, dilaporkan
-      // sebagai transisi). Berlaku bila bukti ADA; trace tanpa bukti (lama)
-      // memakai keputusan deret apa adanya. Delegated (domain cabang-1) dan
-      // hit tidak disentuh.
-      if (wouldBeClean && options.confirm !== false && ((cand.pvc?.length ?? 0) + (cand.pfc?.length ?? 0)) > 0) {
+      // sebagai transisi). Pemicu termasuk PVO-SAJA (§13: dead-zone — pvc & pfc
+      // kosong tetapi pvo memuat deviasi terukur >8px tidak boleh memperoleh
+      // clean lewat aturan gerak sub-ambang). Berlaku bila ADA bukti apa pun;
+      // trace tanpa bukti (lama) memakai keputusan deret apa adanya (fallback
+      // §12 — TANPA cakupan klaim §13; kohor konfirmatori wajib produsen pvo).
+      if (wouldBeClean && options.confirm !== false
+        && ((cand.pvc?.length ?? 0) + (cand.pfc?.length ?? 0) + (cand.pvo?.length ?? 0)) > 0) {
         const conf = confirmAnchorEvidence(claimWindow, cand);
         if (conf.status === 'contradicted') {
           coverage.evidenceInsufficient += 1;

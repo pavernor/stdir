@@ -292,6 +292,41 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   console.log('  ✓ Test 9: regression q0.1.12.0 — measured dead-zone deviation (pvo) blocks confirmation despite ≥0.95 coverage');
 }
 
+// ── Test 10: GUARD PVO-SAJA (§13, putusan validator) — jalur deret terukur
+// dengan seluruh perubahan di dead-zone (pvc & pfc kosong, pvo deviation >8)
+// TIDAK boleh memperoleh clean lewat aturan gerak sub-ambang ──────────────
+{
+  const ref = trace([el('q0.1.0', [0, 100, 400, 80], { states: pinnedRef() })]);
+  // Contoh analitis validator: jangkar 100→105→110→115 pada lompatan besar —
+  // tiap delta terlalu besar untuk pvc (>2px), terlalu kecil untuk pfc;
+  // rentang pvo = 15px. Deret terkompresi: 4 state stabil → genSpan 0.
+  const deadZoneStates = [
+    { s: 0, y: 100, v: 1 as const },
+    { s: 0.33, y: 100, v: 1 as const },
+    { s: 0.66, y: 100, v: 1 as const },
+    { s: 1, y: 100, v: 1 as const },
+  ];
+  const out = diagnoseAnchorFlow(ref, trace([el('q0.1.0', [0, 100, 400, 80], {
+    states: deadZoneStates,
+    pvc: [] as Array<[number, number, number, number]>,
+    pfc: [] as Array<[number, number]>,
+    pvo: [[0, 3000, 100, 115]] as Array<[number, number, number, number]>,
+  })]), { confirm: true });
+  assert.equal(out.coverage.clean, 0, 'clean deret DICABUT oleh pvo-only deviation 15px');
+  assert.equal(out.coverage.evidenceReasons.candidateEvidenceDeviation, 1);
+  assert.equal(out.coverage.evidenceInsufficient, 1);
+  // Kontrol: pvo konsisten (rentang 3px) → clean deret tetap.
+  const ok = diagnoseAnchorFlow(ref, trace([el('q0.1.0', [0, 100, 400, 80], {
+    states: deadZoneStates,
+    pvo: [[0, 3000, 100, 103]] as Array<[number, number, number, number]>,
+  })]), { confirm: true });
+  assert.equal(ok.coverage.clean, 1, 'bukti pvo konsisten → clean dipertahankan');
+  // Kontrol: tanpa bukti apa pun (trace lama) → keputusan deret berlaku.
+  const legacy = diagnoseAnchorFlow(ref, trace([el('q0.1.0', [0, 100, 400, 80], { states: deadZoneStates })]), { confirm: true });
+  assert.equal(legacy.coverage.clean, 1, 'fallback §12: trace tanpa bukti → deret (tanpa klaim §13)');
+  console.log('  ✓ Test 10: pvo-only guard — dead-zone deviation revokes measured-path clean; consistent evidence and legacy fallback preserved');
+}
+
 // ── Test 6: akuntansi empat-tingkat (STAGE73 §3.3 / kontrak A §2) — relevansi
 // dari REFERENSI saja; kandidat tidak mengeluarkan simpul dari denominator ──
 {
