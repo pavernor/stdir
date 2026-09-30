@@ -311,11 +311,27 @@ export function candidateOwnTySpan(element: CompactElement): number {
  * dicoba KONFIRMASI BUKTI INTERVAL dulu (kontrak §11). Konfirmasi tidak
  * pernah menambah violation — jalur terukur/hit tidak tersentuh, verdict
  * invariant by construction. */
+/** Mode bukti untuk ABLASI TERKONTROL (praregistrasi STAGE73_ANALYSIS_PLAN):
+ *  - 'none'    : evaluator pra-konfirmasi-interval (BUKTI-KURANG tetap; guard off);
+ *  - 'pvc-pfc' : konfirmasi selektif-interval §12 (deviasi hanya dari pvc —
+ *                pemilihan interval dapat menyembunyikan deviasi dead-zone);
+ *  - 'pvo'     : metode lengkap §13 (deviasi dari SELURUH sampel terukur).
+ *  Default 'pvo'. Ablasi berjalan pada artefak & trace mentah yang SAMA —
+ *  tanpa perubahan generator / variasi perekaman. */
+export type EvidenceMode = 'none' | 'pvc-pfc' | 'pvo';
+
+function evidenceView(cand: CompactElement, mode: EvidenceMode): CompactElement {
+  if (mode === 'pvc-pfc') return { ...cand, pvo: undefined };
+  return cand;
+}
+
 export function diagnoseAnchorFlow(
   reference: ProbeOutput,
   candidate: ProbeOutput,
-  options: { confirm?: boolean } = {},
+  options: { confirm?: boolean; evidence?: EvidenceMode } = {},
 ): AnchorFlowResult {
+  const mode: EvidenceMode = options.evidence ?? 'pvo';
+  const confirmEnabled = options.confirm !== false && mode !== 'none';
   const maxScroll = maxScrollOf(reference);
   const candBy = new Map(candidate.elements.map((e) => [e.id, e]));
   const out: AnchorFlowDiagnostic[] = [];
@@ -389,9 +405,9 @@ export function diagnoseAnchorFlow(
       // clean lewat aturan gerak sub-ambang). Berlaku bila ADA bukti apa pun;
       // trace tanpa bukti (lama) memakai keputusan deret apa adanya (fallback
       // §12 — TANPA cakupan klaim §13; kohor konfirmatori wajib produsen pvo).
-      if (wouldBeClean && options.confirm !== false
-        && ((cand.pvc?.length ?? 0) + (cand.pfc?.length ?? 0) + (cand.pvo?.length ?? 0)) > 0) {
-        const conf = confirmAnchorEvidence(claimWindow, cand);
+      if (wouldBeClean && confirmEnabled
+        && ((cand.pvc?.length ?? 0) + (cand.pfc?.length ?? 0) + (mode === 'pvo' ? (cand.pvo?.length ?? 0) : 0)) > 0) {
+        const conf = confirmAnchorEvidence(claimWindow, evidenceView(cand, mode));
         if (conf.status === 'contradicted') {
           coverage.evidenceInsufficient += 1;
           coverage.evidenceReasons.candidateContradicted += 1;
@@ -428,8 +444,8 @@ export function diagnoseAnchorFlow(
     // Deret kandidat tak terukur → KONFIRMASI BUKTI INTERVAL (kontrak §11).
     // Urutan keputusan mengikat: kontradiksi sah tidak boleh jadi clean;
     // ketiadaan pfc ≠ bukti; bagian tanpa bukti tetap ketidakpastian.
-    if (options.confirm !== false) {
-      const conf = confirmAnchorEvidence(claimWindow, cand);
+    if (confirmEnabled) {
+      const conf = confirmAnchorEvidence(claimWindow, evidenceView(cand, mode));
       if (conf.status === 'confirmed') {
         coverage.measured += 1;
         coverage.clean += 1;
