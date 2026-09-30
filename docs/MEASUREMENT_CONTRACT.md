@@ -375,6 +375,61 @@ pasang** (7 arm fixture + 2 pasangan rusak + 4 situs) — BERBEDA dari
 **kalibrasi gate v16 = 30 pasang** (Fase E). Keduanya tercatat eksplisit di
 `runs/stage73/anchor-confirm-calibration.json` → `inventory`.
 
+## 13. Audit independen langkah-4 (2026-09-30; snapshot ac1a4cf)
+
+Rancangan (`scripts/stage73-audit.ts`, empat fase terpisah + commit antar-fase):
+freeze (snapshot + aturan label praregistrasi) → sample (stratifikasi-seed
+20260930, ditetapkan sebelum penilaian: A=44 klaster, B=32 confirmed, C=4 BK)
+→ **adjudicate buta** (browser + jalur ukur mandiri — TIDAK mengimpor
+src/probe|src/eval; label tanpa field instrumen; label dikunci via commit)
+→ reveal (gabung keluaran instrumen).
+
+**Dua amandemen protokol pra/pasca-reveal (terdokumentasi di
+adjudication.json)**: (1) keterukuran tanpa syarat irisan viewport — elemen
+yang mengalir keluar viewport tetap terukur; tanpa ini sinyal "ikut dokumen"
+justru berabstensi. (2) **SETTLE** (2×rAF + 80ms) sebelum mengukur — pinning
+JS/rAF belum bereaksi pada frame scrollTo yang sama; terbukti dari pinT
+fixture (ground-truth-by-construction, geometri [0,0]): tanpa settle,
+pengamat sendiri menghasilkan 7 "konfirmasi palsu" artefak. Kedua amandemen
+beralasan mekanis independen dari keluaran instrumen.
+
+### Hasil (80 kasus; label L1=36, L2=44, L3=0)
+
+| Kesesuaian | Jumlah | Makna |
+|---|---|---|
+| SESUAI — deteksi berhasil | **44** | klaster-44 mux/sensor: blind L2 semua → **ANCHORING-JATUH terkonfirmasi**; bukti pfc instrumen tervalidasi |
+| SESUAI — konfirmasi | **32** | confirmed-clean → blind L1 semua (termasuk pinT/pinP fixture pasca-settle) |
+| KONFIRMASI-PALSU | **0** (pra-amandemen-2: 7, semuanya artefak settle) | — |
+| BUKTI-MENYALAH | **4 baris = 2 elemen** (sampling duplikat tercatat) | q0.1.6 & q0.1.6.1.0 wits/sticky: blind L1 (rentang 1,4px), instrumen contradicted |
+
+### Analisis akar 2 elemen bukti-menyalah
+
+Bukti: `pfc=[[0,121]]` + pvc menutup [121..7125] rentang ~1px. Kontradiksi
+HANYA di kepala jendela (~2% rentang) → **transien inisialisasi**: GSAP
+menerapkan pin saat refresh-scroll pertama; sampel probe pada scroll-0
+terbaca pra-pin. Pengamat yang settle sejak scroll-0 melihat keadaan tunak.
+(Buktinya geometri terpisah [0,86] — elemen memang bergeser 86px, domain
+kanal geometri, sesuai prinsip dua-properti.) **Perbaikan pra-beku**:
+probe melakukan init-nudge (dispatch scroll + settle sebelum sampel pertama)
+→ reprobe pasangan terdampak → re-audit 2 elemen. Bukan penyetelan ambang.
+
+### Putusan klaster-44
+
+**ANCHORING-JATUH**: mayoritas klaster (44/44) tidak-sesuai secara independen
+→ instrumen didukung; **sensor arm menunjukkan regresi nyata; promosi
+ditahan** (status arm opt-in tetap; klaim batas generator dicatat).
+
+### Kriteria pembekuan (status)
+
+- ketidaksesuaian dijelaskan/ditangani: 2/2 elemen akar-terdiagnosis; fix
+  init-nudge menunggu implement + re-audit;
+- kasus tak teramati tetap tidak pasti: L3=0 pada sampel (semua teradjudikasi
+  pasca-amandemen);
+- label/cakupan/versi konsisten: snapshot ac1a4cf + lock-label commit
+  terpisah;
+- pilihan arm + batas klaim: arm sensor TIDAK dipromosikan (regresi
+  terkonfirmasi); default tetap root-only + pretx + sticky.
+
 ## Log
 
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor

@@ -200,19 +200,26 @@ async function serveCandidate(gen: string): Promise<ChildProcess> {
 }
 
 /** Skrip evaluasi MANDIRI (di-inject ke browser) — parser & pengukuran sendiri.
- * Menerima SATU argumen array (marshaling aman lintas konteks). */
-const OBSERVE_FN = `(args) => {
-  const [id, w0, w1, stepPx] = args;
+ * Menerima SATU argumen array (marshaling aman lintas konteks).
+ * AMANDEMEN 2: SETTLE setelah scroll (2× rAF + settleMs) — pinning berbasis
+ * JS/rAF (GSAP ScrollTrigger) belum bereaksi pada frame yang sama dengan
+ * scrollTo; mengukur seketika membaca keadaan pra-jangkar (terbukti dari
+ * ground-truth-by-construction fixture pinT: geometri Δ=[0,0] di semua arm). */
+const OBSERVE_FN = `async (args) => {
+  const [id, w0, w1, stepPx, settleMs] = args;
   const el = document.querySelector('[data-node="' + id + '"]');
   if (!el) return { found: false, steps: [] };
   const parseTy = (m) => { if (!m || m === 'none') return 0; const n = m.match(/matrix.*\\((.+)\\)/); if (!n) return 0; const v = n[1].split(',').map(Number); return v.length === 6 ? v[5] : (v.length === 16 ? v[13] : 0); };
+  const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const steps = [];
   const total = Math.max(1, Math.ceil((w1 - w0) / stepPx));
   for (let i = 0; i <= total; i++) {
     const y = Math.min(w1, w0 + i * stepPx);
     window.scrollTo(0, y);
-    void document.documentElement.scrollTop; // paksa layout
     window.dispatchEvent(new Event('scroll'));
+    await raf();
+    await wait(settleMs);
     const actual = window.scrollY;
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -220,14 +227,9 @@ const OBSERVE_FN = `(args) => {
     steps.push({
       requested: y, actual,
       anchorTop: Math.round((r.top - ownTy) * 10) / 10,
-      // AMANDEMEN 1 (pra-reveal, label belum dibandingkan instrumen): ukur
-      // KETERUKURAN, bukan irisan viewport — elemen yang mengalir keluar
-      // viewport tetap terukur rect-nya; hanya display:none/visibility:hidden
-      // yang tak terukur. Tanpa ini, sinyal "ikut dokumen" justru berabstensi.
       visible: r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none',
       rect: [Math.round(r.left), Math.round(r.top + actual), Math.round(r.width), Math.round(r.height)],
     });
-    void stepPx;
   }
   return { found: true, steps };
 }`;
@@ -299,8 +301,8 @@ async function phaseAdjudicate(): Promise<void> {
     snapshotCommit: readJson(path.relative(ROOT, path.join(AUDIT, 'snapshot.json'))).commit,
     blinded: true,
     amendment: {
-      id: 1,
-      note: 'AMANDEMEN pra-reveal: keterukuran menggantikan irisan-viewport sebagai syarat langkah terukur (elemen yang mengalir keluar viewport tetap terukur; label belum pernah dibandingkan dengan keluaran instrumen — kebutaan terjaga). Sampel & aturan label lain tetap dari snapshot.',
+      id: 2,
+      note: 'AMANDEMEN 2: SETTLE (2x rAF + 80ms) setelah scrollTo sebelum mengukur — pinning berbasis JS/rAF (GSAP) belum bereaksi pada frame scrollTo; tanpa settle, pengamat membaca keadaan pra-jangkar (terbukti dari pinT fixture, ground-truth-by-construction: geometri [0,0] semua arm). Rationale mekanis independen dari keluaran instrumen. Amandemen 1 (keterukuran tanpa syarat irisan viewport) tetap berlaku.',
     },
     results,
   }, null, 2));
