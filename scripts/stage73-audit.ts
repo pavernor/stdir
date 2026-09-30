@@ -199,14 +199,15 @@ async function serveCandidate(gen: string): Promise<ChildProcess> {
   throw new Error('preview server tidak siap');
 }
 
-/** Skrip evaluasi MANDIRI (di-inject ke browser) — parser & pengukuran sendiri. */
-const OBSERVE_FN = `(id, w0, w1, stepPx, settleMs) => {
+/** Skrip evaluasi MANDIRI (di-inject ke browser) — parser & pengukuran sendiri.
+ * Menerima SATU argumen array (marshaling aman lintas konteks). */
+const OBSERVE_FN = `(args) => {
+  const [id, w0, w1, stepPx] = args;
   const el = document.querySelector('[data-node="' + id + '"]');
   if (!el) return { found: false, steps: [] };
   const parseTy = (m) => { if (!m || m === 'none') return 0; const n = m.match(/matrix.*\\((.+)\\)/); if (!n) return 0; const v = n[1].split(',').map(Number); return v.length === 6 ? v[5] : (v.length === 16 ? v[13] : 0); };
   const steps = [];
   const total = Math.max(1, Math.ceil((w1 - w0) / stepPx));
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i <= total; i++) {
     const y = Math.min(w1, w0 + i * stepPx);
     window.scrollTo(0, y);
@@ -219,10 +220,14 @@ const OBSERVE_FN = `(id, w0, w1, stepPx, settleMs) => {
     steps.push({
       requested: y, actual,
       anchorTop: Math.round((r.top - ownTy) * 10) / 10,
-      visible: r.height > 0 && r.bottom > 2 && r.top < window.innerHeight - 2 && cs.visibility !== 'hidden',
+      // AMANDEMEN 1 (pra-reveal, label belum dibandingkan instrumen): ukur
+      // KETERUKURAN, bukan irisan viewport — elemen yang mengalir keluar
+      // viewport tetap terukur rect-nya; hanya display:none/visibility:hidden
+      // yang tak terukur. Tanpa ini, sinyal "ikut dokumen" justru berabstensi.
+      visible: r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none',
       rect: [Math.round(r.left), Math.round(r.top + actual), Math.round(r.width), Math.round(r.height)],
     });
-    void settleMs;
+    void stepPx;
   }
   return { found: true, steps };
 }`;
@@ -248,7 +253,7 @@ async function phaseAdjudicate(): Promise<void> {
           const claim = claimOf(refTrace, c.id);
           if (!claim) { results.push({ caseId: c.caseId, group: c.group, pair, id: c.id, label: 'L3', reason: 'claim-window-tidak-layak' }); continue; }
           const [w0, w1] = claim.window;
-          const obs: any = await page.evaluate(OBSERVE_FN as never, [c.id, w0, w1, LABEL_RULES.stepPx, LABEL_RULES.settleMs] as never);
+          const obs: any = await page.evaluate(`(${OBSERVE_FN})(${JSON.stringify([c.id, w0, w1, LABEL_RULES.stepPx, LABEL_RULES.settleMs])})`);
           if (!obs.found) { results.push({ caseId: c.caseId, group: c.group, pair, id: c.id, label: 'L4', reason: 'element-not-found', window: claim.window }); continue; }
           const visible = obs.steps.filter((s: any) => s.visible);
           const observedFraction = obs.steps.length > 0 ? visible.length / obs.steps.length : 0;
@@ -289,7 +294,16 @@ async function phaseAdjudicate(): Promise<void> {
   } finally {
     await browser.close();
   }
-  fs.writeFileSync(path.join(AUDIT, 'adjudication.json'), JSON.stringify({ generatedAt: new Date().toISOString(), snapshotCommit: readJson(path.relative(ROOT, path.join(AUDIT, 'snapshot.json'))).commit, blinded: true, results }, null, 2));
+  fs.writeFileSync(path.join(AUDIT, 'adjudication.json'), JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    snapshotCommit: readJson(path.relative(ROOT, path.join(AUDIT, 'snapshot.json'))).commit,
+    blinded: true,
+    amendment: {
+      id: 1,
+      note: 'AMANDEMEN pra-reveal: keterukuran menggantikan irisan-viewport sebagai syarat langkah terukur (elemen yang mengalir keluar viewport tetap terukur; label belum pernah dibandingkan dengan keluaran instrumen — kebutaan terjaga). Sampel & aturan label lain tetap dari snapshot.',
+    },
+    results,
+  }, null, 2));
   const tally: Record<string, number> = {};
   for (const r of results) tally[r.label] = (tally[r.label] ?? 0) + 1;
   console.log(`[audit] adjudicate: ${results.length} kasus → ${JSON.stringify(tally)} (label TERKUNCI; tanpa field instrumen) → adjudication.json`);
