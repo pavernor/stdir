@@ -453,6 +453,32 @@ ditahan** (status arm opt-in tetap; klaim batas generator dicatat).
    arm sensor); evaluator abstain jujur — dicatat sebagai batas observabilitas,
    bukan kesalahan klasifikasi.
 
+### Penutupan §13 (putusan validator audit-v2) — SELESAI 2026-09-30
+
+1. **Eksperimen kesiapan praregistrasi** (`readiness-experiment.json`): drift
+   kepala q0.1.12.0 (12,6px) & q0.1.6 (86,2px) IDENTIK dengan/tanpa kesiapan
+   pada fresh-load, 2 run — aturan R1: pergeseran = **perilaku nyata halaman**;
+   penjelasan "pra-siap" DITOLAK; init-nudge produsen tidak diperlukan.
+   (q0.1.6 dev-run-L1 1,4px terbukti artefak halaman-hangat.)
+2. **Celah dead-zone ditutup** (kontrak §13): produsen mengemit `pvo` — SEMUA
+   interval terukur dengan rentang jangkar (pergeseran 2–60px pada lompatan
+   121px kini terekam); konsumen menghitung deviasi dari SELURUH sampel
+   terukur (deviasi dicek SEBELUM coverage — pergeseran terukur tak bisa
+   dihapus toleransi); bagian tak teramati tetap ketidakpastian. Test 9 =
+   regresi q0.1.12.0 melalui produsen→konsumen.
+3. **Reprobe penuh + kalibrasi ulang 13 pasang** (produsen berubah): 756→746
+   confirmed; **10–13 konfirmasi dicabut** di wits/sticky (semua berprofil
+   sama: pvo-deviation 13px atau 86px di kepala, pvc-coverage 0,975);
+   q0.1.6 tetap contradicted; kontrol rusak & hit & fixture utuh.
+4. **Re-audit v3 tertarget** (11 kasus; label DIKOMIT pra-reveal):
+   9 blind-L2 (semua pencabutan tervalidasi independen), 2 kanari-L1
+   (konfirmasi sah), kontrol positif 2/2 SAH.
+
+Status pembekuan: seluruh kriteria validator terpenuhi — ketidaksesuaian
+dijelaskan DAN ditutup (regresi + re-audit), ketidakpastian dipertahankan,
+label/versi terkunci berurutan, arm-sensor tetap tidak dipromosikan.
+Menunggu putusan pembekuan validator → STAGE73 lock → kohor 7 situs.
+
 ## Log
 
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor

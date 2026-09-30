@@ -198,6 +198,9 @@ export interface CompactElement {
   /** Kontrak A §10/§12 — semantik temporal bukti anchoring (frame jangkar). */
   pvc?: Array<[number, number, number, number]>;
   pfc?: Array<[number, number]>;
+  /** Kontrak §13 — span observasi PENUH (semua interval terukur, dengan
+   *  rentang jangkar); menutup dead-zone predikat pvc/pfc. */
+  pvo?: Array<[number, number, number, number]>;
 }
 
 export interface HScrollInfo {

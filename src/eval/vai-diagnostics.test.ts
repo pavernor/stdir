@@ -263,6 +263,35 @@ const pinnedCand = (y0: number) => [{ s: 0, y: y0, v: 1 as const }, { s: 0.5, y:
   console.log('  ✓ Test 8: Gap-3 guard — raw-evidence deviation/contradiction revokes compressed-series clean (universal precedence)');
 }
 
+// ── Test 9: REGRESI q0.1.12.0 (audit v2, kontrak §13) — deviasi TERUKUR di
+// dead-zone (di luar pvc) tidak boleh disembunyikan toleransi coverage ────
+{
+  const W: [number, number] = [0, 7125];
+  // Bentuk bukti nyata q0.1.12.0: pvc menutup [121..7125] di level 622–623
+  // (coverage 0,975 ≥ 0,95), TETAPI pvo merekam kepala [0,121] dengan
+  // rentang 622–635 (drift 12,7px — dead-zone predikat: >2px, <60,5px).
+  const cand = {
+    ...el('q0.1.0', [0, 635, 400, 80]),
+    pvc: [[121, 1781, 622, 623], [1811, 5314, 622, 623], [5344, 7125, 622, 623]] as Array<[number, number, number, number]>,
+    pfc: [] as Array<[number, number]>,
+    pvo: [[0, 121, 622, 635], [121, 1781, 622, 623], [1811, 5314, 622, 623], [5344, 7125, 622, 623]] as Array<[number, number, number, number]>,
+  };
+  const out = confirmAnchorEvidence(W, cand);
+  assert.equal(out.status, 'insufficient', 'konfirmasi palsu q0.1.12.0 kini DITOLAK');
+  assert.equal(out.reason, 'deviation', `alasan = deviasi terukur (bukan coverage); got ${out.reason}`);
+  assert.ok(Math.abs((out as any).deviationPx - 13) < 0.51, `deviasi tercatat dari pvo: ${(out as any).deviationPx}`);
+  // Kontrol: tanpa drift kepala (pvo ≈ pvc) → confirmed tetap sah.
+  const ok = confirmAnchorEvidence(W, {
+    ...cand,
+    pvo: [[0, 1781, 622, 623], [1811, 5314, 622, 623], [5344, 7125, 622, 623]] as Array<[number, number, number, number]>,
+  });
+  assert.equal(ok.status, 'confirmed');
+  // Fallback trace-lama (tanpa pvo): perilaku §12 tetap (deviasi dari pvc).
+  const legacy = confirmAnchorEvidence(W, { ...cand, pvo: undefined });
+  assert.equal(legacy.status, 'confirmed', 'trace lama tanpa pvo → semantik §12 (deviasi dari pvc) — konsisten pra-§13');
+  console.log('  ✓ Test 9: regression q0.1.12.0 — measured dead-zone deviation (pvo) blocks confirmation despite ≥0.95 coverage');
+}
+
 // ── Test 6: akuntansi empat-tingkat (STAGE73 §3.3 / kontrak A §2) — relevansi
 // dari REFERENSI saja; kandidat tidak mengeluarkan simpul dari denominator ──
 {

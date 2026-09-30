@@ -130,25 +130,32 @@ export type AnchorConfirmation =
 const intersect = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
+/** Rentang jangkar GLOBAL terhadap acuan bersama dari span-span yang beririsan
+ *  jendela — dipakai untuk pvc (dukungan verifikasi) DAN pvo (SELURUH sampel
+ *  terukur; kontrak §13: pergeseran terukur tidak boleh disembunyikan oleh
+ *  toleransi coverage). */
+function anchorRangeOf(spans: Array<[number, number, number, number]> | undefined, w0: number, w1: number): { min: number; max: number } | null {
+  let aMin = Infinity;
+  let aMax = -Infinity;
+  for (const [a, b, mn, mx] of spans ?? []) {
+    if (intersect(a, b, w0, w1) > 0) {
+      aMin = Math.min(aMin, mn);
+      aMax = Math.max(aMax, mx);
+    }
+  }
+  return aMin === Infinity ? null : { min: aMin, max: aMax };
+}
+
 /**
- * Kontrak §11/§12 — KONSUMEN bukti interval: mengubah pvc/pfc menjadi
- * keputusan yang sah terhadap JENDELA KLAIM REFERENI dalam KOORDINAT
- * KANONIK piksel scroll aktual (urutan keputusan mengikat):
- *  1. pfc beririsan jendela → 'contradicted' — bukti bertentangan sah TIDAK
- *     boleh ditimpa clean;
- *  2. cakupan = |jendela ∩ ∪pvc| / |jendela| (gabungan interval px, BUKAN
- *     jumlah sampel / rentang titik-awal-ke-akhir) — kandidat yang menghilang
- *     tidak memperpendek denominator;
- *  3. simpangan = rentang GLOBAL posisi jangkar lintas span beririsan
- *     (maks anchorMax − min anchorMin) — ACUAN BERSAMA, TANPA pembagian
- *     proporsional (pergeseran bisa terkonsentrasi di bagian yang beririsan
- *     ⇒ setiap span beririsan dikenai rentang penuhnya: konservatif by
- *     construction);
- *  4. confirmed ⇔ tanpa kontradiksi ∧ coverage ≥ ambang ∧ simpangan ≤
- *     ambang; selain itu 'insufficient' — ketiadaan pfc ≠ bukti kebenaran,
- *     bagian tanpa bukti tetap ketidakpastian.
- * Konfirmasi TIDAK pernah menambah/menghapus violation: hit dan pelanggaran
- * geometri tetap dinilai jalurnya masing-masing.
+ * Kontrak §11/§12/§13 — KONSUMEN bukti interval (koordinat kanonik px):
+ *  1. pfc ∩ jendela → 'contradicted' (bukti bertentangan sah tak tertimpa);
+ *  2. DEVIASI = rentang GLOBAL posisi jangkar dari PVO — seluruh sampel
+ *     TERUKUR dalam jendela (termasuk yang berada di dead-zone predikat
+ *     pvc/pfc) — TIDAK boleh disembunyikan oleh toleransi coverage. Bagian
+ *     TAK teramati (di luar pvo) tetap ketidakpastian;
+ *  3. cakupan verifikasi = |jendela ∩ ∪pvc| / |jendela| (gabungan interval);
+ *  4. confirmed ⇔ tanpa kontradiksi ∧ deviasi-terukur ≤ ambang ∧ cakupan
+ *     verifikasi ≥ ambang. Confirmed ≠ jaminan atas bagian tak teramati.
  */
 export function confirmAnchorEvidence(
   window: [number, number],
@@ -163,27 +170,22 @@ export function confirmAnchorEvidence(
       return { status: 'contradicted', coverage: 0, reason: 'pfc-in-window' };
     }
   }
+  // §13: deviasi dari SELURUH sampel terukur (pvo); bila pvo tak tersedia
+  // (trace lama), fallback ke pvc (dukungan verifikasi) — dicatat di bawah.
+  const observedRange = anchorRangeOf(candidate.pvo, w0, w1) ?? anchorRangeOf(candidate.pvc, w0, w1);
+  const deviation = observedRange ? observedRange.max - observedRange.min : 0;
   const pvc = candidate.pvc ?? [];
-  if (pvc.length === 0) return { status: 'insufficient', coverage: 0, deviationPx: 0, reason: 'no-evidence' };
+  if (pvc.length === 0 && observedRange === null) {
+    return { status: 'insufficient', coverage: 0, deviationPx: 0, reason: 'no-evidence' };
+  }
   let covered = 0;
-  let anchorMin = Infinity;
-  let anchorMax = -Infinity;
-  for (const [a, b, aMin, aMax] of pvc) {
-    const overlap = intersect(a, b, w0, w1);
-    if (overlap > 0) {
-      covered += overlap;
-      anchorMin = Math.min(anchorMin, aMin);
-      anchorMax = Math.max(anchorMax, aMax);
-    }
-  }
-  if (anchorMin === Infinity) return { status: 'insufficient', coverage: 0, deviationPx: 0, reason: 'no-evidence' };
+  for (const [a, b] of pvc) covered += intersect(a, b, w0, w1);
   const coverage = covered / windowLen;
-  const deviation = anchorMax - anchorMin;
-  if (coverage < ANCHOR_CONFIRM_MIN_COVERAGE) {
-    return { status: 'insufficient', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10, reason: 'coverage' };
-  }
   if (deviation > ANCHOR_CONFIRM_MAX_DEVIATION_PX) {
     return { status: 'insufficient', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10, reason: 'deviation' };
+  }
+  if (coverage < ANCHOR_CONFIRM_MIN_COVERAGE) {
+    return { status: 'insufficient', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10, reason: 'coverage' };
   }
   return { status: 'confirmed', coverage: Math.round(coverage * 1000) / 1000, deviationPx: Math.round(deviation * 10) / 10 };
 }

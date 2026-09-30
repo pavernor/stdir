@@ -474,6 +474,16 @@ export interface AnchorEvidenceSpans {
    *  max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO×Δscroll) — konsisten ikut
    *  dokumen. Konsumsi WAJIB memeriksa ini (kontrak temporal §10). */
   pfc: Array<[number, number]>;
+  /**
+   * Kontrak §13 (audit v2 — penutupan celah dead-zone): span observasi PENUH —
+   * SEMUA interval berurutan yang terukur (kedua sampel terlihat) APA PUN
+   * besarnya pergeseran, dengan rentang posisi jangkarnya. Pergeseran 2–60px
+   * pada lompatan 121px tidak masuk pvc/pfc tetapi TEREKAM di sini. Konsumen
+   * menghitung deviasi acuan-bersama dari pvo (seluruh sampel terukur dalam
+   * jendela) — coverage pvc = dukungan verifikasi, TIDAK boleh menyembunyikan
+   * pergeseran yang sudah terukur.
+   */
+  pvo: Array<[number, number, number, number]>;
 }
 
 function mergeSpans(spans: Array<[number, number]>): Array<[number, number]> {
@@ -519,6 +529,7 @@ function mergeVerified(
 function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEvidenceSpans {
   const verified: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }> = [];
   const contradicted: Array<[number, number]> = [];
+  const observed: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }> = [];
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
   for (let index = 1; index < samples.length; index += 1) {
     const current = samples[index]?.states[id];
@@ -532,13 +543,15 @@ function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEv
     const a0 = anchorY(previous);
     const a1 = anchorY(current);
     const delta = Math.abs(a1 - a0);
+    // pvo (kontrak §13): SEMUA interval terukur — termasuk dead-zone predikat.
+    observed.push({ y0, y1, anchorMin: Math.min(a0, a1), anchorMax: Math.max(a0, a1) });
     if (delta <= PIN_ANCHOR_EPS_PX) {
       verified.push({ y0, y1, anchorMin: Math.min(a0, a1), anchorMax: Math.max(a0, a1) });
     } else if (delta >= Math.max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO * scrollDelta)) {
       contradicted.push([y0, y1]);
     }
   }
-  return { pvc: mergeVerified(verified), pfc: mergeSpans(contradicted) };
+  return { pvc: mergeVerified(verified), pfc: mergeSpans(contradicted), pvo: mergeVerified(observed) };
 }
 
 function buildKeyframeStates(
@@ -701,6 +714,7 @@ function toCompactElement(
     compact.states = built.states;
     if (built.evidence.pvc.length > 0) compact.pvc = built.evidence.pvc;
     if (built.evidence.pfc.length > 0) compact.pfc = built.evidence.pfc;
+    if (built.evidence.pvo.length > 0) compact.pvo = built.evidence.pvo;
   }
   // P1: text-align terukur untuk SETIAP simpul (nilai computed mentah;
   // normalisasi start/end → left/right dilakukan evaluator).
