@@ -419,16 +419,39 @@ probe melakukan init-nudge (dispatch scroll + settle sebelum sampel pertama)
 → instrumen didukung; **sensor arm menunjukkan regresi nyata; promosi
 ditahan** (status arm opt-in tetap; klaim batas generator dicatat).
 
-### Kriteria pembekuan (status)
+### Hasil v2 (104 kasus; label DIKOMIT sebelum reveal; kontrol positif 4/4 SAH)
 
-- ketidaksesuaian dijelaskan/ditangani: 2/2 elemen akar-terdiagnosis; fix
-  init-nudge menunggu implement + re-audit;
-- kasus tak teramati tetap tidak pasti: L3=0 pada sampel (semua teradjudikasi
-  pasca-amandemen);
-- label/cakupan/versi konsisten: snapshot ac1a4cf + lock-label commit
-  terpisah;
-- pilihan arm + batas klaim: arm sensor TIDAK dipromosikan (regresi
-  terkonfirmasi); default tetap root-only + pretx + sticky.
+| Kesesuaian | Jumlah | Makna |
+|---|---|---|
+| SESUAI — deteksi berhasil | 47 | termasuk klaster-44 (ANCHORING-JATUH terkonfirmasi ulang) |
+| SESUAI — konfirmasi | 31 | confirmed-clean → blind L1 |
+| SESUAI — ketidakpastian beralasan | 10 | L4 korespondensi (subtree terprune; instrumen juga abstain) |
+| **KONTROL-POSITIF SAH** | **4** | d-c-flow rusak TETAP terdeteksi di bawah protokol kesiapan — kesiapan tidak membutakan deteksi |
+| KONFIRMASI-PALSU | **1** | wits/sticky q0.1.12.0 — reproduksibel 3× fresh-load (rentang 12,7px; drift 635→623) |
+| BIAYA-ABSTENSI blind-L2 | **3** | keturunan dalam akar-bertukar mux/sensor, rentang 46.552px — kerusakan NYATA tak teramati instrumen (bukti absen) — biaya abstensi terdokumentasi |
+| BIAYA-ABSTENSI blind-L1 | 8 | abstensi jinak |
+
+### Akar terpadu kedua ketidaksesuaian (reproduksibel)
+
+- q0.1.12.0: pvc probe = [121..7125] rentang 622–623 (sesuai nilai akhir
+  audit); drift 12,7px terjadi SEMUANYA di **kepala [0,121]** — celah 3,4%
+  di bawah toleransi cakupan 5% → drift bersembunyi di bagian tanpa bukti.
+- q0.1.6 (dev-run): pfc = [0,121] — **kepala yang sama**.
+- Kesimpulan: segmen kepala [0,~121px] direkam probe PRA-SIAP (transien
+  inisialisasi). Solusi produsen = init-nudge probe (dispatch scroll + settle
+  sebelum sampel pertama) — didukung DUA temuan audit independen yang
+  reproduksibel. Fase kesiapan kini terdefinisi (snapshot-v2): klaim yang
+  diukur = keadaan siap; referensi/probe/pengamat harus sepadan.
+
+### Sisa pra-beku (satu klaster pekerjaan)
+
+1. init-nudge probe → reprobe pasangan terdampak (minimal wits/sticky;
+   idealmente seluruh 13 pasang) → kalibrasi-delta;
+2. re-audit q0.1.6 (diharapkan bukan-contradicted) + q0.1.12.0 (bukti kepala
+   kini terekam) dari fresh-load sepadan;
+3. 3 biaya-abstensi = kerusakan generator (konsisten putusan klaster-44,
+   arm sensor); evaluator abstain jujur — dicatat sebagai batas observabilitas,
+   bukan kesalahan klasifikasi.
 
 ## Log
 
