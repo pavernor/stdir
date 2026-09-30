@@ -279,7 +279,8 @@ async function phaseAdjudicate(): Promise<void> {
           // FRESH LOAD per kasus (goto menjamin dokumen baru — menghapus
           // efek sweep sebelumnya).
           const page = await browser.newPage({ viewport: { width: vw, height: vh } });
-          await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+          await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          await page.waitForTimeout(1200); // penyelesaian aset/JS — networkidle tak terjamin (media hidup)
           const obs: any = await page.evaluate(`(${OBSERVE_FN})(${JSON.stringify([c.id, w0, w1, PROTOCOL.stepPx, PROTOCOL.settleMs, PROTOCOL.readinessSettleMs])})`);
           await page.close();
           if (!obs.found) { results.push({ caseId: c.caseId, group: c.group, pair, id: c.id, label: 'L4', reason: 'element-not-found', window: claim.window }); continue; }
