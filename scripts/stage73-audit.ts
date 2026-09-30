@@ -1,23 +1,23 @@
 #!/usr/bin/env node
 /**
- * STAGE73 langkah 4 — AUDIT INDEPENDEN label instrumen anchoring.
+ * STAGE73 langkah 4 — AUDIT INDEPENDEN label instrumen anchoring (v2).
  *
- * Empat fase TERPISAH (disiplin kunci; dijalankan dan dikomit berurutan):
- *   freeze     — snapshot: commit, inventaris 13 pasang (sha256 artefak),
- *                ambang, protokol observasi, ATURAN LABEL PRAREGISTRASI.
- *   sample     — daftar sampel STRATIFIKASI-SEED, ditetapkan SEBELUM penilaian:
- *                A klaster-44 mux/sensor; B confirmed-clean (per situs/arm/akar);
- *                C BUKTI-KURANG lain (per alasan) + kasus dekat-batas.
- *   adjudicate — pengamatan INDEPENDEN: browser menyegarkan halaman kandidat,
- *                scroll menembus JENDELA KLAIM, ukur posisi frame-jangkar
- *                per langkah dengan skrip evaluasi MANDIRI (TIDAK mengimpor
- *                src/probe / src/eval — jalur ukur terpisah dari instrumen).
- *                Label menurut aturan praregistrasi. TIDAK ada field instrumen
- *                di keluaran (kunci label).
- *   reveal     — gabung label terkunci dengan keluaran instrumen → tabel
- *                kesesuaian + klasifikasi temuan + putusan klaster-44.
+ * v2 (putusan validator setelah dev-run):
+ *  - kelompok C = populasi BK MURNI lengkap (termasuk yang TIDAK ada di
+ *    changedElements), stratified per alasan, TANPA pengambilan ulang;
+ *  - protokol KESIAPAN praregistrasi: yang diukur = KEADAAN SIAP setelah
+ *    inisialisasi halaman selesai (init-nudge eksplisit: scroll 1px dan
+ *    kembali, 2×rAF + 250 ms) — referensi/probe mencapainya lewat sweep+
+ *    settle protokolnya; pengamat lewat nudge eksplisit. Setiap kasus dari
+ *    FRESH LOAD (goto per kasus — menghapus efek halaman "terpanaskan");
+ *  - KONTROL POSITIF RUSAK (d-c-flow: pin dipaksa static) WAJIB tetap
+ *    terdeteksi (L2) — bukti bahwa kesiapan tidak membutakan deteksi;
+ *  - coverage dihitung dari SCROLL AKTUAL yang tercapai (bukan requested);
+ *  - provenanse akurat: methodSnapshot / labelRevision+commit / revealCommit
+ *    dirantai eksplisit; LABEL DIKOMIT SEBELUM REVEAL.
  *
- * Pemakaian: npx tsx scripts/stage73-audit.ts --phase freeze|sample|adjudicate|reveal
+ * Fase: freeze | sample | adjudicate | reveal  (dijalankan & dikomit berurutan).
+ * Pemakaian: npx tsx scripts/stage73-audit.ts --phase <fase>
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,41 +25,53 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
+// HANYA untuk STRATIFIKASI sampel (kelompok/alasan) — fase adjudicate tidak
+// membaca satu pun keluaran instrumen (kebutaan dijaga pada penilaian).
+import { diagnoseAnchorFlow } from '../src/eval/vai-diagnostics.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const AUDIT = path.join(ROOT, 'runs', 'stage73', 'audit');
 const PLAYGROUND = path.join(ROOT, 'playground');
+const FIXTURES = path.join(ROOT, 'fixtures', 'vai');
 const PORT = 4321;
 
-const PAIRS = {
-  'site:mux-home:sticky': { ref: 'runs/demo-vai-hold/mux-home/trace.json', gen: 'mux-home-hold-sticky' },
-  'site:mux-home:sensor': { ref: 'runs/demo-vai-hold/mux-home/trace.json', gen: 'mux-home-hold-sensor' },
-  'site:written-in-the-stars:sticky': { ref: 'runs/demo-vai-hold/written-in-the-stars/trace.json', gen: 'written-in-the-stars-hold-sticky' },
-  'site:written-in-the-stars:sensor': { ref: 'runs/demo-vai-hold/written-in-the-stars/trace.json', gen: 'written-in-the-stars-hold-sensor' },
-  'fixture:rootonly-pretx': { ref: 'runs/vai-track/record-d/trace.json', gen: 'vai-d-rootonly-pretx' },
-  'fixture:sticky': { ref: 'runs/vai-track/record-d/trace.json', gen: 'vai-d-sticky' },
-} as const;
+interface PairCfg { ref: string; gen?: string; fixture?: string }
+const PAIRS: Record<string, PairCfg> = {
+  'site:mux-home:sticky': { ref: 'runs/demo-vai-hold/mux-home/trace.json', gen: 'mux-home-hold-sticky', cand: 'runs/vai-track/hold/eval/mux-home/candidate-hold-sticky/trace.json' } as never,
+  'site:mux-home:sensor': { ref: 'runs/demo-vai-hold/mux-home/trace.json', gen: 'mux-home-hold-sensor', cand: 'runs/vai-track/hold/eval/mux-home/candidate-hold-sensor/trace.json' } as never,
+  'site:written-in-the-stars:sticky': { ref: 'runs/demo-vai-hold/written-in-the-stars/trace.json', gen: 'written-in-the-stars-hold-sticky', cand: 'runs/vai-track/hold/eval/written-in-the-stars/candidate-hold-sticky/trace.json' } as never,
+  'site:written-in-the-stars:sensor': { ref: 'runs/demo-vai-hold/written-in-the-stars/trace.json', gen: 'written-in-the-stars-hold-sensor', cand: 'runs/vai-track/hold/eval/written-in-the-stars/candidate-hold-sensor/trace.json' } as never,
+  'fixture:rootonly-pretx': { ref: 'runs/vai-track/record-d/trace.json', gen: 'vai-d-rootonly-pretx', cand: 'runs/vai-track/d/eval/vai-d/candidate-rootonly-pretx/trace.json' } as never,
+  'fixture:sticky': { ref: 'runs/vai-track/record-d/trace.json', gen: 'vai-d-sticky', cand: 'runs/vai-track/d/eval/vai-d/candidate-sticky/trace.json' } as never,
+  // KONTROL POSITIF RUSAK: pin dipaksa static — harus tetap L2 pasca-kesiapan.
+  'broken:d-c-flow': { ref: 'runs/vai-track/record-d/trace.json', fixture: 'd-c-flow.html' } as never,
+};
 
-/** PRAREGISTRASI (fase freeze) — aturan label adjudikasi. */
-const LABEL_RULES = {
+/** PRAREGISTRASI v2 — protokol kesiapan + aturan label. */
+const PROTOCOL = {
+  readiness: 'KEADAAN SIAP setelah inisialisasi halaman selesai. Pengamat: fresh load (goto per kasus) → networkidle → init-nudge (scrollTo 1px lalu kembali 0 + dispatch scroll) → 2×rAF + 250 ms → ukur. Dasar: klaim yang diaudit = perilaku tunak jangkar sepanjang jendela; referensi (sensor sweep+settle) dan probe (settle per langkah) memakai fase siap yang sepadan.',
   stepPx: 50,
   settleMs: 80,
-  minVisibleSteps: 4,
+  readinessSettleMs: 250,
+  minMeasurableSteps: 4,
   minObservedFraction: 0.5,
   anchorStableMaxRangePx: 8,
-  rules: [
+  coverageBasis: 'SCROLL AKTUAL yang tercapai (actual), bukan requested.',
+  labelRules: [
     'L4 korespondensi-tidak-valid: elemen tidak ditemukan (data-node) di halaman kandidat.',
-    'L3 tidak-cukup-bukti: langkah terlihat < 4 ATAU fraksi teramati < 0,5 (alasan: mostly-invisible | observation-gaps).',
-    'L1 anchoring-sesuai: rentang posisi frame-jangkar (rect.top − translasi-sendiri) ≤ 8 px atas langkah terlihat dalam jendela klaim.',
-    'L2 anchoring-tidak-sesuai: rentang > 8 px (catatan pola: ikut-dokumen bila anchorTop ≈ konstanta − scroll; selain itu unstable).',
+    'L3 tidak-cukup-bukti: langkah terukur < 4 ATAU fraksi terukur < 0,5 (alasan: unmeasurable | observation-gaps).',
+    'L1 anchoring-sesuai: rentang posisi frame-jangkar (rect.top − translasi-sendiri) ≤ 8 px atas langkah terukur dalam jendela klaim.',
+    'L2 anchoring-tidak-sesuai: rentang > 8 px (pola: ikut-dokumen bila anchorTop ≈ konst − scroll; selain itu unstable).',
   ],
-  blindness: 'fase adjudicate tidak membaca confirmed/contradicted/pvc/pfc/hipotesis; hanya pasangan, identitas elemen, jendela klaim, dan pengamatan browser.',
-  geometryNote: 'geometri dinilai TERPISAH (delta rect scroll-0) dan tidak memengaruhi label anchoring.',
+  positiveControl: 'broken:d-c-flow pinT/pinP WAJIB L2 — kesiapan tidak boleh membutakan deteksi kerusakan.',
+  geometryNote: 'geometri dinilai TERPISAH (delta rect scroll-0), tidak memengaruhi label anchoring.',
+  blindness: 'fase adjudicate tidak membaca confirmed/contradicted/pvc/pfc/hipotesis; instrumen dipakai HANYA di fase sample untuk stratifikasi kelompok/alasan (sanctioned protokol).',
 };
 
 const sha256 = (p: string): string => createHash('sha256').update(fs.readFileSync(path.join(ROOT, p))).digest('hex').slice(0, 16);
 const commit = (): string => spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+const readJson = (p: string): any => JSON.parse(fs.readFileSync(p.startsWith('/') ? p : path.join(ROOT, p), 'utf8'));
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -71,7 +83,14 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Jendela klaim (px) + rect referensi untuk sebuah elemen id. */
+/** Ambil tanpa pengembalian. */
+function pickWithout<T>(rng: () => number, pool: T[], n: number): T[] {
+  const copy = [...pool];
+  const out: T[] = [];
+  while (out.length < n && copy.length > 0) out.push(copy.splice(Math.floor(rng() * copy.length), 1)[0]!);
+  return out;
+}
+
 function claimOf(refTrace: any, id: string): { window: [number, number]; refRect: number[] } | null {
   const el = (refTrace.elements ?? []).find((e: any) => e.id === id);
   if (!el) return null;
@@ -81,153 +100,158 @@ function claimOf(refTrace: any, id: string): { window: [number, number]; refRect
   return { window: [Math.min(...ys), Math.max(...ys)], refRect: el.rect };
 }
 
-function readJson(p: string): any { return JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8')); }
+/** Tier + alasan per elemen relevan (stratifikasi sampel; bukan penilaian). */
+function bkPopulation(pair: string): Array<{ id: string; reason: string }> {
+  const cfg = PAIRS[pair] as any;
+  const ref = readJson(cfg.ref);
+  const cand = readJson(cfg.cand);
+  const out: Array<{ id: string; reason: string }> = [];
+  for (const el of ref.elements) {
+    const { coverage } = diagnoseAnchorFlow({ ...ref, elements: [el] }, { ...cand, elements: cand.elements.filter((e: any) => e.id === el.id) }, { confirm: true });
+    if (coverage.evidenceInsufficient === 0) continue;
+    const r = coverage.evidenceReasons;
+    const reason = r.noCandidate > 0 ? 'no-candidate'
+      : r.candidateContradicted > 0 ? 'contradicted'
+        : r.candidateEvidenceDeviation > 0 ? 'evidence-deviation'
+          : r.candidateUnmeasured > 0 ? 'candidate-unmeasured'
+            : 'insufficient-states';
+    out.push({ id: el.id, reason });
+  }
+  return out;
+}
 
 // ── FASE FREEZE ────────────────────────────────────────────────────────────
 function phaseFreeze(): void {
-  const inventory = Object.entries(PAIRS).map(([name, cfg]) => ({
-    name, reference: cfg.ref, referenceSha: sha256(cfg.ref),
-    candidateBuild: `src/generated/${cfg.gen}`,
-  }));
   const snapshot = {
-    frozenAt: new Date().toISOString(), commit: commit(),
-    pairs: inventory,
-    fullConsumerInventory: '13 pasang (lihat runs/stage73/anchor-confirm-calibration.json → inventory); audit memakai 6 pasang yang memuat populasi ketiga kelompok',
-    thresholds: { coverage: 0.95, deviationPx: 8 },
-    labelRules: LABEL_RULES,
+    frozenAt: new Date().toISOString(), commit: commit(), version: 'v2',
+    pairs: Object.entries(PAIRS).map(([name, cfg]) => ({ name, reference: cfg.ref, referenceSha: sha256(cfg.ref) })),
+    protocol: PROTOCOL,
+    devRun: 'audit/dev-run (label amandemen-2 tidak terkunci pra-reveal — dilaporkan terpisah dengan hasil pra/pasca koreksi)',
   };
   fs.mkdirSync(AUDIT, { recursive: true });
-  fs.writeFileSync(path.join(AUDIT, 'snapshot.json'), JSON.stringify(snapshot, null, 2));
-  console.log(`[audit] freeze: commit=${snapshot.commit}, ${inventory.length} pasang, aturan label praregistrasi terkunci → snapshot.json`);
+  fs.writeFileSync(path.join(AUDIT, 'snapshot-v2.json'), JSON.stringify(snapshot, null, 2));
+  console.log(`[audit-v2] freeze: commit=${snapshot.commit}; protokol kesiapan praregistrasi terkunci → snapshot-v2.json`);
 }
 
 // ── FASE SAMPLE ────────────────────────────────────────────────────────────
 function phaseSample(): void {
+  const rng = mulberry32(20261001);
+  const cases: Array<{ caseId: string; group: 'A' | 'B' | 'C' | 'D'; pair: string; id: string; note?: string }> = [];
   const kal = readJson('runs/stage73/anchor-confirm-calibration.json');
-  const rng = mulberry32(20260930);
-  const cases: Array<{ caseId: string; group: 'A' | 'B' | 'C'; pair: string; id: string; note?: string }> = [];
 
-  const tierByPair = (pair: string, id: string): string | null => {
-    const p = kal.pairs[pair];
-    if (!p) return null;
-    const row = (p.changedElements ?? []).find((c: any) => c.id === id);
-    if (row) return row.to as string;
-    // tidak berubah → tier lama = baru; tentukan dari coverage singleton via
-    // changedElements absen: gunakan heuristic — elemen relevan yang tidak
-    // berada di changedElements dan bukan hit → tier lama.
-    return null;
-  };
-
-  // Kelompok A: klaster-44 mux/sensor (satu klaster berkelompok + baris per elemen).
+  // A: klaster-44 (mux/sensor contradicted — dari kalibrasi).
   const clusterPair = 'site:mux-home:sensor';
-  const clusterIds: string[] = (kal.pairs[clusterPair]?.changedElements ?? [])
-    .filter((c: any) => c.to === 'contradicted').map((c: any) => c.id as string);
-  clusterIds.sort();
-  for (const id of clusterIds) cases.push({ caseId: `A:${id}`, group: 'A', pair: clusterPair, id, note: 'klaster berkelompok: keturunan akar yang bertukar (dilaporkan sebagai 1 klaster)' });
+  const clusterIds = ((kal.pairs[clusterPair]?.changedElements ?? []).filter((c: any) => c.to === 'contradicted').map((c: any) => c.id) as string[]).sort();
+  for (const id of clusterIds) cases.push({ caseId: `A:${id}`, group: 'A', pair: clusterPair, id, note: 'klaster berkelompok (1 klaster, bukan 44 eksperimen)' });
 
-  // Kelompok B: confirmed-clean stratified per pasangan × akar.
+  // B: confirmed-clean stratified per pasangan × akar (tanpa pengembalian).
+  const usedGlobal = new Set<string>(cases.map((c) => `${c.pair}::${c.id}`));
   for (const [pair, cfg] of Object.entries(PAIRS)) {
-    const p = kal.pairs[pair] ?? kal.pairs[pair.replace('fixture:', 'fixture:')] ?? null;
-    const refTrace = readJson(cfg.ref);
-    const cand = readJson(pair.startsWith('site:') ? `runs/vai-track/hold/eval/${pair.split(':')[1]}/candidate-hold-${pair.split(':')[2]}/trace.json` : `runs/vai-track/d/eval/vai-d/candidate-${pair.split(':')[1]}/trace.json`);
-    const confirmedIds = (p?.changedElements ?? []).filter((c: any) => c.to === 'confirmed-clean').map((c: any) => c.id as string);
-    if (confirmedIds.length === 0) continue;
-    // Stratifikasi akar: akar = 2 segmen pertama q-path.
+    if (pair === 'broken:d-c-flow') continue;
+    const p = kal.pairs[pair];
+    const confirmed = ((p?.changedElements ?? []).filter((c: any) => c.to === 'confirmed-clean').map((c: any) => c.id) as string[])
+      .filter((id) => !usedGlobal.has(`${pair}::${id}`));
+    if (confirmed.length === 0) continue;
     const byRoot = new Map<string, string[]>();
-    for (const id of confirmedIds) {
+    for (const id of confirmed) {
       const root = id.split('.').slice(0, 3).join('.');
       byRoot.set(root, [...(byRoot.get(root) ?? []), id]);
     }
-    const roots = [...byRoot.keys()].sort();
     const take = pair.startsWith('site:') ? 6 : 4;
     const picked: string[] = [];
-    for (let i = 0; picked.length < Math.min(take, confirmedIds.length); i += 1) {
+    const roots = [...byRoot.keys()].sort();
+    for (let i = 0; picked.length < Math.min(take, confirmed.length) && i < 200; i += 1) {
       const root = roots[i % roots.length]!;
       const pool = (byRoot.get(root) ?? []).filter((x) => !picked.includes(x));
       if (pool.length === 0) continue;
-      picked.push(pool[Math.floor(rng() * pool.length)]!);
+      picked.push(...pickWithout(rng, pool, 1));
     }
-    for (const id of picked) cases.push({ caseId: `B:${pair}:${id}`, group: 'B', pair, id, note: `stratified-confirmed (akar ${id.split('.').slice(0, 3).join('.')})` });
-    void refTrace; void cand; void tierByPair;
+    for (const id of picked) { cases.push({ caseId: `B:${pair}:${id}`, group: 'B', pair, id }); usedGlobal.add(`${pair}::${id}`); }
+    void cfg;
   }
 
-  // Kelompok C: BUKTI-KURANG lainnya (bukan klaster-A) stratified per alasan.
-  const bkPools = new Map<string, string[]>();
+  // C: populasi BK MURNI (semua alasan, TERMASUK yang tidak berubah di
+  // kalibrasi), stratified per (pasangan × alasan), tanpa pengembalian.
+  const perReason = new Map<string, string[]>();
   for (const pair of ['site:mux-home:sticky', 'site:mux-home:sensor', 'site:written-in-the-stars:sticky', 'site:written-in-the-stars:sensor']) {
-    const p = kal.pairs[pair];
-    const cand = readJson(`runs/vai-track/hold/eval/${pair.split(':')[1]}/candidate-hold-${pair.split(':')[2]}/trace.json`);
-    const candIds = new Set((cand.elements ?? []).map((e: any) => e.id));
-    for (const c of p?.changedElements ?? []) {
-      if (c.to !== 'insufficient' && c.to !== 'contradicted') continue;
-      if (pair === clusterPair && c.to === 'contradicted') continue; // kelompok A
-      const reason = c.to === 'contradicted' ? 'contradicted' : ((c.evidence?.pvc?.length ?? 0) === 0 && (c.evidence?.pfc?.length ?? 0) === 0 ? 'no-evidence' : 'coverage');
-      const key = `${reason}`;
-      bkPools.set(key, [...(bkPools.get(key) ?? []), `${pair}::${c.id}`]);
-      void candIds;
+    for (const { id, reason } of bkPopulation(pair)) {
+      if (usedGlobal.has(`${pair}::${id}`)) continue;
+      perReason.set(`${pair}|${reason}`, [...(perReason.get(`${pair}|${reason}`) ?? []), id]);
     }
   }
-  // tambahkan BK yang TIDAK berubah (bukti tidak lengkap → tetap insufficient):
-  // ambil dari coverage samples alasan per pasangan via detail kalibrasi.
-  for (const [reason, pool] of bkPools) {
-    const uniq = [...new Set(pool)].sort();
-    const take = Math.min(5, uniq.length);
-    for (let i = 0; i < take; i += 1) {
-      const pick = uniq[Math.floor(rng() * uniq.length)]!;
-      const [pair, id] = pick.split('::') as [string, string];
-      cases.push({ caseId: `C:${pair}:${id}`, group: 'C', pair, id, note: `stratified-BK (${reason})` });
+  for (const [key, pool] of [...perReason.entries()].sort()) {
+    const [pair] = key.split('|') as [string];
+    for (const id of pickWithout(rng, pool, Math.min(3, pool.length))) {
+      cases.push({ caseId: `C:${pair}:${id}`, group: 'C', pair, id, note: `BK murni (${key.split('|')[1]})` });
+      usedGlobal.add(`${pair}::${id}`);
     }
   }
 
-  fs.writeFileSync(path.join(AUDIT, 'sample.json'), JSON.stringify({ generatedAt: new Date().toISOString(), seed: 20260930, clusterCount: clusterIds.length, counts: { A: clusterIds.length, B: cases.filter((c) => c.group === 'B').length, C: cases.filter((c) => c.group === 'C').length }, cases }, null, 2));
-  console.log(`[audit] sample: A=${clusterIds.length} B=${cases.filter((c) => c.group === 'B').length} C=${cases.filter((c) => c.group === 'C').length} (SEED 20260930, ditetapkan sebelum penilaian) → sample.json`);
+  // D: kontrol positif rusak.
+  for (const id of ['q0.1.0', 'q0.1.1', 'q0.1.0.0.0', 'q0.1.1.0.0']) {
+    cases.push({ caseId: `D:d-c-flow:${id}`, group: 'D', pair: 'broken:d-c-flow', id, note: 'kontrol positif: pin dipaksa static — WAJIB L2' });
+  }
+
+  fs.writeFileSync(path.join(AUDIT, 'sample-v2.json'), JSON.stringify({
+    generatedAt: new Date().toISOString(), seed: 20261001, noReplacement: true,
+    counts: { A: cases.filter((c) => c.group === 'A').length, B: cases.filter((c) => c.group === 'B').length, C: cases.filter((c) => c.group === 'C').length, D: cases.filter((c) => c.group === 'D').length },
+    uniquePairElements: new Set(cases.map((c) => `${c.pair}::${c.id}`)).size,
+    cases,
+  }, null, 2));
+  console.log(`[audit-v2] sample: A=${cases.filter((c) => c.group === 'A').length} B=${cases.filter((c) => c.group === 'B').length} C(murni)=${cases.filter((c) => c.group === 'C').length} D(kontrol)=${cases.filter((c) => c.group === 'D').length} — unik=${new Set(cases.map((c) => `${c.pair}::${c.id}`)).size}`);
 }
 
-// ── FASE ADJUDICATE (buta; jalur ukur independen) ─────────────────────────
-async function serveCandidate(gen: string): Promise<ChildProcess> {
-  fs.copyFileSync(path.join(ROOT, 'src/generated', gen, 'GeneratedPage.tsx'), path.join(PLAYGROUND, 'src', 'GeneratedPage.tsx'));
-  const kin = path.join(ROOT, 'src/generated', gen, 'kinetics.json');
+// ── FASE ADJUDICATE (buta; jalur ukur independen; fresh load + kesiapan) ──
+async function servePair(cfg: PairCfg): Promise<{ server: ChildProcess; url: string }> {
+  if (cfg.fixture) {
+    const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', FIXTURES, '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      try { if ((await fetch(`http://127.0.0.1:${PORT}/d.html`)).ok) return { server, url: `http://127.0.0.1:${PORT}/${cfg.fixture}` }; } catch { /* belum */ }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    throw new Error('fixtures server tidak siap');
+  }
+  fs.copyFileSync(path.join(ROOT, 'src/generated', cfg.gen!, 'GeneratedPage.tsx'), path.join(PLAYGROUND, 'src', 'GeneratedPage.tsx'));
+  const kin = path.join(ROOT, 'src/generated', cfg.gen!, 'kinetics.json');
   if (fs.existsSync(kin)) fs.copyFileSync(kin, path.join(PLAYGROUND, 'src', 'kinetics.json'));
   else fs.rmSync(path.join(PLAYGROUND, 'src', 'kinetics.json'), { force: true });
   const build = spawnSync('npm', ['run', 'build'], { cwd: PLAYGROUND, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (build.status !== 0) throw new Error(`build gagal untuk ${gen}: ${(build.stderr || '').slice(-800)}`);
+  if (build.status !== 0) throw new Error(`build gagal: ${(build.stderr || '').slice(-600)}`);
   const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: PLAYGROUND, stdio: 'ignore' });
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
-    try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return server; } catch { /* belum */ }
+    try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return { server, url: `http://localhost:${PORT}/` }; } catch { /* belum */ }
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error('preview server tidak siap');
 }
 
-/** Skrip evaluasi MANDIRI (di-inject ke browser) — parser & pengukuran sendiri.
- * Menerima SATU argumen array (marshaling aman lintas konteks).
- * AMANDEMEN 2: SETTLE setelah scroll (2× rAF + settleMs) — pinning berbasis
- * JS/rAF (GSAP ScrollTrigger) belum bereaksi pada frame yang sama dengan
- * scrollTo; mengukur seketika membaca keadaan pra-jangkar (terbukti dari
- * ground-truth-by-construction fixture pinT: geometri Δ=[0,0] di semua arm). */
+/** Skrip evaluasi MANDIRI: fresh-load + init-nudge + settle per langkah +
+ *  pengukuran frame-jangkar. Coverage dari SCROLL AKTUAL. */
 const OBSERVE_FN = `async (args) => {
-  const [id, w0, w1, stepPx, settleMs] = args;
+  const [id, w0, w1, stepPx, settleMs, readyMs] = args;
   const el = document.querySelector('[data-node="' + id + '"]');
   if (!el) return { found: false, steps: [] };
   const parseTy = (m) => { if (!m || m === 'none') return 0; const n = m.match(/matrix.*\\((.+)\\)/); if (!n) return 0; const v = n[1].split(',').map(Number); return v.length === 6 ? v[5] : (v.length === 16 ? v[13] : 0); };
   const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const scrollTo = (y) => { window.scrollTo(0, y); window.dispatchEvent(new Event('scroll')); };
+  // PROTOCOL KESIAPAN (praregistrasi v2): nudge inisialisasi + tunggu siap.
+  scrollTo(1); scrollTo(0); await raf(); await wait(readyMs);
   const steps = [];
   const total = Math.max(1, Math.ceil((w1 - w0) / stepPx));
   for (let i = 0; i <= total; i++) {
-    const y = Math.min(w1, w0 + i * stepPx);
-    window.scrollTo(0, y);
-    window.dispatchEvent(new Event('scroll'));
-    await raf();
-    await wait(settleMs);
+    scrollTo(Math.min(w1, w0 + i * stepPx));
+    await raf(); await wait(settleMs);
     const actual = window.scrollY;
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     const ownTy = parseTy(cs.transform);
     steps.push({
-      requested: y, actual,
+      requested: Math.min(w1, w0 + i * stepPx), actual,
       anchorTop: Math.round((r.top - ownTy) * 10) / 10,
-      visible: r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none',
+      measurable: r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none',
       rect: [Math.round(r.left), Math.round(r.top + actual), Math.round(r.width), Math.round(r.height)],
     });
   }
@@ -235,59 +259,64 @@ const OBSERVE_FN = `async (args) => {
 }`;
 
 async function phaseAdjudicate(): Promise<void> {
-  const sample = readJson(path.relative(ROOT, path.join(AUDIT, 'sample.json')));
-  const byPair = new Map<string, typeof sample.cases>();
+  const sample = readJson(path.join(AUDIT, 'sample-v2.json'));
+  const byPair = new Map<string, any[]>();
   for (const c of sample.cases) byPair.set(c.pair, [...(byPair.get(c.pair) ?? []), c]);
   const browser = await chromium.launch({ headless: true });
   const results: any[] = [];
   try {
     for (const [pair, cases_] of byPair) {
-      const cfg = (PAIRS as any)[pair];
-      if (!cfg) { console.warn(`[audit] pasang tak dikenal: ${pair}`); continue; }
+      const cfg = PAIRS[pair];
       const refTrace = readJson(cfg.ref);
       const [vw, vh] = refTrace.metadata?.viewport ?? [1440, 900];
-      console.log(`[audit] adjudicate ${pair} (${cases_.length} kasus; membangun ${cfg.gen}) ...`);
-      const server = await serveCandidate(cfg.gen);
+      console.log(`[audit-v2] ${pair} (${cases_.length} kasus)...`);
+      const { server, url } = await servePair(cfg);
       try {
-        const page = await browser.newPage({ viewport: { width: vw, height: vh } });
-        await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle', timeout: 60000 });
         for (const c of cases_) {
           const claim = claimOf(refTrace, c.id);
           if (!claim) { results.push({ caseId: c.caseId, group: c.group, pair, id: c.id, label: 'L3', reason: 'claim-window-tidak-layak' }); continue; }
           const [w0, w1] = claim.window;
-          const obs: any = await page.evaluate(`(${OBSERVE_FN})(${JSON.stringify([c.id, w0, w1, LABEL_RULES.stepPx, LABEL_RULES.settleMs])})`);
+          // FRESH LOAD per kasus (goto menjamin dokumen baru — menghapus
+          // efek sweep sebelumnya).
+          const page = await browser.newPage({ viewport: { width: vw, height: vh } });
+          await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+          const obs: any = await page.evaluate(`(${OBSERVE_FN})(${JSON.stringify([c.id, w0, w1, PROTOCOL.stepPx, PROTOCOL.settleMs, PROTOCOL.readinessSettleMs])})`);
+          await page.close();
           if (!obs.found) { results.push({ caseId: c.caseId, group: c.group, pair, id: c.id, label: 'L4', reason: 'element-not-found', window: claim.window }); continue; }
-          const visible = obs.steps.filter((s: any) => s.visible);
-          const observedFraction = obs.steps.length > 0 ? visible.length / obs.steps.length : 0;
+          const measurable = obs.steps.filter((s: any) => s.measurable);
+          // Coverage dari scroll AKTUAL yang tercapai.
+          const actuals = obs.steps.map((s: any) => s.actual).filter((y: any) => typeof y === 'number');
+          const achieved = actuals.length ? Math.min(w1, Math.max(...actuals)) - Math.max(w0, Math.min(...actuals.filter((y: any) => y >= w0))) : 0;
+          const achievedFraction = Math.max(0, Math.min(1, achieved / (w1 - w0)));
+          const observedFraction = obs.steps.length > 0 ? measurable.length / obs.steps.length : 0;
           let label: string; let reason = ''; let pattern = '';
-          if (visible.length < LABEL_RULES.minVisibleSteps || observedFraction < LABEL_RULES.minObservedFraction) {
+          if (measurable.length < PROTOCOL.minMeasurableSteps || observedFraction < PROTOCOL.minObservedFraction) {
             label = 'L3';
-            reason = visible.length === 0 ? 'mostly-invisible' : (observedFraction < LABEL_RULES.minObservedFraction ? 'observation-gaps' : 'too-few-visible-steps');
+            reason = measurable.length === 0 ? 'unmeasurable' : 'observation-gaps';
           } else {
-            const tops = visible.map((s: any) => s.anchorTop);
+            const tops = measurable.map((s: any) => s.anchorTop);
             const range = Math.max(...tops) - Math.min(...tops);
-            if (range <= LABEL_RULES.anchorStableMaxRangePx) { label = 'L1'; }
+            if (range <= PROTOCOL.anchorStableMaxRangePx) label = 'L1';
             else {
               label = 'L2';
-              const first = visible[0]; const last = visible[visible.length - 1];
+              const first = measurable[0]; const last = measurable[measurable.length - 1];
               const dScroll = (last.actual ?? 0) - (first.actual ?? 0);
               const dAnchor = (last.anchorTop ?? 0) - (first.anchorTop ?? 0);
               pattern = Math.abs(dAnchor + dScroll) <= Math.max(8, 0.15 * Math.abs(dScroll)) ? 'ikut-dokumen' : 'unstable';
             }
           }
-          // Geometri TERPISAH (bukan bagian label): delta rect scroll-0.
-          const s0 = obs.steps.find((s: any) => (s.requested ?? 0) <= w0 + 1) ?? obs.steps[0];
-          const geomDelta = s0 ? [s0.rect[0] - Math.round(claim.refRect[0]), s0.rect[1] - Math.round(claim.refRect[1] + (s0.actual ?? 0) - (s0.actual ?? 0))] : null;
+          const s0 = obs.steps[0];
+          const geomDelta = s0 ? [s0.rect[0] - Math.round(claim.refRect[0]), s0.rect[1] - Math.round(claim.refRect[1])] : null;
           results.push({
-            caseId: c.caseId, group: c.group, pair, id: c.id,
-            window: claim.window, steps: obs.steps.length, visibleSteps: visible.length, observedFraction: Math.round(observedFraction * 100) / 100,
+            caseId: c.caseId, group: c.group, pair, id: c.id, window: claim.window,
+            steps: obs.steps.length, measurableSteps: measurable.length,
+            observedFraction: Math.round(observedFraction * 100) / 100,
+            achievedScrollFraction: Math.round(achievedFraction * 100) / 100,
             label, reason, pattern,
-            anchorRange: visible.length ? Math.round((Math.max(...visible.map((s: any) => s.anchorTop)) - Math.min(...visible.map((s: any) => s.anchorTop))) * 10) / 10 : null,
+            anchorRange: measurable.length ? Math.round((Math.max(...measurable.map((s: any) => s.anchorTop)) - Math.min(...measurable.map((s: any) => s.anchorTop))) * 10) / 10 : null,
             geometrySeparate: geomDelta,
-            evidenceWindowPx: [w0, w1],
           });
         }
-        await page.close();
       } finally {
         server.kill('SIGTERM');
         await new Promise((r) => setTimeout(r, 400));
@@ -296,61 +325,68 @@ async function phaseAdjudicate(): Promise<void> {
   } finally {
     await browser.close();
   }
-  fs.writeFileSync(path.join(AUDIT, 'adjudication.json'), JSON.stringify({
+  fs.writeFileSync(path.join(AUDIT, 'adjudication-v2.json'), JSON.stringify({
     generatedAt: new Date().toISOString(),
-    snapshotCommit: readJson(path.relative(ROOT, path.join(AUDIT, 'snapshot.json'))).commit,
-    blinded: true,
-    amendment: {
-      id: 2,
-      note: 'AMANDEMEN 2: SETTLE (2x rAF + 80ms) setelah scrollTo sebelum mengukur — pinning berbasis JS/rAF (GSAP) belum bereaksi pada frame scrollTo; tanpa settle, pengamat membaca keadaan pra-jangkar (terbukti dari pinT fixture, ground-truth-by-construction: geometri [0,0] semua arm). Rationale mekanis independen dari keluaran instrumen. Amandemen 1 (keterukuran tanpa syarat irisan viewport) tetap berlaku.',
-    },
+    methodSnapshot: 'snapshot-v2.json', methodSnapshotCommit: readJson(path.join(AUDIT, 'snapshot-v2.json')).commit,
+    blinded: true, protocol: 'v2 readiness + fresh-load-per-case + actual-scroll coverage',
     results,
   }, null, 2));
   const tally: Record<string, number> = {};
   for (const r of results) tally[r.label] = (tally[r.label] ?? 0) + 1;
-  console.log(`[audit] adjudicate: ${results.length} kasus → ${JSON.stringify(tally)} (label TERKUNCI; tanpa field instrumen) → adjudication.json`);
+  console.log(`[audit-v2] adjudicate: ${results.length} kasus → ${JSON.stringify(tally)} — KUNCI LABEL via commit sebelum reveal.`);
 }
 
 // ── FASE REVEAL ────────────────────────────────────────────────────────────
 async function phaseReveal(): Promise<void> {
-  const adj = readJson(path.relative(ROOT, path.join(AUDIT, 'adjudication.json')));
+  const adj = readJson(path.join(AUDIT, 'adjudication-v2.json'));
   const kal = readJson('runs/stage73/anchor-confirm-calibration.json');
   const rows: any[] = [];
   for (const r of adj.results) {
     const p = kal.pairs[r.pair];
     const changed = (p?.changedElements ?? []).find((c: any) => c.id === r.id);
-    const instrument = changed ? changed.to : 'unchanged';
+    let instrument: string;
+    if (changed) instrument = changed.to as string;
+    else if (r.pair === 'broken:d-c-flow') instrument = 'hit (jalur terukur)';
+    else instrument = 'unchanged (tier kalibrasi)';
     let fit: string;
-    if (instrument === 'confirmed-clean') fit = r.label === 'L1' ? 'SESUAI' : 'KONFIRMASI-PALSU';
-    else if (instrument === 'contradicted') fit = r.label === 'L2' ? 'SESUAI (deteksi berhasil)' : (r.label === 'L1' ? 'BUKTI-MENYALAH (instrumen salah)' : 'ABSTENSI-KONTRADIKSI');
+    if (r.group === 'D') fit = r.label === 'L2' ? 'KONTROL-POSITIF SAH (rusak tetap terdeteksi)' : 'KONTROL-GAGAL (kesiapan membutakan deteksi)';
+    else if (instrument === 'confirmed-clean') fit = r.label === 'L1' ? 'SESUAI' : 'KONFIRMASI-PALSU';
+    else if (instrument === 'contradicted') fit = r.label === 'L2' ? 'SESUAI (deteksi berhasil)' : (r.label === 'L1' ? 'BUKTI-MENYALAH' : 'ABSTENSI-KONTRADIKSI');
     else fit = r.label === 'L1' || r.label === 'L2' ? `BIAYA-ABSTENSI (blind: ${r.label})` : 'SESUAI (ketidakpastian beralasan)';
     rows.push({
       caseId: r.caseId, pair: r.pair, id: r.id, group: r.group,
       blindLabel: `${r.label}${r.pattern ? `/${r.pattern}` : ''}${r.reason ? ` (${r.reason})` : ''}`,
-      anchorRange: r.anchorRange, observedFraction: r.observedFraction, geometrySeparate: r.geometrySeparate,
-      instrument, fit,
+      anchorRange: r.anchorRange, observedFraction: r.observedFraction, achievedScrollFraction: r.achievedScrollFraction,
+      geometrySeparate: r.geometrySeparate, instrument, fit,
     });
   }
   const fitTally: Record<string, number> = {};
   for (const row of rows) fitTally[row.fit] = (fitTally[row.fit] ?? 0) + 1;
-  // Putusan klaster-44 (kelompok A sebagai SATU klaster).
+  const unique = new Set(rows.map((x) => `${x.pair}::${x.id}`));
   const clusterRows = rows.filter((x) => x.group === 'A');
   const clusterL2 = clusterRows.filter((x) => x.blindLabel.startsWith('L2')).length;
-  const clusterL4 = clusterRows.filter((x) => x.blindLabel.startsWith('L4')).length;
   const clusterRuling = clusterL2 > clusterRows.length / 2
     ? 'ANCHORING-JATUH (mayoritas klaster tidak-sesuai → instrumen didukung; sensor arm = regresi; promosi ditahan)'
-    : clusterL4 > clusterRows.length / 2
-      ? 'KORESPONDENSI-SALAH (mayoritas L4 → perbaiki jalur pencocokan, ulangi evaluasi terdampak)'
-      : 'BUKTI-TAK-CUKUP (pertahankan status tidak pasti; jangan paksakan keputusan)';
-  fs.writeFileSync(path.join(AUDIT, 'reveal.json'), JSON.stringify({
+    : rows.filter((x) => x.group === 'A' && x.blindLabel.startsWith('L4')).length > clusterRows.length / 2
+      ? 'KORESPONDENSI-SALAH'
+      : 'BUKTI-TAK-CUKUP';
+  fs.writeFileSync(path.join(AUDIT, 'reveal-v2.json'), JSON.stringify({
     generatedAt: new Date().toISOString(),
-    labelLockCommit: adj.snapshotCommit, revealCommit: commit(),
-    fitTally, clusterRuling, cluster: { total: clusterRows.length, L1: clusterRows.filter((x) => x.blindLabel.startsWith('L1')).length, L2: clusterL2, L3: clusterRows.filter((x) => x.blindLabel.startsWith('L3')).length, L4: clusterL4 },
+    provenance: {
+      methodSnapshot: { file: 'snapshot-v2.json', commit: adj.methodSnapshotCommit },
+      labelRevision: { file: 'adjudication-v2.json', note: 'DIKOMIT SEBELUM reveal (lihat riwayat git: commit label-v2 mendahului commit reveal-v2)' },
+      revealCommit: commit(),
+    },
+    reconciliation: {
+      rows: rows.length, uniquePairElements: unique.size,
+      note: 'bukan N eksperimen independen; sampling terstratifikasi; klaster A mendominasi — rasio agregat BUKAN estimasi akurasi populasi',
+    },
+    fitTally, clusterRuling,
+    cluster: { total: clusterRows.length, L1: clusterRows.filter((x) => x.blindLabel.startsWith('L1')).length, L2: clusterL2, L3: clusterRows.filter((x) => x.blindLabel.startsWith('L3')).length, L4: rows.filter((x) => x.group === 'A' && x.blindLabel.startsWith('L4')).length },
     rows,
   }, null, 2));
-  console.log(`[audit] reveal: ${JSON.stringify(fitTally)}`);
-  console.log(`[audit] klaster-44: ${clusterRuling}`);
-  console.log('[audit] → reveal.json');
+  console.log(`[audit-v2] reveal: ${JSON.stringify(fitTally)}`);
+  console.log(`[audit-v2] klaster-44: ${clusterRuling}`);
 }
 
 async function main(): Promise<void> {
