@@ -29,7 +29,7 @@ const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, 'runs/stage73/protocol-l
 const SITES: Record<string, { url: string; slug: string; label: string }> = {
   S1: { url: 'https://locomotive.ca/en', slug: 'locomotive', label: 'locomotive.ca (agensi GSAP)' },
   S2: { url: 'https://cuberto.com', slug: 'cuberto', label: 'cuberto.com (agensi GSAP+video+WebGL)' },
-  S3: { url: 'https://pudding.cool/2026/07/essential-words', slug: 'pudding-essential-words', label: 'pudding.cool editorial (sticky scrollytelling)' },
+  S3: { url: 'https://pudding.cool/2026/07/essential-words', slug: 'pudding-ew', label: 'pudding.cool editorial (sticky scrollytelling)' },
   S4: { url: 'https://lume.land', slug: 'lume-land', label: 'lume.land (shadow DOM web-components)' },
   S5: { url: 'https://howvideo.works', slug: 'howvideo', label: 'howvideo.works (halaman 40k + video mux HLS)' },
   S6: { url: 'https://overreacted.io', slug: 'overreacted', label: 'overreacted.io (kontrol bersih #1)' },
@@ -39,10 +39,10 @@ const SITES: Record<string, { url: string; slug: string; label: string }> = {
 const VENV_PYTHON = path.join(ROOT, 'stdir-v3/.venv/bin/python');
 const CFT_CONFIG = path.join(ROOT, 'stdir-v3/config/cft.yaml');
 
-function sh(cmd: string, args: string[], env: Record<string, string> = {}): { ok: boolean; stdout: string; stderr: string } {
+function sh(cmd: string, args: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): { ok: boolean; stdout: string; stderr: string } {
   const r = spawnSync(cmd, args, {
-    cwd: ROOT, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
-    env: { ...process.env, ...env },
+    cwd: opts.cwd ?? ROOT, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
+    env: { ...process.env, ...opts.env },
   });
   return { ok: r.status === 0, stdout: r.stdout || '', stderr: r.stderr || '' };
 }
@@ -156,6 +156,122 @@ function computeDeltaRep(a: any, b: any): number {
   return 0.40 * (1 - identity) + 0.30 * rect + 0.30 * kin;
 }
 
+// ── FASE CANDIDATE ─────────────────────────────────────────────────────────
+/** Bangun kandidat dari referensi layak + probe 3× fresh-load. */
+async function candidate(siteId: string): Promise<void> {
+  const site = SITES[siteId];
+  if (!site) throw new Error(`situs tak dikenal: ${siteId}`);
+  const refDir = path.join(OUT, site.slug);
+  const decisionPath = path.join(refDir, 'replication-decision.json');
+  if (!fs.existsSync(decisionPath)) {
+    log(siteId, 'CANDIDATE DILEWATI — replikasi belum selesai');
+    return;
+  }
+  const decision = JSON.parse(fs.readFileSync(decisionPath, 'utf8'));
+  if (!decision.eligible) {
+    log(siteId, 'CANDIDATE DILEWATI — referensi TIDAK LAYAK');
+    return;
+  }
+  const refTrace = path.join(refDir, 'ref-attempt-1', 'trace.json');
+  const specDir = path.join(OUT, site.slug, 'candidate');
+
+  // 1. Bangun spesifikasi ST-DIR dari trace referensi.
+  log(siteId, 'CANDIDATE: buildSTDIR dari referensi…');
+  const { buildSTDIR } = await import('../src/dsl/build-stdir.js');
+  const reference = JSON.parse(fs.readFileSync(refTrace, 'utf8'));
+  const { spec } = buildSTDIR(structuredClone(reference), { slugDir: path.dirname(refTrace) });
+  fs.mkdirSync(specDir, { recursive: true });
+  const specPath = path.join(specDir, 'stdir.json');
+  fs.writeFileSync(specPath, JSON.stringify(spec));
+  log(siteId, `CANDIDATE: spec ${spec.root?.children?.length ?? 0} section; kinetics ${spec.kinetics?.length ?? 0} timeline`);
+
+  // 2. Kompilasi → GeneratedPage.tsx.
+  const genDir = path.join('src', 'generated', `stage73-${site.slug}`);
+  fs.mkdirSync(path.join(ROOT, genDir), { recursive: true });
+  const compile = sh('npx', ['tsx', 'src/compiler/run.ts', '--spec', path.relative(ROOT, specPath), '--out', genDir]);
+  if (!compile.ok) {
+    log(siteId, `CANDIDATE KOMPILASI GAGAL: ${compile.stderr.slice(-300)}`);
+    return;
+  }
+  log(siteId, `CANDIDATE: dikompilasi → ${genDir}`);
+
+  // 3. Serve + probe 3× fresh-load.
+  const playground = path.join(ROOT, 'playground');
+  fs.copyFileSync(path.join(ROOT, genDir, 'GeneratedPage.tsx'), path.join(playground, 'src', 'GeneratedPage.tsx'));
+  const kinFile = path.join(ROOT, genDir, 'kinetics.json');
+  if (fs.existsSync(kinFile)) fs.copyFileSync(kinFile, path.join(playground, 'src', 'kinetics.json'));
+  else fs.rmSync(path.join(playground, 'src', 'kinetics.json'), { force: true });
+  const build = sh('npm', ['run', 'build'], { cwd: playground });
+  if (!build.ok) {
+    log(siteId, `CANDIDATE BUILD GAGAL: ${build.stderr.slice(-300)}`);
+    return;
+  }
+  const { spawn } = await import('node:child_process');
+  const server = spawn('npx', ['vite', 'preview', '--port', '4325', '--strictPort'], { cwd: playground, stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 3000));
+
+  try {
+    const { chromium } = await import('playwright');
+    const { createConfig, runProbe, closeAllBrowsers } = await import('../src/probe/extractor.js');
+    const { candidateProbeSettings } = await import('../src/eval/protocol.js');
+    const { referenceEnvironment } = await import('../src/eval/protocol.js');
+    const browser = await chromium.launch({ headless: true });
+    const probeSettings = candidateProbeSettings(referenceEnvironment(reference));
+    const viewport = probeSettings.viewport ?? { width: 1911, height: 988 };
+
+    for (let probe = 1; probe <= 3; probe += 1) {
+      const probeDir = path.join(specDir, `probe-${probe}`);
+      fs.mkdirSync(probeDir, { recursive: true });
+      const startedAt = new Date();
+      // Jadwal: t0 / +60s / +120s (dari probe pertama).
+      if (probe > 1) {
+        const waitMs = probe === 2 ? 60000 : 60000;
+        log(siteId, `PROBE ${probe}/3: menunggu ${waitMs / 1000}s (jadwal t0/+60s/+120s)…`);
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+      // FRESH LOAD: halaman baru (bukan tab bekas).
+      const page = await browser.newPage({ viewport, deviceScaleFactor: probeSettings.deviceScaleFactor ?? 1 });
+      await page.goto('http://localhost:4325/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForTimeout(1200);
+      await page.close();
+
+      const probeResult = await runProbe(createConfig({
+        url: 'http://localhost:4325/',
+        outDir: probeDir,
+        viewport,
+        denseScan: true,
+        maxElements: Math.max(200, reference.elements.length + 60),
+        ...probeSettings,
+        // EKSPLISIT dari lock — TIDAK boleh tertimpa spread di atas
+        denseStepPx: 250,
+        denseSettleMs: 80,
+      }));
+      const endedAt = new Date();
+      // Simpan waktu mulai/akhir aktual + lingkungan.
+      const probeMeta = {
+        probe, startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString(),
+        url: 'http://localhost:4325/',
+        denseStepPx: 250, denseSettleMs: 80,
+        viewport: probeResult.metadata?.viewport,
+        maxScroll: probeResult.metadata?.maxScroll,
+        scrollComplete: probeResult.metadata?.scrollComplete,
+        scrollCoverage: probeResult.metadata?.scrollCoverage,
+        elementCount: probeResult.elements?.length,
+        hasPvo: probeResult.elements?.some((e: any) => e.pvo?.length > 0) ?? false,
+        pvoCount: probeResult.elements?.filter((e: any) => e.pvo?.length > 0).length ?? 0,
+      };
+      fs.writeFileSync(path.join(probeDir, 'probe-meta.json'), JSON.stringify(probeMeta, null, 2));
+      log(siteId, `PROBE ${probe}/3: viewport=${probeMeta.viewport}, elements=${probeMeta.elementCount}, pvo=${probeMeta.hasPvo} (${probeMeta.pvoCount} el), coverage=${probeMeta.scrollCoverage}`);
+    }
+    await closeAllBrowsers();
+    await browser.close();
+  } finally {
+    server.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  log(siteId, 'CANDIDATE SELESAI — 3 probe fresh-load tersimpan');
+}
+
 // ── MAIN ───────────────────────────────────────────────────────────────────
 async function main(): Promise<void> {
   fs.mkdirSync(OUT, { recursive: true });
@@ -165,7 +281,7 @@ async function main(): Promise<void> {
   const sites = siteArg === 'all' ? Object.keys(SITES) : [siteArg];
   for (const siteId of sites) {
     if (phaseArg === 'replicate' || phaseArg === 'all') await replicate(siteId);
-    // candidate + sensitivity akan ditambahkan setelah replikasi S1 terverifikasi
+    if (phaseArg === 'candidate' || phaseArg === 'all') await candidate(siteId);
   }
 }
 
