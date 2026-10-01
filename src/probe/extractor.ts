@@ -111,7 +111,7 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     denseStepPx: partial.denseStepPx ?? 675,
     denseSettleMs: partial.denseSettleMs ?? 50,
     minDenseSamples: partial.minDenseSamples ?? 8,
-    maxDenseSamples: partial.maxDenseSamples ?? 60,
+    maxDenseSamples: partial.maxDenseSamples ?? 200, // STAGE74: dinaikkan dari 60 (S3 degenerasi); 200 ≈ halaman 50k px @ 250px
     maxKeyframes: partial.maxKeyframes ?? 3,
     captureScreenshots: partial.captureScreenshots ?? true,
     headless: partial.headless ?? true,

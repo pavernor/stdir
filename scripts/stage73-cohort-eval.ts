@@ -93,12 +93,17 @@ function main(): void {
     const { diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX } = require('../src/eval/vai-diagnostics.js');
     const refEnv = referenceEnvironment(reference);
     const candEnv = referenceEnvironment(candidate);
-    const contextValid = refEnv.layoutWidth === candEnv.layoutWidth
-      && refEnv.viewport[0] === candEnv.viewport[0]
-      && refEnv.viewport[1] === candEnv.viewport[1];
+    // STAGE74: toleransi ±0.5px (bukan ===) + verdict terpengaruh
+    const layoutDiff = Math.abs((refEnv.layoutWidth ?? 0) - (candEnv.layoutWidth ?? 0));
+    const contextValid = layoutDiff <= 0.5
+      && Math.abs(refEnv.viewport[0] - candEnv.viewport[0]) <= 0.5
+      && Math.abs(refEnv.viewport[1] - candEnv.viewport[1]) <= 0.5;
+    // STAGE74: alignmentTargets dari violations aktual (bukan kosong)
+    const { hits: _anchorHits } = diagnoseAnchorFlow(reference, candidate, { confirm: true, evidence: 'pvo' });
+    const alignmentTargets = (_anchorHits ?? []).map((h: any) => h.target);
     const geometry = diagnoseGeometry(reference, candidate, {
       tolerancePx: GEOMETRY_DISPLACEMENT_TOL_PX,
-      alignmentTargets: [],
+      alignmentTargets,
     });
     const geometryHigh = geometry.roots.filter((r: any) => r.displaced >= 3);
 

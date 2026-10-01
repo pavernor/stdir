@@ -33,7 +33,7 @@ function pick<T>(rng: () => number, arr: T[], n: number): T[] {
 
 function main(): void {
   const rng = mulberry32(20261001); // seed tetap
-  const cases: Array<{ caseId: string; group: 'confirmed' | 'bk'; pair: string; id: string; note: string }> = [];
+  const cases: Array<{ caseId: string; pair: string; id: string; note: string }> = [];
   const SITES = ['locomotive', 'cuberto', 'pudding-ew', 'lume-land', 'howvideo', 'overreacted', 'brittanychiang'];
 
   for (const slug of SITES) {
@@ -70,6 +70,7 @@ function main(): void {
     };
 
     // Sample confirmed: min 4 per situs (stratified per akar, tanpa pengembalian).
+    // STAGE74: TANPA kolom group/instrument — kebutaan penuh (validator).
     const confRoots = byRoot(confirmed);
     const picked: string[] = [];
     const roots = [...confRoots.keys()].sort();
@@ -79,11 +80,11 @@ function main(): void {
       if (pool.length === 0) continue;
       picked.push(...pick(rng, pool, 1));
     }
-    for (const id of picked) cases.push({ caseId: `B:${slug}:${id}`, group: 'confirmed', pair, id, note: `confirmed (akar ${id.split('.').slice(0, 3).join('.')})` });
+    for (const id of picked) cases.push({ caseId: `case:${slug}:${id}`, pair, id, note: `stratified (akar ${id.split('.').slice(0, 3).join('.')})` });
 
-    // Sample BK: semua (biasanya sedikit) atau min 3.
+    // Sample BK: semua (biasanya sedikit) atau min 3 — TANPA label group.
     const bkPicked = pick(rng, bk, Math.min(3, bk.length));
-    for (const id of bkPicked) cases.push({ caseId: `C:${slug}:${id}`, group: 'bk', pair, id, note: 'BK murni' });
+    for (const id of bkPicked) cases.push({ caseId: `case:${slug}:${id}`, pair, id, note: 'sampled' });
 
     console.log(`${slug}: confirmed=${confirmed.length} (sampled ${picked.length}), bk=${bk.length} (sampled ${bkPicked.length})`);
   }
@@ -92,16 +93,15 @@ function main(): void {
     generatedAt: new Date().toISOString(),
     seed: 20261001,
     noReplacement: true,
+    blinded: 'TANPA kolom group/instrument (STAGE74 — kebutaan penuh)',
     counts: {
-      confirmed: cases.filter((c) => c.group === 'confirmed').length,
-      bk: cases.filter((c) => c.group === 'bk').length,
       total: cases.length,
     },
     uniquePairElements: new Set(cases.map((c) => `${c.pair}::${c.id}`)).size,
     cases,
   };
   fs.writeFileSync(path.join(COHORT, 'audit-sample.json'), JSON.stringify(out, null, 2));
-  console.log(`\nTotal: ${out.counts.total} kasus (${out.counts.confirmed} confirmed + ${out.counts.bk} BK)`);
+  console.log(`\nTotal: ${out.counts.total} kasus (kebutaan penuh — tanpa group/instrument)`);
   console.log(`→ ${path.join(path.relative(ROOT, COHORT), 'audit-sample.json')}`);
 }
 

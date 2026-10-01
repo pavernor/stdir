@@ -1,14 +1,16 @@
 /**
- * STAGE74 — Faktorial 2×2 generator × evaluator pada trace kohor S1–S7.
- * Praregistrasi: ANALYSIS_PLAN §2 (ablasi) diperluas dengan dimensi generator.
+ * STAGE74 — ABLASI EVALUATOR pada trace kohor S1–S7 (KOREKSI LABEL validator).
+ *
+ * CATATAN LABEL: kedua "generator" memakai trace kandidat yang SAMA (dibangun
+ * dengan generator default). Ini ABLASI EVALUATOR saja — BUKAN faktorial
+ * 2×2 gen×eval sungguhan. Untuk faktorial sesungguhnya, arm sensor perlu
+ * dibangun + dikompilasi + di-probe secara terpisah (belum dilakukan).
  *
  * |              | evaluator pvc-pfc | evaluator pvo |
  * |--------------|-------------------|---------------|
  * | gen default  |       cell A      |     cell B    |
- * | gen sensor   |       cell C      |     cell D    |
- *
- * Trace kohor dibangun dengan generator default; arm sensor dibangun
- * pada trace yang sama untuk isolasi efek generator.
+ * | gen sensor   |  (trace SAMA —    |  (trace SAMA —|
+ * |              |   ablasi saja)    |   ablasi saja)|
  */
 import fs from 'node:fs';
 import path from 'node:path';
