@@ -109,12 +109,17 @@ boleh muncul di `runs/` mana pun.
 
 Komposisi diusulkan (menunggu persetujuan sebelum perekaman):
 
-- total **7 situs**: 2 custom media (mux/player/web-component),
-  1 shadow DOM, 3 native/static, 1 halaman panjang (>20.000 px) untuk
-  menguji batas cakupan observasi;
+- total **7 situs** — **AMANDEMEN A1 (revisi-3 kohor)**: kuota custom-media
+  **TIDAK TERPENUHI** dari situs publik independen (lihat
+  STAGE73_COHORT_CANDIDATES §A1); ≥1 shadow DOM (**S4 lume.land —
+  terverifikasi runtime**); 1 halaman panjang >20.000 px (**S5 howvideo.works
+  40.497px — terverifikasi runtime**); sisanya native/static;
 - di antaranya ≥2 diperkirakan **bersih** (kalibrasi spesifisitas);
+- **AMANDEMEN A2**: kelas C (containing-block ber-transform) TIDAK DIJAMIN
+  pada kohor; jika tidak ditemukan → "tidak diuji pada kohor ini";
 - kriteria: belum pernah direkam di `runs/` mana pun; replikat stabil
-  (Δrep ≤ 0.04523); sensor P4 lengkap.
+  (Δrep ≤ 0.04523 dari **replikasi referensi**, maksimal 2 percobaan);
+  sensor P5 lengkap (produsen pvo wajib).
 
 Aturan rotasi (mewarisi STAGE72 §5 Fase C): situs yang memicu perbaikan
 kode/ambang/aturan → berstatus dev, diganti situs baru, dicatat di

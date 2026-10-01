@@ -6,17 +6,17 @@ sini). Perubahan pasca-kohor = protokol baru + kohor baru (aturan rotasi).
 
 ## 1. Kohor: matriks situs × mekanisme
 
-Tujuh situs WAJIB mengisi matriks (kolom = kelas mekanisme yang harus
-terwakili; ≥1 situs per baris mekanisme, situs boleh mengisi >1 kolom —
-dicatat dari trace, bukan asumsi):
+Tujuh situs WAJIB mengisi matriks — **AMANDEMEN A2 (revisi-3)**: kelas C
+(containing-block ber-transform) TIDAK DIJAMIN; jika trace tidak
+menunjukkannya, kesimpulan = "tidak diuji pada kohor ini".
 
-| Mekanisme (wajib terwakili) | Cara memastikan |
+| Mekanisme | Status |
 |---|---|
-| fixed + animasi sendiri (fade/slide/entrance) | `style.pos='fixed'` + `pvo`-deviasi kecil pada jalur animasi |
-| sticky mengunci lalu melepas | `style.pos='sticky'` + `ps`/span kunci–lepas pada pvo |
-| containing block ber-transform (fixed menempel leluhur) | `cb` sensor P5 non-null + pvo mengikuti dokumen |
-| parallax + natural flow | pvo rentang besar tanpa klaim fixed/sticky |
-| rekaman sparse / elemen menghilang / halaman panjang (>20k px) | BUKTI-KURANG & cakupan observasi terlapor apa adanya |
+| A: fixed + animasi sendiri | WAJIB terwakili |
+| B: sticky mengunci lalu melepas | WAJIB terwakili |
+| C: containing block ber-transform | **TIDAK DIJAMIN** (amandemen A2) |
+| D: parallax + natural flow | WAJIB terwakili |
+| E: rekaman sparse / menghilang / halaman panjang | WAJIB terwakili |
 
 Kriteria situs: belum pernah direkam di `runs/`; replikat stabil (Δrep ≤
 0,04523); sensor P5 (produsen `pvo` — SYARAT: trace tanpa pvo TIDAK diberi
