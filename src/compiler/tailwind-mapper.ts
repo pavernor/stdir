@@ -115,6 +115,10 @@ export function resolveTag(node: STDIRNode): string {
   const tag = node.tag?.toLowerCase() ?? '';
   if (node.children.length > 0 && (tag === 'img' || tag === 'video' || tag === 'mux-video' || tag === 'mux-player')) return 'div';
   if (node.children.length > 0 && NO_BLOCK_CHILD_TAGS.has(tag)) return 'div';
+  // PERBAIKAN STAGE74: media-role dengan children juga harus jadi div —
+  // svg ber-anak (path LinkedIn icon) yang di-resolve ke img (void) kehilangan
+  // anaknya diam-diam (penyebab 35 elemen hilang di brittanychiang kohor).
+  if (node.children.length > 0 && node.role === 'media') return 'div';
   if (tag === 'video' || tag === 'mux-video' || tag === 'mux-player') return 'video';
   if (node.visual?.mediaType === 'video') return 'video';
   if (node.visual?.src && (node.visual.src.includes('.m3u8') || node.visual.src.includes('.mp4') || node.visual.src.includes('stream.mux.com'))) {
