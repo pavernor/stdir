@@ -234,7 +234,10 @@
     if (own === 'static') return;
     let cb = null;
     let sc = null;
-    for (let i = chain.length - 1; i >= 0; i--) {
+    // PERBAIKAN STAGE74: mulai dari chain.length - 2 (LELUHUR TERDEKAT),
+    // BUKAN chain.length - 1 (elemen diri sendiri). Bug lama: cb/sc menunjuk
+    // diri sendiri pada 492/492 elemen non-static kohor S1-S7.
+    for (let i = chain.length - 2; i >= 0; i--) {
       const cs = getComputedStyle(chain[i].el);
       if (sc === null && /(auto|scroll|hidden)/.test(`${cs.overflowY} ${cs.overflowX}`)) sc = chain[i].q;
       if (cb === null && (TRANSFORMISH(cs) ||

@@ -85,6 +85,23 @@ function main(): void {
       };
     }
 
+    // PERBAIKAN STAGE74: P0 (konteks evaluasi) + kanal geometri (dulu hanya
+    // anchor-flow — validator menemukan S2 layoutWidth 1901 vs 1896
+    // INVALID_EVALUATION_CONTEXT tidak diperiksa; geometri HIGH S3/S7
+    // tidak diadjudikasi).
+    const { referenceEnvironment } = require('../src/eval/protocol.js');
+    const { diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX } = require('../src/eval/vai-diagnostics.js');
+    const refEnv = referenceEnvironment(reference);
+    const candEnv = referenceEnvironment(candidate);
+    const contextValid = refEnv.layoutWidth === candEnv.layoutWidth
+      && refEnv.viewport[0] === candEnv.viewport[0]
+      && refEnv.viewport[1] === candEnv.viewport[1];
+    const geometry = diagnoseGeometry(reference, candidate, {
+      tolerancePx: GEOMETRY_DISPLACEMENT_TOL_PX,
+      alignmentTargets: [],
+    });
+    const geometryHigh = geometry.roots.filter((r: any) => r.displaced >= 3);
+
     // Kesetabilan antar probe (evaluasi pvo pada probe-2 dan probe-3).
     const stability: string[] = [];
     for (let probe = 2; probe <= 3; probe += 1) {
@@ -99,12 +116,18 @@ function main(): void {
       stability.push(`probe-${probe}: ${same ? 'IDENTIK' : 'BEDA'}`);
     }
 
-    results.sites[site.id] = { label: site.label, mechanism: mech, perMode, stability };
+    results.sites[site.id] = { label: site.label, mechanism: mech, perMode, stability,
+      contextP0: { valid: contextValid, refLayoutWidth: refEnv.layoutWidth, candLayoutWidth: candEnv.layoutWidth },
+      geometry: { compared: geometry.compared, displaced: geometry.displaced, netNew: geometry.netNew,
+        highRoots: geometryHigh.map((r: any) => ({ id: r.id, displaced: r.displaced, maxDelta: r.maxDelta })) },
+    };
     const pvo = perMode.pvo;
     console.log(`${site.id} ${site.label}`);
     console.log(`  mekanisme: fixed=${mech.fixed} sticky=${mech.sticky} abs=${mech.absolute} shadow=${mech.shadowDom} media=${mech.media} cb=${mech.cb} ps=${mech.ps}`);
     console.log(`  pvo: relevan=${pvo.relevant} terukur=${pvo.measured} confirmed=${pvo.confirmedClean} hits=${pvo.hits} BK=${pvo.bk} contradicted=${pvo.contradicted} revoked=${pvo.revokedDeviation}`);
     console.log(`  ablasi: none(conf=${perMode.none.confirmedClean}) pvc-pfc(conf=${perMode['pvc-pfc'].confirmedClean}) pvo(conf=${pvo.confirmedClean})`);
+    console.log(`  P0: layoutWidth ${refEnv.layoutWidth} vs ${candEnv.layoutWidth} → ${contextValid ? 'VALID' : 'INVALID_EVALUATION_CONTEXT'}`);
+    console.log(`  geometri: displaced=${geometry.displaced}/${geometry.compared} highRoots=${geometryHigh.length}${geometryHigh.length > 0 ? ` (max ${geometryHigh[0].maxDelta}px)` : ''}`);
     console.log(`  stabilitas: ${stability.join('; ') || 'n/a'}\n`);
   }
 

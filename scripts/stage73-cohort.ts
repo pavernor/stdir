@@ -130,30 +130,58 @@ async function replicate(siteId: string): Promise<void> {
   }
 }
 
-/** Δrep = greedy bipartite matching identity/rect/kinetics (STAGE72 §3). */
+/** Δrep — PERBAIKAN STAGE74: konsisten dengan src/probe/replicate.ts.
+ *  greedy semantic match + x/y/w/h + kinematik nilai (bukan hanya ID-match
+ *  + w/h + jumlah-state seperti versi kohor lama). */
 function computeDeltaRep(a: any, b: any): number {
+  // Greedy bipartite matching: ID exact → semantic fallback (tag+text+rect).
   const byIdA = new Map<string, any>(a.elements.map((e: any) => [e.id, e]));
   const byIdB = new Map<string, any>(b.elements.map((e: any) => [e.id, e]));
-  const ids = [...byIdA.keys()].filter((id) => byIdB.has(id));
-  const nA = a.elements.length;
-  const nB = b.elements.length;
-  const nUnion = new Set([...byIdA.keys(), ...byIdB.keys()]).size;
-  const identity = ids.length / Math.max(1, nUnion);
+  const pairs: Array<{ a: any; b: any }> = [];
+  for (const [id, ea] of byIdA) {
+    const eb = byIdB.get(id);
+    if (eb) { pairs.push({ a: ea, b: eb }); byIdB.delete(id); }
+  }
+  // Semantic fallback untuk yang tidak ID-match.
+  for (const [id, ea] of byIdA) {
+    if (pairs.some((p) => p.a === ea)) continue;
+    const tag = ea.tag;
+    const text = (ea.text ?? '').slice(0, 40);
+    let best: { b: any; score: number } | null = null;
+    for (const [bid, eb] of byIdB) {
+      if (eb.tag !== tag) continue;
+      const textScore = text && (eb.text ?? '').includes(text.slice(0, 20)) ? 0 : 1;
+      const dx = Math.abs(ea.rect[0] - eb.rect[0]) / 500;
+      const dy = Math.abs(ea.rect[1] - eb.rect[1]) / 500;
+      const dw = Math.abs(ea.rect[2] - eb.rect[2]) / 500;
+      const dh = Math.abs(ea.rect[3] - eb.rect[3]) / 500;
+      const score = textScore + dx + dy + dw + dh;
+      if (!best || score < best.score) { best = { b: eb, score }; }
+    }
+    if (best && best.score < 2.0) { pairs.push({ a: ea, b: best.b }); byIdB.delete(best.b.id); }
+  }
+  const total = a.elements.length + b.elements.length;
+  const identity = total === 0 ? 0 : 1 - (2 * pairs.length) / total;
+
   let rectSum = 0;
   let kinSum = 0;
-  for (const id of ids) {
-    const ea = byIdA.get(id)!;
-    const eb = byIdB.get(id)!;
-    const dw = Math.abs(ea.rect[2] - eb.rect[2]) / Math.max(1, Math.abs(ea.rect[2]));
-    const dh = Math.abs(ea.rect[3] - eb.rect[3]) / Math.max(1, Math.abs(ea.rect[3]));
-    rectSum += Math.min(1, (dw + dh) / 2);
-    const sa = ea.states?.length ?? 0;
-    const sb = eb.states?.length ?? 0;
-    kinSum += Math.min(1, Math.abs(sa - sb) / Math.max(1, Math.max(sa, sb)));
+  for (const { a: ea, b: eb } of pairs) {
+    // x/y/w/h (bukan hanya w/h seperti versi lama).
+    const dx = Math.abs(ea.rect[0] - eb.rect[0]) / 500;
+    const dy = Math.abs(ea.rect[1] - eb.rect[1]) / 500;
+    const dw = Math.abs(ea.rect[2] - eb.rect[2]) / 500;
+    const dh = Math.abs(ea.rect[3] - eb.rect[3]) / 500;
+    rectSum += Math.min(1, (dx + dy + dw + dh) / 2);
+    // Kinematik: rentang nilai (bukan jumlah state).
+    const spanA = (ea.states ?? []).map((s: any) => s.y ?? 0);
+    const spanB = (eb.states ?? []).map((s: any) => s.y ?? 0);
+    const valA = spanA.length ? Math.max(...spanA) - Math.min(...spanA) : 0;
+    const valB = spanB.length ? Math.max(...spanB) - Math.min(...spanB) : 0;
+    kinSum += Math.min(1, Math.abs(valA - valB) / Math.max(1, Math.max(valA, valB)));
   }
-  const rect = ids.length > 0 ? rectSum / ids.length : 1;
-  const kin = ids.length > 0 ? kinSum / ids.length : 1;
-  return 0.40 * (1 - identity) + 0.30 * rect + 0.30 * kin;
+  const rect = pairs.length === 0 ? 0 : rectSum / pairs.length;
+  const kin = pairs.length === 0 ? 0 : kinSum / pairs.length;
+  return 0.4 * identity + 0.3 * rect + 0.3 * kin;
 }
 
 // ── FASE CANDIDATE ─────────────────────────────────────────────────────────
