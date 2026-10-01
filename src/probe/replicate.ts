@@ -110,11 +110,13 @@ function nearestSample(samples: DenseScrollSample[], progress: number): DenseScr
 }
 
 function kinematicDelta(
-  samplesA: DenseScrollSample[],
-  samplesB: DenseScrollSample[],
+  samplesA: DenseScrollSample[] | undefined,
+  samplesB: DenseScrollSample[] | undefined,
   idA: string,
   idB: string,
 ): number {
+  // STAGE74: guard trace bridge (tanpa denseSamples) — jangan crash.
+  if (!samplesA || !samplesB || samplesA.length === 0 || samplesB.length === 0) return 0;
   let compared = 0;
   let mismatched = 0;
   for (const sampleA of samplesA) {
@@ -143,11 +145,12 @@ function kinematicDelta(
 }
 
 function driftDelta(
-  samplesA: DenseScrollSample[],
-  samplesB: DenseScrollSample[],
+  samplesA: DenseScrollSample[] | undefined,
+  samplesB: DenseScrollSample[] | undefined,
   idA: string,
   idB: string,
 ): number {
+  if (!samplesA || !samplesB || samplesA.length === 0 || samplesB.length === 0) return 0;
   const firstA = samplesA[0];
   const firstB = samplesB[0];
   if (!firstA || !firstB) return 0;

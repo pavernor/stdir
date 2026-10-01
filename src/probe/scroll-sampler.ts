@@ -90,49 +90,54 @@ export function installScrollSampler(): void {
 
   const detectScroller = (): HTMLElement | null => {
     const windowMax = document.documentElement.scrollHeight - window.innerHeight;
-    if (windowMax > 200) return null;
 
-    // STAGE74: PERBAIKAN scroll-container detection — situs Lenis/GSAP
-    // ScrollSmoother men-set overflow:hidden pada kontainer lalu menggerakkan
-    // scrollTop via JS. Filter lama (auto|scroll|overlay) MELEWATKAN elemen
-    // ini → probe jatuh ke window (maxScroll=0) → semua progress = posisi
-    // sama → tinggi dokumen salah → builder memampatkan layout.
+    // STAGE74 rev-2: DUA BUG dari pengujian langsung validator:
     //
-    // Strategi baru:
-    // 1. Kumpulkan kandidat dari overflow-y mana pun (termasuk hidden/clip)
-    //    yang punya scrollHeight − clientHeight > 200.
-    // 2. Uji perilaku: coba set scrollTop; bila berubah → benar-benar
-    //    digerakkan JS (Lenis dsb.) → kandidat valid.
-    // 3. Pilih yang punya rentang terbesar.
-    const candidates: Array<{ el: HTMLElement; delta: number; verified: boolean }> = [];
+    // BUG A (baris 93 lama): `if (windowMax > 200) return null` → bila window
+    // punya scroll range, kontainer TIDAK diperiksa sama sekali. Pada situs
+    // Lenis, window bisa punya scroll kecil (scrollbar/margin) sementara
+    // scroll SEBENARNYA ada di kontainer (rentang jauh lebih besar).
+    // → FIX: kumpulkan kandidat kontainer DULU; pilih yang terbesar ANTARA
+    //   window vs kontainer (bukan langsung pakai window).
+    //
+    // BUG B (baris 122-126 lama): bila kontainer sudah di scrollTop=50,
+    //   test menulis 50 lagi → `el.scrollTop !== prev` = false → dianggap
+    //   "tidak bisa digerakkan" → kandidat DITOLAK padahal valid.
+    //   → FIX: coba nilai yang BERBEDA dari posisi saat ini.
+
+    const candidates: Array<{ el: HTMLElement; delta: number }> = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const cs = getComputedStyle(el);
-      // Sertakan SEMUA nilai overflow-y — bukan hanya auto|scroll|overlay.
-      // Elemen overflow:hidden dengan scrollHeight > clientHeight adalah
-      // kandidat kontainer Lenis (scrollTop digerakkan JS).
       if (el.clientHeight < window.innerHeight * 0.6) continue;
       const delta = el.scrollHeight - el.clientHeight;
       if (delta <= 200) continue;
       if (/(auto|scroll|overlay)/.test(cs.overflowY)) {
-        // Kandidat tradisional: langsung valid.
-        candidates.push({ el, delta, verified: true });
+        candidates.push({ el, delta });
       } else if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') {
-        // Kandidat non-tradisional: perlu verifikasi perilaku.
-        // Coba gerakkan scrollTop; bila berubah → kontainer aktif.
+        // Verifikasi perilaku: coba scrollTop di posisi BERBEDA dari saat ini.
         const prev = el.scrollTop;
-        el.scrollTop = Math.min(50, delta);
+        // Bila sudah di 0 → coba maju; bila sudah di tengah → coba mundur.
+        const testTarget = prev === 0 ? Math.min(50, delta) : Math.max(0, prev - 50);
+        el.scrollTop = testTarget;
         const moved = el.scrollTop !== prev;
         el.scrollTop = prev;
-        if (moved) candidates.push({ el, delta, verified: true });
+        if (moved) candidates.push({ el, delta });
       }
     }
-    // Pilih delta terbesar.
-    let best: HTMLElement | null = null;
-    let bestDelta = 200;
+
+    // Pilih kandidat dengan rentang terbesar; bandingkan dengan window.
+    let bestEl: HTMLElement | null = null;
+    let bestDelta = 0;
     for (const c of candidates) {
-      if (c.delta > bestDelta) { best = c.el; bestDelta = c.delta; }
+      if (c.delta > bestDelta) { bestEl = c.el; bestDelta = c.delta; }
     }
-    return best;
+    // Kontainer menang bila rentangnya > window (bukan hanya > 200).
+    // Window menang bila tidak ada kontainer lebih besar.
+    if (bestEl && bestDelta > windowMax) return bestEl;
+    // Bila window punya rentang cukup dan tidak ada kontainer lebih besar → window.
+    if (windowMax > 200) return null;
+    // Bila ada kontainer (sekecil apa pun) dan window nol → pakai kontainer.
+    return bestEl;
   };
 
   bridge.prepareScroll = (): void => {

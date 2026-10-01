@@ -80,7 +80,7 @@ function main(): void {
       if (pool.length === 0) continue;
       picked.push(...pick(rng, pool, 1));
     }
-    for (const id of picked) cases.push({ caseId: `case:${slug}:${id}`, pair, id, note: `stratified (akar ${id.split('.').slice(0, 3).join('.')})` });
+    for (const id of picked) cases.push({ caseId: `case:${slug}:${id}`, pair, id, note: 'sampled' });
 
     // Sample BK: semua (biasanya sedikit) atau min 3 — TANPA label group.
     const bkPicked = pick(rng, bk, Math.min(3, bk.length));
