@@ -24,8 +24,10 @@ import { compareRuns } from '../src/probe/replicate.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const OUT = path.join(ROOT, 'runs', 'stage73', 'cohort');
-const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, 'runs/stage73/protocol-lock.json'), 'utf8'));
+// STAGE74: output ke runs/stage74/cohort (bukan stage73)
+const OUT = path.join(ROOT, 'runs', 'stage74', 'cohort');
+// STAGE74: baca lock dari stage74 (bukan stage73)
+const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, 'runs/stage74/protocol-lock.json'), 'utf8'));
 
 /** Manifest kohor — dari protocol-lock (tidak di-hardcode). */
 const SITES: Record<string, { url: string; slug: string; label: string }> = {
@@ -201,16 +203,20 @@ async function candidate(siteId: string): Promise<void> {
     const probeSettings = candidateProbeSettings(referenceEnvironment(reference));
     const viewport = probeSettings.viewport ?? { width: 1911, height: 988 };
 
+    // STAGE74: jadwal ABSOLUT — t0 = mulai probe-1; probe-2 = t0+60s;
+    // probe-3 = t0+120s (dihitung dari WAKTU SEBENARNYA, bukan jeda relatif).
+    const probeT0 = Date.now();
     for (let probe = 1; probe <= 3; probe += 1) {
       const probeDir = path.join(specDir, `probe-${probe}`);
       fs.mkdirSync(probeDir, { recursive: true });
-      const startedAt = new Date();
-      // Jadwal: t0 / +60s / +120s (dari probe pertama).
-      if (probe > 1) {
-        const waitMs = probe === 2 ? 60000 : 60000;
-        log(siteId, `PROBE ${probe}/3: menunggu ${waitMs / 1000}s (jadwal t0/+60s/+120s)…`);
+      // Jadwal absolut: tunggu sampai (t0 + (probe-1)*60s).
+      const targetMs = probeT0 + (probe - 1) * 60000;
+      const waitMs = Math.max(0, targetMs - Date.now());
+      if (waitMs > 500) {
+        log(siteId, `PROBE ${probe}/3: menunggu ${Math.round(waitMs / 1000)}s (absolut t0+${(probe - 1) * 60}s)…`);
         await new Promise((r) => setTimeout(r, waitMs));
       }
+      const startedAt = new Date();
       // FRESH LOAD: halaman baru (bukan tab bekas).
       const page = await browser.newPage({ viewport, deviceScaleFactor: probeSettings.deviceScaleFactor ?? 1 });
       await page.goto('http://localhost:4325/', { waitUntil: 'domcontentloaded', timeout: 60000 });

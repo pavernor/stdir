@@ -85,19 +85,15 @@ function main(): void {
       };
     }
 
-    // PERBAIKAN STAGE74: P0 (konteks evaluasi) + kanal geometri (dulu hanya
-    // anchor-flow — validator menemukan S2 layoutWidth 1901 vs 1896
-    // INVALID_EVALUATION_CONTEXT tidak diperiksa; geometri HIGH S3/S7
-    // tidak diadjudikasi).
-    const { referenceEnvironment } = require('../src/eval/protocol.js');
+    // STAGE74 rev-2: P0 FULL CONTEXT CHECK + kanal geometri.
+    // Pakai compareEvaluationContext (fungsi lengkap dengan toleransi ±0.5
+    // + semua field), bukan perbandingan manual parsial.
+    const { referenceEnvironment, compareEvaluationContext } = require('../src/eval/protocol.js');
     const { diagnoseGeometry, GEOMETRY_DISPLACEMENT_TOL_PX } = require('../src/eval/vai-diagnostics.js');
     const refEnv = referenceEnvironment(reference);
     const candEnv = referenceEnvironment(candidate);
-    // STAGE74: toleransi ±0.5px (bukan ===) + verdict terpengaruh
-    const layoutDiff = Math.abs((refEnv.layoutWidth ?? 0) - (candEnv.layoutWidth ?? 0));
-    const contextValid = layoutDiff <= 0.5
-      && Math.abs(refEnv.viewport[0] - candEnv.viewport[0]) <= 0.5
-      && Math.abs(refEnv.viewport[1] - candEnv.viewport[1]) <= 0.5;
+    const contextReport = compareEvaluationContext(refEnv, candEnv);
+    const contextValid = contextReport.status === 'VALID' || contextReport.status === 'VALID_UNVERIFIED';
     // STAGE74: alignmentTargets dari violations aktual (bukan kosong)
     const { hits: _anchorHits } = diagnoseAnchorFlow(reference, candidate, { confirm: true, evidence: 'pvo' });
     const alignmentTargets = (_anchorHits ?? []).map((h: any) => h.target);
@@ -122,7 +118,7 @@ function main(): void {
     }
 
     results.sites[site.id] = { label: site.label, mechanism: mech, perMode, stability,
-      contextP0: { valid: contextValid, refLayoutWidth: refEnv.layoutWidth, candLayoutWidth: candEnv.layoutWidth },
+      contextP0: { status: contextReport.status, mismatches: contextReport.mismatches, unverified: contextReport.unverified },
       geometry: { compared: geometry.compared, displaced: geometry.displaced, netNew: geometry.netNew,
         highRoots: geometryHigh.map((r: any) => ({ id: r.id, displaced: r.displaced, maxDelta: r.maxDelta })) },
     };
@@ -131,7 +127,7 @@ function main(): void {
     console.log(`  mekanisme: fixed=${mech.fixed} sticky=${mech.sticky} abs=${mech.absolute} shadow=${mech.shadowDom} media=${mech.media} cb=${mech.cb} ps=${mech.ps}`);
     console.log(`  pvo: relevan=${pvo.relevant} terukur=${pvo.measured} confirmed=${pvo.confirmedClean} hits=${pvo.hits} BK=${pvo.bk} contradicted=${pvo.contradicted} revoked=${pvo.revokedDeviation}`);
     console.log(`  ablasi: none(conf=${perMode.none.confirmedClean}) pvc-pfc(conf=${perMode['pvc-pfc'].confirmedClean}) pvo(conf=${pvo.confirmedClean})`);
-    console.log(`  P0: layoutWidth ${refEnv.layoutWidth} vs ${candEnv.layoutWidth} → ${contextValid ? 'VALID' : 'INVALID_EVALUATION_CONTEXT'}`);
+    console.log(`  P0: ${contextReport.status}${contextReport.mismatches.length > 0 ? ` (mismatch: ${contextReport.mismatches.join(', ')})` : ''}`);
     console.log(`  geometri: displaced=${geometry.displaced}/${geometry.compared} highRoots=${geometryHigh.length}${geometryHigh.length > 0 ? ` (max ${geometryHigh[0].maxDelta}px)` : ''}`);
     console.log(`  stabilitas: ${stability.join('; ') || 'n/a'}\n`);
   }
