@@ -28,14 +28,21 @@ dev (rekaman homepage di runs/site-vai-hold/mux-home → metadata.url =
 https://www.mux.com/).
 
 **Keputusan**: kuota custom-media pada kohor konfirmatori DIBERI STATUS
-"tidak terpenuhi dari situs publik independen pada 2026-10". Mekanisme
-sensor atomic-media-boundary tetap diuji melalui fixture (d.html dengan
-mux-player sintetis) — bukan kohor. Jika di masa depan ditemukan situs
-yang memenuhi, itu menjadi kohor baru.
+"tidak ditemukan kandidat yang memenuhi dalam penelusuran yang
+didokumentasikan" (11 pemeriksaan runtime + 5 fetch; lihat tabel artefak
+di bawah). Ini menjelaskan keputusan seleksi, TIDAK membuktikan ketiadaan
+situs tersebut secara umum. Amandemen berlaku **prospektif untuk STAGE73**
+— persyaratan STAGE72 yang telah digunakan untuk pengembangan tidak diubah
+retrospektif. Mekanisme sensor atomic-media-boundary tetap diuji melalui
+fixture (d.html dengan mux-player sintetis) — bukan kohor; hasil fixture
+dilaporkan TERSENDIRI dari hasil kohor.
 
 **Dampak pada generalisasi**: klaim paper mencakup situs dengan media
 native/custom — kohor menguji native (S5 video stream, S2 video GSAP);
-atomic-media untuk mux-player tidak diuji pada kohor (hanya fixture).
+atomic-media untuk mux-player tidak diuji pada kohor (hanya fixture, hasil
+dilaporkan terpisah). AMANDEMEN A1 berlaku prospektif untuk STAGE73;
+persyaratan STAGE72 yang telah digunakan untuk pengembangan tidak diubah
+retrospektif.
 
 ### A2: Kelas C (containing-block ber-transform)
 
@@ -48,9 +55,13 @@ kesimpulannya adalah **"kelas C tidak diuji pada kohor ini"** — bukan
 
 | Dokumen | Sebelum | Sesudah |
 |---|---|---|
-| STAGE72 §5 Fase C | ≥1 custom media (mux/player/web-component), ≥1 shadow DOM | ≥1 custom media — **LIHUT A1: tidak terpenuhi**; ≥1 shadow DOM — **S4 lume.land ✓** |
-| STAGE73 §5 | 2 custom media | ≥1 custom media — **LIHAT A1**; ≥1 shadow DOM ✓ |
+| STAGE72 §5 Fase C | ≥1 custom media (mux/player/web-component), ≥1 shadow DOM | ≥1 custom media — **AMANDEMEN PROSPEKTIF untuk STAGE73 (A1): tidak ditemukan dalam penelusuran terdokumentasi**; ≥1 shadow DOM — **S4 lume.land ✓** |
+| STAGE73 §5 | 2 custom media | ≥1 custom media — **AMANDEMEN PROSPEKTIF (A1)**; ≥1 shadow DOM ✓ |
 | ANALYSIS_PLAN §1 | 5 kelas wajib (A-E) | A,B,D,E wajib; C **tidak dijamin** (LIHAT A2) |
+
+Catatan: amandemen A1 berlaku untuk kohor konfirmatori STAGE73. Persyaratan
+STAGE72 yang telah digunakan selama pengembangan tidak diubah retrospektif —
+hasil pengembangan (termasuk mux-home) tetap valid sebagai data dev.
 
 ## Tabel kandidat final (semua terverifikasi runtime)
 
