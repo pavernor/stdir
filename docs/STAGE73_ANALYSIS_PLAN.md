@@ -78,11 +78,20 @@ ketidakcukupan pengamatan wajib dibedakan dari kesesuaian.
   dalam visual-regression testing. Novelty DIBUKTIKAN terhadap literatur,
   bukan oleh jumlah komponen.
 
-## 6. Urutan eksekusi (terkunci)
+## 6. Urutan eksekusi (terkunci — DIPERBAIKI per putusan validator)
 
-1. Kunci dokumen ini (commit) SEBELUM perekaman kohor.
-2. Rekam 7 situs (sensor P5) + probe 3× + matriks mekanisme diisi dari trace.
-3. Freeze `protocol-lock.json` (daftar §8.5 + konfigurasi sampling).
-4. Evaluasi kohor + adjudikasi buta (label dikomit pra-reveal) + ablasi +
+1. **Finalisasi + lock metode SEBELUM perekaman**: kohor disetujui →
+   `runs/stage73/protocol-lock.json` (commit hash + sha256 seluruh
+   produsen bukti §8.5 + konfigurasi sampling + dokumen protokol ini +
+   dokumen kandidat) **DIKOMIT** — perekaman konfirmatori pertama TIDAK
+   boleh dimulai tanpa lock ini.
+2. **Rekam** 7 situs (sensor P5; probe 3× fresh-load: t0/+60s/+120s) +
+   matriks mekanisme diisi dari trace.
+3. **Manifest artefak** hasil perekaman dikomit TERPISAH (commit kedua).
+4. Evaluasi kohor + adjudikasi buta (label DIKOMIT pra-reveal) + ablasi +
    risiko–coverage SESUAI dokumen ini.
 5. Laporan per situs/akar + ketidakpastian + hasil negatif.
+
+Sensitivitas sampling (DITETAPKAN SEKARANG): denseStepPx ∈ {250, 500} pada
+**S1 (locomotive.ca)** dan **S3 (pudding essential-words)** — dua profil
+implementasi yang paling dipengaruhi resolusi sampling.
