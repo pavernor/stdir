@@ -1297,9 +1297,22 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // (render = inset + transform = posisi dokumen eksak); sisanya
         // berperilaku lama (nol perubahan di luar kasus ini).
         const hasOwnTransform = Boolean(m0 && (Math.abs(m0.e) > 0.5 || Math.abs(m0.f) > 0.5));
+        // STAGE74: VALIDASI TINGGI — bila tinggi dokumen referensi ≈ viewport
+        // (indikasi scroll-container tidak terdeteksi → probe mengukur posisi
+        // sama sepanjang sweep), JANGAN clamp koordinat. Clamp pada tinggi
+        // yang salah memampatkan seluruh layout (kasus Lenis: docH=900,
+        // elemen asli 2.470–8.183px dipaksa ke 660–708px → teks bertumpuk).
+        const docHeight = trace.metadata.totalScrollHeight;
+        const viewportH = trace.metadata.viewport?.[1] ?? 900;
+        const heightSuspicious = docHeight > 0 && docHeight <= viewportH * 1.2;
+        const maxLayoutY = heightSuspicious ? Infinity : Math.max(0, docHeight - height);
         const layoutY = hasOwnTransform
           ? Math.max(0, layoutYRaw)
-          : Math.min(Math.max(0, layoutYRaw), Math.max(0, trace.metadata.totalScrollHeight - height));
+          : Math.min(Math.max(0, layoutYRaw), maxLayoutY);
+        // Catat bila clamp dilewati karena tinggi mencurigakan.
+        if (heightSuspicious && layoutYRaw > docHeight) {
+          console.warn(`[build-stdir] PERINGATAN: docH=${docHeight} ≈ viewport (${viewportH}); elemen y=${layoutYRaw} TIDAK di-clamp (kemungkinan scroll-container tidak terdeteksi oleh probe)`);
+        }
         // Kotak yang berawal di tepi kiri tetap dijangkar kiri: kotak full-bleed
         // (100vw > lebar layout) dijangkar kanan akan keluar ke x negatif.
         // (Elemen ber-transform dikecualikan — lihat komentar clamp di atas.)

@@ -75,6 +75,16 @@ async function main(): Promise<void> {
   // 2. Copy the generated component and scaffold the captured fonts.
   const generatedDir = path.join('src/generated', `${options.slug}${options.suffix}`);
   await fs.copy(path.join(generatedDir, 'GeneratedPage.tsx'), path.join(playground, 'src', 'GeneratedPage.tsx'));
+  // STAGE74: kinetics.json juga harus disalin — GeneratedPage.tsx mengimpor
+  // ./kinetics.json; tanpa file ini build gagal (bug validator: hanya
+  // komponen yang disalin, JSON tetap diperlukan meski isinya []).
+  const kineticsSrc = path.join(generatedDir, 'kinetics.json');
+  const kineticsDst = path.join(playground, 'src', 'kinetics.json');
+  if (await fs.pathExists(kineticsSrc)) {
+    await fs.copy(kineticsSrc, kineticsDst);
+  } else {
+    await fs.writeFile(kineticsDst, '[]', 'utf8');
+  }
   const specPath = path.join(options.specDir, 'stdir.json');
   const scaffold = await buildFontScaffold({
     spec: (await fs.readJson(specPath)) as STDIRSpec,
