@@ -147,6 +147,9 @@ def launch_chrome(cfg: Config, disp: VirtualDisplay, out_dir: str, url: str,
         # Paksa X11/Ozone: jangan pernah biarkan Chrome memilih Wayland dan
         # menembus layar fisik (env host sudah dibersihkan di VirtualDisplay.env).
         "--ozone-platform=x11",
+        # WebGL software rendering (Xvfb tanpa GPU): situs WebGL/3D hang tanpa ini.
+        "--enable-unsafe-swiftshader",
+        "--use-gl=angle", "--use-angle=swiftshader",
         # Identitas jendela stabil: tanpa ini WM_CLASS mewarisi desktop-file
         # host (terbukti "code …" karena BAMF_DESKTOP_FILE_HINT VS Code).
         "--class=google-chrome",
