@@ -606,9 +606,29 @@ async function snapshotDynamicMedia(
             } else {
               await jumpToScrollProgress(page, step, owner);
             }
-            // Chart svg ter-lerp pada scroll halus (pudding): konvergensi
-            // melewati detik setelah kedatangan.
-            await page.waitForTimeout(target.kind === 'svg' ? 1600 : 260);
+            // Chart svg ter-lerp pada scroll halus internal situs: KOTAK
+            // stabil (sticky) sedangkan ISI masih bermorph — tunggu stabilitas
+            // PNG (byte-setara dua capture berturut, maks 8×450ms), persis
+            // kontrak settle lengan referensi.
+            if (target.kind === 'svg') {
+              let prev: Buffer | null = null;
+              for (let attempt = 0; attempt < 8; attempt += 1) {
+                await page.waitForTimeout(450);
+                const probePath = `${shotPath}.settle-probe.png`;
+                try {
+                  await page.screenshot({ path: probePath, clip });
+                  const cur = await fs.readFile(probePath).catch(() => null);
+                  if (prev && cur && prev.equals(cur)) {
+                    await fs.remove(probePath).catch(() => undefined);
+                    break;
+                  }
+                  prev = cur;
+                } catch {
+                  break;
+                }
+                await fs.remove(probePath).catch(() => undefined);
+              }
+            }
             const stepBox = await page.evaluate((sel: string) => {
               const el = document.querySelector<HTMLElement>(sel);
               if (!el) return null;
