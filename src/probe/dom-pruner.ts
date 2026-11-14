@@ -682,7 +682,10 @@ export function installDomPruner(): void {
         if (raw.startsWith('#') || raw === 'none') return true;
         try {
           const resolved = new URL(raw, location.href);
-          return (resolved.pathname === '/' || resolved.pathname === '') && resolved.hash !== '';
+          // '%23' ter-encode oleh halaman sumber (linear elem_237:
+          // literal 'https://linear.app/%23a') — decode sebelum cek.
+          const path = decodeURIComponent(resolved.pathname);
+          return path === '/' || path === '' || path.startsWith('/#');
         } catch {
           return false;
         }
