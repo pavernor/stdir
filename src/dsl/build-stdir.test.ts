@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildSTDIR, styleForTextRun } from './build-stdir.js';
+import { buildSTDIR, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
 import { compileReact } from '../compiler/react-generator.js';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
@@ -1068,6 +1068,104 @@ function walk(node: STDIRNode): STDIRNode[] {
   const baked = nodes.find((node) => node.id === 'q22.fade');
   assert.equal(baked?.visual?.opacity, 0, 'keadaan awal opacity ter-bake ke visual simpul');
   console.log('  ✓ Test 22: initial scrub opacity baked into node style (overlay can no longer render opaque)');
+}
+
+// ── Test 23: bentuk brittany — root terkunci tidak menerima drift settle ─────
+// Header sticky: viewport-y 0 KONSTAN di 80 state (dipromosikan evidence-fixed),
+// induknya menggulir. Offset lokal "anak terkunci − induk menggulir" adalah
+// kompensasi scroll — dulu ditulis lengan settle sebagai track translateY
+// 0→2959.6 (= maxScroll) → hero fixed terdorong keluar viewport di stop 0.25+.
+{
+  const scrollH = 3860;
+  const maxScroll = scrollH - 900;
+  const states = Array.from({ length: 80 }, (_, i) => ({ s: i / 79, y: 0, v: 1 as const, p: 1 as const }));
+  const body = element({ id: 'q23', tag: 'div', role: 'container', rect: [0, 0, 1440, scrollH], states: [{ s: 0, y: 0, v: 1 as const, p: 1 }] });
+  const header = element({ id: 'q23.hero', tag: 'header', role: 'container', rect: [128, 0, 561, 900], p: 'q23', style: { pos: 'sticky' }, states });
+  const settled = [0, 0.25, 0.5, 0.75, 1].map((progress) => ({
+    progress,
+    scrollY: Math.round(progress * maxScroll),
+    boxes: {
+      q23: { layout: [0, 0, 1440, scrollH] as [number, number, number, number], rendered: [0, -Math.round(progress * maxScroll), 1440, scrollH] as [number, number, number, number] },
+      'q23.hero': { layout: [128, 0, 561, 900] as [number, number, number, number], rendered: [128, 0, 561, 900] as [number, number, number, number] },
+    },
+  }));
+  const { spec, report } = buildSTDIR(makeTrace([body, header], { totalScrollHeight: scrollH, viewport: [1440, 900], settledGeometry: settled }));
+  const nodes = walk(spec.root);
+  const hero = nodes.find((node) => node.id === 'q23.hero');
+  assert.equal(hero?.layout?.position, 'fixed', 'y konstan + induk menggulir → diemisikan fixed');
+  const compensation = (spec.kinetics ?? [])
+    .flatMap((timeline) => timeline.tracks)
+    .filter((track) => track.targetId.replace(/__wrap$/, '') === 'q23.hero' && track.property === 'translateY');
+  assert.equal(compensation.length, 0, `root terkunci tanpa trek translateY (dapat ${compensation.length})`);
+  assert.equal((report.lockedCompensationTracks ?? []).length, 0, 'detektor konsistensi bersih untuk build benar');
+  console.log('  ✓ Test 23: viewport-locked root receives no settled drift (brittany hero stays pinned)');
+}
+
+// ── Test 24: bentuk locomotive — emisi p===1 wajib menyembunyikan wrapper lm ─
+// Stage: p=1 di 80 state (→ fixed diemisikan cabang p), `lm` tumbuh 0→5698
+// (= maxScroll), t ramp 0→−225 (slide keluar terukur). Dulu: fixed diemisi
+// tetapi wrapper `lm` +5698 tetap terpasang → stage ikut wrapper tergeser
+// sejauh scroll penuh. Kini wrapper disembunyikan; slide lokal −225 tetap.
+{
+  const scrollH = 6598;
+  const maxScroll = scrollH - 900;
+  const states = Array.from({ length: 80 }, (_, i) => {
+    const s = i / 79;
+    const y = Math.round(-225 * Math.min(1, s / 0.2));
+    return {
+      s,
+      y,
+      v: 1 as const,
+      p: 1 as const,
+      ...(y !== 0 ? { t: `matrix(1, 0, 0, 1, 0, ${y})` } : {}),
+      lm: [0, Math.round(maxScroll * s)] as [number, number],
+    };
+  });
+  const nav = element({ id: 'q24.nav', tag: 'div', role: 'container', rect: [0, 0, 1440, 60], states: Array.from({ length: 80 }, (_, i) => ({ s: i / 79, y: 0, v: 1 as const, p: 1 as const })) });
+  const hero = element({ id: 'q24.hero', tag: 'section', role: 'container', rect: [0, 0, 1440, 900], states: [{ s: 0, y: 0, v: 1 as const, p: 1 }] });
+  const stage = element({ id: 'q24.stage', tag: 'div', role: 'container', rect: [0, 0, 1440, 900], p: 'q24.hero', style: { pos: 'fixed' }, states });
+  const { spec, report } = buildSTDIR(makeTrace([nav, hero, stage], { totalScrollHeight: scrollH, viewport: [1440, 900] }));
+  const nodes = walk(spec.root);
+  const stageNode = nodes.find((node) => node.id === 'q24.stage');
+  assert.equal(stageNode?.layout?.position, 'fixed', 'p===1 di semua state → diemisikan fixed');
+  const wrapTracks = (spec.kinetics ?? []).flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'q24.stage__wrap');
+  assert.equal(wrapTracks.length, 0, 'wrapper lm kompensasi disembunyikan untuk simpul fixed emisi p-clause');
+  const ownSlide = (spec.kinetics ?? [])
+    .flatMap((timeline) => timeline.tracks)
+    .filter((track) => track.targetId === 'q24.stage' && track.property === 'translateY');
+  assert.ok(ownSlide.length >= 1, 'slide lokal −225 tetap terekonstruksi pada simpulnya');
+  const lastSlide = Number(ownSlide[0]!.pivots[ownSlide[0]!.pivots.length - 1]!.value);
+  assert.ok(Math.abs(lastSlide - -225) <= 2, `slide lokal berakhir di −225 (dapat ${lastSlide})`);
+  assert.equal((report.lockedCompensationTracks ?? []).length, 0, 'detektor: tidak ada kompensasi terkunci tersisa');
+  console.log('  ✓ Test 24: p-clause fixed emission suppresses lm wrapper, keeps measured local slide');
+}
+
+// ── Test 25: detektor konsistensi menandai pelanggaran secara eksplisit ──────
+{
+  const node = (id: string, position: string): STDIRNode => ({ id, tag: 'div', kind: 'container', role: 'card', layout: { position: position as STDIRNode['layout'] extends { position: infer P } ? P : never }, children: [] });
+  const base = {
+    version: '2.0' as const,
+    theme: { colors: { ground: '#ffffff', ink: '#000000', accent: '#000000' }, typography: { displayFamily: 'a', bodyFamily: 'a', typeScale: [16] } },
+    root: { id: 'root', tag: 'body', kind: 'container' as const, role: 'section' as const, children: [] },
+    metadata: { title: 't', url: 'u', viewport: [1440, 900] as [number, number], totalScrollHeight: 6598, renderingParadigm: 'dom' as const, layoutMode: 'absolute' as const, sampledAt: '', generatedBy: 'deterministic' as const },
+  };
+  const violating = {
+    ...base,
+    root: { ...base.root, children: [node('q25.a', 'fixed')] },
+    kinetics: [{ id: 'tl', triggerId: 'q25.a', tracks: [{ targetId: 'q25.a', property: 'translateY', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: 5698 }] }] }],
+  } as unknown as STDIRSpec;
+  const flagged = findLockedCompensationTracks(violating);
+  assert.equal(flagged.length, 1, 'kompensasi ≈ maxScroll pada simpul fixed → ditandai');
+  const benignSlide = {
+    ...base,
+    root: { ...base.root, children: [node('q25.b', 'fixed'), node('q25.c', 'absolute')] },
+    kinetics: [
+      { id: 'tl1', triggerId: 'q25.b', tracks: [{ targetId: 'q25.b', property: 'translateY', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: -225 }] }] },
+      { id: 'tl2', triggerId: 'q25.c', tracks: [{ targetId: 'q25.c', property: 'translateY', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: 5698 }] }] },
+    ],
+  } as unknown as STDIRSpec;
+  assert.equal(findLockedCompensationTracks(benignSlide).length, 0, 'slide kecil pada fixed & kompensasi pada absolute → tidak ditandai');
+  console.log('  ✓ Test 25: locked-compensation detector flags violations, passes legitimate slides');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

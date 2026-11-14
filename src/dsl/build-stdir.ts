@@ -50,6 +50,8 @@ export interface BuildReport {
   m4Pass: boolean;
   capturedFamilies: string[];
   validation: ValidationResult;
+  /** Trek kompensasi scroll yang masih menumpang pada simpul terkunci viewport. */
+  lockedCompensationTracks?: string[];
 }
 
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -629,6 +631,7 @@ function buildTracks(
   childHideIds?: Set<string>,
   stickySubtreeIds?: Set<string>,
   inertStickyIds?: Set<string>,
+  pinnedEmissionIds?: Set<string>,
 ): STDIRScrollTimeline | null {
   // Pivot dari trace dinormalisasi ke totalScrollHeight; GSAP men-scrub atas
   // rentang scroll (totalScrollHeight - viewportHeight). Tanpa koreksi ini
@@ -882,7 +885,12 @@ function buildTracks(
   // Track-nya menarget elemen sendiri, bukan `__wrap`, karena tidak ada pin CSS
   // yang boleh digeser ulang oleh wrapper.
   const inertSticky = Boolean(inertStickyIds?.has(element.id));
-  if (hasWrapperMotion && (inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id)))) {
+  // `pinnedEmissionIds`: elemen yang toNode akan emisi `position:fixed` lewat
+  // cabang p===1. Kunci CSS SUDAH memiliki posisi viewport-nya — trek
+  // kompensasi `lm` di atasnya adalah penghitungan ganda (locomotive elem_7:
+  // stage "fixed" membawa wrapper +5698px = maxScroll → ikut wrapper
+  // tergeser sejauh scroll penuh, menghilang dari viewport).
+  if (hasWrapperMotion && (inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)))) {
     const wrapperTarget = inertSticky ? element.id : `${element.id}__wrap`;
     const wrapperY = states.map((state) => ({ progress: state.s, value: state.lm?.[1] ?? 0 }));
     if (wrapperY.some((point) => Math.abs(point.value) > 1)) {
@@ -2909,10 +2917,33 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     }
   }
 
+  // ── Konsistensi deteksi terkunci: SATU predikat untuk dua konsumen ────────
+  // toNode mengemisikan `position:fixed` lewat cabang p===1; suppress trek
+  // kompensasi (`lm`) selama ini membaca fixedSubtreeIds — dua detektor yang
+  // tidak saling mengunci. Locomotive elem_7: p=1 di 80 state → fixed
+  // diemisikan, `fixedSubtreeIds` tidak menerimanya (dy −225 < 500) → trek
+  // wrapper `lm` 0→5698 (= maxScroll) tetap terpasang di atas kunci CSS.
+  // Predikat disalin kata-per-kata dari cabang p isPinnedFixed agar emisi dan
+  // supresi tidak bisa saling mendahului lagi.
+  const pinnedEmissionIds = new Set<string>();
+  for (const el of elements) {
+    if (el.style?.pos === 'sticky') continue;
+    if (el.states.length > 0 && (el.states.length >= 2 || el.style?.pos === 'fixed') && el.states.every((s) => s.p === 1)) {
+      pinnedEmissionIds.add(el.id);
+    }
+  }
+
   for (const element of elements) {
     if (element.states.length === 0) continue;
-    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds);
-    if (settledUsable && !stickyInfo.has(element.id) && !element.pin) {
+    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds);
+    // Elemen yang posisi viewport-nya dimiliki CSS (root fixed/evidence,
+    // root sticky, sticky inert) tidak boleh menerima drift settle: offset
+    // "anak terkunci − induk menggulir" adalah kompensasi scroll, bukan gerak
+    // (brittany elem_2: header sticky, viewport-y 0 konstan di 80 state,
+    // drift settle 0→2959.6 = maxScroll → hero terdorong keluar viewport
+    // di stop 0.25+). Anak-anak DI DALAM root tetap diproses — gerak
+    // internalnya nyata (kartu marquee two26 di dalam body fixed).
+    if (settledUsable && !stickyInfo.has(element.id) && !element.pin && !fixedRootIds.has(element.id) && !stickyInertIds.has(element.id)) {
       timeline = applySettledGeometryTracks(
         timeline,
         element,
@@ -3045,9 +3076,47 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     m4Pass: theme.scaleRange >= 10,
     capturedFamilies,
     validation,
+    lockedCompensationTracks: findLockedCompensationTracks(spec),
   };
 
   return { spec, report };
+}
+
+/**
+ * Pemeriksaan konsistensi gerak terkunci (dinamis, dijalankan pada setiap
+ * build): simpul yang posisi viewport-nya dimiliki CSS (`position: fixed`
+ * atau `sticky`) tidak boleh membawa trek `translateY` yang menjangkau
+ * ≈ seluruh rentang scroll — itu kompensasi scroll yang dihitung dua kali
+ * (brittany elem_2: drift settle 0→2959.6 = maxScroll pada header fixed;
+ * locomotive elem_7: wrapper `lm` +5698 = maxScroll pada stage fixed).
+ * Span kecil sah: slide/hide lokal elemen terkunci (nav-hide −225px).
+ */
+export function findLockedCompensationTracks(spec: STDIRSpec): string[] {
+  const viewport = spec.metadata?.viewport?.[1] ?? 900;
+  const maxScroll = Math.max(1, (spec.metadata?.totalScrollHeight ?? viewport) - viewport);
+  const positions = new Map<string, string>();
+  const index = (node: STDIRNode): void => {
+    positions.set(node.id, node.layout?.position ?? '');
+    for (const child of node.children) index(child);
+  };
+  index(spec.root);
+  const flagged: string[] = [];
+  for (const timeline of spec.kinetics ?? []) {
+    for (const track of timeline.tracks) {
+      if (track.property !== 'translateY') continue;
+      const id = track.targetId.replace(/__wrap$/, '');
+      if (!['fixed', 'sticky'].includes(positions.get(id) ?? '')) continue;
+      const pivots = track.pivots;
+      if (pivots.length < 2) continue;
+      const first = pivots[0]!.value;
+      const last = pivots[pivots.length - 1]!.value;
+      if (typeof first !== 'number' || typeof last !== 'number') continue;
+      if (Math.abs(last - first) >= 0.8 * maxScroll) {
+        flagged.push(`${id} (${timeline.id}: 0→${Math.round(last)}px ≈ maxScroll ${Math.round(maxScroll)})`);
+      }
+    }
+  }
+  return flagged;
 }
 
 /**

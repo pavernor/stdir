@@ -61,6 +61,9 @@ async function main(): Promise<void> {
   console.log(`[stdir] schema : ${report.validation.valid ? 'VALID' : 'INVALID'}`);
   for (const error of report.validation.errors) console.log(`[stdir]   error  : ${error}`);
   for (const warning of report.validation.warnings) console.log(`[stdir]   warning: ${warning}`);
+  for (const locked of report.lockedCompensationTracks ?? []) {
+    console.log(`[stdir]   warning: scroll-compensation track on viewport-locked node: ${locked}`);
+  }
   if (!report.validation.valid) process.exitCode = 1;
 }
 
