@@ -319,6 +319,7 @@ async function snapshotDynamicMedia(
   config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[] },
   pruned: import('./types.js').BrowserPrunedElement[],
   owner: ScrollOwner = WINDOW_OWNER,
+  settled?: { settledOffsets?: Array<{ progress: number; offsetY: number }> },
 ): Promise<void> {
   const mediaDir = path.join(config.outDir, 'assets', 'media');
   await fs.ensureDir(mediaDir);
@@ -587,20 +588,38 @@ async function snapshotDynamicMedia(
           (target.kind === 'svg' ||
             (clip.width >= viewport.width * 0.5 && clip.height >= viewport.height * 0.5))
         ) {
+          // Stop svg = offset px lengan settle (actualY) — posisi fisik yang
+          // PERSIS sama dengan frame referensi; fraksi generik meleset ratusan
+          // px (pudding stop 0.25: referensi 8167px vs fraksi 8563px — batas
+          // chapter ada di dalam jendela itu).
+          const svgStops: Array<{ progress: number; offsetY: number | null }> =
+            settled?.settledOffsets && settled.settledOffsets.length > 0
+              ? settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY }))
+              : (config.steps ?? []).map((s) => ({ progress: s, offsetY: null }));
           const frames: Array<{ progress: number; path: string; size: number }> = [];
           const baseStat = await fs.stat(shotPath).catch(() => null);
           if (baseStat && baseStat.size > 0) {
             frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
           }
-          for (const step of config.steps ?? []) {
-            if (step <= 0) continue;
-            // Scrub chart svg PATH-DEPENDENT: lompatan tunggal dari atas ke
-            // stop (jalur lengan referensi) memicu ambang chapter yang berbeda
-            // dari pendekatan bertahap — frame wajib lewat jalur yang sama
-            // dengan referensi agar chapter pada progres yang sama konsisten.
-            await jumpToScrollProgress(page, 0, owner);
-            await page.waitForTimeout(400);
-            await jumpToScrollProgress(page, step, owner);
+          for (const stop of svgStops) {
+            // Scrub chart svg PATH-DEPENDENT dan ambang chapter terletak dalam
+            // ratusan px: frame wajib diambil di offset px yang PERSIS sama
+            // dengan stop lengan referensi (actualY sampel settle), lewat
+            // jalur yang sama (0 → stop tunggal).
+            const step = stop.progress;
+            if (stop.offsetY !== null) {
+              const maxScroll = await page.evaluate(() =>
+                Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+              );
+              await jumpToScrollProgress(page, 0, owner);
+              await page.waitForTimeout(400);
+              await jumpToScrollProgress(page, Math.min(1, stop.offsetY / maxScroll), owner);
+            } else {
+              if (step <= 0) continue;
+              await jumpToScrollProgress(page, 0, owner);
+              await page.waitForTimeout(400);
+              await jumpToScrollProgress(page, step, owner);
+            }
             // Chart svg ter-lerp pada scroll halus internal situs: KOTAK
             // stabil (sticky) sedangkan ISI masih bermorph — tunggu stabilitas
             // PNG (byte-setara dua capture berturut, maks 8×450ms), persis
@@ -1860,7 +1879,9 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
 
     // Snapshot elemen dinamis (canvas + poster video) WAJIB sebelum compact
     // dibangun: toCompactElement membaca shot/poster dari item pruned.
-    await snapshotDynamicMedia(page, config, pruned, scrollOwner).catch(() => undefined);
+    await snapshotDynamicMedia(page, config, pruned, scrollOwner, {
+      settledOffsets: visual.map((sample) => ({ progress: sample.progress, offsetY: sample.actualY })),
+    }).catch(() => undefined);
 
     const elements = pruned.map((item) =>
       toCompactElement(item, dense, config.maxKeyframes, dominantFontFamily),
