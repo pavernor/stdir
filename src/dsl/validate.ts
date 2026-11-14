@@ -27,9 +27,9 @@ function collectIds(node: STDIRSpec['root'], ids: Set<string>, path: string, err
   if (!ROLES.has(node.role)) errors.push(`${node.id}: invalid role "${String(node.role)}"`);
   const offsets = [node.sizing?.offsetX, node.sizing?.offsetY];
   for (const [index, offset] of offsets.entries()) {
-    if (offset !== undefined && !/^[0-9]+px$/.test(offset)) {
+    if (offset !== undefined && !/^-?[0-9]+px$/.test(offset)) {
       const axis = index === 0 ? 'offsetX' : 'offsetY';
-      errors.push(`${node.id}: ${axis} "${offset}" must match ^[0-9]+px$ (negative offsets are forbidden)`);
+      errors.push(`${node.id}: ${axis} "${offset}" must match ^-?[0-9]+px$ (finite px offset required; negative is valid measured geometry — an element can sit above/left of its anchor)`);
     }
   }
   if (!Array.isArray(node.children)) {

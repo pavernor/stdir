@@ -576,7 +576,7 @@
             },
             "offsetY": {
               "type": "string",
-              "pattern": "^[0-9]+px$"
+              "pattern": "^-?[0-9]+px$"
             }
           }
         },
