@@ -594,18 +594,13 @@ async function snapshotDynamicMedia(
           }
           for (const step of config.steps ?? []) {
             if (step <= 0) continue;
-            // Chart svg scrollytelling ter-lerp dan ber-morph per ambang:
-            // lompatan langsung 0→8563px membicu ambang berbeda daripada
-            // scroll pengguna. Dekati target bertahap (⅓, ⅔, penuh) agar
-            // nilai scroll mulus dan ambang terlewati seperti scroll asli.
-            if (target.kind === 'svg') {
-              for (const fraction of [0.33, 0.66, 1]) {
-                await jumpToScrollProgress(page, step * fraction, owner);
-                await page.waitForTimeout(450);
-              }
-            } else {
-              await jumpToScrollProgress(page, step, owner);
-            }
+            // Scrub chart svg PATH-DEPENDENT: lompatan tunggal dari atas ke
+            // stop (jalur lengan referensi) memicu ambang chapter yang berbeda
+            // dari pendekatan bertahap — frame wajib lewat jalur yang sama
+            // dengan referensi agar chapter pada progres yang sama konsisten.
+            await jumpToScrollProgress(page, 0, owner);
+            await page.waitForTimeout(400);
+            await jumpToScrollProgress(page, step, owner);
             // Chart svg ter-lerp pada scroll halus internal situs: KOTAK
             // stabil (sticky) sedangkan ISI masih bermorph — tunggu stabilitas
             // PNG (byte-setara dua capture berturut, maks 8×450ms), persis
