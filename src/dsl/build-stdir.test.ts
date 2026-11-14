@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
 import { compileReact } from '../compiler/react-generator.js';
-import type { CompactElement, ProbeOutput } from '../probe/types.js';
+import type { CompactElement, CompactStyle, ProbeOutput } from '../probe/types.js';
 import type { STDIRNode, STDIRSpec } from './types.js';
 
 console.log('[test] Starting build-stdir.test.ts...');
@@ -1299,4 +1299,27 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 29: oversized svg consumes raster snapshot (shot + canvasFrames)');
 }
 
-console.log('[test] All build-stdir tests passed successfully!\n');
+// ── Test 30: glyph alternat terukur mengalir sampai emitter ─────────────────
+// Inter cv11/ss03 mengubah lebar glyph beberapa persen (brittany elem_50
+// 'Upstatement' 120.4px ber-fitur vs 115.4px tanpa) — sensor wajib merekamnya.
+{
+  const styled = element({
+    id: 'q30.span',
+    tag: 'span',
+    role: 'typography',
+    text: 'Upstatement',
+    rect: [984, 840, 120, 20],
+    style: { fs: 16, fw: 500, c: '#e2e8f0', va: 'baseline', fk: 'auto', lh: 1.25, ffs: '"cv02", "cv11", "ss03"' } as CompactStyle,
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const plain = element({ id: 'q30.plain', tag: 'span', text: 'Plain', rect: [0, 0, 40, 20], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const { spec } = buildSTDIR(makeTrace([styled, plain], { totalScrollHeight: 2000, viewport: [1440, 900] }));
+  const nodes = walk(spec.root);
+  const styledNode = nodes.find((n) => n.id === 'q30.span');
+  assert.equal(styledNode?.typography?.fontFeatureSettings, '"cv02", "cv11", "ss03"', 'ffs terukur masuk typography');
+  const plainNode = nodes.find((n) => n.id === 'q30.plain');
+  assert.equal(plainNode?.typography?.fontFeatureSettings, undefined, 'tanpa fitur → absent (bukan normal)');
+  const output = compileReact(spec);
+  assert.ok(output.source.includes('cv02'), 'emitter membawa fontFeatureSettings inline');
+  console.log('  ✓ Test 30: measured font-feature-settings flow to emitted inline style');
+}

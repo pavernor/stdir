@@ -21,6 +21,8 @@ export interface ComputedStyles {
   /** Optional for compatibility with older sensor fixtures. */
   verticalAlign?: string;
   fontKerning?: string;
+  /** Glyph alternat terukur (mis. "cv02", "cv11", "ss03") — absen = normal. */
+  fontFeatureSettings?: string;
   lineHeight?: string;
   backgroundSize?: string;
   backgroundPosition?: string;
@@ -203,6 +205,8 @@ export type CssPosition = 'fixed' | 'sticky' | 'absolute' | 'relative';
 export interface CompactStyle {
   va?: string;
   fk?: string;
+  /** Glyph alternat terukur (sparse; absen = normal) — cv11/ss03 Inter dsb. */
+  ffs?: string;
   lh?: number | 'normal';
   bgs?: string;
   bgp?: string;

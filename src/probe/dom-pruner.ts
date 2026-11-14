@@ -254,6 +254,10 @@ export function installDomPruner(): void {
   const computeStyles = (cs: CSSStyleDeclaration): ComputedStyles => ({
     verticalAlign: cs.verticalAlign,
     fontKerning: cs.fontKerning,
+    // Glyph alternat (Inter cv11/ss03 dsb.) mengubah lebar teks beberapa
+    // persen (brittany elem_50 'Upstatement' 120.4→115.4px tanpa ini) —
+    // sparse: hanya bila bukan 'normal'.
+    ...(cs.fontFeatureSettings && cs.fontFeatureSettings !== 'normal' ? { fontFeatureSettings: cs.fontFeatureSettings } : {}),
     lineHeight: cs.lineHeight,
     backgroundSize: cs.backgroundSize,
     backgroundPosition: cs.backgroundPosition,
@@ -667,6 +671,22 @@ export function installDomPruner(): void {
           : el.tagName === 'IFRAME'
             ? (el.getAttribute('src') ?? '').trim()
             : (/url\(["']?([^"')]+)["']?\)/.exec(cs.backgroundImage)?.[1] ?? '');
+      // Referensi internal SVG (`url(#a)` = gradient/clipPath ber-id) jangan
+      // direkam sebagai media: browser me-resolve-nya terhadap base halaman
+      // (linear elem_237/312 → 'https://linear.app/#a') dan rekonstruksi
+      // meminta URL itu sebagai gambar → gagal offline + 404. Fragen-only
+      // bukan sumber daya — bukan latar, bukan gambar.
+      const mediaSrcIsInternalRef = (() => {
+        if (!mediaSrc) return false;
+        const raw = mediaSrc.trim();
+        if (raw.startsWith('#') || raw === 'none') return true;
+        try {
+          const resolved = new URL(raw, location.href);
+          return (resolved.pathname === '/' || resolved.pathname === '') && resolved.hash !== '';
+        } catch {
+          return false;
+        }
+      })();
       const posterSrc = el.tagName === 'VIDEO' ? (video.getAttribute('poster') ?? '').trim() : '';
       // Anchor tujuan nyata (rekonstruksi menautkan ke halaman asli; `javascript:`
       // dan kosong dibuang). href SPA di-copy sebagai string — tidak dieksekusi.
@@ -711,7 +731,7 @@ export function installDomPruner(): void {
         ...(svgRaster ? { svgRaster: true } : {}),
         // data-URI inline (ikon) dipotong longgar — memotongnya merusak URL;
         // URL http cukup 600 char.
-        ...(mediaSrc
+        ...(mediaSrc && !mediaSrcIsInternalRef
           ? { src: mediaSrc.startsWith('data:') ? mediaSrc.slice(0, 12000) : mediaSrc.slice(0, 600) }
           : {}),
         ...(posterSrc ? { poster: posterSrc.slice(0, 600) } : {}),

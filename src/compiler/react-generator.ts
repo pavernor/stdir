@@ -366,6 +366,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     // arbitrary tidak perlu di-escape ke kelas Tailwind.
     const typo = node.typography;
     if (typo?.fontKerning) inlineStyle.push(`fontKerning: ${JSON.stringify(typo.fontKerning)}`);
+    if (typo?.fontFeatureSettings) inlineStyle.push(`fontFeatureSettings: ${JSON.stringify(typo.fontFeatureSettings)}`);
     if (typo?.fontVariationSettings) {
       inlineStyle.push(`fontVariationSettings: ${JSON.stringify(typo.fontVariationSettings)}`);
     }

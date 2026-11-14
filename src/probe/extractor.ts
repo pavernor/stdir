@@ -463,7 +463,10 @@ async function snapshotDynamicMedia(
   for (const target of targets) {
     const selector = `[data-probe-shot="${target.key}"]`;
     try {
-      if (target.kind === 'canvas' && target.y < viewport.height * 1.5) {
+      if ((target.kind === 'canvas' && target.y < viewport.height * 1.5) || target.kind === 'svg') {
+        // Svg pinned scrollytelling terakhir diposisikan pada pose ujung scan
+        // (slide-out) — kembali ke s=0 lalu scrollIntoView menempatkannya di
+        // fase masuk-pin yang netral.
         await jumpToScrollProgress(page, 0, owner);
         await page.waitForTimeout(260);
       }
@@ -581,8 +584,8 @@ async function snapshotDynamicMedia(
         if (
           config.denseScan &&
           (config.steps?.length ?? 0) >= 2 &&
-          clip.width >= viewport.width * 0.5 &&
-          clip.height >= viewport.height * 0.5
+          (target.kind === 'svg' ||
+            (clip.width >= viewport.width * 0.5 && clip.height >= viewport.height * 0.5))
         ) {
           const frames: Array<{ progress: number; path: string; size: number }> = [];
           const baseStat = await fs.stat(shotPath).catch(() => null);
@@ -1256,6 +1259,7 @@ export function toCompactElement(
   if (bb) { style.bbw = bb.w; if (bb.c) style.bbc = bb.c; if (bb.dash) style.bbds = bb.dash; }
   if (item.styles.verticalAlign) style.va = item.styles.verticalAlign;
   if (item.styles.fontKerning) style.fk = item.styles.fontKerning;
+  if (item.styles.fontFeatureSettings) style.ffs = item.styles.fontFeatureSettings;
   const measuredLineHeight = pxToNumber(item.styles.lineHeight ?? '');
   if (measuredLineHeight && fontSize) style.lh = measuredLineHeight / fontSize;
   else if (item.styles.lineHeight === 'normal') style.lh = 'normal';

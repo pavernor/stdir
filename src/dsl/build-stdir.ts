@@ -2035,6 +2035,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
               : {}),
             ...(element.style?.lh !== undefined || lineHeight !== undefined ? { lineHeight: element.style?.lh ?? lineHeight } : {}),
             ...(element.style?.fk ? { fontKerning: element.style.fk } : {}),
+            ...(element.style?.ffs ? { fontFeatureSettings: element.style.ffs } : {}),
             ...trackingFields,
           };
         })()

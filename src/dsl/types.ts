@@ -52,6 +52,8 @@ export interface STDIRSizing {
 
 export interface STDIRTypography {
   fontKerning?: string;
+  /** Glyph alternat terukur — direkam apa adanya dari computed style. */
+  fontFeatureSettings?: string;
   fontRole?: 'display' | 'body' | 'mono';
   /** Effective first family from the measured computed style. */
   fontFamily?: string;
