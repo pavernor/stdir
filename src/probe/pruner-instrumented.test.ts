@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
+import { preSweepScrollDom } from './webgl-intelligence.js';
 
 console.log('[test] Starting pruner-instrumented.test.ts...');
 
@@ -94,6 +95,146 @@ try {
   assert.equal(byId.get('q1.8')?.styles.textAlign, 'right');
   assert.equal(byId.get('q1.1.0')?.parentRef, 'q1.1', 'nested same-text span keeps its explicit parent');
   console.log('  ✓ Test 2: explicit data-node retention (budget/envelope/zero-height/nesting), dedup, rejection reasons, text-align');
+
+  // ── Test 3: kuota ketat tidak boleh membuang copy footer atau ikon aksi ──
+  // Kartu besar menang skor; tanpa reservasi alamat footer dan svg 24×24
+  // di dalam tautan hilang (APC: kolom Afleveradres kosong, tombol mail
+  // jadi kotak hijau solid).
+  await page.setContent(`
+    <!doctype html><html><body style="margin:0">
+      <div style="width:900px;height:500px;background:#123456"></div>
+      <div style="width:900px;height:500px;background:#234567"></div>
+      <div style="width:900px;height:500px;background:#345678"></div>
+      <div style="width:900px;height:500px;background:#456789"></div>
+      <div style="width:900px;height:500px;background:#56789a"></div>
+      <div style="width:900px;height:500px;background:#6789ab"></div>
+      <footer>
+        <h3 style="margin:0">Afleveradres</h3>
+        <p style="margin:0">Toekomstweg 11</p>
+        <span>APC B.V. 2026</span>
+        <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='19' height='22'%3E%3Crect width='19' height='22' fill='%231f6f66'/%3E%3C/svg%3E" alt="pefc" style="width:19px;height:22px">
+        <a href="mailto:a@b.c" style="display:inline-block;width:48px;height:48px;background:#042a22">
+          <svg width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#fff"/></svg>
+        </a>
+      </footer>
+    </body></html>
+  `);
+  await page.evaluate(() => {
+    (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+  });
+  await page.evaluate(installDomPruner);
+  const tight = await page.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 5, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+  );
+  const tightText = tight.map((item) => item.text ?? '').join('\n');
+  assert.match(tightText, /Toekomstweg 11/, 'alamat footer harus lolos kuota ketat');
+  assert.match(tightText, /APC B\.V\. 2026/, 'hak cipta footer harus lolos kuota ketat');
+  assert.ok(tight.some((item) => item.tagName === 'svg'), 'ikon svg di dalam tautan harus lolos kuota ketat');
+  assert.ok(
+    tight.some((item) => item.tagName === 'img' && /pefc/i.test(item.text ?? '')),
+    'logo sertifikasi footer (img kecil) harus lolos kuota ketat',
+  );
+  console.log('  ✓ Test 3: tight budget still keeps footer copy and action icons');
+
+  // ── Test 4: teks di dalam disclosure tertutup ikut masuk trace ──────────
+  // Panel height:0 sampai scroll membukanya. Tanpa tanda pre-sweep, prune
+  // di s=0 membuangnya (kotak ter-clip) dan visual 0.75 tidak punya salinan.
+  await page.setContent(`
+    <!doctype html><html><body style="margin:0;height:2200px">
+      <div id="clip" style="margin-top:1400px;height:0;overflow:hidden">
+        <p id="panel" style="margin:0;height:48px">We maken al onze pallets zelf.</p>
+      </div>
+      <script>
+        addEventListener('scroll', () => {
+          document.getElementById('clip').style.height = scrollY > 500 ? '48px' : '0px';
+        });
+      </script>
+    </body></html>
+  `);
+  await page.evaluate(() => {
+    (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+  });
+  await preSweepScrollDom(page);
+  await page.evaluate(installDomPruner);
+  const revealed = await page.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 6, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+  );
+  const panel = revealed.find((item) => (item.text ?? '').includes('We maken al onze pallets'));
+  assert.ok(panel, 'scroll-revealed disclosure text must survive prune at s=0');
+  assert.ok(panel!.rect.height >= 40, `open geometry must be kept (height=${panel!.rect.height})`);
+  console.log('  ✓ Test 4: closed disclosure text is captured from the scroll that opens it');
+
+  // ── Test 5: scroll container bukan klip (sunyi di bawah lipatan) ────────
+  // Halaman ber-scroller internal (`div.page { overflow: hidden auto }`, pola
+  // Lenis/Webflow) membuat seluruh isi di bawah lipatan "terpotong" menurut
+  // predikat lama, sehingga paragraf about two26 (189 karakter, 80px) hilang
+  // dari trace padahal frame referensi menampilkannya. `auto|scroll|overlay`
+  // adalah viewport yang dijangkau lewat scroll — bukan klip. Klip sejati
+  // (`overflow: hidden` tanpa scroll) harus tetap dibuang.
+  await page.setContent(`
+    <!doctype html><html><body style="margin:0">
+      <div id="page" style="width:1200px;height:900px;overflow:hidden auto;position:relative">
+        <div style="height:1500px"></div>
+        <p id="para" style="margin:0;width:900px;font-size:80px;line-height:1.05">
+          We believe creative work needs focus. That is why we keep our team tight and our
+          involvement high, so every project gets our full attention. We build brands from
+          scratch or make them better.
+        </p>
+        <div style="height:1200px"></div>
+      </div>
+      <div id="menu" style="position:relative;width:400px;height:20px;overflow:hidden">
+        <p id="hiddenPanel" style="position:absolute;left:0;top:200px;margin:0">Menu yang digeser keluar klip</p>
+      </div>
+    </body></html>
+  `);
+  await page.evaluate(() => {
+    (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+  });
+  await page.evaluate(installDomPruner);
+  const scrolled = await page.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 20, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+  );
+  const deepCopy = scrolled.find((item) => (item.text ?? '').includes('We believe creative work needs focus'));
+  assert.ok(deepCopy, 'copy below the fold of a scroll container must be traced (container is a viewport, not a clip)');
+  assert.ok(deepCopy!.rect.y > 900, `measured geometry stays outside the first viewport (y=${deepCopy!.rect.y})`);
+  assert.ok(
+    !scrolled.some((item) => (item.text ?? '').includes('digeser keluar klip')),
+    'text translated out of a non-scrolling overflow:hidden box is still pruned',
+  );
+  console.log('  ✓ Test 5: scroll containers are viewports (deep copy kept), true overflow clips still pruned');
+
+  // ── Test 6: SplitText ber-kelas kustom tetap satu simpul tipografi ──────
+  // GSAP SplitText menerima `charsClass: 'about-char'`. Deteksi lama hanya
+  // mengenali nama default persis, sehingga paragraf about two26 masuk trace
+  // sebagai 157 anak per-karakter (grid 30 kolom → teks satu huruf per sel).
+  await page.setContent(`
+    <!doctype html><html><body style="margin:0">
+      <p id="para" style="margin:40px;width:900px;font-size:48px;line-height:1.1">
+        <span class="word"><span class="about-char">W</span><span class="about-char">e</span></span>
+        <span class="word"><span class="about-char">t</span><span class="about-char">h</span><span class="about-char">i</span><span class="about-char">n</span><span class="about-char">k</span></span>
+      </p>
+    </body></html>
+  `);
+  await page.evaluate(() => {
+    (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+  });
+  await page.evaluate(installDomPruner);
+  const split = await page.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 20, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+  );
+  const host = split.find((item) => item.tagName === 'p');
+  assert.ok(host, 'the split-text host must stay a node');
+  assert.equal(host!.semanticRole, 'typography', 'custom split classes are classified as one typography host');
+  assert.match(host!.text ?? '', /We\s+think/, `host keeps the whole sentence (got ${JSON.stringify(host!.text)})`);
+  assert.ok(
+    !split.some((item) => (item.text ?? '').trim().length === 1),
+    'per-character fragments must not become their own nodes',
+  );
+  console.log('  ✓ Test 6: custom SplitText classes (about-char) collapse to one typography node');
 } finally {
   await browser.close();
 }

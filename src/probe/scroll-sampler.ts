@@ -1,6 +1,17 @@
+import fs from 'fs-extra';
 import path from 'node:path';
-import type { Page } from 'playwright';
-import type { DenseScrollSample, HPassRecord, ProbeBridge, ScrollState } from './types.js';
+import type { BrowserContext, Page } from 'playwright';
+import type {
+  DenseScrollSample,
+  HPassRecord,
+  ProbeBridge,
+  ReferenceFrameEvidence,
+  ScrollDriverEvidence,
+  ScrollSettleSummary,
+  ScrollState,
+  SettledGeometrySample,
+} from './types.js';
+import { jumpToScrollProgress, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
 
 export interface ScrollSample {
   progress: number;
@@ -19,15 +30,89 @@ export interface SampleScrollOptions {
   denseSettleMs: number;
   minDenseSamples: number;
   maxDenseSamples: number;
+  /**
+   * Coarse→fine dense scan (default true): sparse sweep first; refine only
+   * where consecutive fingerprints differ. Quiet spans stay verified-identical.
+   */
+  denseAdaptive?: boolean;
   captureScreenshots: boolean;
   screenshotsDirAbs: string;
   screenshotsDirRel?: string;
+}
+
+export interface DenseAdaptiveSummary {
+  mode: 'adaptive' | 'linear';
+  fineStepPx: number;
+  coarseStepPx: number;
+  coarseSamples: number;
+  refineSegments: number;
+  fineSamplesAdded: number;
+  quietSegments: number;
+  totalSamples: number;
 }
 
 export interface SamplingResult {
   dense: DenseScrollSample[];
   visual: ScrollSample[];
   totalScrollHeight: number;
+  settle: ScrollSettleSummary;
+  denseAdaptive?: DenseAdaptiveSummary;
+}
+
+/**
+ * Stable fingerprint of scrub-relevant channels (equality ⇒ quiet segment).
+ * Pin-local progress is intentionally absent: coarse samples already carry
+ * actualY, and fingerprinting progress would refill every quiet pin.
+ */
+export function fingerprintScrollStates(states: Record<string, ScrollState>): string {
+  const parts: string[] = [];
+  for (const id of Object.keys(states).sort()) {
+    const s = states[id]!;
+    parts.push(
+      [
+        id,
+        Math.round(s.opacity * 1000),
+        Math.round(s.viewportY),
+        Math.round(s.viewportX),
+        Math.round(s.width),
+        Math.round(s.height),
+        s.isPinned ? 1 : 0,
+        s.isVisible ? 1 : 0,
+        s.transformMatrix ?? '',
+        s.clipPath ?? '',
+        s.color ?? '',
+        s.bgColor ?? '',
+      ].join(':'),
+    );
+  }
+  return parts.join('|');
+}
+
+/**
+ * Plan Y offsets for adaptive dense scan: coarse grid, then fine fills only
+ * inside segments marked `changed` (caller decides from fingerprints).
+ */
+export function planAdaptiveDenseYs(
+  maxScroll: number,
+  fineStepPx: number,
+  coarseMultiplier = 4,
+): { coarseYs: number[]; fineStepPx: number; coarseStepPx: number } {
+  const fine = Math.max(8, Math.round(fineStepPx));
+  const coarse = Math.max(fine * coarseMultiplier, fine);
+  if (maxScroll <= 0) return { coarseYs: [0], fineStepPx: fine, coarseStepPx: coarse };
+  const coarseYs: number[] = [];
+  for (let y = 0; y < maxScroll; y += coarse) coarseYs.push(y);
+  if (coarseYs[coarseYs.length - 1] !== maxScroll) coarseYs.push(maxScroll);
+  return { coarseYs, fineStepPx: fine, coarseStepPx: coarse };
+}
+
+/** Fine Ys strictly between two coarse anchors (exclusive). */
+export function planRefineYs(fromY: number, toY: number, fineStepPx: number): number[] {
+  const fine = Math.max(8, Math.round(fineStepPx));
+  if (toY - fromY <= fine) return [];
+  const out: number[] = [];
+  for (let y = fromY + fine; y < toY - 0.5; y += fine) out.push(Math.round(y));
+  return out;
 }
 
 export function stepLabel(step: number): string {
@@ -44,6 +129,63 @@ export function parseMatrixNumbers(value: string): number[] {
   const inner = open !== -1 && close > open ? value.slice(open + 1, close) : value;
   const matches = inner.match(MATRIX_NUMBER_RE);
   return matches ? matches.map((match) => Number.parseFloat(match)) : [];
+}
+
+export type VerticalScrollerCandidate = {
+  delta: number;
+};
+
+/**
+ * STATIC fallback rule (used only when behavioural calibration is impossible,
+ * e.g. the page has no wheel-reachable range).
+ *
+ * A container owns vertical scroll only when it has STRICTLY more range than
+ * the window (STAGE74 semantics). A tie goes to the window: a fixed
+ * `overflow:hidden` wrapper that mirrors the document height (ScrollSmoother,
+ * transform-proxy smooth scroll) reports the SAME delta as the window, but
+ * real input moves the window — writing `wrapper.scrollTop` shifts pixels
+ * without notifying the page's scroll logic, producing frames no user sees.
+ *
+ * No id/class heuristics here on purpose: ownership is decided by measured
+ * behaviour (`calibrateScrollDriver`), never by a site-specific name.
+ */
+export function preferContainerScroller(
+  windowMax: number,
+  best: VerticalScrollerCandidate | null,
+): boolean {
+  if (!best || best.delta <= 200) return false;
+  return best.delta > windowMax;
+}
+
+/** Largest-range candidate; first one wins on equal range (document order). */
+export function pickBestScrollerCandidate<T extends VerticalScrollerCandidate>(
+  candidates: T[],
+): T | null {
+  let best: T | null = null;
+  for (const c of candidates) {
+    if (!best || c.delta > best.delta) best = c;
+  }
+  return best;
+}
+
+/**
+ * Decide the scroll owner from what TRUSTED wheel input actually moved.
+ * `windowMoved` / `containerMoved` are px advanced that also stayed advanced
+ * on a second read (a scroll-locked intro snaps back to 0 and yields 0 here).
+ */
+export function decideWheelOwner(input: {
+  windowMoved: number;
+  containerMoved: number;
+  containerRange: number;
+  largestRange: number;
+}): 'window' | 'container' | 'inconclusive' {
+  const MIN_MOVE = 8;
+  if (input.windowMoved >= MIN_MOVE) return 'window';
+  if (input.containerMoved >= MIN_MOVE) {
+    // A small nested scroll area under the cursor is not the page scroller.
+    return input.containerRange >= input.largestRange * 0.5 ? 'container' : 'inconclusive';
+  }
+  return 'inconclusive';
 }
 
 export function installScrollSampler(): void {
@@ -104,6 +246,13 @@ export function installScrollSampler(): void {
     //   test menulis 50 lagi → `el.scrollTop !== prev` = false → dianggap
     //   "tidak bisa digerakkan" → kandidat DITOLAK padahal valid.
     //   → FIX: coba nilai yang BERBEDA dari posisi saat ini.
+    //
+    // KOREKSI 2026-11-11 (madebyigor / ScrollSmoother): wrapper fixed
+    // `overflow:hidden` melaporkan delta == windowMax. Seri → WINDOW (wheel
+    // nyata menggerakkan window; menulis wrapper.scrollTop menggeser piksel
+    // tanpa memberi tahu ScrollTrigger → frame kosong yang tak pernah dilihat
+    // pengguna). Aturan statis ini hanya fallback; pemilik scroll ditetapkan
+    // secara perilaku oleh calibrateScrollDriver (bridge.scrollDriver).
 
     const candidates: Array<{ el: HTMLElement; delta: number }> = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
@@ -125,24 +274,59 @@ export function installScrollSampler(): void {
       }
     }
 
-    // Pilih kandidat dengan rentang terbesar; bandingkan dengan window.
-    let bestEl: HTMLElement | null = null;
-    let bestDelta = 0;
+    let best: { el: HTMLElement; delta: number } | null = null;
     for (const c of candidates) {
-      if (c.delta > bestDelta) { bestEl = c.el; bestDelta = c.delta; }
+      if (!best || c.delta > best.delta) best = c;
     }
-    // Kontainer menang bila rentangnya > window (bukan hanya > 200).
-    // Window menang bila tidak ada kontainer lebih besar.
-    if (bestEl && bestDelta > windowMax) return bestEl;
-    // Bila window punya rentang cukup dan tidak ada kontainer lebih besar → window.
+    // Kontainer menang hanya bila rentangnya > window (seri → window).
+    if (best && best.delta > 200 && best.delta > windowMax) return best.el;
+    // Window owns the range and no competitive container.
     if (windowMax > 200) return null;
-    // Bila ada kontainer (sekecil apa pun) dan window nol → pakai kontainer.
-    return bestEl;
+    // Window is empty — any remaining container is better than nothing.
+    return best?.el ?? null;
   };
 
-  bridge.prepareScroll = (): void => {
-    bridge.scroller = detectScroller();
+  const seenVisible = new WeakSet<Element>();
+
+  const describe = (el: HTMLElement | null): string | null => {
+    if (!el) return null;
+    if (el.id) return `#${el.id}`;
+    const cls = (el.className?.toString?.() ?? '').trim().split(/\s+/).filter(Boolean)[0];
+    return cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
+  };
+
+  bridge.prepareScroll = (): { driver: 'window' | 'container'; selector: string | null; verified: boolean } => {
+    // Pemilik scroll hasil kalibrasi wheel (bila ada) SELALU menang atas
+    // tebakan statis; elemen yang terlepas dari DOM dianggap tidak berlaku.
+    const calibrated = bridge.scrollDriver;
+    const usable = Boolean(calibrated) && (calibrated!.el === null || calibrated!.el.isConnected);
+    bridge.scroller = usable ? calibrated!.el : detectScroller();
     document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+    return {
+      driver: bridge.scroller ? 'container' : 'window',
+      selector: describe(bridge.scroller),
+      verified: usable,
+    };
+  };
+
+  // Tanda-tangan numerik murah untuk uji konvergensi settle: posisi + opasitas
+  // sampai 48 simpul terlacak (merata). Smooth-scroll (ScrollSmoother/Lenis)
+  // menggerakkan konten SETELAH offset scroll tercapai; "scrollTop == target"
+  // bukan bukti state sudah diam.
+  bridge.settleSignature = (): number[] => {
+    const list = bridge.elements ?? [];
+    const stride = Math.max(1, Math.ceil(list.length / 48));
+    const out: number[] = [];
+    for (let index = 0; index < list.length; index += stride) {
+      const el = list[index];
+      if (!el || !el.isConnected) {
+        out.push(0, 0);
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      out.push(Math.round(r.top * 10) / 10, Math.round((parseFloat(getComputedStyle(el).opacity) || 0) * 100));
+    }
+    return out;
   };
 
   bridge.scrollToProgress = (progress: number): { y: number; maxScroll: number } => {
@@ -182,9 +366,33 @@ export function installScrollSampler(): void {
     const out: Record<string, ScrollState> = {};
     const list = bridge.elements ?? [];
     const ids = bridge.elementIds ?? [];
+    const retainedSet = new Set<Element>(list);
+    const normalizeSnapColor = (raw: string): string | undefined => {
+      if (!raw || raw === 'transparent' || raw === 'rgba(0, 0, 0, 0)' || /\/\s*0(?:\.0+)?\s*\)$/.test(raw)) {
+        return undefined;
+      }
+      return raw.replace(/,\s+/g, ',').replace(/\s+/g, ' ').trim();
+    };
     for (let index = 0; index < list.length; index += 1) {
       const el = list[index];
-      if (!el || !el.isConnected) continue;
+      if (!el) continue;
+      if (!el.isConnected) {
+        if (seenVisible.has(el)) {
+          out[ids[index] ?? `elem_${index}`] = {
+            scrollProgress: progress,
+            viewportY: 0,
+            viewportX: 0,
+            width: 0,
+            height: 0,
+            opacity: 0,
+            transformMatrix: null,
+            isPinned: false,
+            isVisible: false,
+            clipPath: null,
+          };
+        }
+        continue;
+      }
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       const visible =
@@ -196,6 +404,20 @@ export function installScrollSampler(): void {
         r.top < window.innerHeight - 2 &&
         r.right > 2 &&
         r.left < window.innerWidth - 2;
+      if (visible) seenVisible.add(el);
+
+      let effOpacity = parseFloat(cs.opacity);
+      if (!Number.isFinite(effOpacity)) effOpacity = 0;
+      let anc = el.parentElement;
+      while (anc && anc !== document.body && !retainedSet.has(anc)) {
+        const acs = getComputedStyle(anc);
+        const aop = parseFloat(acs.opacity);
+        if (Number.isFinite(aop) && aop < 1) effOpacity *= aop;
+        anc = anc.parentElement;
+      }
+      if ((cs.display === 'none' || cs.visibility === 'hidden') && seenVisible.has(el)) {
+        effOpacity = 0;
+      }
 
       let pinned = false;
       if (cs.position === 'fixed') {
@@ -209,19 +431,24 @@ export function installScrollSampler(): void {
         // stabil lintas lompatan scroll di extractor.
       }
 
+      const parsedZi = Number.parseInt(cs.zIndex, 10);
       out[ids[index] ?? `elem_${index}`] = {
         scrollProgress: progress,
         viewportY: Math.round(r.top),
         viewportX: Math.round(r.left),
         width: Math.round(r.width),
         height: Math.round(r.height),
-        opacity: round(parseFloat(cs.opacity) || 0, 2),
+        opacity: round(effOpacity, 2),
         transformMatrix: roundMatrix(cs.transform),
         isPinned: pinned,
         // isPinVerified tidak diisi sampler (klaim sesaat ≠ bukti interval);
         // extractor yang menetapkannya dari kestabilan lintas lompatan.
         isVisible: visible,
         clipPath: cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null,
+        color: normalizeSnapColor(cs.color),
+        bgColor: normalizeSnapColor(cs.backgroundColor),
+        zIndex: Number.isFinite(parsedZi) ? parsedZi : null,
+        position: cs.position || 'static',
       };
     }
     return out;
@@ -336,6 +563,600 @@ export async function sampleHorizontalPass(
   return { record, hx };
 }
 
+export interface TimeBurstSample {
+  /** Milidetik wall-clock sejak mulai burst. */
+  t: number;
+  /**
+   * State per elemen memakai SKEMA SCROLLSTATE YANG SAMA dengan snapshotStates
+   * (`opacity`, `viewportY`, …). Jangan memakai alias pendek (`o`/`y`) di sini:
+   * burst membaca fungsi bridge yang sama, jadi nama field harus identik.
+   */
+  states: Record<string, ScrollState>;
+}
+
+/**
+ * Time-sampling arm: burst sampling wall-clock IN-BROWSER pada progress tetap.
+ * Menangkap tween berbasis waktu (entrance, loader, autoplay) yang hilang dari
+ * sumbu scroll. Mengembalikan deret [{t, states}] per elemen tersimpan.
+ */
+export async function sampleTimeBurst(
+  page: Page,
+  options: { windowMs: number; intervalMs?: number; progress?: number },
+): Promise<TimeBurstSample[]> {
+  const intervalMs = options.intervalMs ?? 100;
+  const progress = options.progress ?? 0;
+  return page.evaluate(
+    ({ windowMs: burstMs, intervalMs: tickMs, progress: at }) =>
+      new Promise<Array<{ t: number; states: Record<string, unknown> }>>((resolve) => {
+        const probe = (
+          window as unknown as {
+            __PROBE__?: { snapshotStates?: (progress: number) => Record<string, unknown> };
+          }
+        ).__PROBE__;
+        const out: Array<{ t: number; states: Record<string, unknown> }> = [];
+        const t0 = performance.now();
+        const tick = () => {
+          if (probe?.snapshotStates) {
+            out.push({ t: Math.round(performance.now() - t0), states: probe.snapshotStates(at) });
+          }
+          if (performance.now() - t0 >= burstMs || !probe?.snapshotStates) resolve(out);
+          else setTimeout(tick, tickMs);
+        };
+        tick();
+      }),
+    { windowMs: options.windowMs, intervalMs, progress },
+  ) as unknown as Promise<TimeBurstSample[]>;
+}
+
+/**
+ * Behavioural scroll-owner calibration.
+ *
+ * Ground truth = TRUSTED wheel input (CDP), i.e. what a real user moves. The
+ * loop also doubles as a readiness gate: intro/preloader phases that lock
+ * scroll (snap back to 0) are waited out instead of being sampled.
+ *
+ * Result is stored on `window.__PROBE__.scrollDriver` and honoured by
+ * `prepareScroll()`. When wheel input moves nothing before the deadline the
+ * evidence says `static-fallback` — callers must surface that as UNVERIFIED.
+ */
+export async function calibrateScrollDriver(
+  page: Page,
+  options: { deadlineMs?: number; tickPx?: number } = {},
+): Promise<ScrollDriverEvidence> {
+  const deadlineMs = options.deadlineMs ?? 30000;
+  const tickPx = options.tickPx ?? 240;
+  await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+
+  // Snapshot offsets of the window and every plausible container; `diff`
+  // reports what advanced since the last snapshot (element identity kept
+  // in-page so DOM churn between reads cannot misattribute movement).
+  const snapshot = () =>
+    page.evaluate(() => {
+      const holder = window as unknown as {
+        __PROBE__?: Record<string, unknown>;
+        __scrollCalib?: { windowY: number; tops: Map<HTMLElement, number> };
+      };
+      holder.__PROBE__ ??= {};
+      const tops = new Map<HTMLElement, number>();
+      let largest = 0;
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+        if (el.clientHeight < window.innerHeight * 0.6) continue;
+        const delta = el.scrollHeight - el.clientHeight;
+        if (delta <= 200) continue;
+        if (!/(auto|scroll|overlay|hidden)/.test(getComputedStyle(el).overflowY)) continue;
+        tops.set(el, el.scrollTop);
+        if (delta > largest) largest = delta;
+      }
+      holder.__scrollCalib = { windowY: window.scrollY, tops };
+      const windowMax = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      return { windowMax, largestContainer: largest };
+    });
+
+  const diff = () =>
+    page.evaluate(() => {
+      const holder = window as unknown as {
+        __scrollCalib?: { windowY: number; tops: Map<HTMLElement, number> };
+        __scrollCalibMoved?: HTMLElement | null;
+      };
+      const base = holder.__scrollCalib;
+      if (!base) return { windowMoved: 0, containerMoved: 0, containerRange: 0, selector: null as string | null };
+      let moved: HTMLElement | null = null;
+      let movedPx = 0;
+      let movedRange = 0;
+      for (const [el, top] of base.tops) {
+        if (!el.isConnected) continue;
+        const px = el.scrollTop - top;
+        const range = el.scrollHeight - el.clientHeight;
+        if (px >= 8 && range > movedRange) {
+          moved = el;
+          movedPx = px;
+          movedRange = range;
+        }
+      }
+      holder.__scrollCalibMoved = moved;
+      const cls = moved ? (moved.className?.toString?.() ?? '').trim().split(/\s+/).filter(Boolean)[0] : '';
+      const selector = !moved
+        ? null
+        : moved.id
+          ? `#${moved.id}`
+          : cls
+            ? `${moved.tagName.toLowerCase()}.${cls}`
+            : moved.tagName.toLowerCase();
+      return {
+        windowMoved: Math.round(window.scrollY - base.windowY),
+        containerMoved: Math.round(movedPx),
+        containerRange: movedRange,
+        selector,
+      };
+    });
+
+  const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+  const points: Array<[number, number]> = [
+    [viewport.width / 2, viewport.height / 2],
+    [viewport.width / 2, viewport.height * 0.8],
+    [8, viewport.height / 2],
+  ];
+
+  const t0 = Date.now();
+  const first = await snapshot();
+  const evidence: ScrollDriverEvidence = {
+    driver: 'window',
+    selector: null,
+    method: 'static-fallback',
+    readyAfterMs: 0,
+    lockedAttempts: 0,
+    wheelMovedPx: { window: 0, container: 0 },
+    windowMax: first.windowMax,
+  };
+  if (first.windowMax <= 200 && first.largestContainer <= 200) {
+    evidence.note = 'no vertical scroll range to calibrate';
+    return evidence;
+  }
+
+  let attempt = 0;
+  let sawTransientMove = false;
+  while (Date.now() - t0 < deadlineMs) {
+    const [x, y] = points[attempt % points.length]!;
+    attempt += 1;
+    const base = await snapshot();
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, tickPx);
+    await page.waitForTimeout(350);
+    const early = await diff();
+    await page.waitForTimeout(350);
+    const late = await diff();
+    const owner = decideWheelOwner({
+      windowMoved: late.windowMoved,
+      containerMoved: late.containerMoved,
+      containerRange: late.containerRange,
+      largestRange: Math.max(base.windowMax, base.largestContainer),
+    });
+    if (owner === 'inconclusive') {
+      // Moved then snapped back = scroll-locked intro; keep waiting.
+      if (early.windowMoved >= 8 || early.containerMoved >= 8) sawTransientMove = true;
+      evidence.lockedAttempts += 1;
+      continue;
+    }
+    evidence.driver = owner;
+    evidence.selector = owner === 'container' ? late.selector : null;
+    evidence.method = 'wheel-verified';
+    evidence.readyAfterMs = Date.now() - t0;
+    evidence.wheelMovedPx = { window: late.windowMoved, container: late.containerMoved };
+    break;
+  }
+  if (evidence.method !== 'wheel-verified') {
+    evidence.readyAfterMs = Date.now() - t0;
+    evidence.note = sawTransientMove
+      ? `scroll stayed locked for ${deadlineMs}ms (offset snapped back after wheel)`
+      : `trusted wheel moved no scroll offset within ${deadlineMs}ms`;
+  }
+
+  // Publish the verified owner, rewind, and park the pointer where a fresh
+  // page keeps it (0,0) so calibration leaves no hover state behind.
+  await page.evaluate(
+    ({ verified, owner }) => {
+      const holder = window as unknown as {
+        __PROBE__?: Record<string, unknown>;
+        __scrollCalib?: { tops: Map<HTMLElement, number> };
+        __scrollCalibMoved?: HTMLElement | null;
+      };
+      holder.__PROBE__ ??= {};
+      if (verified) {
+        holder.__PROBE__.scrollDriver = { el: owner === 'container' ? holder.__scrollCalibMoved ?? null : null };
+      }
+      for (const el of holder.__scrollCalib?.tops.keys() ?? []) {
+        if (el.isConnected && el.scrollTop !== 0) el.scrollTop = 0;
+      }
+      window.scrollTo(0, 0);
+      delete holder.__scrollCalib;
+    },
+    { verified: evidence.method === 'wheel-verified', owner: evidence.driver },
+  );
+  await page.mouse.move(0, 0);
+  return evidence;
+}
+
+/**
+ * A navigation that answers with an HTTP error is NOT the site: recording it
+ * yields a perfectly "stable", perfectly wrong reference (seen live: Vercel
+ * 402 DEPLOYMENT_DISABLED captured as four settled frames). Null = usable.
+ */
+export function describeHttpFailure(status: number | null | undefined): string | null {
+  if (status === null || status === undefined || status === 0) return null; // file://, about:, cached
+  return status >= 400 ? `HTTP ${status}` : null;
+}
+
+/**
+ * Is a fresh load the SAME document the main page measured? Guards the frame
+ * arm against error pages, consent walls and A/B variants served on reload.
+ */
+export function describeDocumentMismatch(
+  expected: { title?: string; scrollRange?: number },
+  actual: { title: string; scrollRange: number },
+): string | null {
+  if (expected.title !== undefined && expected.title.trim() !== actual.title.trim()) {
+    return `document title differs ("${actual.title.trim().slice(0, 60)}" vs probed "${expected.title.trim().slice(0, 60)}")`;
+  }
+  if (expected.scrollRange !== undefined && expected.scrollRange > 200) {
+    const drift = Math.abs(actual.scrollRange - expected.scrollRange) / expected.scrollRange;
+    if (drift > 0.15) return `scroll range differs (${actual.scrollRange}px vs probed ${expected.scrollRange}px)`;
+  }
+  return null;
+}
+
+export interface SettledFrameOptions {
+  /** Identity of the probed document; a fresh load that differs is rejected. */
+  expect?: { title?: string; scrollRange?: number };
+  url: string;
+  steps: number[];
+  /** Verified owner from `calibrateScrollDriver` on the main page. */
+  driver: ScrollDriverEvidence | null;
+  screenshotsDirAbs: string;
+  timeoutMs: number;
+  /** Per-page setup identical to the main page (consent, loader wait). */
+  prepare?: (page: Page) => Promise<void>;
+  /** Similarity of two PNG frames in [0,1]; 1 = identical. The optional
+   *  third argument lists viewport rects whose pixels are KNOWN-AMBIENT
+   *  (mis. `<video>` loop di fold awal) dan harus dikecualikan dari
+   *  pengukuran stabilitas — konten statis di sekitarnya yang dinilai. */
+  similarity: (a: Buffer, b: Buffer, maskRects?: Array<[number, number, number, number]>) => Promise<number>;
+  /** Hard cap per stop for the stability loop. */
+  stabilityDeadlineMs?: number;
+  /** How long to keep retrying a jump whose offset snaps back. */
+  stickDeadlineMs?: number;
+  /**
+   * Max concurrent fresh loads AFTER s=0. Default = all remaining stops.
+   * s=0 always runs first so the ambient stability floor is measured before
+   * later stops wait against it.
+   */
+  parallel?: number;
+}
+
+/**
+ * Reference frames as a function of (url, progress) ONLY.
+ *
+ * Frames taken mid-sweep on the main page inherit everything the probe did
+ * before (pre-sweep, calibration, dense scan): on madebyigor the WebGL scene
+ * needs 16–25 s to recover after a sweep, so the "s=0" frame showed the work
+ * gallery over the hero. Here every stop gets a fresh load, at most ONE jump
+ * from the top, and is captured only once consecutive frames stop changing
+ * beyond the page's own ambient motion (measured at s=0, where no stimulus is
+ * applied at all).
+ *
+ * Parallelism: s=0 always runs alone (ambient floor). Remaining stops load in
+ * parallel contexts — wall-clock ≈ slowest stop, each still an isolated load.
+ */
+export interface SettledGeometryOptions {
+  steps: number[];
+  scrollOwner: ScrollOwner;
+  /** Jeda antar waypoint & poll offset (ms). */
+  settleMs: number;
+}
+
+/**
+ * Lengan geometri SETTLE: di setiap stop, datang lewat waypoint (rezim sama
+ * dengan frame referensi — lompatan penuh memicu jalur `fastScrollEnd` situs
+ * yang tidak pernah dilihat pengguna yang berhenti), tunggu offset bertahan,
+ * lalu beri masa tenam animasi waktu (scrub 0.8, lerp marquee) sebelum kotak
+ * setiap elemen ter-jembatan dibaca. Sampel dense mencatat posisi mid-flight;
+ * kotak inilah yang dilihat pengguna saat berhenti — dan yang dipakai scorer.
+ */
+export async function captureSettledGeometry(
+  page: Page,
+  options: SettledGeometryOptions,
+): Promise<SettledGeometrySample[]> {
+  await page.evaluate('globalThis.__name ||= (f) => f').catch(() => undefined);
+  const steps = [...options.steps].sort((a, b) => a - b);
+  const samples: SettledGeometrySample[] = [];
+  for (const progress of steps) {
+    for (const waypoint of [0.35, 0.7]) {
+      await jumpToScrollProgress(page, progress * waypoint, options.scrollOwner);
+      await page.waitForTimeout(300);
+    }
+    await jumpToScrollProgress(page, progress, options.scrollOwner);
+    await page.waitForTimeout(500);
+    // Offset wajib BERTAHAN (dua bacaan sama) — halaman yang menahan scroll
+    // (intro snap) tidak boleh direkam pada offset semu.
+    const stickDeadline = Date.now() + 8000;
+    let last = Number.NaN;
+    for (;;) {
+      const offset = await readScrollOffset(page, options.scrollOwner);
+      if (offset === last) break;
+      last = offset;
+      if (Date.now() > stickDeadline) break;
+      await page.waitForTimeout(options.settleMs);
+    }
+    // Masa tenam animasi waktu: scrub 0.8 butuh ~1 dtk setelah scroll terakhir.
+    await page.waitForTimeout(2200);
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    const readBoxes = await page.evaluate(() => {
+      const bridge = (window as unknown as { __PROBE__?: ProbeBridge }).__PROBE__;
+      const out: Record<string, { layout: [number, number, number, number]; rendered: [number, number, number, number]; clip?: string }> = {};
+      if (!bridge?.elements || !bridge?.elementIds) return out;
+      for (let index = 0; index < bridge.elements.length; index += 1) {
+        const el = bridge.elements[index];
+        const id = bridge.elementIds[index];
+        if (!el || !id || !el.isConnected) continue;
+        const rect = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        out[id] = {
+          layout: [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight],
+          rendered: [
+            Math.round(rect.x * 10) / 10,
+            Math.round(rect.y * 10) / 10,
+            Math.round(rect.width * 10) / 10,
+            Math.round(rect.height * 10) / 10,
+          ],
+          ...(cs.clipPath && cs.clipPath !== 'none' ? { clip: cs.clipPath } : {}),
+        };
+      }
+      return out;
+    });
+    const scrollY = await readScrollOffset(page, options.scrollOwner);
+    samples.push({ progress, scrollY, boxes: readBoxes });
+  }
+  await jumpToScrollProgress(page, 0, options.scrollOwner);
+  return samples;
+}
+
+export async function captureSettledFrames(
+  context: BrowserContext,
+  options: SettledFrameOptions,
+): Promise<ReferenceFrameEvidence[]> {
+  const deadlineMs = options.stabilityDeadlineMs ?? 20000;
+  const readyAfterNav = options.driver?.readySinceNavigationMs ?? 0;
+  const steps = [...options.steps].sort((a, b) => a - b);
+  let threshold = 0.995;
+
+  const captureOne = async (
+    progress: number,
+    stabilityThreshold: number,
+  ): Promise<{ evidence: ReferenceFrameEvidence; ambientFloor?: number }> => {
+    const page = await context.newPage();
+    try {
+      const navStart = Date.now();
+      const response = await page.goto(options.url, { waitUntil: 'domcontentloaded', timeout: options.timeoutMs });
+      const httpFailure = describeHttpFailure(response?.status());
+      if (httpFailure) throw new Error(`${httpFailure} on fresh load — not the probed document`);
+      await page.waitForLoadState('load').catch(() => undefined);
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
+      await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+      if (options.prepare) await options.prepare(page);
+      await page.waitForTimeout(Math.max(0, readyAfterNav + 1000 - (Date.now() - navStart)));
+
+      const selector = options.driver?.driver === 'container' ? options.driver.selector : null;
+      if (options.expect) {
+        const actual = await page.evaluate((sel) => {
+          const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+          return {
+            title: document.title,
+            scrollRange: el
+              ? Math.max(0, el.scrollHeight - el.clientHeight)
+              : Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+          };
+        }, selector);
+        const mismatch = describeDocumentMismatch(options.expect, actual);
+        if (mismatch) throw new Error(mismatch);
+      }
+
+      let offsetY = 0;
+      let note: string | undefined;
+      if (progress > 0) {
+        const jump = () =>
+          page.evaluate(
+            ({ sel, p }) => {
+              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+              if (sel && !el) return { target: -1, actual: -1 };
+              const max = el
+                ? Math.max(0, el.scrollHeight - el.clientHeight)
+                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+              const target = Math.round(max * p);
+              if (el) el.scrollTop = target;
+              else window.scrollTo(0, target);
+              return { target, actual: Math.round(el ? el.scrollTop : window.scrollY) };
+            },
+            { sel: selector, p: progress },
+          );
+        const read = () =>
+          page.evaluate((sel) => {
+            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+            return Math.round(el ? el.scrollTop : window.scrollY);
+          }, selector);
+        const jumpTo = (fraction: number) =>
+          page.evaluate(
+            ({ sel, p }) => {
+              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+              const max = el
+                ? Math.max(0, el.scrollHeight - el.clientHeight)
+                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+              const target = Math.round(max * p);
+              if (el) el.scrollTop = target;
+              else window.scrollTo(0, target);
+            },
+            { sel: selector, p: fraction },
+          );
+        const stickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
+        let target = 0;
+        for (;;) {
+          for (const waypoint of [0.35, 0.7]) {
+            await jumpTo(progress * waypoint);
+            await page.waitForTimeout(300);
+          }
+          target = (await jump()).target;
+          await page.waitForTimeout(500);
+          offsetY = await read();
+          if (target < 0 || Math.abs(offsetY - target) <= 4 || Date.now() > stickDeadline) break;
+        }
+        if (target < 0) note = `scroll owner ${selector} not found on fresh load`;
+        else if (Math.abs(offsetY - target) > 4) note = `offset did not stick (target ${target}, actual ${offsetY})`;
+      }
+
+      // Region ambient yang diketahui: <video> di fold awal terus berputar
+      // (dua26: video orang & kucing) sehingga stabilitas frame mentah
+      // berhenti di lantai ambient — konten statis di sekitarnya sudah diam
+      // jauh lebih dulu. Stabilitas diukur dengan MENGECUALIKAN bbox video
+      // (dimasking pada kedua frame sebelum dibandingkan); screenshot yang
+      // disimpan tetap utuh.
+      const videoRects = await page
+        .evaluate(() => {
+          const out: Array<[number, number, number, number]> = [];
+          for (const video of Array.from(document.querySelectorAll('video'))) {
+            const rect = video.getBoundingClientRect();
+            if (rect.width >= 16 && rect.height >= 16) {
+              out.push([Math.round(rect.x), Math.round(rect.y), Math.round(rect.width), Math.round(rect.height)]);
+            }
+          }
+          return out;
+        })
+        .catch(() => [] as Array<[number, number, number, number]>);
+
+      const t0 = Date.now();
+      let prev = await page.screenshot({ animations: 'allow' });
+      let streak = 0;
+      let last = 0;
+      const seen: number[] = [];
+      while (Date.now() - t0 < deadlineMs) {
+        await page.waitForTimeout(1000);
+        const next = await page.screenshot({ animations: 'allow' });
+        last = await options.similarity(prev, next, videoRects);
+        seen.push(last);
+        prev = next;
+        streak = last >= stabilityThreshold ? streak + 1 : 0;
+        if (streak >= 3) break;
+      }
+      const stable = streak >= 3;
+      const ambientMasked = videoRects.length > 0;
+      let ambientFloor: number | undefined;
+      if (progress === 0 && seen.length >= 3) {
+        const resting = seen.slice(-3);
+        ambientFloor = Math.min(0.995, Math.min(...resting) - 0.002);
+        if (!stable) note = `top frame never reached 0.995 stability; ambient floor ${Math.min(...resting).toFixed(4)} adopted`;
+      }
+      const file = path.join(options.screenshotsDirAbs, `step_${stepLabel(progress)}.png`);
+      await fs.writeFile(file, prev);
+      return {
+        evidence: {
+          progress,
+          source: 'settled-arm',
+          offsetY,
+          stable: stable && !note?.includes('did not stick') && !note?.includes('not found'),
+          waitedMs: Date.now() - t0,
+          lastStability: Number(last.toFixed(4)),
+          threshold: Number((progress === 0 ? 0.995 : stabilityThreshold).toFixed(4)),
+          ...(ambientMasked ? { note: `stability excludes ${videoRects.length} ambient video region(s)` } : {}),
+          ...(note ? { note } : {}),
+        },
+        ambientFloor,
+      };
+    } catch (error) {
+      return {
+        evidence: {
+          progress,
+          source: 'sweep',
+          offsetY: 0,
+          stable: false,
+          waitedMs: 0,
+          lastStability: 0,
+          threshold: stabilityThreshold,
+          note: `settled-arm failed: ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`,
+        },
+      };
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  };
+
+  const evidence: ReferenceFrameEvidence[] = [];
+  const hasZero = steps.some((step) => step === 0);
+  const rest = steps.filter((step) => step !== 0);
+
+  if (hasZero) {
+    const zero = await captureOne(0, 0.995);
+    evidence.push(zero.evidence);
+    if (zero.ambientFloor !== undefined) threshold = zero.ambientFloor;
+  }
+
+  const concurrency = Math.max(1, Math.min(options.parallel ?? rest.length, rest.length || 1));
+  for (let index = 0; index < rest.length; index += concurrency) {
+    const batch = rest.slice(index, index + concurrency);
+    const captured = await Promise.all(batch.map((progress) => captureOne(progress, threshold)));
+    for (const item of captured) evidence.push(item.evidence);
+  }
+
+  return evidence.sort((a, b) => a.progress - b.progress);
+}
+
+interface ConvergenceResult {
+  converged: boolean;
+  waitedMs: number;
+  residual: number;
+  moving: number[];
+  tracked: number;
+}
+
+/**
+ * Wait until the tracked-node signature stops changing (two consecutive polls
+ * within `tolerance`), or the deadline. `mask` holds signature slots known to
+ * animate on wall-clock time (marquee, autoplay) — they never converge and
+ * must not hold every sample hostage.
+ */
+async function waitForStateConvergence(
+  page: Page,
+  options: { deadlineMs: number; pollMs?: number; tolerance?: number; mask: Set<number> },
+): Promise<ConvergenceResult> {
+  const pollMs = options.pollMs ?? 60;
+  const tolerance = options.tolerance ?? 0.5;
+  const read = () => page.evaluate(() => window.__PROBE__?.settleSignature?.() ?? []);
+  const t0 = Date.now();
+  let prev = await read();
+  let stable = 0;
+  let residual = Number.POSITIVE_INFINITY;
+  let moving: number[] = [];
+  while (Date.now() - t0 < options.deadlineMs) {
+    await page.waitForTimeout(pollMs);
+    const next = await read();
+    moving = [];
+    residual = 0;
+    if (next.length !== prev.length) {
+      residual = Number.POSITIVE_INFINITY;
+    } else {
+      for (let i = 0; i < next.length; i += 1) {
+        if (options.mask.has(i)) continue;
+        // Slot ganjil = opasitas (×100): 1 unit = 0.01; slot genap = px.
+        const d = Math.abs(next[i]! - prev[i]!) / (i % 2 === 1 ? 2 : 1);
+        if (d > tolerance) moving.push(i);
+        if (d > residual) residual = d;
+      }
+    }
+    stable = residual <= tolerance ? stable + 1 : 0;
+    prev = next;
+    if (stable >= 2) return { converged: true, waitedMs: Date.now() - t0, residual, moving: [], tracked: next.length };
+  }
+  return { converged: false, waitedMs: Date.now() - t0, residual, moving, tracked: prev.length };
+}
+
 export async function sampleScrollStates(
   page: Page,
   options: SampleScrollOptions,
@@ -344,31 +1165,39 @@ export async function sampleScrollStates(
   const dense: DenseScrollSample[] = [];
   const visual: ScrollSample[] = [];
   let totalScrollHeight = 0;
+  const adaptive = options.denseAdaptive !== false;
 
   const metrics = await page.evaluate(() => window.__PROBE__!.readScrollMetrics());
-  const planned = options.denseScan
-    ? Math.ceil(metrics.maxScroll / Math.max(120, options.denseStepPx)) + 1
-    : 1;
-  const denseCount = Math.max(
-    options.denseScan ? options.minDenseSamples : 1,
-    Math.min(options.maxDenseSamples, planned),
-  );
-
-  const progressMap = new Map<string, number>();
-  if (options.denseScan) {
-    for (let index = 0; index < denseCount; index += 1) {
-      const progress = denseCount === 1 ? 0 : index / (denseCount - 1);
-      progressMap.set(progress.toFixed(6), progress);
-    }
-  }
-  for (const step of options.steps) progressMap.set(step.toFixed(6), step);
-  const progresses = [...progressMap.values()].sort((a, b) => a - b);
+  const maxScroll = metrics.maxScroll;
 
   const isVisualStep = (progress: number): boolean =>
     options.captureScreenshots &&
     options.steps.some((step) => Math.abs(step - progress) < 1e-6);
 
-  for (const progress of progresses) {
+  // Rest calibration: slots that change while the page is NOT being scrolled
+  // are wall-clock animations; exclude them from the convergence test.
+  const mask = new Set<number>();
+  {
+    const rest = await waitForStateConvergence(page, { deadlineMs: 600, mask });
+    if (!rest.converged && rest.moving.length < rest.tracked / 2) {
+      for (const slot of rest.moving) mask.add(slot);
+    }
+  }
+  const settle: ScrollSettleSummary = {
+    samples: 0,
+    converged: 0,
+    maxResidualPx: 0,
+    maxWaitMs: 0,
+    maskedSlots: 0,
+    unconvergedProgress: [],
+  };
+
+  const captured = new Map<string, { fingerprint: string }>();
+
+  const captureAt = async (progress: number): Promise<string> => {
+    const key = progress.toFixed(6);
+    if (captured.has(key)) return captured.get(key)!.fingerprint;
+
     const isVisual = isVisualStep(progress);
     const target = await page.evaluate(
       (value) => window.__PROBE__!.scrollToProgress(value),
@@ -382,6 +1211,24 @@ export async function sampleScrollStates(
       await page.waitForTimeout(isVisual ? 100 : 40);
     }
 
+    const convergence = await waitForStateConvergence(page, {
+      deadlineMs: isVisual ? 4000 : 1500,
+      mask,
+    });
+    settle.samples += 1;
+    settle.maxWaitMs = Math.max(settle.maxWaitMs, convergence.waitedMs);
+    if (convergence.converged) {
+      settle.converged += 1;
+    } else {
+      if (convergence.moving.length < convergence.tracked / 2) {
+        for (const slot of convergence.moving) mask.add(slot);
+      }
+      if (Number.isFinite(convergence.residual)) {
+        settle.maxResidualPx = Math.max(settle.maxResidualPx, Math.round(convergence.residual * 10) / 10);
+      }
+      settle.unconvergedProgress.push(Math.round(progress * 10000) / 10000);
+    }
+
     await page.waitForTimeout(isVisual ? options.settleMs : options.denseSettleMs);
     await page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -392,17 +1239,18 @@ export async function sampleScrollStates(
       progress,
     );
     const actualY = await page.evaluate(() => window.__PROBE__!.readScrollY());
+    if (Math.abs(actualY - target.y) > 4) {
+      settle.offTarget = (settle.offTarget ?? 0) + 1;
+    }
     totalScrollHeight = Math.max(totalScrollHeight, target.maxScroll + metrics.viewportHeight);
     dense.push({ progress, actualY, maxScroll: target.maxScroll, states });
 
     if (isVisual) {
-      await page.evaluate(() => window.__PROBE__?.injectOverlay?.());
       const fileName = `step_${stepLabel(progress)}.png`;
       await page.screenshot({
         path: path.join(options.screenshotsDirAbs, fileName),
         animations: 'allow',
       });
-      await page.evaluate(() => window.__PROBE__?.removeOverlay?.());
       visual.push({
         progress,
         requestedY: target.y,
@@ -412,7 +1260,105 @@ export async function sampleScrollStates(
         states,
       });
     }
+
+    const fingerprint = fingerprintScrollStates(states);
+    captured.set(key, { fingerprint });
+    return fingerprint;
+  };
+
+  const yToProgress = (y: number): number =>
+    maxScroll <= 0 ? 0 : Math.min(1, Math.max(0, y / maxScroll));
+
+  let denseAdaptive: DenseAdaptiveSummary;
+
+  if (!options.denseScan) {
+    for (const step of options.steps) await captureAt(step);
+    denseAdaptive = {
+      mode: 'linear',
+      fineStepPx: options.denseStepPx,
+      coarseStepPx: options.denseStepPx,
+      coarseSamples: 0,
+      refineSegments: 0,
+      fineSamplesAdded: 0,
+      quietSegments: 0,
+      totalSamples: dense.length,
+    };
+  } else if (!adaptive) {
+    // Legacy even spacing (unchanged planning: floor step at 120px for count).
+    const planned = Math.ceil(maxScroll / Math.max(120, options.denseStepPx)) + 1;
+    const denseCount = Math.max(
+      options.minDenseSamples,
+      Math.min(options.maxDenseSamples, planned),
+    );
+    const progressMap = new Map<string, number>();
+    for (let index = 0; index < denseCount; index += 1) {
+      const progress = denseCount === 1 ? 0 : index / (denseCount - 1);
+      progressMap.set(progress.toFixed(6), progress);
+    }
+    for (const step of options.steps) progressMap.set(step.toFixed(6), step);
+    for (const progress of [...progressMap.values()].sort((a, b) => a - b)) {
+      await captureAt(progress);
+    }
+    denseAdaptive = {
+      mode: 'linear',
+      fineStepPx: options.denseStepPx,
+      coarseStepPx: Math.max(120, options.denseStepPx),
+      coarseSamples: denseCount,
+      refineSegments: 0,
+      fineSamplesAdded: 0,
+      quietSegments: 0,
+      totalSamples: dense.length,
+    };
+  } else {
+    const { coarseYs, fineStepPx, coarseStepPx } = planAdaptiveDenseYs(maxScroll, options.denseStepPx);
+    const coarseCaptured: { y: number; fingerprint: string }[] = [];
+    for (const y of coarseYs) {
+      if (dense.length >= options.maxDenseSamples) break;
+      coarseCaptured.push({ y, fingerprint: await captureAt(yToProgress(y)) });
+    }
+
+    let refineSegments = 0;
+    let fineSamplesAdded = 0;
+    let quietSegments = 0;
+    for (let index = 0; index < coarseCaptured.length - 1; index += 1) {
+      const fromY = coarseCaptured[index]!.y;
+      const toY = coarseCaptured[index + 1]!.y;
+      const fpA = coarseCaptured[index]!.fingerprint;
+      const fpB = coarseCaptured[index + 1]!.fingerprint;
+      if (fpA === fpB) {
+        quietSegments += 1;
+        continue;
+      }
+      refineSegments += 1;
+      for (const y of planRefineYs(fromY, toY, fineStepPx)) {
+        if (dense.length >= options.maxDenseSamples) break;
+        const before = dense.length;
+        await captureAt(yToProgress(y));
+        if (dense.length > before) fineSamplesAdded += 1;
+      }
+    }
+
+    // Visual stops are evidence anchors — always capture even if coarse skipped them.
+    for (const step of options.steps) {
+      if (captured.has(step.toFixed(6))) continue;
+      await captureAt(step);
+    }
+
+    denseAdaptive = {
+      mode: 'adaptive',
+      fineStepPx,
+      coarseStepPx,
+      coarseSamples: coarseCaptured.length,
+      refineSegments,
+      fineSamplesAdded,
+      quietSegments,
+      totalSamples: dense.length,
+    };
   }
 
-  return { dense, visual, totalScrollHeight };
+  // Keep dense ordered by progress (adaptive refine inserts mid-range).
+  dense.sort((a, b) => a.progress - b.progress);
+  visual.sort((a, b) => a.progress - b.progress);
+  settle.maskedSlots = mask.size;
+  return { dense, visual, totalScrollHeight, settle, denseAdaptive };
 }

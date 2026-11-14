@@ -1,0 +1,173 @@
+/**
+ * Discovery e2e (offline, fixture lokal): kontrol carousel/tab ditemukan,
+ * diprobe diferensial, dan direkam sebagai graf state-machine yang bisa
+ * divalidasi — tanpa plan yang ditulis manusia.
+ *
+ * Fixture: fixtures/tab-widget.html — 3 tab + 1 tombol no-op. Kontrak:
+ *   - 1 cluster, 4 kontrol terdeteksi (cursor:pointer),
+ *   - 3 state (panel A/B/C aktif), edge = 3×2 perpindahan (6) setelah no-op
+ *     dan klik-tab-aktif dibuang,
+ *   - tombol no-op tidak pernah menjadi kontrol edge,
+ *   - pruning mempertahankan seluruh interest (kontrol + panel + scope).
+ *
+ * Jalankan: tsx src/probe/discovery.test.ts
+ */
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { installDomPruner } from './dom-pruner.js';
+import { changedProps, detectClusters, HEIGHT_STATE_MIN_PX, isDiscreteStateChange, prepareDiscovery, recordDiscovered, stampOpenBoxes } from './discovery.js';
+import { nodeBindings } from './interactions.js';
+import { validateSTDIR } from '../dsl/validate.js';
+import type { STDIRSpec } from '../dsl/types.js';
+
+console.log('[discovery] Starting discovery.test.ts...');
+
+{
+  assert.equal(isDiscreteStateChange(['color']), false, 'color flicker is not a state (APC auto-0)');
+  assert.equal(isDiscreteStateChange(['backgroundColor', 'color']), false);
+  assert.equal(isDiscreteStateChange(['opacity']), true);
+  assert.equal(isDiscreteStateChange(['color', 'visibility']), true, 'a real reveal plus a color change still counts');
+  assert.equal(isDiscreteStateChange(['attr']), true);
+  assert.equal(isDiscreteStateChange(['height']), true, 'a height-only open is a state');
+  assert.equal(isDiscreteStateChange([]), false);
+  const box = (height: string) => ({ style: { height, opacity: '1' }, attributes: {} });
+  assert.deepEqual(changedProps(box('0px'), box('48px')), ['height']);
+  assert.equal(changedProps(box('48px'), box(`${48 + HEIGHT_STATE_MIN_PX}px`)).includes('height'), false, 'reflow at the floor is not an open');
+  assert.equal(changedProps(box('0px'), box(`${HEIGHT_STATE_MIN_PX + 1}px`)).includes('height'), true);
+  console.log('  ✓ color-only edges are not discrete states; height-only open is');
+}
+
+const url = pathToFileURL(path.resolve('fixtures/tab-widget.html')).href;
+const browser = await chromium.launch({ headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.addInitScript({ content: 'globalThis.__name = globalThis.__name || ((fn) => fn);' });
+  const reset = async () => {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.evaluate(() => { (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn); });
+    await page.waitForTimeout(250);
+  };
+  await reset();
+
+  // ── Pass 1: kandidat cluster terdeteksi dari DOM mentah. ──────────────────
+  const clusters = await detectClusters(page);
+  const widget = clusters.find(cluster => cluster.members.some(member => member.label.includes('Tab A')));
+  assert.ok(widget, 'cluster tab harus terdeteksi (cursor:pointer)');
+  assert.equal(widget.members.length, 4, '4 kontrol: 3 tab + no-op');
+  assert.ok(widget.members.some(member => member.label === 'No-op'), 'tombol no-op ikut terdeteksi sebagai kandidat');
+
+  // ── Pass 1b: probe diferensial → interest set (kontrol + elemen berubah). ─
+  const plan = await prepareDiscovery(page, { settleMs: 400, maxClusters: 2, maxControls: 6, maxInterest: 32, reset });
+  assert.equal(plan.clusters.length, 1, 'satu cluster valid');
+  assert.equal(plan.skipped.length, 0, `tidak boleh ada skip: ${plan.skipped.join(' | ')}`);
+  const interestLabels = plan.interest.join('\n');
+  assert.ok(interestLabels.includes('panel-b'), 'panel yang berubah (panel-b) masuk interest');
+  assert.ok(interestLabels.includes('panel-a'), 'panel awal (panel-a) masuk interest');
+
+  // ── Pass 2: prune dengan jaminan interest → rekam graf. ───────────────────
+  await page.evaluate(installDomPruner);
+  await page.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 30, minWidth: 0.5, minHeight: 0.5, maxTextLength: 200, viewport: { width: 1280, height: 900 }, preserveSelectors: plan.interest },
+  );
+  const bindings = await nodeBindings(page);
+  const byPath = new Map(bindings.map(binding => [binding.selector, binding]));
+  for (const member of widget.members) {
+    assert.ok(byPath.has(member.path), `kontrol dijamin lolos prune: ${member.path}`);
+  }
+  const recordings = await recordDiscovered(page, bindings, plan, { settleMs: 400, maxProbes: 24, reset });
+  assert.equal(recordings.length, 1, 'satu graf terekam');
+  const graph = recordings[0]!;
+  assert.equal(Object.keys(graph.states).length, 3, '3 state (panel A/B/C aktif)');
+  assert.equal(graph.transitions.length, 6, '6 edge berpindah (no-op & klik tab aktif dibuang)');
+  const noopBinding = byPath.get(widget.members.find(member => member.label === 'No-op')!.path)!;
+  assert.ok(!graph.transitions.some(edge => edge.controlId === noopBinding.id), 'no-op tidak boleh menjadi kontrol edge');
+  const controlIds = new Set(graph.transitions.map(edge => edge.controlId));
+  assert.equal(controlIds.size, 3, 'tepat 3 kontrol bertransisi (tab A/B/C)');
+  // Satu panel visible per state, dan identitasnya berbeda antar state.
+  const panelIds = bindings.filter(binding => /#panel-/.test(binding.selector)).map(binding => binding.id);
+  assert.equal(panelIds.length, 3, 'tiga panel teridentifikasi dari path #panel-*');
+  const visible = (state: string): string[] =>
+    panelIds.filter(id => Number(graph.states[state]![id]?.style.opacity) > 0.9);
+  const sets = Object.keys(graph.states).map(visible);
+  for (const [index, list] of sets.entries()) assert.equal(list.length, 1, `state s${index}: tepat 1 panel terlihat (dapat ${list.length})`);
+  assert.notEqual(sets[0]![0], sets[1]![0], 'panel terlihat berbeda antara s0 dan s1');
+
+  // ── Kontrak spec: graf hasil discovery lolos validator runtime. ───────────
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: { colors: { ground: '#ffffff', ink: '#111111', accent: '#ff0000' }, typography: { displayFamily: 'X', bodyFamily: 'Y', typeScale: [12, 24, 48] }, scaleRange: 12 },
+    root: {
+      id: 'root', kind: 'container', role: 'section',
+      children: [
+        {
+          id: graph.scopeId, kind: 'container', role: 'card',
+          children: bindings.filter(binding => binding.id !== graph.scopeId && Object.keys(graph.states.s0!).includes(binding.id)).map(binding => ({ id: binding.id, kind: 'leaf' as const, role: 'text' as const, children: [] })),
+        },
+      ],
+    },
+    kinetics: [],
+    interactions: [graph],
+  };
+  // Node id root harus lengkap: tambahkan scope sebagai child hanya bila belum ada.
+  if (!spec.root.children.some(child => child.id === graph.scopeId)) throw new Error('scope tidak ada di tree');
+  const result = validateSTDIR(spec);
+  assert.ok(result.valid, `graf discovery harus valid: ${result.errors.join('; ')}`);
+  console.log('  ✓ Discovery e2e: cluster, interest, prune-guarantee, graf 3-state/6-edge, validator');
+
+  // Accordion that opens only by used height (no display/opacity swap).
+  // Two controls: discovery clusters require ≥2 pointer targets. A lone
+  // button stays on the explicit plan path; the height channel serves both.
+  const acc = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await acc.addInitScript({ content: 'globalThis.__name = globalThis.__name || ((fn) => fn);' });
+  const accordion = `<!doctype html><html><body style="margin:0">
+    <section id="faq" style="width:640px;padding:24px">
+      <button id="q1" style="cursor:pointer;display:block;width:200px;height:24px">Question one</button>
+      <div id="a1" style="height:0;overflow:hidden;width:400px"><p style="margin:0;height:48px">Answer one is open.</p></div>
+      <button id="q2" style="cursor:pointer;display:block;width:200px;height:24px">Question two</button>
+      <div id="a2" style="height:0;overflow:hidden;width:400px"><p style="margin:0;height:48px">Answer two is open.</p></div>
+    </section>
+    <script>
+      for (const id of ['q1', 'q2']) {
+        document.getElementById(id).addEventListener('click', () => {
+          const panel = document.getElementById(id === 'q1' ? 'a1' : 'a2');
+          panel.style.height = panel.style.height === '48px' ? '0px' : '48px';
+        });
+      }
+    </script>
+  </body></html>`;
+  const resetAcc = async () => {
+    await acc.setContent(accordion);
+    await acc.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await acc.waitForTimeout(100);
+  };
+  await resetAcc();
+  const accPlan = await prepareDiscovery(acc, { settleMs: 300, maxClusters: 2, maxControls: 4, maxInterest: 16, reset: resetAcc });
+  assert.equal(accPlan.skipped.length, 0, `accordion cluster skipped: ${accPlan.skipped.join(' | ')}`);
+  assert.ok(accPlan.interest.some((path) => path === '#a1' || path.endsWith('#a1')), `open panel must be interest: ${accPlan.interest.join(', ')}`);
+  assert.ok(accPlan.openBoxes.some((box) => box.selector === '#a1' && box.rect[3] >= 40), `open box not measured: ${JSON.stringify(accPlan.openBoxes)}`);
+  await stampOpenBoxes(acc, accPlan.openBoxes);
+  await acc.evaluate(installDomPruner);
+  await acc.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 20, minWidth: 0.5, minHeight: 0.5, maxTextLength: 200, viewport: { width: 1280, height: 900 }, preserveSelectors: accPlan.interest },
+  );
+  const accBindings = await nodeBindings(acc);
+  const panelBinding = accBindings.find((binding) => binding.selector === '#a1');
+  assert.ok(panelBinding, 'closed panel must survive prune via interest');
+  const accGraphs = await recordDiscovered(acc, accBindings, accPlan, { settleMs: 300, maxProbes: 12, reset: resetAcc });
+  assert.equal(accGraphs.length, 1, 'accordion graph recorded');
+  const heights = Object.values(accGraphs[0]!.states).map((state) => Number.parseFloat(state[panelBinding.id]?.style.height ?? ''));
+  assert.ok(heights.some((height) => height <= 1), `closed height missing: ${heights.join(',')}`);
+  assert.ok(heights.some((height) => height >= 40), `open height missing: ${heights.join(',')}`);
+  await acc.close();
+  console.log('  ✓ height-only accordion records the open box, not only the closed text');
+} finally {
+  await browser.close();
+}
+
+console.log('[discovery] All discovery regression guards passed.\n');

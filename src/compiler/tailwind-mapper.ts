@@ -103,16 +103,24 @@ const SAFE_TAGS = new Set([
   'section', 'div', 'header', 'footer', 'nav', 'main', 'article', 'aside',
   'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'a',
   'button', 'img', 'video', 'figure', 'figcaption', 'blockquote', 'form',
+  // Tag emphasis: gaya italic/bold bawaan browser harus dipertahankan —
+  // tanpa ini aksen "&" roman pada wordmark dirender <p> (miring hilang).
+  'em', 'strong', 'b', 'i', 'u', 's', 'small', 'mark', 'sup', 'sub',
 ]);
 const VOID_TAGS = new Set(['img']);
 
 // Tag yang model kontennya hanya phrasing content — anak block (div) di
 // dalamnya invalid; browser menutup paksa tag tersebut dan merusak hidrasi
 // React (ditemukan di GeneratedPage.tsx:206365: <p> membungkus __wrap div).
-const NO_BLOCK_CHILD_TAGS = new Set(['p', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+// Tag emphasis termasuk: node ber-anak harus turun menjadi div.
+const NO_BLOCK_CHILD_TAGS = new Set([
+  'p', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'em', 'strong', 'b', 'i', 'u', 's', 'small', 'mark', 'sup', 'sub',
+]);
 
 export function resolveTag(node: STDIRNode): string {
   const tag = node.tag?.toLowerCase() ?? '';
+  if (node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2) return 'div';
   if (node.children.length > 0 && (tag === 'img' || tag === 'video' || tag === 'mux-video' || tag === 'mux-player')) return 'div';
   if (node.children.length > 0 && NO_BLOCK_CHILD_TAGS.has(tag)) return 'div';
   // PERBAIKAN STAGE74: media-role dengan children juga harus jadi div —
@@ -145,7 +153,15 @@ export function mapVisual(visual: STDIRNode['visual'], theme: STDIRTheme): strin
   // `bg-[rgb(20, 7, 0)]` tak pernah digenerate (seksi gelap jadi putih).
   if (!visual.suppressColor) classes.push(`text-[${color.replace(/ /g, '_')}]`);
   if (background) classes.push(`bg-[${background.replace(/ /g, '_')}]`);
-  if (visual.clipPath) classes.push(`[clip-path:${visual.clipPath.replace(/ /g, '_')}]`);
+  // clipPath di-emit lewat inlineStyle di react-generator agar aman dari kutip/path SVG dan kompatibel WebKit.
+  // Konten dclip terukur (figure): anak yang lebih besar tidak boleh bocor.
+  if (visual.overflowHidden) classes.push('overflow-hidden');
+  // Aksen garis terukur: lebar + warna per sisi (preflight Tailwind sudah
+  // menetapkan border-style solid, jadi cukup width & color).
+  if (visual.borderLeftWidth) classes.push(`border-l-[${visual.borderLeftWidth.replace(/ /g, '_')}]`);
+  if (visual.borderLeftColor) classes.push(`border-l-[${visual.borderLeftColor.replace(/ /g, '_')}]`);
+  if (visual.borderTopWidth) classes.push(`border-t-[${visual.borderTopWidth.replace(/ /g, '_')}]`);
+  if (visual.borderTopColor) classes.push(`border-t-[${visual.borderTopColor.replace(/ /g, '_')}]`);
   // transform awal TIDAK lewat kelas: `transform-gpu` (properti sama) akan
   // menimpanya. Generator mengemitnya sebagai inline style (menang, dan tetap
   // bisa ditimpa GSAP saat scrub berjalan).
@@ -155,5 +171,5 @@ export function mapVisual(visual: STDIRNode['visual'], theme: STDIRTheme): strin
 export function rootClasses(theme: STDIRTheme): string[] {
   const ground = theme.colors.ground.replace(/ /g, '_');
   const ink = theme.colors.ink.replace(/ /g, '_');
-  return ['relative', 'overflow-hidden', 'min-h-screen', 'w-full', `bg-[${ground}]`, `text-[${ink}]`];
+  return ['relative', 'overflow-x-clip', 'min-h-screen', 'w-full', `bg-[${ground}]`, `text-[${ink}]`];
 }

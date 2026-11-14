@@ -133,10 +133,12 @@ export function synthesizeEnvelope(
   for (const child of node.children) {
     const childBox = synthesizeEnvelope(child, rectById, docBoxMap, false, detById);
     if (!childBox) continue;
-    minX = Math.min(minX, childBox[0]);
-    minY = Math.min(minY, childBox[1]);
-    maxX = Math.max(maxX, childBox[0] + childBox[2]);
-    maxY = Math.max(maxY, childBox[1] + childBox[3]);
+    if (!own) {
+      minX = Math.min(minX, childBox[0]);
+      minY = Math.min(minY, childBox[1]);
+      maxX = Math.max(maxX, childBox[0] + childBox[2]);
+      maxY = Math.max(maxY, childBox[1] + childBox[3]);
+    }
   }
 
   if (!Number.isFinite(minX)) return null;
@@ -263,6 +265,7 @@ export function mergeSpecs(
       ...(source
         ? {
             tag: source.tag ?? node.tag,
+            content: source.content,
             // Kunci dibuka: field yang diemisikan LLM menang untuk simpul yang
             // terkena pelanggaran; di luar itu sensor tetap otoritatif.
             sizing: unlockedNode
@@ -328,19 +331,28 @@ export function mergeSpecs(
   synthesizeEnvelope(root, rectById, docBoxMap, true, detById);
 
   // 2. Top-down pass: apply local coordinate offsets for positioned elements
-  const applyLocalOffsets = (node: STDIRNode, parentDocX: number, parentDocY: number, isDirectRootChild: boolean): void => {
+  const applyLocalOffsets = (
+    node: STDIRNode,
+    parentDocX: number,
+    parentDocY: number,
+    isDirectRootChild: boolean,
+    parentId = det.root.id,
+  ): void => {
     const box = docBoxMap.get(node);
     let currentDocX = parentDocX;
     let currentDocY = parentDocY;
 
     if (node !== root && box) {
       const pos = node.layout?.position;
+      const detSource = detById.get(node.id);
+      const originalParentId = detParent.get(node.id) ?? det.root.id;
+      const keepDetInset = Boolean(detSource?.layout?.inset && parentId === originalParentId);
       if (pos === 'absolute') {
         currentDocX = box[0];
         currentDocY = box[1];
 
-        let localX = Math.max(0, box[0] - parentDocX);
-        let localY = Math.max(0, box[1] - parentDocY);
+        let localX = box[0] < 0 ? box[0] - parentDocX : Math.max(0, box[0] - parentDocX);
+        let localY = box[1] < 0 ? box[1] - parentDocY : Math.max(0, box[1] - parentDocY);
 
         if (isDirectRootChild && documentHeight > 0 && box[3] >= 0) {
           localY = Math.min(localY, Math.max(0, documentHeight - box[3]));
@@ -349,7 +361,7 @@ export function mergeSpecs(
 
         node.layout = {
           ...node.layout,
-          inset: `top-[${localY}px] left-[${localX}px]`,
+          inset: keepDetInset ? detSource!.layout!.inset! : `top-[${localY}px] left-[${localX}px]`,
           zIndex: node.layout?.zIndex ?? 10,
         };
 
@@ -376,17 +388,19 @@ export function mergeSpecs(
     }
 
     for (const child of node.children) {
-      applyLocalOffsets(child, currentDocX, currentDocY, node === root);
+      applyLocalOffsets(child, currentDocX, currentDocY, node === root, node.id);
     }
   };
 
-  applyLocalOffsets(root, 0, 0, true);
+  applyLocalOffsets(root, 0, 0, true, det.root.id);
 
   return {
     version: '2.0',
     theme: llm.theme ?? det.theme,
     root,
     kinetics: mergeKinetics(det.kinetics, llm.kinetics, options.unlocked ?? new Set()),
+    ...(det.interactions ? { interactions: det.interactions } : {}),
+    ...(det.timeTracks ? { timeTracks: det.timeTracks } : {}),
     metadata: { ...det.metadata, generatedBy: 'llm' },
   };
 }

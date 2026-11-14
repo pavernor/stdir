@@ -2,6 +2,8 @@ import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 import { relativeLuminance } from '../dsl/build-stdir.js';
 import { isVoidTag, mapLayout, mapSizing, mapTypography, mapVisual, resolveTag, rootClasses } from './tailwind-mapper.js';
 import { buildKineticsModule } from './gsap-builder.js';
+import { buildBehaviorModule } from './behavior-builder.js';
+import { validateSTDIR } from '../dsl/validate.js';
 
 export interface CompileResult {
   source: string;
@@ -14,6 +16,26 @@ export interface CompileResult {
 
 function escapeContent(content: string): string {
   return JSON.stringify(content);
+}
+
+/** JSX attribute value: alt={"a \"b\""} — raw alt="a \"b\"" is invalid JSX. */
+function jsxAttr(content: string): string {
+  return `{${JSON.stringify(content)}}`;
+}
+
+/**
+ * Render node text with explicit line breaks: a `\n` in content (from a
+ * measured <br>) becomes a real <br/> element. JSX would collapse a raw
+ * newline to a space and destroy intentional breaks ("Makers van <br>pallets").
+ */
+function jsxText(content: string): string {
+  const parts = content.split('\n');
+  if (parts.length === 1) return `{${escapeContent(content)}}`;
+  const kept = parts.map((part) => part);
+  while (kept.length > 0 && kept[0] === '') kept.shift();
+  while (kept.length > 0 && kept[kept.length - 1] === '') kept.pop();
+  if (kept.length === 0) return '{""}';
+  return kept.map((part) => `{${escapeContent(part)}}`).join('<br/>');
 }
 
 function joinClasses(parts: string[]): string {
@@ -132,6 +154,10 @@ function mediaClasses(tag: string, role: string, spec: STDIRSpec, objectFit?: st
   // pill/dot (especially the awards marks), even when the reference painted no
   // background there.
   if (tag === 'img' && (!source || source.startsWith('data:image/svg+xml'))) return [];
+  // Gambar raster beralamat nyata: hiasan placeholder (gradient/border/rounded/
+  // shadow) bukan bagian dari referensi — snapshot kanvas pun jadi kartu abu.
+  // Hanya object-fit terukur yang dipertahankan.
+  if (tag === 'img') return objectFit ? [fit] : [];
   if (tag === 'video') {
     if (role === 'media' && !isDarkGround) {
       return ['bg-gradient-to-br', 'from-slate-900', 'via-neutral-900', 'to-indigo-950', 'border', 'border-white/10', 'rounded-3xl', 'shadow-2xl', fit];
@@ -197,6 +223,8 @@ export function collapsePlayerShadow(node: STDIRNode): STDIRNode {
 }
 
 export function compileReact(spec: STDIRSpec): CompileResult {
+  const validation = validateSTDIR(spec);
+  if (!validation.valid) throw new Error(`Invalid ST-DIR: ${validation.errors.join('; ')}`);
   const kinetics = buildKineticsModule(spec);
   // Mode measured: posisi sudah absolut parent-relative. Wrapper animasi WAJIB
   // pass-through ber-posisi (absolute left-0 top-0), kalau tidak ia jadi
@@ -240,7 +268,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       ...(isLayeredCanonicalHost
         ? ['overflow-hidden', ...(node.layout?.position ? [] : ['relative'])]
         : mediaClasses(tag, node.role, spec, node.visual?.objectFit, node.visual?.src)),
-      ...(node.role === 'button' && node.children.length === 0 ? ['rounded-full', 'flex', 'items-center', 'justify-center'] : []),
+      ...(!measured && node.role === 'button' && node.children.length === 0 ? ['rounded-full', 'flex', 'items-center', 'justify-center'] : []),
       ...(animated ? ['transform-gpu', 'will-change-transform'] : []),
       // Mode measured: lebar terukur otoritatif — preflight Tailwind
       // (img{max-width:100%}) akan mengempiskan media di dalam wrapper 0-lebar.
@@ -248,11 +276,62 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     ]);
     const classAttr = classes.length > 0 ? ` className="${classes}"` : '';
     const dataAttr = ` data-node="${node.id}"`;
+    // Anchor terukur: rekonstruksi menautkan ke halaman asli (href dari trace,
+    // bukan placeholder). Hanya untuk tag yang benar-benar <a>.
+    const linkAttr = (node.tag ?? '').toLowerCase() === 'a' && node.visual?.link
+      ? ` href=${jsxAttr(node.visual.link)}`
+      : '';
     // F4 progress 0: transform awal sebagai inline style (kelas kalah oleh
     // `transform-gpu`; inline menang dan GSAP tetap bisa menimpanya).
     const inlineStyle: string[] = [];
     if (node.visual?.transform) inlineStyle.push(`transform: '${node.visual.transform.replace(/'/g, "\\'")}'`);
     if (node.visual?.opacity !== undefined) inlineStyle.push(`opacity: ${node.visual.opacity}`);
+    // Inline embed di tengah kalimat. `inline-block` HANYA untuk media / node
+    // ber-transform sendiri: preflight Tailwind (`img { display: block }`)
+    // memecah baris "Mistral ⚑ is #1" (kasus hero flag), dan transform CSS
+    // tidak berlaku pada inline non-replaced. Anchor/span teks murni HARUS
+    // tetap `display: inline` — inline-block mengambil kotak line-height
+    // (16×1.625 = 26px) alih-alih kotak glyph (20px): Δh +6, baseline melorot
+    // Δy −3, dan teks sebelum anchor bergeser Δx −20 (Brittany Klaviyo/
+    // Composer, layout:elem_24/25). Inline sumber memang plain inline.
+    if (node.visual?.inlineEmbed) {
+      const isMediaEmbed = ['img', 'video', 'canvas', 'svg', 'picture'].includes((node.tag ?? '').toLowerCase());
+      const hasOwnTransform = Boolean(
+        node.visual.transform && !/^matrix\(1, 0, 0, 1, 0, 0\)$/.test(node.visual.transform),
+      );
+      if (isMediaEmbed || hasOwnTransform) {
+        inlineStyle.push('display: "inline-block"');
+      } else {
+        // Eksplisit `inline` (bukan mengandalkan default): elemen teks inline
+        // bisa di-emit sebagai <div> oleh resolusi tag → preflight membuatnya
+        // block → baris patah di tengah anchor (Brittany elem_46/47, Δh +20).
+        inlineStyle.push('display: "inline"');
+      }
+    }
+    for (const key of ['transformOrigin', 'verticalAlign', 'borderRightWidth', 'borderRightColor', 'borderBottomWidth', 'borderBottomColor'] as const) {
+      if (node.visual?.[key]) inlineStyle.push(`${key}: ${JSON.stringify(node.visual[key])}`);
+    }
+    // Gradient dekoratif (background-image) — inline agar nilai arbitrary yang
+    // panjang tidak perlu di-escape ke kelas Tailwind. url() tetap lewat src.
+    if (node.visual?.backgroundImage && !node.visual.src) {
+      inlineStyle.push(`backgroundImage: ${JSON.stringify(node.visual.backgroundImage)}`);
+    }
+    // Radius elips/persen (vessel): inline agar nilai multi-bagian dengan '/'
+    // dan '%' tidak perlu di-escape ke kelas Tailwind.
+    if (node.visual?.borderRadius) {
+      inlineStyle.push(`borderRadius: ${JSON.stringify(node.visual.borderRadius)}`);
+    }
+    // Preflight Tailwind memaksa border-style:solid. Garis putus-putus
+    // (footer APC) harus menimpa itu secara inline, per sisi.
+    for (const [key, css] of [
+      ['borderLeftStyle', 'borderLeftStyle'],
+      ['borderTopStyle', 'borderTopStyle'],
+      ['borderRightStyle', 'borderRightStyle'],
+      ['borderBottomStyle', 'borderBottomStyle'],
+    ] as const) {
+      const value = node.visual?.[key];
+      if (value) inlineStyle.push(`${css}: ${JSON.stringify(value)}`);
+    }
     // `mux-player` is observed in two states by the shadow-DOM probe: its
     // loading placeholder has the measured inner offset, while the ready
     // light-DOM player snaps to the preview-player surface. The reconstruction
@@ -282,15 +361,76 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     } else if (node.typography?.fontRole === 'mono') {
       inlineStyle.push('fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"');
     }
+    // Properti wrap/teks terukur: menentukan titik putus baris & lebar glyph
+    // (variable-font opsz/SOFT/WONK, word-spacing, balance). Inline agar nilai
+    // arbitrary tidak perlu di-escape ke kelas Tailwind.
+    const typo = node.typography;
+    if (typo?.fontKerning) inlineStyle.push(`fontKerning: ${JSON.stringify(typo.fontKerning)}`);
+    if (typo?.fontVariationSettings) {
+      inlineStyle.push(`fontVariationSettings: ${JSON.stringify(typo.fontVariationSettings)}`);
+    }
+    if (typo?.wordSpacing !== undefined && Number.isFinite(typo.wordSpacing)) {
+      inlineStyle.push(`wordSpacing: ${JSON.stringify(`${typo.wordSpacing}px`)}`);
+    }
+    if (typo?.whiteSpace) inlineStyle.push(`whiteSpace: ${JSON.stringify(typo.whiteSpace)}`);
+    if (typo?.overflowWrap) inlineStyle.push(`overflowWrap: ${JSON.stringify(typo.overflowWrap)}`);
+    if (typo?.hyphens) inlineStyle.push(`hyphens: ${JSON.stringify(typo.hyphens)}`);
+    if (typo?.textWrap) inlineStyle.push(`textWrap: ${JSON.stringify(typo.textWrap)}`);
+    // Teks outline terukur: stroke + fill transparan (marquee moremedia).
+    if (node.visual?.textStroke) {
+      inlineStyle.push(`WebkitTextStroke: ${JSON.stringify(node.visual.textStroke)}`);
+    }
+    if (node.visual?.textFill === 'transparent') {
+      inlineStyle.push('WebkitTextFillColor: "transparent"');
+      if (node.visual?.backgroundImage && !node.visual?.textStroke) {
+        inlineStyle.push('WebkitBackgroundClip: "text"');
+        inlineStyle.push('backgroundClip: "text"');
+      }
+    }
+    // Kotak media terukur: rasio terkunci (anti-melar rasio intrinsik).
+    if (node.visual?.aspectRatio) {
+      inlineStyle.push(`aspectRatio: ${JSON.stringify(node.visual.aspectRatio)}`);
+    }
+    // Efek komposit CSS terukur (glassmorphism backdrop-filter, blur filter, blend-mode, 3D, clip-path):
+    if (node.visual?.clipPath) {
+      inlineStyle.push(`clipPath: ${JSON.stringify(node.visual.clipPath)}`);
+      inlineStyle.push(`WebkitClipPath: ${JSON.stringify(node.visual.clipPath)}`);
+    }
+    if (node.visual?.filter) {
+      inlineStyle.push(`filter: ${JSON.stringify(node.visual.filter)}`);
+    }
+    if (node.visual?.backdropFilter) {
+      inlineStyle.push(`backdropFilter: ${JSON.stringify(node.visual.backdropFilter)}`);
+      inlineStyle.push(`WebkitBackdropFilter: ${JSON.stringify(node.visual.backdropFilter)}`);
+    }
+    if (node.visual?.mixBlendMode) {
+      inlineStyle.push(`mixBlendMode: ${JSON.stringify(node.visual.mixBlendMode)} as any`);
+    }
+    if (node.visual?.pointerEvents === 'none') {
+      inlineStyle.push('pointerEvents: "none"');
+    }
+    if (node.visual?.perspective) {
+      inlineStyle.push(`perspective: ${JSON.stringify(node.visual.perspective)}`);
+    }
+    if (node.visual?.transformStyle === 'preserve-3d') {
+      inlineStyle.push('transformStyle: "preserve-3d"');
+    }
     // Kontainer non-void ber-media (mis. div penampung video + poster blur-up):
     // resolveTag mengubah img ber-anak menjadi div, jadi visual.src tak pernah
     // ter-emit — poster hilang dan bg kontainer (rgb 204) tersingkap sebagai
     // sliver abu-abu 89px di lipang bawah hero. Emisi sebagai background-image.
-    if (!isVoidTag(tag) && tag !== 'video' && node.visual?.src && node.visual.mediaType !== 'video') {
+    if (
+      !isVoidTag(tag) &&
+      tag !== 'video' &&
+      node.visual?.src &&
+      node.visual.mediaType !== 'video' &&
+      !(node.visual.canvasFrames && node.visual.canvasFrames.length >= 2)
+    ) {
       const bgSrc = node.visual.src.trim().split(/\s+/)[0]!;
       inlineStyle.push(`backgroundImage: "url('${bgSrc.replace(/'/g, '')}')"`);
-      inlineStyle.push('backgroundSize: "cover"');
-      inlineStyle.push('backgroundPosition: "center"');
+      inlineStyle.push(`backgroundSize: ${JSON.stringify(node.visual.backgroundSize ?? 'cover')}`);
+      inlineStyle.push(`backgroundPosition: ${JSON.stringify(node.visual.backgroundPosition ?? 'center')}`);
+      if (node.visual.backgroundRepeat) inlineStyle.push(`backgroundRepeat: ${JSON.stringify(node.visual.backgroundRepeat)}`);
     }
     // A mux-player's poster is a real painted layer in the reference. Keep it
     // visible while HLS warms up (and as an offline fallback) instead of
@@ -301,8 +441,22 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const isDistinctMediaSurface = Boolean(
       node.visual?.background && node.visual.background !== spec.theme.colors.ground,
     );
+    // Poster hanya boleh dicat pada PERMUKAAN media itu sendiri: node yang
+    // membawa video sebagai anak langsung (atau pemilik poster terukur).
+    // `nodeCarriesVideo` menelusuri seluruh subtree, sehingga panggung halaman
+    // (`body`, `main`) ikut memenuhi syarat dan poster hero tercetak permanen
+    // sebagai background panggung — pada two26 ilustrasi hero tidak pernah
+    // hilang dan menutupi bagian "about" di stop 0.25.
+    const directMediaChild = node.children.some((child) =>
+      child.tag === 'video' ||
+      child.tag === 'mux-video' ||
+      child.tag === 'mux-player' ||
+      child.visual?.mediaType === 'video' ||
+      Boolean((child.visual?.src ?? '').match(/stream\.mux\.com|\.m3u8|\.mp4$/)),
+    );
     const posterSurface = poster && (
-      tag === 'video' || (tag !== 'video' && isDistinctMediaSurface && nodeCarriesVideo(node))
+      tag === 'video' ||
+      (tag !== 'video' && isDistinctMediaSurface && (Boolean(node.visual?.poster) || directMediaChild))
     ) ? poster : undefined;
     if (posterSurface && !isLayeredCanonicalHost) {
       const safePoster = posterSurface.replace(/'/g, '');
@@ -323,7 +477,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     // untuk placeholder (src asli membawa ratio-nya sendiri) dan hanya bila
     // rasionya jelas bukan persegi (ambang 0.02 menghindari noise pembulatan
     // pada ikon).
-    if (tag === 'img' && !node.visual?.src) {
+    if (tag === 'img' && !node.visual?.src && !node.visual?.aspectRatio) {
       const px = (value?: string): number | null => {
         const match = /^([\d.]+)px$/.exec(value ?? '');
         const parsed = match ? Number.parseFloat(match[1]!) : NaN;
@@ -341,22 +495,58 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>
-      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
+      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${linkAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
     const scrollSpacer = node.sizing?.scrollExtent
       ? `${innerPad}<div aria-hidden="true" className="absolute left-0 top-0 pointer-events-none" style={{ width: ${JSON.stringify(node.sizing.scrollExtent)}, height: "1px", visibility: "hidden" }}></div>`
       : '';
     const childrenJsx = [
-      node.children.map((child) => renderNode(child, depth + 1)).join('\n'),
+      node.children.filter((child) => !child.visual?.inlineEmbed).map((child) => renderNode(child, depth + 1)).join('\n'),
       scrollSpacer,
     ].filter(Boolean).join('\n');
-    const altAttr = ` alt=${escapeContent(node.content ?? '')}`;
-    const contentLine = node.content ? `${innerPad}${escapeContent(node.content)}` : '';
+    const altAttr = ` alt=${jsxAttr(node.content ?? '')}`;
+    // Label media non-img (video): referensi memakai aria-label; tanpanya
+    // teks label hilang dari kandidat (3 "… – Website Referenz" di moremedia).
+    const videoLabelAttr = node.content ? ` aria-label=${jsxAttr(node.content)}` : '';
+    // Kontainer yang punya copy sendiri harus meng-emisi ekspresi JSX
+    // ({...}), bukan string JSON mentah — kalau tidak tanda kutip ikut
+    // ter-render sebagai teks ("52" alih-alih 52).
+    // Segmen terukur: teks/{<br/>}/<img> inline pada urutan referensi.
+    const contentLine = (() => {
+      const segments = node.contentSegments;
+      if (segments && segments.length > 0) {
+        const byId = new Map(node.children.map((child) => [child.id, child]));
+        const jsx = segments
+          .map((segment) => {
+            if (segment.br) return '<br/>';
+            if (segment.childId ?? segment.imgId) {
+              const child = byId.get((segment.childId ?? segment.imgId)!);
+              return child ? renderNode(child, depth + 1).trim() : '';
+            }
+            return segment.text ? jsxText(segment.text) : '';
+          })
+          .join('');
+        return jsx ? `${innerPad}${jsx}` : '';
+      }
+      return node.content ? `${innerPad}${jsxText(node.content)}` : '';
+    })();
 
     // URL media bersih tanpa descriptor srcset ("... 525w") — cegah 404
     const cleanSrc = (raw: string): string => raw.trim().split(/\s+/)[0] ?? raw;
 
     let element: string;
-    if (isLayeredCanonicalHost) {
+    if (node.visual?.svgInline) {
+      // SVG ber-subresource (<image href="...">): dirender INLINE — <img
+      // src="data:image/svg+xml"> terisolasi dan menolak semua subresource,
+      // termasuk same-origin (mask kartu two26: 6 hover jpeg tak ter-load →
+      // decode gagal). Atribut class/style mentah dibuang (digantikan atribut
+      // node terukur); markup dalamnya disuntik apa adanya.
+      const rawAttrs = /<svg([^>]*)>/i.exec(node.visual.svgInline)?.[1] ?? '';
+      const inner = node.visual.svgInline.replace(/^<svg[^>]*>/i, '').replace(/<\/svg>\s*$/i, '');
+      const cleanedRawAttrs = rawAttrs
+        .replace(/\s(?:class|style)="[^"]*"/gi, '')
+        .replace(/\sxmlns="[^"]*"/i, '');
+      element = `${pad}<svg${cleanedRawAttrs}${dataAttr}${classAttr}${styleAttr} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(inner)} }} />`;
+    } else if (isLayeredCanonicalHost) {
       // Rail #4: struktur layer eksplisit —
       //   <host data-media-host style={measuredHostBackground}>
       //     <div data-media-fallback />   (hanya bila fallbackColor terukur)
@@ -382,7 +572,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       // memicu COMPOUND_MEDIA_COLLISION palsu (kontrak: satu simpul media).
       const replacedNative = ['video', 'img', 'picture', 'canvas', 'svg', 'iframe'].includes(rawTag);
       const posterLayer = posterSrc && !replacedNative
-        ? `${innerPad}<img data-media-poster="true"${layerIds?.poster ? ` data-node="${layerIds.poster}"` : ''} src=${escapeContent(posterSrc)} alt="" className="${layerClass}${fitClass} pointer-events-none"${layerStyle} />`
+        ? `${innerPad}<img data-media-poster="true"${layerIds?.poster ? ` data-node="${layerIds.poster}"` : ''} src=${jsxAttr(posterSrc)} alt="" className="${layerClass}${fitClass} pointer-events-none"${layerStyle} />`
         : '';
       const contentLayer = (() => {
         const src = node.visual?.src ? cleanSrc(node.visual.src) : '';
@@ -391,31 +581,39 @@ export function compileReact(spec: STDIRSpec): CompileResult {
         const hlsStreamUrl = muxId
           ? (src.includes('.m3u8') ? src : `https://stream.mux.com/${muxId}.m3u8?redundant_streams=true`)
           : src;
-        const hlsAttr = isHls ? ` data-hls=${escapeContent(hlsStreamUrl)}` : '';
+        const hlsAttr = isHls ? ` data-hls=${jsxAttr(hlsStreamUrl)}` : '';
         const mp4Fallback = muxId ? `https://stream.mux.com/${muxId}/high.mp4` : (src.endsWith('.mp4') ? src : undefined);
         const mp4MediumFallback = muxId ? `https://stream.mux.com/${muxId}/medium.mp4` : undefined;
         const sources: string[] = [];
-        if (mp4Fallback) sources.push(`${innerPad}  <source src=${escapeContent(mp4Fallback)} type="video/mp4" />`);
-        if (mp4MediumFallback) sources.push(`${innerPad}  <source src=${escapeContent(mp4MediumFallback)} type="video/mp4" />`);
+        if (mp4Fallback) sources.push(`${innerPad}  <source src=${jsxAttr(mp4Fallback)} type="video/mp4" />`);
+        if (mp4MediumFallback) sources.push(`${innerPad}  <source src=${jsxAttr(mp4MediumFallback)} type="video/mp4" />`);
         // Hanya stream HLS sungguhan yang boleh jadi <source type=x-mpegURL>;
         // src plain (webm/mp4 lokal) memakai atribut src agar error media
         // terlihat oleh elemen <video> (kontrak lifecycle error/timeout).
         if (isHls && hlsStreamUrl && !hlsStreamUrl.endsWith('.mp4')) {
-          sources.push(`${innerPad}  <source src=${escapeContent(hlsStreamUrl)} type="application/x-mpegURL" />`);
+          sources.push(`${innerPad}  <source src=${jsxAttr(hlsStreamUrl)} type="application/x-mpegURL" />`);
         }
         const nodeAttr = layerIds?.content ? ` data-node="${layerIds.content}"` : '';
         const posterMarker = replacedNative && posterSrc ? ' data-media-poster="true"' : '';
-        const posterAttr = replacedNative && posterSrc ? ` poster=${escapeContent(posterSrc)}` : '';
-        const open = `${innerPad}<video data-media-content="true"${posterMarker}${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${posterAttr}${hlsAttr}`;
+        const posterAttr = replacedNative && posterSrc ? ` poster=${jsxAttr(posterSrc)}` : '';
+        const open = `${innerPad}<video data-media-content="true"${posterMarker}${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${posterAttr}${hlsAttr}${videoLabelAttr}`;
         if (sources.length > 0) return `${open}>\n${sources.join('\n')}\n${innerPad}</video>`;
-        const srcAttr = src ? ` src=${escapeContent(src)}` : '';
+        const srcAttr = src ? ` src=${jsxAttr(src)}` : '';
         return `${open}${srcAttr} />`;
       })();
       const hostChildren = [fallbackLayer, posterLayer, contentLayer, childrenJsx].filter(Boolean).join('\n');
       element = `${pad}<${hostTag}${dataAttr}${styleAttr}${classAttr} data-media-host="true">\n${hostChildren}\n${pad}</${hostTag}>`;
+    } else if (node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2) {
+      const frameLayers = node.visual.canvasFrames
+        .map(
+          (frame, idx) =>
+            `${innerPad}<img data-canvas-frame=${JSON.stringify(String(frame.progress))} src=${jsxAttr(cleanSrc(frame.src))} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none" style={{ opacity: ${idx === 0 ? 1 : 0} }} />`,
+        )
+        .join('\n');
+      element = `${openTag(' data-canvas-frames="true"')}>\n${frameLayers}\n${pad}</${tag}>`;
     } else if (isVoidTag(tag)) {
       const srcAttr = node.visual?.src
-        ? ` src=${escapeContent(cleanSrc(node.visual.src))}`
+        ? ` src=${jsxAttr(cleanSrc(node.visual.src))}`
         : ` src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E"`;
       element = `${openTag(srcAttr + altAttr)} />`;
     } else if (tag === 'video') {
@@ -424,35 +622,37 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       const muxId = isMux ? /(?:image|stream)\.mux\.com\/([A-Za-z0-9]+)/.exec(src)?.[1] : null;
       const isHls = src.includes('.m3u8') || isMux;
       const poster = node.visual?.poster || (muxId ? `https://image.mux.com/${muxId}/thumbnail.webp?width=1200` : undefined);
-      const posterAttr = poster ? ` poster=${escapeContent(poster)}` : '';
+      const posterAttr = poster ? ` poster=${jsxAttr(poster)}` : '';
       const hlsStreamUrl = muxId ? (src.includes('.m3u8') ? src : `https://stream.mux.com/${muxId}.m3u8?redundant_streams=true`) : src;
-      const hlsAttr = isHls ? ` data-hls=${escapeContent(hlsStreamUrl)}` : '';
+      const hlsAttr = isHls ? ` data-hls=${jsxAttr(hlsStreamUrl)}` : '';
       const mp4Fallback = muxId ? `https://stream.mux.com/${muxId}/high.mp4` : (src.endsWith('.mp4') ? src : undefined);
       const mp4MediumFallback = muxId ? `https://stream.mux.com/${muxId}/medium.mp4` : undefined;
 
       const sources: string[] = [];
       if (mp4Fallback) {
-        sources.push(`${innerPad}<source src=${escapeContent(mp4Fallback)} type="video/mp4" />`);
+        sources.push(`${innerPad}<source src=${jsxAttr(mp4Fallback)} type="video/mp4" />`);
       }
       if (mp4MediumFallback) {
-        sources.push(`${innerPad}<source src=${escapeContent(mp4MediumFallback)} type="video/mp4" />`);
+        sources.push(`${innerPad}<source src=${jsxAttr(mp4MediumFallback)} type="video/mp4" />`);
       }
       if (hlsStreamUrl && !hlsStreamUrl.endsWith('.mp4')) {
-        sources.push(`${innerPad}<source src=${escapeContent(hlsStreamUrl)} type="application/x-mpegURL" />`);
+        sources.push(`${innerPad}<source src=${jsxAttr(hlsStreamUrl)} type="application/x-mpegURL" />`);
       }
 
       if (sources.length > 0) {
-        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${hlsAttr}`)}>\n${sources.join('\n')}\n${pad}</video>`;
+        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${hlsAttr}${videoLabelAttr}`)}>\n${sources.join('\n')}\n${pad}</video>`;
       } else {
-        const srcAttr = src ? ` src=${escapeContent(src)}` : '';
-        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${srcAttr}`)} />`;
+        const srcAttr = src ? ` src=${jsxAttr(src)}` : '';
+        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${srcAttr}${videoLabelAttr}`)} />`;
       }
     } else if (childrenJsx.length > 0 && contentLine) {
       element = `${openTag('')}>\n${contentLine}\n${childrenJsx}\n${pad}</${tag}>`;
     } else if (childrenJsx.length > 0) {
       element = `${openTag('')}>\n${childrenJsx}\n${pad}</${tag}>`;
-    } else if (node.content) {
-      element = `${openTag('')}>{${escapeContent(node.content)}}</${tag}>`;
+    } else if (contentLine) {
+      // Termasuk konten ber-SEGMEN (teks + <img> inline + <br/>) — cabang
+      // `node.content` polos dulu menelan segmen dan bendera hero menghilang.
+      element = `${openTag('')}>\n${contentLine}\n${pad}</${tag}>`;
     } else {
       element = `${openTag('')}></${tag}>`;
     }
@@ -460,9 +660,11 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     if (wrapIds.has(node.id)) {
       wrapperCount += 1;
       // C2: transform-gpu/will-change pada wrapper menciptakan stacking context
-      // baru — zIndex di elemen anak terkurung di dalamnya sehingga urutan
-      // visual jatuh ke urutan DOM. Pindahkan z-[N] ke wrapper terluar.
-      const zMatch = / z-\[(\d+)\]/.exec(element);
+      // baru — zIndex dan mix-blend-mode di elemen anak terkurung di dalamnya
+      // sehingga urutan visual jatuh ke urutan DOM dan blend mode (multiply
+      // grain overlay) gagal membaur dengan layer di bawahnya. Pindahkan
+      // z-[N], mixBlendMode, dan pointerEvents ke wrapper terluar.
+      const zMatch = / z-\[(-?\d+)\]/.exec(element);
       const zClass = zMatch ? ` z-[${zMatch[1]}]` : '';
       if (zMatch) element = element.replace(` z-[${zMatch[1]}]`, '');
       const wrapClass = (measured
@@ -471,7 +673,15 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       const mediaLayerAttr = node.children.some(isMuxPlayerNode)
         ? ' data-media-layer="true"'
         : '';
-      return `${pad}<div data-node="${node.id}__wrap"${mediaLayerAttr} className="${wrapClass}">\n${element}\n${pad}</div>`;
+      const wrapStyles: string[] = [];
+      if (node.visual?.mixBlendMode) {
+        wrapStyles.push(`mixBlendMode: ${JSON.stringify(node.visual.mixBlendMode)}`);
+      }
+      if (node.visual?.pointerEvents) {
+        wrapStyles.push(`pointerEvents: ${JSON.stringify(node.visual.pointerEvents)}`);
+      }
+      const wrapStyleAttr = wrapStyles.length > 0 ? ` style={{ ${wrapStyles.join(', ')} }}` : '';
+      return `${pad}<div data-node="${node.id}__wrap"${mediaLayerAttr} className="${wrapClass}"${wrapStyleAttr}>\n${element}\n${pad}</div>`;
     }
     return element;
   };
@@ -490,14 +700,47 @@ export function compileReact(spec: STDIRSpec): CompileResult {
 
   const source = [
     '/* Generated by the OpenCode ST-DIR lowering compiler. Do not edit by hand. */',
-    'import { useEffect, useRef } from "react";',
+    'import { useEffect, useLayoutEffect, useRef } from "react";',
     ...kinetics.source.split('\n'),
+    buildBehaviorModule(spec),
     '',
     'export default function GeneratedPage() {',
     '  const scopeRef = useRef<HTMLDivElement | null>(null);',
     '',
-    '  useEffect(() => {',
-    '    applyKinetics(scopeRef.current, KINETICS);',
+    '  useLayoutEffect(() => {',
+    '    let disposeBehavior = () => {};',
+    '    let disposeCanvasFrames = () => {};',
+    '    const motionContext = gsap.context(() => {',
+    '      applyKinetics(scopeRef.current, KINETICS);',
+    '      disposeBehavior = applyRecordedBehavior(scopeRef.current);',
+    '    }, scopeRef);',
+    '',
+    '    // Multi-phase canvas crossfade across document scroll',
+    '    const canvasHosts = scopeRef.current?.querySelectorAll<HTMLElement>("[data-canvas-frames=\\"true\\"]");',
+    '    if (canvasHosts && canvasHosts.length > 0) {',
+    '      const syncCanvasFrames = () => {',
+    '        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);',
+    '        const p = Math.max(0, Math.min(1, window.scrollY / maxScroll));',
+    '        canvasHosts.forEach((host) => {',
+    '          const imgs = Array.from(host.querySelectorAll<HTMLImageElement>("img[data-canvas-frame]"));',
+    '          if (imgs.length < 2) return;',
+    '          const stops = imgs.map((img) => Number.parseFloat(img.dataset.canvasFrame ?? "0"));',
+    '          let lo = 0;',
+    '          for (let i = 0; i < stops.length - 1; i += 1) {',
+    '            if (p >= stops[i]!) lo = i;',
+    '          }',
+    '          const hi = Math.min(stops.length - 1, lo + 1);',
+    '          const span = Math.max(1e-4, (stops[hi] ?? 1) - (stops[lo] ?? 0));',
+    '          const t = lo === hi ? 0 : Math.max(0, Math.min(1, (p - (stops[lo] ?? 0)) / span));',
+    '          imgs.forEach((img, idx) => {',
+    '            img.style.opacity = idx === lo ? String(1 - t) : idx === hi ? String(t) : "0";',
+    '          });',
+    '        });',
+    '      };',
+    '      syncCanvasFrames();',
+    '      window.addEventListener("scroll", syncCanvasFrames, { passive: true });',
+    '      disposeCanvasFrames = () => window.removeEventListener("scroll", syncCanvasFrames);',
+    '    }',
     '',
     '    // Autoplay compliance: ensure muted and start playback',
     '    const allVideos = scopeRef.current?.querySelectorAll<HTMLVideoElement>("video");',
@@ -575,6 +818,9 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     '      }',
     '    }',
     '    return () => {',
+    '      disposeCanvasFrames();',
+    '      disposeBehavior();',
+    '      motionContext.revert();',
     '      hlsInstances.forEach((hls) => {',
     '        try { hls.destroy(); } catch {}',
     '      });',

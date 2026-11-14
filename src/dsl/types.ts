@@ -1,3 +1,5 @@
+import type { InteractionRecording } from '../probe/behavior-types.js';
+
 export type STDIRElementRole = 'section' | 'grid' | 'hero' | 'card' | 'text' | 'media' | 'button';
 export type STDIRNodeKind = 'container' | 'leaf';
 
@@ -42,17 +44,30 @@ export interface STDIRSizing {
 }
 
 export interface STDIRTypography {
+  fontKerning?: string;
   fontRole?: 'display' | 'body' | 'mono';
   /** Effective first family from the measured computed style. */
   fontFamily?: string;
   fluidClamp?: string;
   fontWeight?: number;
-  lineHeight?: number;
+  lineHeight?: number | 'normal';
   /** Letter-spacing in em (captured px / font-size), emitted as `tracking-[...]`. */
   letterSpacing?: number;
   /** Text-transform captured from the reference computed style. */
   textTransform?: 'uppercase' | 'lowercase' | 'capitalize';
   textAlign?: string;
+  /** font-variation-settings mentah (variable fonts: opsz/SOFT/WONK memengaruhi lebar glyph). */
+  fontVariationSettings?: string;
+  /** word-spacing px terukur. */
+  wordSpacing?: number;
+  /** white-space non-normal (nowrap/pre/…). */
+  whiteSpace?: string;
+  /** overflow-wrap non-normal. */
+  overflowWrap?: string;
+  /** hyphens non-default. */
+  hyphens?: string;
+  /** text-wrap non-default (balance/pretty/…). */
+  textWrap?: string;
 }
 
 type MediaBox = [number, number, number, number];
@@ -96,18 +111,62 @@ export interface STDIRMediaLifecycle {
 }
 
 export interface STDIRVisual {
+  /**
+   * Markup <svg> mentah untuk dirender INLINE (bukan <img src="data:...">).
+   * Wajib untuk svg ber-subresource (<image href="...">): SVG-in-img
+   * terisolasi — subresource same-origin pun tidak pernah dimuat
+   * (mask kartu two26: 6 hover jpeg tak ter-load → decode gagal).
+   */
+  svgInline?: string;
+  transformOrigin?: string;
+  verticalAlign?: string;
+  backgroundSize?: string;
+  backgroundPosition?: string;
+  backgroundRepeat?: string;
+  borderRightWidth?: string;
+  borderRightColor?: string;
+  borderBottomWidth?: string;
+  borderBottomColor?: string;
   color?: string;
   /** Do not lower inherited CSS color as a painted text-color utility. */
   suppressColor?: boolean;
   background?: string;
   clipPath?: string;
+  /** Aksen garis kiri terukur (rule editorial), mis. '2px' + '#b4451f'. */
+  borderLeftWidth?: string;
+  borderLeftColor?: string;
+  borderLeftStyle?: 'dashed' | 'dotted';
+  /** Hairline pemisah atas terukur, mis. '1px' + rgba(...). */
+  borderTopWidth?: string;
+  borderTopColor?: string;
+  borderTopStyle?: 'dashed' | 'dotted';
+  borderRightStyle?: 'dashed' | 'dotted';
+  borderBottomStyle?: 'dashed' | 'dotted';
+  /** Gradient dekoratif terukur (background-image), mis. radial-gradient(...). */
+  backgroundImage?: string;
+  /** Konten dclip terukur (overflow hidden), mis. figure yang memotong anak. */
+  overflowHidden?: boolean;
+  /** border-radius mentah terukur (persen/slash), mis. '46% 46% 40% 40% / 38% 38% 60% 60%'. */
+  borderRadius?: string;
   /** Transform awal (pra-scroll) dari state-0 trace — F4 progress 0. */
   transform?: string;
   /** Opacity awal pra-trigger (kanal scrub-nya dibuang saat ditangani trigger). */
   opacity?: number;
+  /** Teks outline terukur: '<lebar>px <warna>' (mis. '0.3px #15140f'). */
+  textStroke?: string;
+  /** Fill teks 'transparent' (outline-only; -webkit-text-fill-color). */
+  textFill?: 'transparent';
+  /** Kotak media terukur sebagai rasio ('481 / 414') — mencegah tinggi img
+   *  melar mengikuti rasio intrinsik berkas (COMPOUND_MEDIA_COLLISION). */
+  aspectRatio?: string;
   src?: string;
   mediaType?: string;
   poster?: string;
+  /** Anchor tujuan terukur — rekonstruksi tetap menautkan ke halaman asli. */
+  link?: string;
+  /** Anak teks-inline (mis. <img> bendera di tengah kalimat): dirender inline
+   *  oleh induk via `contentSegments`, bukan simpul absolut terpisah. */
+  inlineEmbed?: boolean;
   /** object-fit kanonik pemutar media (kontrak Atomic Compound Media). */
   objectFit?: 'cover' | 'contain' | 'none' | 'scale-down';
   /** Host media kanonik: satu kotak media = satu simpul (Tahap 3). */
@@ -118,6 +177,20 @@ export interface STDIRVisual {
   mediaPhases?: STDIRMediaPhases;
   /** Id referensi untuk layer paint (evaluator sudah menandainya internal). */
   mediaLayerIds?: { poster?: string; content?: string };
+  /** Efek CSS filter terukur (blur, brightness, contrast, dll.). */
+  filter?: string;
+  /** Efek CSS backdrop-filter terukur (glassmorphism blur/saturate). */
+  backdropFilter?: string;
+  /** Mode komposit mix-blend-mode terukur (difference, exclusion, screen, dll.). */
+  mixBlendMode?: string;
+  /** pointer-events terukur ('none' pada layer kanvas/overlay pasif). */
+  pointerEvents?: 'none' | 'auto';
+  /** Perspektif 3D CSS terukur. */
+  perspective?: string;
+  /** transform-style 3D CSS terukur. */
+  transformStyle?: 'preserve-3d';
+  /** Multi-phase scroll snapshots untuk `<canvas>` dinamis (crossfade terhadap scroll). */
+  canvasFrames?: Array<{ progress: number; src: string }>;
 }
 
 export interface STDIRTransitionTrigger {
@@ -140,6 +213,9 @@ export interface STDIRNode {
   sizing?: STDIRSizing;
   typography?: STDIRTypography;
   content?: string;
+  /** Segmen konten terukur (teks/`<br>`/gambar inline) — urutan persis seperti
+   *  referensi; `<img>` di tengah kalimat mengalir inline, bukan absolut. */
+  contentSegments?: Array<{ text?: string; imgId?: string; childId?: string; br?: boolean }>;
   trigger?: STDIRTransitionTrigger;
   children: STDIRNode[];
 }
@@ -164,12 +240,34 @@ export interface STDIRScrollTimeline {
   start: string;
   end: string;
   pin?: boolean;
+  /**
+   * Measured stick window in the same progress unit as track pivots.
+   * Present only when a GSAP pin is already emitted and every pivot lies
+   * inside the window. Absent ⇒ pin range is the pivot extent (legacy).
+   */
+  pinRange?: [number, number];
   anticipatePin?: number;
   scrub?: boolean | number;
   /** Transisi terpicu (bukan scrub): mainkan sekali saat ambang tercapai. */
   isTrigger?: boolean;
   triggerData?: { duration: number; ease: string; delay: number };
   tracks: STDIRTrack[];
+}
+
+/**
+ * Trek tween waktu (Fase 4.7 candidate) — diukur oleh time-sampling arm
+ * (`--time-window`), bukan dari sumbu scroll. Mensyaratkan `triggerData`-style
+ * pemutaran sekali (onEnter) di compiler.
+ */
+export interface STDIRTimeTrack {
+  targetId: string;
+  property: 'opacity' | 'translateY' | 'translateX';
+  from: number;
+  to: number;
+  durationMs: number;
+  delayMs: number;
+  trigger?: { kind: 'load' } | { kind: 'scroll'; progress: number };
+  samples?: Array<{ t: number; value: number }>;
 }
 
 export interface STDIRSpecMetadata {
@@ -189,5 +287,8 @@ export interface STDIRSpec {
   theme: STDIRTheme;
   root: STDIRNode;
   kinetics: STDIRScrollTimeline[];
+  /** Trek tween waktu (time-sampling arm, Fase 4.7) — opsional. */
+  timeTracks?: STDIRTimeTrack[];
+  interactions?: InteractionRecording[];
   metadata?: STDIRSpecMetadata;
 }

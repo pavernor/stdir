@@ -1,0 +1,40 @@
+[
+  {
+    "id": "partner-slider",
+    "scope": "mistral-block-slideshow-media-feature",
+    "initial": "s0",
+    "settleMs": 1000,
+    "targets": {
+      "spoiler0": { "selector": "mistral-block-slideshow-media-feature .js-spoiler-trigger", "index": 0, "subtree": true },
+      "spoiler1": { "selector": "mistral-block-slideshow-media-feature .js-spoiler-trigger", "index": 1, "subtree": true },
+      "spoiler2": { "selector": "mistral-block-slideshow-media-feature .js-spoiler-trigger", "index": 2, "subtree": true },
+      "spoiler3": { "selector": "mistral-block-slideshow-media-feature .js-spoiler-trigger", "index": 3, "subtree": true },
+      "tab0": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler", "index": 0, "styles": ["color", "backgroundColor"], "attributes": ["data-active"], "subtree": true },
+      "tab1": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler", "index": 1, "styles": ["color", "backgroundColor"], "attributes": ["data-active"], "subtree": true },
+      "tab2": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler", "index": 2, "styles": ["color", "backgroundColor"], "attributes": ["data-active"], "subtree": true },
+      "tab3": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler", "index": 3, "styles": ["color", "backgroundColor"], "attributes": ["data-active"], "subtree": true },
+      "tabicon0": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler span.size-5", "index": 0, "styles": ["opacity"] },
+      "tabicon1": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler span.size-5", "index": 1, "styles": ["opacity"] },
+      "tabicon2": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler span.size-5", "index": 2, "styles": ["opacity"] },
+      "tabicon3": { "selector": "mistral-block-slideshow-media-feature mistral-atom-spoiler span.size-5", "index": 3, "styles": ["opacity"] },
+      "media0": { "selector": "mistral-block-slideshow-media-feature .js-media", "index": 0, "styles": ["opacity", "visibility", "display"], "attributes": ["data-active"], "subtree": true },
+      "media1": { "selector": "mistral-block-slideshow-media-feature .js-media", "index": 1, "styles": ["opacity", "visibility", "display"], "attributes": ["data-active"], "subtree": true },
+      "media2": { "selector": "mistral-block-slideshow-media-feature .js-media", "index": 2, "styles": ["opacity", "visibility", "display"], "attributes": ["data-active"], "subtree": true },
+      "media3": { "selector": "mistral-block-slideshow-media-feature .js-media", "index": 3, "styles": ["opacity", "visibility", "display"], "attributes": ["data-active"], "subtree": true }
+    },
+    "steps": [
+      { "control": "spoiler1", "from": "s0", "to": "s1" },
+      { "control": "spoiler2", "from": "s1", "to": "s2" },
+      { "control": "spoiler3", "from": "s2", "to": "s3" },
+      { "control": "spoiler0", "from": "s3", "to": "s0" },
+      { "control": "spoiler2", "from": "s0", "to": "s2" },
+      { "control": "spoiler1", "from": "s2", "to": "s1" },
+      { "control": "spoiler3", "from": "s1", "to": "s3" },
+      { "control": "spoiler2", "from": "s3", "to": "s2" },
+      { "control": "spoiler0", "from": "s2", "to": "s0" },
+      { "control": "spoiler3", "from": "s0", "to": "s3" },
+      { "control": "spoiler1", "from": "s3", "to": "s1" },
+      { "control": "spoiler0", "from": "s1", "to": "s0" }
+    ]
+  }
+]

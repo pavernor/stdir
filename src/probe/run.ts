@@ -4,6 +4,8 @@ import fs from 'fs-extra';
 import { Command } from 'commander';
 import { closeAllBrowsers, createConfig, runProbe, slugifyUrl } from './extractor.js';
 import { compareRuns, DEFAULT_THRESHOLD, type ReplicateMetrics } from './replicate.js';
+import { validateInteractionPlans } from './interactions.js';
+import type { InteractionPlan } from './behavior-types.js';
 
 interface BenchmarkEntry {
   slug?: string;
@@ -36,6 +38,7 @@ interface CliOptions {
   steps: string;
   viewport: string;
   maxElements: number;
+  maxTextLength: number;
   timeout: number;
   settle: number;
   warmup: number;
@@ -43,12 +46,19 @@ interface CliOptions {
   denseScan: boolean;
   denseStep: number;
   denseSettle: number;
+  denseAdaptive: boolean;
+  timeWindow: number;
+  timeRuns: number;
+  interactionDiscover: boolean;
+  interactionPlan?: string;
+  interactionPlans?: InteractionPlan[];
   maxKeyframes: number;
   replicateGate: boolean;
   gateThreshold: number;
   headful: boolean;
   channel?: string;
   dismissCookies: boolean;
+  exportDense: boolean;
 }
 
 const program = new Command();
@@ -66,20 +76,28 @@ program
   .option('--out <dir>', 'output directory (single URL) or base directory (benchmark)')
   .option('--steps <csv>', 'normalized scroll steps', '0,0.25,0.5,0.75,1')
   .option('--viewport <WxH>', 'viewport size', '1440x900')
-  .option('--max-elements <n>', 'maximum pruned elements kept per page', (value) => Number.parseInt(value, 10), 40)
+  .option('--max-elements <n>', 'maximum pruned elements kept per page', (value) => Number.parseInt(value, 10), 200)
+  .option('--max-text-length <n>', 'max retained text chars per node; 0 = unlimited full copy (reconstruction fidelity)', (value) => Number.parseInt(value, 10), 0)
   .option('--timeout <ms>', 'navigation timeout', (value) => Number.parseInt(value, 10), 45000)
   .option('--settle <ms>', 'settle delay per scroll step', (value) => Number.parseInt(value, 10), 300)
   .option('--warmup <ms>', 'extra warmup wait before pruning (heavy loaders/videos)', (value) => Number.parseInt(value, 10), 1000)
   .option('--media-timeout <ms>', 'max wait for a decodable video frame', (value) => Number.parseInt(value, 10), 8000)
   .option('--no-dense-scan', 'disable dense in-memory scrubbing (legacy sparse-only mode)')
-  .option('--dense-step <px>', 'dense scan step in document pixels', (value) => Number.parseInt(value, 10), 675)
+  .option('--dense-step <px>', 'dense scan fine step in document pixels (adaptive refine; linear floor 120px when --no-dense-adaptive)', (value) => Number.parseInt(value, 10), 25)
   .option('--dense-settle <ms>', 'settle delay per dense scan sample', (value) => Number.parseInt(value, 10), 50)
-  .option('--max-keyframes <n>', 'keyframes kept per element after decimation', (value) => Number.parseInt(value, 10), 3)
+  .option('--no-dense-adaptive', 'use legacy even-spaced dense samples instead of coarse→fine adaptive')
+  .option('--time-window <ms>', 'pre-navigation load recording plus isolated scroll windows; 0 = off', (value) => Number.parseInt(value, 10), 0)
+  .option('--time-runs <n>', 'replicate load windows for best-of-N entrance merging (no cross-window joins)', (value) => Number.parseInt(value, 10), 1)
+  .option('--interaction-discover', 'auto-discover interaction clusters by differential probing (opt-in; bounded)', false)
+  .option('--interaction-plan <path>', 'JSON array of explicit local-control state graphs to record')
+  .option('--max-keyframes <n>', 'keyframes kept per element after decimation', (value) => Number.parseInt(value, 10), 80)
+  .option('--screenshots', 'capture scroll step screenshots (default: true)', true)
   .option('--replicate-gate', 'benchmark mode: run a dual-run Δrep gate before probing each target', false)
   .option('--gate-threshold <value>', 'Δrep acceptance threshold for the replicate gate', (value) => Number.parseFloat(value), DEFAULT_THRESHOLD)
   .option('--headful', 'run with a visible browser window', false)
   .option('--channel <name>', 'browser channel with proprietary codecs (e.g. chrome, msedge)')
-  .option('--no-dismiss-cookies', 'skip automatic cookie/consent dismissal');
+  .option('--no-dismiss-cookies', 'skip automatic cookie/consent dismissal')
+  .option('--export-dense', 'write dense trajectory samples to dense.json (external evaluators)', false);
 
 function parseSteps(csv: string): number[] {
   const parsed = csv
@@ -100,18 +118,25 @@ function commonOverrides(options: CliOptions) {
   return {
     steps: parseSteps(options.steps),
     viewport: parseViewport(options.viewport),
-    maxElements: Number.isFinite(options.maxElements) ? options.maxElements : 40,
+    maxElements: Number.isFinite(options.maxElements) ? options.maxElements : 200,
+    maxTextLength: Number.isFinite(options.maxTextLength) ? options.maxTextLength : 0,
     timeoutMs: Number.isFinite(options.timeout) ? options.timeout : 45000,
     settleMs: Number.isFinite(options.settle) ? options.settle : 300,
     warmupMs: Number.isFinite(options.warmup) ? options.warmup : 1000,
     mediaTimeoutMs: Number.isFinite(options.mediaTimeout) ? options.mediaTimeout : 8000,
     denseScan: options.denseScan,
-    denseStepPx: Number.isFinite(options.denseStep) ? options.denseStep : 675,
+    denseStepPx: Number.isFinite(options.denseStep) ? options.denseStep : 25,
     denseSettleMs: Number.isFinite(options.denseSettle) ? options.denseSettle : 50,
-    maxKeyframes: Number.isFinite(options.maxKeyframes) ? options.maxKeyframes : 3,
+    denseAdaptive: options.denseAdaptive,
+    timeWindowMs: Number.isFinite(options.timeWindow) ? options.timeWindow : 0,
+    timeRuns: Number.isFinite(options.timeRuns) ? Math.max(1, options.timeRuns) : 1,
+    interactionDiscovery: options.interactionDiscover,
+    interactionPlans: options.interactionPlans,
+    maxKeyframes: Number.isFinite(options.maxKeyframes) ? options.maxKeyframes : 80,
     headless: !options.headful,
     channel: options.channel && options.channel.length > 0 ? options.channel : null,
     dismissCookies: options.dismissCookies,
+    exportDense: options.exportDense,
   };
 }
 
@@ -131,7 +156,14 @@ async function runSingle(options: CliOptions): Promise<number> {
   );
   console.log(
     `[probe] coverage: KCR=${result.metadata.keyframeCoverage.toFixed(2)} ` +
-      `(dense samples=${result.metadata.denseScanCount})`,
+      `(dense samples=${result.metadata.denseScanCount}` +
+      (result.metadata.denseAdaptive
+        ? `, ${result.metadata.denseAdaptive.mode}` +
+          (result.metadata.denseAdaptive.mode === 'adaptive'
+            ? ` quiet=${result.metadata.denseAdaptive.quietSegments} refine=${result.metadata.denseAdaptive.refineSegments}`
+            : '')
+        : '') +
+      `)`,
   );
   console.log(
     `[probe] payload : ~${result.metadata.estimatedTokens} tokens, consent=${result.metadata.consentDismissed ?? 'none'}`,
@@ -265,6 +297,11 @@ async function runBenchmark(options: CliOptions): Promise<number> {
 
 async function main(): Promise<void> {
   const options = program.parse(process.argv).opts<CliOptions>();
+  if (options.interactionPlan) {
+    const plans: unknown = await fs.readJson(options.interactionPlan);
+    validateInteractionPlans(plans);
+    options.interactionPlans = plans;
+  }
   if (options.url && options.benchmark) {
     console.error('[probe] choose either --url or --benchmark, not both');
     process.exitCode = 1;

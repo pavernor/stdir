@@ -1,17 +1,41 @@
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import fs from 'fs-extra';
 import { chromium, type Browser, type Page } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
 import { installSomOverlay } from './som-overlay.js';
-import { installScrollSampler, parseMatrixNumbers, sampleHorizontalPass, sampleScrollStates } from './scroll-sampler.js';
+import {
+  calibrateScrollDriver,
+  captureSettledFrames,
+  captureSettledGeometry,
+  describeHttpFailure,
+  installScrollSampler,
+  parseMatrixNumbers,
+  sampleHorizontalPass,
+  sampleScrollStates,
+} from './scroll-sampler.js';
+import { captureAssets } from './assets.js';
+import { captureEarlyTime, captureScrollTime, registerEarlyTime } from './early-time.js';
+import { nodeBindings, preservedSelectors, recordInteractions } from './interactions.js';
+import { prepareDiscovery, recordDiscovered, stampOpenBoxes, type DiscoveryPlan } from './discovery.js';
+import type { InteractionRecording, TimeObservation } from './behavior-types.js';
 import { captureEnvironment, waitForMeasurementProtocol } from './protocol.js';
-import { inverse, isPureTranslation, parseMatrix2D, withOrigin } from './matrix.js';
+import {
+  decomposeMatrix3D,
+  inverse,
+  isPureTranslation,
+  parseMatrix2D,
+  requiresAxisDecomposition,
+  withOrigin,
+} from './matrix.js';
+import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
+import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
+import { attachPinProgress } from './pin-progress.js';
 import type {
   BrowserPrunedElement,
   CompactElement,
   CompactScrollState,
   CompactStyle,
+  CssPosition,
   DenseScrollSample,
   ProbeConfig,
   ProbeOutput,
@@ -38,6 +62,8 @@ const TRACE_LEGEND =
   'p=nearest retained parent id (omitted for roots), d=DOM depth (body=0, omitted when 0) | ' +
   'states=extracted scroll keyframes: s=scroll progress, y=viewport Y px, v=1 visible, o=opacity (omitted when 1), ' +
   't=CSS transform matrix (omitted when none), p=1 pinned (fixed/sticky/scroll-locked, omitted when false), ' +
+  'pp=pin-local progress 0–1 (omitted outside a verified stick phase ≥80px; not a claim), ' +
+  'pin=[y0,y1,s0,s1] verified stick phases (scroll px + maxScroll fraction; does not replace pvc), ' +
   'lm=[dx,dy] px local-motion residual vs retained parent (motion from wrappers pruned out of the AST; ' +
   'singular-parent fallback is pure translation; omitted when <4px) | ' +
   'keyframes whose only change follows normal document flow are omitted';
@@ -66,7 +92,7 @@ const CONSENT_SELECTORS = [
 ];
 
 const STRONG_CONSENT_SOURCE =
-  '(accept all|accept cookies|accept and close|allow all|agree to all|agree and close|i agree|i accept|allow cookies|got it|i understand|setuju|terima semua|izinkan semua|mengerti)';
+  '(accept all|accept cookies|accept and close|allow all|agree to all|agree and close|i agree|i accept|allow cookies|got it|i understand|setuju|terima semua|izinkan semua|mengerti|accepteer alles|alles accepteren|accepteren|alle akzeptieren|akzeptieren|tout accepter|accepter tout|aceptar todo|aceptar todas|accetta tutto|acetta tutto|todos los cookies|aceitar tudo|aceitar todos)';
 
 const WEAK_CONSENT_SOURCE = '^(accept|agree|allow|ok|okay|close|dismiss|tutup|setuju|terima)$';
 
@@ -107,8 +133,14 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     mediaTimeoutMs: partial.mediaTimeoutMs ?? 8000,
     timeoutMs: partial.timeoutMs ?? 45000,
     maxElements: partial.maxElements ?? 40,
+    maxTextLength: partial.maxTextLength ?? MAX_TEXT_LENGTH,
     denseScan: partial.denseScan ?? true,
     denseStepPx: partial.denseStepPx ?? 675,
+    denseAdaptive: partial.denseAdaptive ?? true,
+    timeWindowMs: partial.timeWindowMs ?? 0,
+    timeRuns: partial.timeRuns ?? 1,
+    interactionPlans: partial.interactionPlans,
+    interactionDiscovery: partial.interactionDiscovery ?? false,
     denseSettleMs: partial.denseSettleMs ?? 50,
     minDenseSamples: partial.minDenseSamples ?? 8,
     maxDenseSamples: partial.maxDenseSamples ?? 200, // STAGE74: dinaikkan dari 60 (S3 degenerasi); 200 ≈ halaman 50k px @ 250px
@@ -125,6 +157,7 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     showScrollbars: partial.showScrollbars ?? false,
     hpass: partial.hpass ?? false,
     hStepPx: partial.hStepPx ?? 25,
+    exportDense: partial.exportDense ?? false,
   };
 }
 
@@ -194,81 +227,445 @@ async function dismissConsent(page: Page): Promise<{ label: string; reason: stri
   return result;
 }
 
-interface CapturedAsset {
-  url: string;
-  path: string;
-  bytes: number;
-}
-
-const FONT_URL_RE = /\.(woff2|woff|otf|ttf)(\?.*)?$/i;
-const MODEL_URL_RE = /\.(glb|gltf|splat|obj|fbx)(\?.*)?$/i;
-const MEDIA_URL_RE = /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|m4v|ogv)(\?.*)?$/i;
-const MAX_ASSET_BYTES = 30 * 1024 * 1024;
-
-function sanitizeAssetName(url: string, existing: Set<string>): string {
-  const clean = url.split('?')[0] ?? url;
-  const base = clean.split('/').pop() || 'asset.bin';
-  let name = base.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
-  if (!name || name === '.' || name === '..') name = 'asset.bin';
-  if (existing.has(name)) {
-    const hash = createHash('sha1').update(url).digest('hex').slice(0, 8);
-    name = `${hash}_${name}`;
-  }
-  existing.add(name);
-  return name;
-}
-
-function captureNetworkAssets(page: Page, outDir: string): { fonts: CapturedAsset[]; models: CapturedAsset[]; media: CapturedAsset[] } {
-  const fonts: CapturedAsset[] = [];
-  const models: CapturedAsset[] = [];
-  const media: CapturedAsset[] = [];
-  const seen = new Set<string>();
-  const fontNames = new Set<string>();
-  const modelNames = new Set<string>();
-  const mediaNames = new Set<string>();
-
-  page.on('response', (response) => {
-    const url = response.url();
-    // Playwright tahu pasti: resourceType 'font' juga menangkap font dari CDN
-    // yang URL-nya tanpa ekstensi (.woff2/.ttf) — regex saja buta.
-    const resourceType = (() => {
-      try { return response.request().resourceType(); } catch { return ''; }
-    })();
-    const contentType = response.headers()['content-type'] ?? '';
-    const isFont = resourceType === 'font' || FONT_URL_RE.test(url);
-    const isModel = MODEL_URL_RE.test(url);
-    const isMedia = resourceType === 'image' || resourceType === 'media' || contentType.startsWith('image/') || contentType.startsWith('video/') || MEDIA_URL_RE.test(url);
-    if (!isFont && !isModel && !isMedia) return;
-    if (seen.has(url)) return;
-    seen.add(url);
-
-    void (async () => {
-      try {
-        if (response.status() !== 200) return;
-        const length = Number.parseInt(response.headers()['content-length'] ?? '0', 10);
-        if (Number.isFinite(length) && length > MAX_ASSET_BYTES) return;
-        const body = await response.body();
-        if (!body || body.byteLength === 0 || body.byteLength > MAX_ASSET_BYTES) return;
-        const folder = isFont ? 'fonts' : isModel ? 'models' : 'media';
-        const name = sanitizeAssetName(url, isFont ? fontNames : isModel ? modelNames : mediaNames);
-        const absolute = path.join(outDir, 'assets', folder, name);
-        await fs.ensureDir(path.dirname(absolute));
-        await fs.writeFile(absolute, body);
-        const record: CapturedAsset = {
-          url,
-          path: path.posix.join('assets', folder, name),
-          bytes: body.byteLength,
-        };
-        if (isFont) fonts.push(record);
-        else if (isModel) models.push(record);
-        else media.push(record);
-      } catch {
-        /* an asset capture failure must never fail the probe */
+/**
+ * Pindai aturan @font-face di CSSOM → peta URL binary ke {family, style,
+ * weight}. Tanpa ini file italic ikut ter-bind sebagai 'normal' dan seluruh
+ * teks tampil miring (ditemukan lewat audit piksel/vision pada fixture).
+ */
+async function captureFontDescriptors(
+  page: Page,
+  userAgent: string,
+): Promise<Map<string, { family?: string; style?: string; weight?: string }>> {
+  const map = new Map<string, { family?: string; style?: string; weight?: string }>();
+  // 1) Aturan inline/same-origin via CSSOM (best effort — cross-origin throws).
+  const entries = await page
+    .evaluate(() => {
+      const out: Array<{ url: string; family: string; style: string; weight: string }> = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        let rules: CSSRuleList | null = null;
+        try {
+          rules = sheet.cssRules;
+        } catch {
+          continue;
+        }
+        if (!rules) continue;
+        for (const rule of Array.from(rules)) {
+          if (!(rule instanceof CSSFontFaceRule)) continue;
+          const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
+          const style = rule.style.getPropertyValue('font-style').trim() || 'normal';
+          const weight = rule.style.getPropertyValue('font-weight').trim() || '400';
+          const src = rule.style.getPropertyValue('src');
+          for (const match of src.matchAll(/url\((["']?)([^"')]+)\1\)/gi)) {
+            const url = match[2] ?? '';
+            if (url) out.push({ url, family, style, weight });
+          }
+        }
       }
-    })();
+      return out;
+    })
+    .catch(() => []);
+  for (const entry of entries) map.set(entry.url, { family: entry.family, style: entry.style, weight: entry.weight });
+
+  // 2) Stylesheet lintas-origin (Google Fonts dll): cssRules diblokir di
+  // browser, jadi ambil teks CSS-nya dari sisi Node dan parse @font-face.
+  const hrefs = await page
+    .evaluate(() =>
+      Array.from(document.styleSheets)
+        .map((sheet) => sheet.href)
+        .filter((href): href is string => typeof href === 'string' && href.length > 0),
+    )
+    .catch(() => [] as string[]);
+  for (const href of hrefs) {
+    try {
+      // UA penting: Google Fonts menyajikan blok woff2 hanya untuk UA browser
+      // modern; fetch Node default mendapat fallback TTF (URL tak pernah match).
+      const response = await fetch(href, {
+        headers: { 'user-agent': userAgent },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) continue;
+      const css = await response.text();
+      for (const block of css.split('@font-face').slice(1)) {
+        const body = block.slice(0, block.indexOf('}'));
+        const family = /font-family:\s*([^;]+);/.exec(body)?.[1]?.replace(/["']/g, '').trim();
+        const style = /font-style:\s*([^;]+);/.exec(body)?.[1]?.trim();
+        const weight = /font-weight:\s*([^;]+);/.exec(body)?.[1]?.trim();
+        const src = /src:\s*([^;]+);/.exec(body)?.[1] ?? '';
+        for (const match of src.matchAll(/url\((["']?)([^"')]+)\1\)/gi)) {
+          const url = match[2] ?? '';
+          if (url && !map.has(url)) {
+            map.set(url, {
+              ...(family ? { family } : {}),
+              ...(style ? { style } : {}),
+              ...(weight ? { weight } : {}),
+            });
+          }
+        }
+      }
+    } catch {
+      /* descriptor stylesheet opsional — jangan gagalkan probe */
+    }
+  }
+  return map;
+}
+
+/**
+ * Screenshot per-elemen untuk konten dinamis: canvas dilukis ulang sebagai
+ * <img> statis; video tanpa poster mendapat thumbnail frame awal. Dilewati
+ * bila elemen terlalu kecil / di luar viewport (fixed overlay dsb).
+ */
+async function snapshotDynamicMedia(
+  page: Page,
+  config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[] },
+  pruned: import('./types.js').BrowserPrunedElement[],
+  owner: ScrollOwner = WINDOW_OWNER,
+): Promise<void> {
+  const mediaDir = path.join(config.outDir, 'assets', 'media');
+  await fs.ensureDir(mediaDir);
+  const viewport = config.viewport;
+
+  // 1) Tandai target di halaman: kanvas, video, dan kontainer counter/odometer.
+  // Counter = animasi hitung berbasis WAKTU (tak punya padanan scrub); snapshot
+  // statis pada state settle adalah representasi paling jujur.
+  const targets = await page.evaluate(() => {
+    const bridge = window.__PROBE__;
+    const out: Array<{
+      key: string;
+      kind: 'canvas' | 'video' | 'counter';
+      id: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }> = [];
+    if (!bridge) return out;
+    const mark = (el: Element, kind: 'canvas' | 'video' | 'counter', index: number, id: string): void => {
+      el.setAttribute('data-probe-shot', `${kind}-${index}`);
+      const r = el.getBoundingClientRect();
+      out.push({
+        key: `${kind}-${index}`,
+        kind,
+        id,
+        x: Math.round(r.x + window.scrollX),
+        y: Math.round(r.y + window.scrollY),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+      });
+    };
+    let canvasIndex = 0;
+    for (let i = 0; i < bridge.elements.length && canvasIndex < 16; i += 1) {
+      const el = bridge.elements[i];
+      if (!el || !el.isConnected || el.tagName.toLowerCase() !== 'canvas') continue;
+      const id = bridge.elementIds[i] ?? '';
+      if (id) {
+        mark(el, 'canvas', canvasIndex, id);
+        canvasIndex += 1;
+      }
+    }
+    let videoIndex = 0;
+    for (let i = 0; i < bridge.elements.length && videoIndex < 8; i += 1) {
+      const el = bridge.elements[i];
+      if (!el || !el.isConnected || el.tagName.toLowerCase() !== 'video') continue;
+      const id = bridge.elementIds[i] ?? '';
+      if (id) {
+        mark(el, 'video', videoIndex, id);
+        videoIndex += 1;
+      }
+    }
+    let counterIndex = 0;
+    const seenHosts = new Set<string>();
+    const counterNodes = Array.from(
+      document.querySelectorAll<HTMLElement>('[class*="odometer"], [class*="stat_number"], [class*="counter"]'),
+    );
+    for (const el of counterNodes) {
+      if (counterIndex >= 3) break;
+      if (!/\d/.test(el.textContent ?? '')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 200 || r.height < 60) continue;
+      // Roll live (strip lebar-0 ber-transform di dalam) direkonstruksi sebagai
+      // track translateY — snapshot statis justru membekukan animasinya.
+      let hasRoll = false;
+      try {
+        hasRoll = Array.from(el.querySelectorAll('span')).some((span) => {
+          const cs = getComputedStyle(span);
+          const sr = span.getBoundingClientRect();
+          return cs.transform !== 'none' && sr.width <= 2 && sr.height >= 100;
+        });
+      } catch {
+        hasRoll = false;
+      }
+      if (hasRoll) continue;
+      let ancestor: Element | null = el;
+      let host: string | null = null;
+      while (ancestor && ancestor !== document.body) {
+        const index = bridge.elements.indexOf(ancestor as HTMLElement);
+        if (index >= 0) {
+          host = bridge.elementIds[index] ?? null;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+      if (!host || seenHosts.has(host)) continue;
+      seenHosts.add(host);
+      mark(el, 'counter', counterIndex, host);
+      counterIndex += 1;
+    }
+    return out;
   });
 
-  return { fonts, models, media };
+  if (targets.length === 0) return;
+  const byId = new Map(pruned.map((item) => [item.id, item]));
+
+  // Overlay fixed/top-layer (dialog cookie, widget chat) lolos dari warisan
+  // `visibility:hidden` dan tetap masuk komposit. Sembunyikan paksa selama
+  // snapshot, kecuali bila di dalamnya ada target yang justru mau direkam.
+  await page
+    .evaluate(() => {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+        const isDialog = el.tagName.toLowerCase() === 'dialog';
+        if (!isDialog && getComputedStyle(el).position !== 'fixed') continue;
+        if (el.hasAttribute('data-probe-shot') || el.querySelector('[data-probe-shot]')) continue;
+        el.dataset.probeHidden = el.style.display;
+        el.style.display = 'none';
+      }
+    })
+    .catch(() => undefined);
+
+  const tryWriteCanvasDataUrl = async (sel: string, outPath: string): Promise<number> => {
+    try {
+      const dataUrl = await page.evaluate((s: string) => {
+        const el = document.querySelector(s);
+        return el instanceof HTMLCanvasElement ? el.toDataURL('image/png') : null;
+      }, sel);
+      if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,')) return 0;
+      const buf = Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64');
+      if (buf.length < 1_000) return 0;
+      await fs.writeFile(outPath, buf);
+      return buf.length;
+    } catch {
+      return 0;
+    }
+  };
+
+  for (const target of targets) {
+    const selector = `[data-probe-shot="${target.key}"]`;
+    try {
+      if (target.kind === 'canvas' && target.y < viewport.height * 1.5) {
+        await jumpToScrollProgress(page, 0, owner);
+        await page.waitForTimeout(260);
+      }
+      const rect = await page.evaluate((sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || !el.isConnected) return null;
+        const cs = getComputedStyle(el);
+        const hostCs = el.parentElement ? getComputedStyle(el.parentElement) : cs;
+        if (cs.position !== 'fixed' && cs.position !== 'sticky' && hostCs.position !== 'fixed' && hostCs.position !== 'sticky') {
+          el.scrollIntoView({ block: 'center', inline: 'center' });
+        }
+        const box = el.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      }, selector);
+      if (!rect || rect.width < 40 || rect.height < 40) continue;
+      // Kanvas WebGL: front-buffer sering kosong setelah scan panjang —
+      // goyangan scroll memicu render ulang sebelum isolasi.
+      if (target.kind === 'canvas') {
+        await page.evaluate((sel: string) => {
+          const el = document.querySelector<HTMLElement>(sel);
+          if (el) {
+            const cs = getComputedStyle(el);
+            const hostCs = el.parentElement ? getComputedStyle(el.parentElement) : cs;
+            if (cs.position !== 'fixed' && cs.position !== 'sticky' && hostCs.position !== 'fixed' && hostCs.position !== 'sticky') {
+              el.scrollIntoView({ block: 'center', inline: 'center' });
+            }
+          }
+          window.scrollBy(0, 24);
+          window.scrollBy(0, -24);
+        }, selector);
+      }
+      // Counter butuh waktu animasi hitung selesai (state settle).
+      await page.waitForTimeout(target.kind === 'counter' ? 2200 : target.kind === 'canvas' ? 650 : 450);
+      const clip = {
+        x: Math.max(0, Math.round(rect.x)),
+        y: Math.max(0, Math.round(rect.y)),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+      if (clip.x + clip.width > viewport.width || clip.y + clip.height > viewport.height) continue;
+      const safeKey = target.key.replace(/[^a-zA-Z0-9._-]+/g, '_');
+      const name = `${target.kind}-${safeKey}.png`;
+      const shotPath = path.join(mediaDir, name);
+      const directBytes = target.kind === 'canvas' ? await tryWriteCanvasDataUrl(selector, shotPath) : 0;
+      if (directBytes < 10_000) {
+        // ISOLASI VISIBILITAS: sembunyikan seluruh dokumen, tampilkan hanya
+        // target. Tanpa ini snapshot menangkap komposit (video + heading +
+        // dialog cookie) dan menempelkannya kembali sebagai layer ganda.
+        // Latar kanvas (background body yang dipromosikan) tetap dicat walau
+        // visibility:hidden — dinetralkan agar PNG snapshot benar-benar alfa.
+        await page.evaluate((sel: string) => {
+          const w = window as unknown as { __probeBg?: { html: string; body: string } };
+          if (!w.__probeBg) {
+            w.__probeBg = { html: document.documentElement.style.background, body: document.body.style.background };
+          }
+          document.documentElement.style.visibility = 'hidden';
+          document.documentElement.style.background = 'transparent';
+          document.body.style.background = 'transparent';
+          const el = document.querySelector<HTMLElement>(sel);
+          if (el) el.style.visibility = 'visible';
+        }, selector);
+        await page.waitForTimeout(160);
+        await page.screenshot({ clip, path: shotPath, omitBackground: true });
+        // Kanvas kosong (buffer basi) → PNG nyaris transparan & kecil: retry
+        // sekali dengan goyangan lebih besar.
+        if (target.kind === 'canvas' && (await fs.stat(shotPath)).size < 12_000) {
+          await page.evaluate((sel: string) => {
+            const el = document.querySelector<HTMLElement>(sel);
+            el?.scrollIntoView({ block: 'center', inline: 'center' });
+            window.scrollBy(0, 120);
+            window.scrollBy(0, -120);
+          }, selector);
+          await page.waitForTimeout(900);
+          const rebound = await page.evaluate((sel: string) => {
+            const el = document.querySelector<HTMLElement>(sel);
+            if (!el) return null;
+            const box = el.getBoundingClientRect();
+            return { x: box.x, y: box.y, width: box.width, height: box.height };
+          }, selector);
+          if (rebound && rebound.width >= 40 && rebound.height >= 40) {
+            await page.screenshot({
+              clip: {
+                x: Math.max(0, Math.round(rebound.x)),
+                y: Math.max(0, Math.round(rebound.y)),
+                width: Math.round(rebound.width),
+                height: Math.round(rebound.height),
+              },
+              path: shotPath,
+              omitBackground: true,
+            });
+          }
+        }
+        await page.evaluate((sel: string) => {
+          const w = window as unknown as { __probeBg?: { html: string; body: string } };
+          document.documentElement.style.visibility = '';
+          if (w.__probeBg) {
+            document.documentElement.style.background = w.__probeBg.html;
+            document.body.style.background = w.__probeBg.body;
+            delete w.__probeBg;
+          }
+          const el = document.querySelector<HTMLElement>(sel);
+          if (el) el.style.visibility = '';
+        }, selector);
+      }
+
+      const item = byId.get(target.id);
+      if (!item) continue;
+      if (target.kind === 'video') {
+        if (!item.poster) item.poster = `assets/media/${name}`;
+      } else if (target.kind === 'canvas') {
+        item.shot = `assets/media/${name}`;
+        // Multi-phase canvas capture untuk situs hybrid/WebGL layar besar:
+        // satu PNG di s=0 membekukan adegan kanvas lintas scroll.
+        if (
+          config.denseScan &&
+          (config.steps?.length ?? 0) >= 2 &&
+          clip.width >= viewport.width * 0.5 &&
+          clip.height >= viewport.height * 0.5
+        ) {
+          const frames: Array<{ progress: number; path: string; size: number }> = [];
+          const baseStat = await fs.stat(shotPath).catch(() => null);
+          if (baseStat && baseStat.size > 0) {
+            frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
+          }
+          for (const step of config.steps ?? []) {
+            if (step <= 0) continue;
+            await jumpToScrollProgress(page, step, owner);
+            await page.waitForTimeout(260);
+            const stepBox = await page.evaluate((sel: string) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              if (!el) return null;
+              const b = el.getBoundingClientRect();
+              return { x: b.x, y: b.y, width: b.width, height: b.height };
+            }, selector);
+            if (!stepBox || stepBox.width < 40 || stepBox.height < 40) continue;
+            const stepClip = {
+              x: Math.max(0, Math.round(stepBox.x)),
+              y: Math.max(0, Math.round(stepBox.y)),
+              width: Math.min(viewport.width, Math.round(stepBox.width)),
+              height: Math.min(viewport.height, Math.round(stepBox.height)),
+            };
+            if (stepClip.x + stepClip.width > viewport.width || stepClip.y + stepClip.height > viewport.height) continue;
+            const stepName = `${target.kind}-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
+            const stepShotPath = path.join(mediaDir, stepName);
+            const stepDirectBytes = await tryWriteCanvasDataUrl(selector, stepShotPath);
+            if (stepDirectBytes < 10_000) {
+              await page.evaluate((sel: string) => {
+                const w = window as unknown as { __probeBg?: { html: string; body: string } };
+                w.__probeBg = { html: document.documentElement.style.background, body: document.body.style.background };
+                document.documentElement.style.visibility = 'hidden';
+                document.documentElement.style.background = 'transparent';
+                document.body.style.background = 'transparent';
+                const el = document.querySelector<HTMLElement>(sel);
+                if (el) el.style.visibility = 'visible';
+              }, selector);
+              await page.waitForTimeout(100);
+              await page.screenshot({ clip: stepClip, path: stepShotPath, omitBackground: true });
+              await page.evaluate((sel: string) => {
+                const w = window as unknown as { __probeBg?: { html: string; body: string } };
+                document.documentElement.style.visibility = '';
+                if (w.__probeBg) {
+                  document.documentElement.style.background = w.__probeBg.html;
+                  document.body.style.background = w.__probeBg.body;
+                  delete w.__probeBg;
+                }
+                const el = document.querySelector<HTMLElement>(sel);
+                if (el) el.style.visibility = '';
+              }, selector);
+            }
+            const st = await fs.stat(stepShotPath).catch(() => null);
+            if (st && st.size > 2_000) {
+              frames.push({ progress: step, path: `assets/media/${stepName}`, size: st.size });
+            }
+          }
+          // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll
+          const sizes = frames.map((f) => f.size);
+          if (frames.length >= 2 && Math.max(...sizes) - Math.min(...sizes) > 512) {
+            item.canvasFrames = frames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+          }
+        }
+      } else {
+        item.shots = [...(item.shots ?? []), { x: target.x, y: target.y, w: target.w, h: target.h, path: `assets/media/${name}` }];
+      }
+    } catch {
+      /* satu snapshot gagal tidak boleh menggagalkan probe */
+      await page
+        .evaluate((sel: string) => {
+          const w = window as unknown as { __probeBg?: { html: string; body: string } };
+          document.documentElement.style.visibility = '';
+          if (w.__probeBg) {
+            document.documentElement.style.background = w.__probeBg.html;
+            document.body.style.background = w.__probeBg.body;
+            delete w.__probeBg;
+          }
+          const el = document.querySelector<HTMLElement>(sel);
+          if (el) el.style.visibility = '';
+        }, selector)
+        .catch(() => undefined);
+    }
+  }
+
+  await page
+    .evaluate(() => {
+      document.documentElement.style.visibility = '';
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-probe-shot]'))) {
+        el.style.visibility = '';
+        el.removeAttribute('data-probe-shot');
+      }
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-probe-hidden]'))) {
+        el.style.display = el.dataset.probeHidden ?? '';
+        delete el.dataset.probeHidden;
+      }
+    })
+    .catch(() => undefined);
+  await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
 }
 
 async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
@@ -297,6 +694,52 @@ async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
   });
 }
 
+/**
+ * Interaction policy (Fase 4.7): klik satu kandidat kontrol carousel/tab yang
+ * terlihat di viewport — daftar 2–8 saudara seinduk (pola tab-list klasik),
+ * di luar nav/header/footer, bukan tautan (jangan menavigasi). Mengembalikan
+ * deskriptor klik, atau null bila tak ada kandidat.
+ */
+async function clickCarouselCandidate(page: Page): Promise<{ label: string } | null> {
+  return page.evaluate(() => {
+    const controls = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        'button, [role="tab"], [role="button"], a[href^="#"], a:not([href])',
+      ),
+    ).filter((el) => {
+      if (el.closest('nav, header, footer')) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) return false;
+      if (r.bottom < 80 || r.top > window.innerHeight - 80 || r.right < 8 || r.left > window.innerWidth - 8) return false;
+      const cs = getComputedStyle(el);
+      return cs.visibility !== 'hidden' && cs.pointerEvents !== 'none';
+    });
+    const groups = new Map<Element, HTMLElement[]>();
+    for (const el of controls) {
+      const key = el.parentElement ?? el;
+      groups.set(key, [...(groups.get(key) ?? []), el]);
+    }
+    const ranked = [...groups.entries()]
+      .filter(([, list]) => list.length >= 2 && list.length <= 8)
+      .sort((a, b) => b[1].length - a[1].length);
+    for (const [, list] of ranked) {
+      const ordered = [...list].sort(
+        (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+      );
+      const target =
+        ordered.find((el) => el.getAttribute('aria-selected') === 'false') ??
+        ordered[Math.min(1, ordered.length - 1)]!;
+      const label =
+        (target.textContent ?? '').trim().slice(0, 40) ||
+        target.getAttribute('aria-label')?.slice(0, 40) ||
+        target.tagName.toLowerCase();
+      target.click();
+      return { label };
+    }
+    return null;
+  });
+}
+
 async function hideConsentResidue(page: Page): Promise<number> {
   return page.evaluate(() => {
     let hidden = 0;
@@ -304,11 +747,19 @@ async function hideConsentResidue(page: Page): Promise<number> {
       const cs = getComputedStyle(el);
       if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
       const r = el.getBoundingClientRect();
-      if (r.width * r.height < window.innerWidth * window.innerHeight * 0.35) continue;
+      const area = r.width * r.height;
+      const viewportArea = window.innerWidth * window.innerHeight;
+      const text = (el.innerText || '').slice(0, 4000).toLowerCase();
+      const consentText = /(cookie|consent|privacy|gdpr|persetujuan|kebijakan privasi|here are our cookies|review your cookies)/.test(text);
+      if (!consentText) continue;
       const z = Number.parseInt(cs.zIndex, 10);
-      if (Number.isFinite(z) && z < 50) continue;
-      const text = (el.innerText || '').slice(0, 400).toLowerCase();
-      if (!/(cookie|consent|privacy|gdpr|persetujuan|kebijakan privasi)/.test(text)) continue;
+      const bigOverlay = area >= viewportArea * 0.35 && (!Number.isFinite(z) || z >= 50);
+      // Dialog consent modern (axeptio) sering KECIL: fixed + teks cookie +
+      // punya tombol. Tanpa kelas ini dialog ikut ter-bake ke trace dan
+      // menjadi overlay statis di halaman rekonstruksi.
+      const smallDialog = area >= viewportArea * 0.04 && area <= viewportArea * 0.9 &&
+        (el.querySelector('button, [role="button"]') !== null || /here are our cookies/i.test(text));
+      if (!bigOverlay && !smallDialog) continue;
       el.style.setProperty('display', 'none', 'important');
       hidden += 1;
     }
@@ -407,7 +858,9 @@ function significance(previous: ScrollState, current: ScrollState, scrollDelta: 
     Math.min(240, flowDeviation) +
     (matrixChanged(previous.transformMatrix, current.transformMatrix) ? 70 : 0) +
     (current.isPinned !== previous.isPinned ? 90 : 0) +
-    (current.isVisible !== previous.isVisible ? 40 : 0)
+    (current.isVisible !== previous.isVisible ? 40 : 0) +
+    (current.color !== previous.color ? 300 : 0) +
+    (current.bgColor !== previous.bgColor ? 300 : 0)
   );
 }
 
@@ -559,11 +1012,19 @@ function buildKeyframeStates(
   parentRef: string | null,
   samples: DenseScrollSample[],
   maxKeyframes: number,
+  options: {
+    initialRect?: { width: number; height: number };
+    initialColor?: string;
+    initialBg?: string;
+    initialPos?: string;
+    mediaHost?: boolean;
+  } = {},
 ): { states: CompactScrollState[]; evidence: AnchorEvidenceSpans } {
   const raw = samples.map((sample) => sample.states[id] ?? null);
   const residuals = parentRef ? computeLocalMotionResidual(samples, id, parentRef) : null;
   const evidence = anchorEvidenceSpans(id, samples);
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
+  const needsAx = raw.some((st) => st !== null && requiresAxisDecomposition(st.transformMatrix));
 
   for (let index = 1; index < raw.length; index += 1) {
     const current = raw[index];
@@ -605,12 +1066,22 @@ function buildKeyframeStates(
     );
     const flowDeviation = Math.abs(state.viewportY - previous.viewportY + scrollDelta);
     const becameActive = isActiveState(state) !== isActiveState(previous);
+    const colorChanged = !options.mediaHost && state.color !== previous.color;
+    const bgChanged = state.bgColor !== previous.bgColor;
+    const sizeChanged =
+      Math.abs(state.width - previous.width) > 2 ||
+      Math.abs(state.height - previous.height) > 2;
+    const posChanged = Boolean(state.position && previous.position && state.position !== previous.position);
     const changedWhileActive =
       isActiveState(state) &&
       (Math.abs(state.opacity - previous.opacity) > EPS_OPACITY ||
         matrixChanged(previous.transformMatrix, state.transformMatrix) ||
         state.isPinned !== previous.isPinned ||
-        flowDeviation > FLOW_DEVIATION_PX);
+        flowDeviation > FLOW_DEVIATION_PX ||
+        colorChanged ||
+        bgChanged ||
+        sizeChanged ||
+        posChanged);
     if (becameActive || changedWhileActive) {
       kept.push(index);
       lastIndex = index;
@@ -618,6 +1089,9 @@ function buildKeyframeStates(
   }
 
   const selected = decimateKeyframes(raw, samples, kept, Math.max(2, maxKeyframes));
+  let prevCol = options.initialColor;
+  let prevBg = options.initialBg;
+  let prevPos = options.initialPos ?? 'static';
   const states = selected.flatMap((index) => {
     const state = raw[index];
     if (!state) return [];
@@ -627,10 +1101,43 @@ function buildKeyframeStates(
       v: state.isVisible ? 1 : 0,
     };
     if (state.opacity !== 1) compact.o = state.opacity;
-    if (state.transformMatrix) compact.t = state.transformMatrix;
+    if (state.transformMatrix) {
+      compact.t = state.transformMatrix;
+      if (needsAx) {
+        const ax = decomposeMatrix3D(state.transformMatrix);
+        if (ax) compact.ax = ax;
+      }
+    }
     if (state.clipPath) compact.clip = state.clipPath;
     if (state.isPinned) compact.p = 1;
     if (state.isPinVerified) compact.pv = 1; // kontrak A: bukti perilaku (rentang penuh ada di evidence.pvc)
+    if (!options.mediaHost && state.color) {
+      const col = compactColor(state.color);
+      if (col && col !== prevCol) {
+        compact.col = col;
+        prevCol = col;
+      }
+    }
+    if (state.bgColor) {
+      const bg = compactColor(state.bgColor);
+      if (bg && bg !== prevBg) {
+        compact.bg = bg;
+        prevBg = bg;
+      }
+    }
+    if (
+      options.initialRect &&
+      state.width > 0 &&
+      state.height > 0 &&
+      (Math.abs(state.width - options.initialRect.width) > 1.5 ||
+        Math.abs(state.height - options.initialRect.height) > 1.5)
+    ) {
+      compact.sz = [state.width, state.height];
+    }
+    if (state.position && state.position !== prevPos) {
+      compact.ps = state.position as CssPosition | 'static';
+      prevPos = state.position;
+    }
     const residual = residuals?.get(index);
     if (residual && (Math.abs(residual[0]) > LM_THRESHOLD_PX || Math.abs(residual[1]) > LM_THRESHOLD_PX)) {
       compact.lm = [
@@ -651,9 +1158,27 @@ function pxToNumber(value: string): number | undefined {
 }
 
 function compactColor(value: string): string | undefined {
-  if (!value || value === 'transparent' || value === 'rgba(0,0,0,0)') return undefined;
-  const match = /^rgba?\((\d+),(\d+),(\d+)(?:,([\d.]+))?\)$/.exec(value);
-  if (!match) return value === 'none' ? undefined : value;
+  if (
+    !value ||
+    value === 'transparent' ||
+    value === 'rgba(0,0,0,0)' ||
+    value === 'rgba(0, 0, 0, 0)' ||
+    /\/\s*0(?:\.0+)?\s*\)$/.test(value)
+  ) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (/^okl(?:ab|ch)\(/i.test(trimmed)) {
+    return trimmed.replace(/^(okl(?:ab|ch))\(([^)]+)\)$/i, (_, fn: string, inner: string) => {
+      if (inner.includes(' ')) return `${fn}(${inner.replace(/\s+/g, ' ').trim()})`;
+      const spaced = inner
+        .replace(/(\.\d+)(?=-|[01]\.)/g, '$1 ')
+        .replace(/(\d)(?=-)/g, '$1 ');
+      return `${fn}(${spaced})`;
+    });
+  }
+  const match = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(trimmed);
+  if (!match) return trimmed === 'none' ? undefined : trimmed;
   const alpha = match[4] === undefined ? 1 : Number.parseFloat(match[4]);
   if (!Number.isFinite(alpha) || alpha === 0) return undefined;
   const hex = `#${[match[1], match[2], match[3]]
@@ -663,7 +1188,7 @@ function compactColor(value: string): string | undefined {
   return `${hex}${Math.round(alpha * 255).toString(16).padStart(2, '0')}`;
 }
 
-function toCompactElement(
+export function toCompactElement(
   item: BrowserPrunedElement,
   samples: DenseScrollSample[],
   maxKeyframes: number,
@@ -686,6 +1211,60 @@ function toCompactElement(
   if (color) style.c = color;
   if (background) style.bg = background;
   if (borderRadius !== undefined && borderRadius > 0) style.br = borderRadius;
+  // Aksen garis (border-left/top solid): tanpa ini rule editorial & hairline
+  // pemisah seksi hilang di halaman generated.
+  const borderSide = (
+    width: string, borderStyle: string, color: string,
+  ): { w: number; c?: string; dash?: 'dashed' | 'dotted' } | undefined => {
+    const w = pxToNumber(width);
+    // solid = default preflight. dashed/dotted are the footer rules APC draws
+    // and the old gate dropped (`borderStyle !== 'solid'` → undefined).
+    if (w === undefined || w <= 0) return undefined;
+    if (borderStyle !== 'solid' && borderStyle !== 'dashed' && borderStyle !== 'dotted') return undefined;
+    const c = compactColor(color);
+    return { w, c, ...(borderStyle === 'solid' ? {} : { dash: borderStyle }) };
+  };
+  const bl = borderSide(item.styles.borderLeftWidth, item.styles.borderLeftStyle, item.styles.borderLeftColor);
+  if (bl) {
+    style.blw = bl.w;
+    if (bl.c) style.blc = bl.c;
+    if (bl.dash) style.blds = bl.dash;
+  }
+  const bt = borderSide(item.styles.borderTopWidth, item.styles.borderTopStyle, item.styles.borderTopColor);
+  if (bt) {
+    style.btw = bt.w;
+    if (bt.c) style.btc = bt.c;
+    if (bt.dash) style.btds = bt.dash;
+  }
+  const br = borderSide(item.styles.borderRightWidth ?? '', item.styles.borderRightStyle ?? '', item.styles.borderRightColor ?? '');
+  if (br) { style.brw = br.w; if (br.c) style.brc = br.c; if (br.dash) style.brds = br.dash; }
+  const bb = borderSide(item.styles.borderBottomWidth ?? '', item.styles.borderBottomStyle ?? '', item.styles.borderBottomColor ?? '');
+  if (bb) { style.bbw = bb.w; if (bb.c) style.bbc = bb.c; if (bb.dash) style.bbds = bb.dash; }
+  if (item.styles.verticalAlign) style.va = item.styles.verticalAlign;
+  if (item.styles.fontKerning) style.fk = item.styles.fontKerning;
+  const measuredLineHeight = pxToNumber(item.styles.lineHeight ?? '');
+  if (measuredLineHeight && fontSize) style.lh = measuredLineHeight / fontSize;
+  else if (item.styles.lineHeight === 'normal') style.lh = 'normal';
+  if (item.styles.backgroundImage && item.styles.backgroundImage !== 'none') {
+    style.bgs = item.styles.backgroundSize;
+    style.bgp = item.styles.backgroundPosition;
+    style.bgr = item.styles.backgroundRepeat;
+  }
+  // background-image: gradient (vessel/backdrop) DAN url() (foto hero CSS)
+  // sama-sama direkam; builder melokalkan url() ke aset tertangkap bila ada.
+  // Cap panjang untuk menjaga budget token.
+  const backgroundImage = (item.styles.backgroundImage ?? '').trim();
+  if (backgroundImage && backgroundImage !== 'none' && /(gradient|url)\(/i.test(backgroundImage)) {
+    style.bgi = backgroundImage.replace(/\s+/g, ' ').slice(0, 400);
+  }
+  // Clipping konten (figure overflow:hidden) — tanpa ini anak yang lebih besar
+  // dari induknya bocor keluar batas (vessel tumpah ke seksi berikutnya).
+  const overflow = (item.styles.overflow ?? '').toLowerCase();
+  if (/\b(hidden|clip)\b/.test(overflow)) style.ov = overflow.includes('clip') ? 'clip' : 'hidden';
+  // Radius elips/persen (vessel) tidak selamat lewat konversi px; simpan string
+  // mentahnya agar bentuknya ikut terekonstruksi.
+  const rawRadius = (item.styles.borderRadius ?? '').trim();
+  if (rawRadius && rawRadius !== '0px') style.brs = rawRadius.replace(/\s+/g, ' ').slice(0, 120);
   if (family && family !== dominantFontFamily && family !== 'sans-serif' && family !== 'serif' && family !== 'monospace') {
     style.ff = family;
   }
@@ -698,6 +1277,51 @@ function toCompactElement(
   if (transform === 'uppercase') style.tt = 'upper';
   else if (transform === 'lowercase') style.tt = 'lower';
   else if (transform === 'capitalize') style.tt = 'cap';
+  // Fidelity pembungkusan teks: variasi font variabel & properti wrap memengaruhi
+  // lebar glyph dan titik putus baris; tanpanya teks membungkus berbeda.
+  const fontVariation = (item.styles.fontVariation ?? '').trim();
+  if (fontVariation && fontVariation !== 'normal') style.fvs = fontVariation.slice(0, 200);
+  const wordSpacing = pxToNumber(item.styles.wordSpacing);
+  if (wordSpacing !== undefined && wordSpacing !== 0) style.wsp = Math.round(wordSpacing * 100) / 100;
+  const whiteSpace = (item.styles.whiteSpace ?? '').trim();
+  if (whiteSpace && whiteSpace !== 'normal') style.wspace = whiteSpace.slice(0, 20);
+  const overflowWrap = (item.styles.overflowWrap ?? '').trim();
+  if (overflowWrap && overflowWrap !== 'normal') style.ow = overflowWrap.slice(0, 20);
+  const hyphens = (item.styles.hyphens ?? '').trim();
+  if (hyphens && hyphens !== 'manual' && hyphens !== 'none') style.hy = hyphens.slice(0, 10);
+  const textWrap = (item.styles.textWrap ?? '').trim();
+  if (textWrap && textWrap !== 'wrap') style.tw = textWrap.slice(0, 20);
+  // Teks outline (marquee moremedia): stroke + fill transparan — tanpa ini
+  // glyph digambar solid dan warna tampak salah.
+  const strokeWidth = pxToNumber(item.styles.textStrokeWidth);
+  if (strokeWidth !== undefined && strokeWidth > 0) {
+    style.tsw = Math.round(strokeWidth * 100) / 100;
+    const strokeColor = compactColor(item.styles.textStrokeColor);
+    if (strokeColor) style.tsc = strokeColor;
+  }
+  const fillColor = (item.styles.textFillColor ?? '').trim();
+  if (/^rgba\(0,\s*0,\s*0,\s*0\)$/.test(fillColor) || fillColor === 'transparent') style.tfc = 'transparent';
+
+  // Kontrak A + Komposit & Stacking Context (z-index, glass backdrop-filter, blur, mix-blend-mode, pointer-events):
+  const pos = (item.styles.position ?? '').trim();
+  if (pos === 'fixed' || pos === 'sticky' || pos === 'absolute' || pos === 'relative') {
+    style.pos = pos;
+  }
+  const ziRaw = (item.styles.zIndex ?? '').trim();
+  if (ziRaw && ziRaw !== 'auto') {
+    const zi = Number.parseInt(ziRaw, 10);
+    if (Number.isFinite(zi)) style.zi = zi;
+  }
+  const flt = (item.styles.filter ?? '').trim();
+  if (flt && flt !== 'none') style.flt = flt.slice(0, 200);
+  const bflt = (item.styles.backdropFilter ?? '').trim();
+  if (bflt && bflt !== 'none') style.bflt = bflt.slice(0, 200);
+  const mbm = (item.styles.mixBlendMode ?? '').trim();
+  if (mbm && mbm !== 'normal') style.mbm = mbm;
+  if (item.styles.pointerEvents === 'none') style.pe = 'none';
+  const persp = (item.styles.perspective ?? '').trim();
+  if (persp && persp !== 'none') style.persp = persp;
+  if (item.styles.transformStyle === 'preserve-3d') style.tstyle = 'preserve-3d';
 
   const compact: CompactElement = {
     id: item.id,
@@ -705,13 +1329,23 @@ function toCompactElement(
     role: item.semanticRole,
     rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height],
     states: [],
+    ...(item.paint ? { paint: item.paint } : {}),
+    ...(item.inline ? { inline: item.inline } : {}),
   };
   // Kontrak A §10 (semantik temporal): bukti anchoring sebagai RENTANG, bukan
   // titik — pvc = interval terverifikasi perilaku (frame jangkar stabil
   // lintas lompatan), pfc = interval bukti bertentangan (ikut dokumen).
   {
-    const built = buildKeyframeStates(item.id, item.parentRef, samples, maxKeyframes);
+    const built = buildKeyframeStates(item.id, item.parentRef, samples, maxKeyframes, {
+      initialRect: item.rect,
+      initialColor: color,
+      initialBg: background,
+      initialPos: pos || 'static',
+      mediaHost,
+    });
     compact.states = built.states;
+    const pin = attachPinProgress(compact.states, samples, built.evidence.pvc);
+    if (pin) compact.pin = pin;
     if (built.evidence.pvc.length > 0) compact.pvc = built.evidence.pvc;
     if (built.evidence.pfc.length > 0) compact.pfc = built.evidence.pfc;
     if (built.evidence.pvo.length > 0) compact.pvo = built.evidence.pvo;
@@ -720,6 +1354,14 @@ function toCompactElement(
   // normalisasi start/end → left/right dilakukan evaluator).
   if (item.styles.textAlign) compact.ta = item.styles.textAlign;
   if (item.text) compact.text = item.text;
+  if (item.runs && item.runs.length > 0) compact.runs = item.runs;
+  if (item.src) compact.src = item.src;
+  if (item.link) compact.link = item.link;
+  if (item.poster) compact.poster = item.poster;
+  if (item.svg) compact.svg = item.svg;
+  if (item.shot) compact.shot = item.shot;
+  if (item.canvasFrames && item.canvasFrames.length > 0) compact.canvasFrames = item.canvasFrames;
+  if (item.shots && item.shots.length > 0) compact.shots = item.shots;
   if (Object.keys(style).length > 0) compact.style = style;
   if (item.parentRef) compact.p = item.parentRef;
   if (item.domDepth > 0) compact.d = item.domDepth;
@@ -748,10 +1390,11 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
   // Playwright menambahkan --hide-scrollbars secara default pada headless;
   // referensi dengan gutter scrollbar (innerWidth > clientWidth) hanya bisa
   // direproduksi bila flag itu dilepas (P0: lebar layout harus identik).
+  const gpuArgs = ['--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist'];
   const browser = await chromium.launch({
     headless: config.headless,
     channel: config.channel ?? undefined,
-    args: config.showScrollbars ? ['--disable-dev-shm-usage'] : ['--hide-scrollbars', '--disable-dev-shm-usage'],
+    args: config.showScrollbars ? gpuArgs : ['--hide-scrollbars', ...gpuArgs],
     ...(config.showScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
   });
   activeBrowsers.add(browser);
@@ -767,21 +1410,71 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     });
     context.setDefaultTimeout(15000);
     await context.addInitScript({
-      content: 'globalThis.__name = globalThis.__name || ((fn) => fn);',
+      content: [
+        'globalThis.__name = globalThis.__name || ((fn) => fn);',
+        '(() => {',
+        '  const orig = HTMLCanvasElement.prototype.getContext;',
+        '  HTMLCanvasElement.prototype.getContext = function (type, attrs) {',
+        '    if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {',
+        '      attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });',
+        '    }',
+        '    return orig.call(this, type, attrs);',
+        '  };',
+        '})();',
+      ].join('\n'),
     });
 
     const page = await context.newPage();
-    const capturedAssets = captureNetworkAssets(page, config.outDir);
+    const capturedAssets = captureAssets(config.outDir);
+    capturedAssets.attach(page);
     page.on('dialog', (dialog) => {
       void dialog.dismiss().catch(() => undefined);
     });
 
-    await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs });
+    const navigationStartedAt = Date.now();
+    const navigation = await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs });
+    // Halaman error (402/403/5xx) BUKAN situsnya: menolak dengan suara lebih
+    // jujur daripada menghasilkan trace "valid" dari halaman galat.
+    const httpFailure = describeHttpFailure(navigation?.status());
+    if (httpFailure) {
+      throw new Error(`${config.url} answered ${httpFailure} — refusing to record an error page as the reference`);
+    }
     await page.waitForLoadState('load').catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
     // P0: protokol font/media bersama dengan sensor referensi.
     const protocol = await waitForMeasurementProtocol(page, { mediaTimeoutMs: config.mediaTimeoutMs });
     await page.waitForTimeout(config.warmupMs);
+    // Tunggu preloader aplikasi berbasis WebGL/React (mis. [aria-label="Loading"] / tombol "Retry loading")
+    // selesai dan di-unmount sebelum pemangkasan DOM di s=0 dijalankan.
+    {
+      const loaderDeadline = Date.now() + 8000;
+      while (Date.now() < loaderDeadline) {
+        const loaderState = await page.evaluate(() => {
+          const retryBtn = Array.from(document.querySelectorAll<HTMLElement>('button')).find(
+            (b) => /retry\s+loading/i.test(b.innerText || b.textContent || '') && b.offsetParent !== null,
+          );
+          if (retryBtn) {
+            retryBtn.click();
+            return 'retried';
+          }
+          const loader = document.querySelector<HTMLElement>('[aria-label="Loading"]');
+          if (!loader) return 'done';
+          const r = loader.getBoundingClientRect();
+          if (r.width < 4 || r.height < 4) return 'done';
+          let cur: HTMLElement | null = loader;
+          while (cur) {
+            const cs = getComputedStyle(cur);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) {
+              return 'done';
+            }
+            cur = cur.parentElement;
+          }
+          return 'waiting';
+        }).catch(() => 'done');
+        if (loaderState === 'done') break;
+        await page.waitForTimeout(400);
+      }
+    }
 
     const title = (await page.title()).trim();
     const renderingParadigm = await detectRenderingParadigm(page).catch(() => 'dom' as RenderingParadigm);
@@ -791,15 +1484,37 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       const consent = await dismissConsent(page).catch(() => null);
       if (consent) {
         consentDismissed = consent.label;
-        await hideConsentResidue(page).catch(() => 0);
       }
+      // Selalu jalankan pembersih residu: dialog axeptio Mistral muncul
+      // TERLAMBAT (setelah percobaan dismiss) dan dulu ter-bake ke trace.
+      const hidden = await hideConsentResidue(page).catch(() => 0);
+      if (hidden > 0) console.log(`[probe] consent residue: ${hidden} overlay(s) hidden`);
     }
 
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Pemilik scroll ditetapkan dari input wheel tepercaya SEBELUM stimulus
+    // apa pun (pre-sweep, prune, dense scan); sekaligus menunggu intro yang
+    // mengunci scroll selesai. Tanpa ini probe bisa merekam frame yang tidak
+    // pernah dilihat pengguna (mis. wrapper.scrollTop pada ScrollSmoother).
+    const scrollDriver = await calibrateScrollDriver(page).catch((error) => {
+      console.warn(`[probe] scroll-driver calibration failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+    if (scrollDriver) {
+      scrollDriver.readySinceNavigationMs = Date.now() - navigationStartedAt;
+      console.log(
+        `[probe] scroll driver: ${scrollDriver.driver}${scrollDriver.selector ? ` ${scrollDriver.selector}` : ''} ` +
+          `(${scrollDriver.method}; ready after ${scrollDriver.readyAfterMs}ms, locked attempts=${scrollDriver.lockedAttempts}` +
+          `${scrollDriver.note ? `; ${scrollDriver.note}` : ''})`,
+      );
+    }
+
+    const scrollOwner = ownerFromEvidence(scrollDriver);
+    await jumpToScrollProgress(page, 0, scrollOwner);
     const topDeadline = Date.now() + 2000;
     while (Date.now() < topDeadline) {
-      const y = await page.evaluate(() => window.scrollY);
+      const y = await readScrollOffset(page, scrollOwner);
       if (Math.abs(y) < 2) break;
+      await jumpToScrollProgress(page, 0, scrollOwner);
       await page.waitForTimeout(100);
     }
     await page.waitForTimeout(config.settleMs);
@@ -807,11 +1522,60 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     );
 
+    // ── Discovery pre-pass (Fase 4.9): find interaction controls + diffed
+    //    elements BEFORE pruning, so the pruner can guarantee them a slot.
+    //    Plan eksplisit menang atas discovery (hindari graf ganda di scope sama).
+    // Soft settle: many Awwwards sites never reach networkidle (analytics /
+    // video). Match the main navigation path — hard networkidle here used to
+    // abort the whole probe after a successful first load (e.g. numa).
+    const softGoto = async (arm: Page): Promise<void> => {
+      const nav = await arm.goto(config.url, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs });
+      const fail = describeHttpFailure(nav?.status());
+      if (fail) throw new Error(`${config.url} answered ${fail} — refusing to record an error page as the reference`);
+      await arm.waitForLoadState('load').catch(() => undefined);
+      await arm.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
+    };
+    const makeReset = (arm: Page) => async (): Promise<void> => {
+      await softGoto(arm);
+      if (config.dismissCookies) await dismissConsent(arm).catch(() => null);
+      await arm.waitForTimeout(1200);
+    };
+    let discoveryPlan: DiscoveryPlan | null = null;
+    if (config.interactionDiscovery && !config.interactionPlans?.length) {
+      const arm = await context.newPage();
+      capturedAssets.attach(arm);
+      const reset = makeReset(arm);
+      await reset();
+      discoveryPlan = await prepareDiscovery(arm, {
+        settleMs: 900,
+        maxClusters: 2,
+        maxControls: 6,
+        maxInterest: 32,
+        reset,
+      });
+      console.log(
+        `[probe] discovery: ${discoveryPlan.clusters.length} cluster(s), interest=${discoveryPlan.interest.length}` +
+          (discoveryPlan.skipped.length ? `, skipped=[${discoveryPlan.skipped.join(' | ')}]` : ''),
+      );
+      await arm.close();
+    }
+
+    // Multi-scroll pre-sweep: bangkitkan konten dinamis berbasis ScrollTrigger/ScrambleText
+    // serta proxy DOM WebGL sebelum pemangkasan di s=0 dijalankan.
+    const preSweep = config.denseScan
+      ? await preSweepScrollDom(page, undefined, scrollOwner).catch(() => ({ preserveSelectors: [] as string[], revealedTextBySelector: {} as Record<string, string>, scrollDriver: scrollOwner.driver }))
+      : { preserveSelectors: [] as string[], revealedTextBySelector: {} as Record<string, string> };
+    const webglReport = await extractWebglAndBundleIntelligence(page, config.outDir, renderingParadigm).catch(() => null);
+
     await page.evaluate(installDomPruner);
     await page.evaluate(installSomOverlay);
     await page.evaluate(installScrollSampler);
     const environment = await captureEnvironment(page, protocol);
 
+    if (discoveryPlan?.openBoxes.length) {
+      const stamped = await stampOpenBoxes(page, discoveryPlan.openBoxes);
+      if (stamped > 0) console.log(`[probe] discovery: stamped ${stamped} open accordion box(es) before prune`);
+    }
     const rawDomNodeCount = await page.evaluate(() => document.querySelectorAll('*').length);
     const domHtmlLength = await page.evaluate(() => document.documentElement.outerHTML.length);
     const pruned = await page.evaluate(
@@ -820,14 +1584,48 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         maxElements: config.maxElements,
         minWidth: 0.5,
         minHeight: 0.5,
-        maxTextLength: MAX_TEXT_LENGTH,
+        maxTextLength: config.maxTextLength,
         viewport: { ...config.viewport },
+        preserveSelectors: [
+          ...preservedSelectors(config.interactionPlans ?? []),
+          ...(discoveryPlan?.interest ?? []),
+          ...preSweep.preserveSelectors,
+        ],
       },
     );
+    const bindings = await nodeBindings(page);
+    if (Object.keys(preSweep.revealedTextBySelector).length > 0) {
+      const textById = new Map<string, string>();
+      for (const b of bindings) {
+        const revealed = preSweep.revealedTextBySelector[b.selector];
+        if (revealed) textById.set(b.id, revealed);
+      }
+      for (const item of pruned) {
+        if (!item.text && textById.has(item.id)) {
+          item.text = config.maxTextLength > 0 ? textById.get(item.id)!.slice(0, config.maxTextLength) : textById.get(item.id)!;
+        }
+      }
+    }
 
-    await page.evaluate(() => window.__PROBE__!.prepareScroll());
+    const prepared = await page.evaluate(() => window.__PROBE__!.prepareScroll());
+    // Bukti akhir = pemilik yang BENAR-BENAR dipakai sampler. Bila kalibrasi
+    // gagal/terlepas, catat tebakan statis apa adanya (method tetap fallback).
+    const scrollDriverEvidence = scrollDriver
+      ? {
+          ...scrollDriver,
+          driver: prepared.driver,
+          selector: prepared.selector,
+          method: prepared.verified ? scrollDriver.method : ('static-fallback' as const),
+        }
+      : undefined;
 
-    const { dense, visual, totalScrollHeight } = await sampleScrollStates(page, {
+    const {
+      dense,
+      visual,
+      totalScrollHeight,
+      settle: scrollSettle,
+      denseAdaptive: denseAdaptiveSummary,
+    } = await sampleScrollStates(page, {
       steps: config.steps,
       settleMs: config.settleMs,
       denseScan: config.denseScan,
@@ -835,16 +1633,170 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       denseSettleMs: config.denseSettleMs,
       minDenseSamples: config.minDenseSamples,
       maxDenseSamples: config.maxDenseSamples,
+      denseAdaptive: config.denseAdaptive !== false,
       captureScreenshots: config.captureScreenshots,
       screenshotsDirAbs,
     });
+
+    // Segarkan URL media (currentSrc/src) yang baru ter-hidrasi selama dense scroll
+    // (mis. gambar lazy Next.js pada galeri horizontal di tengah halaman).
+    const hydratedSrcById = await page
+      .evaluate(() => {
+        const bridge = window.__PROBE__;
+        const out: Record<string, string> = {};
+        if (!bridge?.elements || !bridge?.elementIds) return out;
+        for (let i = 0; i < bridge.elements.length; i += 1) {
+          const el = bridge.elements[i];
+          const id = bridge.elementIds[i];
+          if (!el || !id) continue;
+          if (el.tagName.toLowerCase() === 'img') {
+            const img = el as HTMLImageElement;
+            const s = (img.currentSrc || img.getAttribute('src') || '').trim();
+            if (s && !s.startsWith('data:image/gif') && !s.startsWith('data:image/svg')) {
+              out[id] = s;
+            }
+          }
+        }
+        return out;
+      })
+      .catch(() => ({} as Record<string, string>));
+    for (const item of pruned) {
+      const hydrated = hydratedSrcById[item.id];
+      if (hydrated && (!item.src || item.src.startsWith('data:image/gif') || item.src.startsWith('data:image/svg'))) {
+        item.src = hydrated;
+      }
+    }
 
     // P3: stimulus horizontal — sama dengan scrubH referensi, dijalankan di
     // ujung V-pass (window di bawah) dengan langkah yang sama.
     const hpass = config.hpass
       ? await sampleHorizontalPass(page, { stepPx: config.hStepPx, settleMs: config.denseSettleMs })
       : null;
+
+    // ── Lengan geometri SETTLE: kotak elemen pada keadaan diam tiap stop ──
+    // Sampel dense mencatat posisi mid-flight (scrub/lerp masih mengejar);
+    // frame referensi memotret keadaan diam. Tanpa kotak settle, builder
+    // menaruh konten ber-animasi waktu di posisi lag-nya dan stop visual
+    // membandingkan dua fase berbeda (two26: kartu marquee dua fase).
+    const settledGeometry = await captureSettledGeometry(page, {
+      steps: config.steps,
+      scrollOwner,
+      settleMs: 300,
+    }).catch((error) => {
+      console.warn(`[probe] settled-geometry arm failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
     const pruneAudit = await page.evaluate(() => window.__PROBE__!.pruneAudit ?? null);
+
+    // Independent loads preserve node correspondence and separate causes.
+    // `timeRuns` mereplikasi jendela load untuk meredam variasi antar-load
+    // (merger best-of-N di deriveObservedTimeTracks; jendela tidak pernah digabung).
+    // Early-exit: after ≥2 load runs, stop if consecutive settled-ramp signatures
+    // agree within epsilon — claim remains auditable via metadata.timeSampling.earlyExit.
+    const timeObservations: TimeObservation[] = [];
+    let timeEarlyExit: import('../dsl/observed-time.js').TimeRunEarlyExit | undefined;
+    if (config.timeWindowMs > 0) {
+      const { assessLoadRunConvergence, loadRampSignature, TIME_RUN_EPSILON } = await import('../dsl/observed-time.js');
+      const arm = await context.newPage();
+      capturedAssets.attach(arm);
+      await registerEarlyTime(arm, bindings, config.timeWindowMs);
+      const runs = Math.max(1, config.timeRuns ?? 1);
+      const loadBatches: TimeObservation[][] = [];
+      let lastMaxDelta: number | null = null;
+      let lastComparedKeys = 0;
+      for (let run = 0; run < runs; run += 1) {
+        const batch = await captureEarlyTime(arm, config.url, config.timeWindowMs, config.timeoutMs);
+        loadBatches.push(batch);
+        timeObservations.push(...batch);
+        if (run >= 1) {
+          const previous = loadRampSignature(loadBatches[run - 1]!);
+          const current = loadRampSignature(loadBatches[run]!);
+          const decision = assessLoadRunConvergence(previous, current, TIME_RUN_EPSILON);
+          lastMaxDelta = decision.maxDelta;
+          lastComparedKeys = decision.comparedKeys;
+          if (decision.converged) {
+            timeEarlyExit = {
+              requestedRuns: runs,
+              completedLoadRuns: run + 1,
+              stoppedEarly: true,
+              epsilon: { ...decision.epsilon },
+              maxDelta: decision.maxDelta,
+              comparedKeys: decision.comparedKeys,
+              reason: `load-run ramp signatures within epsilon after ${run + 1}/${runs} runs`,
+            };
+            break;
+          }
+        }
+      }
+      if (!timeEarlyExit) {
+        timeEarlyExit = {
+          requestedRuns: runs,
+          completedLoadRuns: loadBatches.length,
+          stoppedEarly: false,
+          epsilon: { ...TIME_RUN_EPSILON },
+          maxDelta: lastMaxDelta,
+          comparedKeys: lastComparedKeys,
+          reason:
+            runs <= 1
+              ? 'single load run requested; early-exit not applicable'
+              : 'all requested load runs completed without signature agreement',
+        };
+      }
+      if (config.dismissCookies) await dismissConsent(arm).catch(() => null);
+      for (const progress of [0.25, 0.5, 0.75, 1]) {
+        timeObservations.push(...await captureScrollTime(arm, bindings, progress, config.timeWindowMs, scrollOwner));
+      }
+      if (!timeObservations.some(o => o.samples.length >= 3)) throw new Error('Time arm produced no usable observations');
+      await capturedAssets.flush();
+      await arm.close();
+      console.log(
+        `[probe] time-arm: ${timeObservations.length} independent windows ` +
+          `(${timeEarlyExit.completedLoadRuns}/${runs}× load` +
+          `${timeEarlyExit.stoppedEarly ? ', early-exit' : ''} + scroll; no click mixing, no cross-window joins)`,
+      );
+    }
+    let interactions: InteractionRecording[] = [];
+    let interactionSource: 'plan' | 'discovery' | null = null;
+    let interactionDiscoveryEvidence: {
+      graphs: number;
+      edges: number;
+      skipped: string[];
+    } | null = null;
+    if (config.interactionPlans?.length) {
+      const arm = await context.newPage();
+      capturedAssets.attach(arm);
+      await softGoto(arm);
+      if (config.dismissCookies) await dismissConsent(arm).catch(() => null);
+      interactions = await recordInteractions(arm, config.interactionPlans, bindings);
+      await capturedAssets.flush();
+      await arm.close();
+      interactionSource = 'plan';
+      console.log(`[probe] interactions: ${interactions.length} graph(s), ${interactions.reduce((n, g) => n + g.transitions.length, 0)} measured edges (plan)`);
+    } else if (discoveryPlan) {
+      const arm = await context.newPage();
+      capturedAssets.attach(arm);
+      const reset = makeReset(arm);
+      await reset();
+      interactions = await recordDiscovered(arm, bindings, discoveryPlan, { settleMs: 900, maxProbes: 36, reset });
+      await capturedAssets.flush();
+      await arm.close();
+      await fs.writeJson(path.join(config.outDir, 'discovery.json'), discoveryPlan, { spaces: 2 });
+      if (discoveryPlan.skipped.length > 0) console.log(`[probe] discovery notes: ${discoveryPlan.skipped.join(' | ')}`);
+      // Source 'discovery' dipersistenkan BAHWA bila arm berjalan — hasil
+      // nihil (0 graf) adalah PENGUKURAN, bukan ketidakhadiran pengukuran.
+      // Tanpa ini kontrak demo tak bisa membedakan "sudah diukur, nihil"
+      // dari "tidak pernah diukur" (two26: klik proyek = navigasi antar
+      // halaman, di luar lingkup state-machine in-page).
+      interactionSource = 'discovery';
+      interactionDiscoveryEvidence = {
+        graphs: interactions.length,
+        edges: interactions.reduce((n, g) => n + g.transitions.length, 0),
+        skipped: discoveryPlan.skipped.slice(0, 8),
+      };
+      console.log(
+        `[probe] interactions: ${interactions.length} graph(s), ${interactions.reduce((n, g) => n + g.transitions.length, 0)} measured edges (discovery)`,
+      );
+    }
 
     const fontFamilyCounts = new Map<string, number>();
     for (const item of pruned) {
@@ -859,6 +1811,10 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         dominantFontFamily = family;
       }
     }
+
+    // Snapshot elemen dinamis (canvas + poster video) WAJIB sebelum compact
+    // dibangun: toCompactElement membaca shot/poster dari item pruned.
+    await snapshotDynamicMedia(page, config, pruned, scrollOwner).catch(() => undefined);
 
     const elements = pruned.map((item) =>
       toCompactElement(item, dense, config.maxKeyframes, dominantFontFamily),
@@ -875,13 +1831,38 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       }
     }
 
-    await page.waitForTimeout(150);
+    const assetCoverage = await capturedAssets.complete(page, [
+      ...elements.flatMap((e) => [e.src, e.poster].filter((s): s is string => Boolean(s))),
+      ...(webglReport?.discoveredAssetUrls ?? []),
+    ]);
+    await fs.writeJson(path.join(config.outDir, 'assets', 'coverage.json'), assetCoverage, { spaces: 2 });
+    // Descriptor @font-face (roman vs italic, bobot) untuk setiap binary font.
+    const fontDescriptors = await captureFontDescriptors(page, config.userAgent).catch(
+      () => new Map<string, { family?: string; style?: string; weight?: string }>(),
+    );
+    const assetBase = (value: string): string => (value.split('?')[0] ?? value).split('/').pop() ?? value;
+    const descriptorsByBase = new Map<string, { family?: string; style?: string; weight?: string }>();
+    for (const [url, descriptor] of fontDescriptors) descriptorsByBase.set(assetBase(url), descriptor);
+    const manifestFonts = capturedAssets.fonts.map((font) => {
+      const descriptor = fontDescriptors.get(font.url) ?? descriptorsByBase.get(assetBase(font.url));
+      if (!descriptor) return font;
+      return {
+        ...font,
+        ...(descriptor.family ? { family: descriptor.family } : {}),
+        ...(descriptor.style ? { style: descriptor.style } : {}),
+        ...(descriptor.weight ? { weight: descriptor.weight } : {}),
+      };
+    });
+    if (capturedAssets.fonts.length > 0) {
+      const described = manifestFonts.filter((font) => font.family || font.style || font.weight).length;
+      console.log(`[probe] font descriptors: ${described} of ${capturedAssets.fonts.length} captured font(s) resolved`);
+    }
     await fs.ensureDir(path.join(config.outDir, 'assets'));
     await fs.writeJson(
       path.join(config.outDir, 'assets', 'manifest.json'),
       {
         generatedAt: new Date().toISOString(),
-        fonts: capturedAssets.fonts,
+        fonts: manifestFonts,
         models: capturedAssets.models,
         media: capturedAssets.media,
       },
@@ -897,8 +1878,28 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         title,
         viewport: [config.viewport.width, config.viewport.height],
         totalScrollHeight: Math.round(totalScrollHeight),
+        // States memakai progress = y/maxScroll (lihat scrollToProgress), jadi
+        // runtime tidak boleh mengalikan lagi (dulu 1.496 utk format dokumen).
+        scrollProgressMode: 'maxScroll',
+        ...(scrollDriverEvidence ? { scrollDriver: scrollDriverEvidence } : {}),
+        scrollSettle,
         scrollSteps: visual.length > 0 ? visual.map((sample) => sample.progress) : [...config.steps],
         denseScanCount: dense.length,
+        ...(denseAdaptiveSummary ? { denseAdaptive: denseAdaptiveSummary } : {}),
+        ...(timeObservations.length > 0
+          ? {
+              timeSampling: {
+                windowMs: config.timeWindowMs,
+                samples: timeObservations.reduce((n, o) => n + o.samples.length, 0),
+                runs: Math.max(1, config.timeRuns ?? 1),
+                completedLoadRuns: timeEarlyExit?.completedLoadRuns ?? Math.max(1, config.timeRuns ?? 1),
+                positions: [0, 0.25, 0.5, 0.75, 1],
+                interactions: [],
+                installedBeforeNavigation: true,
+                ...(timeEarlyExit ? { earlyExit: timeEarlyExit } : {}),
+              },
+            }
+          : {}),
         keyframeCoverage:
           elements.length === 0 ? 0 : Math.round((elementsWithKeyframes / elements.length) * 100) / 100,
         sampledAt: new Date().toISOString(),
@@ -921,18 +1922,83 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
           ...(pruneAudit ? { dataNodes: pruneAudit } : {}),
           ...(hpass ? { hpass: hpass.record } : {}),
         },
+        ...(settledGeometry ? { settledGeometry } : {}),
       },
       legend: TRACE_LEGEND,
       elements,
+      ...(interactions.length || interactionSource ? { interactions, ...(interactionSource ? { interactionSource } : {}) } : {}),
+      ...(interactionDiscoveryEvidence ? { interactionDiscovery: interactionDiscoveryEvidence } : {}),
+      ...(timeObservations.length ? { timeObservations } : {}),
       screenshots: visual.map((sample) => ({
         progress: sample.progress,
         path: sample.screenshot,
       })),
     };
+
+    // ── Frame referensi DIAM (arm terpisah): tiap stop dari load bersih,
+    //    ditunggu stabil terhadap lantai ambient. Menimpa screenshot sweep
+    //    (yang mewarisi lag kanvas dari stimulus probe sebelumnya). ──────────
+    if (config.captureScreenshots && visual.length > 0) {
+      const { comparePngPairOnPage, maskDataUrlPairOnPage } = await import('../eval/visual-diff.js');
+      const dataUrl = (buffer: Buffer) => `data:image/png;base64,${buffer.toString('base64')}`;
+      // One reused metrics page for all settle polls (GPU compare); avoid
+      // opening a fresh page per 1s stability sample across every stop.
+      const metricsPage = await browser.newPage({ viewport: { width: 400, height: 300 } });
+      const frames = await captureSettledFrames(context, {
+        url: config.url,
+        steps: visual.map((sample) => sample.progress),
+        driver: scrollDriverEvidence ?? null,
+        expect: {
+          title,
+          scrollRange: Math.max(0, Math.round(totalScrollHeight) - config.viewport.height),
+        },
+        screenshotsDirAbs,
+        timeoutMs: config.timeoutMs,
+        prepare: async (arm) => {
+          if (!config.dismissCookies) return;
+          await dismissConsent(arm).catch(() => null);
+          await hideConsentResidue(arm).catch(() => 0);
+        },
+        similarity: async (a, b, maskRects) => {
+          const urlA = dataUrl(a);
+          const urlB = dataUrl(b);
+          const [maskedA, maskedB] = maskRects && maskRects.length > 0
+            ? await maskDataUrlPairOnPage(metricsPage, urlA, urlB, maskRects)
+            : [urlA, urlB];
+          return (await comparePngPairOnPage(metricsPage, maskedA, maskedB)).combinedScore;
+        },
+      })
+        .catch((error) => {
+          console.warn(`[probe] settled-frame arm failed: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        })
+        .finally(async () => {
+          await metricsPage.close().catch(() => undefined);
+        });
+      output.metadata.referenceFrames =
+        frames ??
+        visual.map((sample) => ({
+          progress: sample.progress,
+          source: 'sweep' as const,
+          offsetY: sample.actualY,
+          stable: false,
+          waitedMs: 0,
+          lastStability: 0,
+          threshold: 0,
+          note: 'settled-arm unavailable; frame taken mid-sweep',
+        }));
+      const settledCount = output.metadata.referenceFrames.filter((frame) => frame.source === 'settled-arm' && frame.stable).length;
+      console.log(`[probe] reference frames: ${settledCount}/${output.metadata.referenceFrames.length} settled on a clean load`);
+    }
     output.metadata.estimatedTokens = estimateTokens(output);
 
     const tracePath = path.join(config.outDir, 'trace.json');
     await fs.writeJson(tracePath, output, { spaces: 2 });
+    // Ekspor trajektori dense opsional: konsumen di luar proses probe (agent
+    // mandiri) membutuhkan sampel dense untuk channel kinematik evaluator v3.
+    if (config.exportDense) {
+      await fs.writeJson(path.join(config.outDir, 'dense.json'), dense, { spaces: 0 });
+    }
 
     return { ...output, outDir: config.outDir, tracePath, denseSamples: dense };
   } finally {

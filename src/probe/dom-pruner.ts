@@ -11,11 +11,11 @@ import type {
 export function installDomPruner(): void {
   const SKIP_TAGS = new Set([
     'script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'title', 'base',
-    'iframe', 'frame', 'frameset', 'object', 'embed', 'param', 'track', 'source',
+    'frame', 'frameset', 'object', 'embed', 'param', 'track', 'source',
     'br', 'hr', 'wbr', 'col', 'colgroup', 'map', 'area', 'datalist', 'option', 'optgroup',
   ]);
 
-  const MEDIA_TAGS = new Set(['img', 'video', 'picture', 'canvas', 'svg', 'model-viewer']);
+  const MEDIA_TAGS = new Set(['img', 'video', 'picture', 'canvas', 'svg', 'model-viewer', 'iframe']);
   const FLATTENABLE_TAGS = new Set(['div', 'span', 'li', 'a']);
   const CONTAINER_TAGS = new Set([
     'section', 'header', 'footer', 'nav', 'main', 'article', 'aside', 'form',
@@ -25,6 +25,20 @@ export function installDomPruner(): void {
     'p', 'a', 'span', 'li', 'blockquote', 'label', 'small', 'strong', 'em', 'code',
     'time', 'figcaption', 'q', 'cite', 'address', 'dd', 'dt', 'pre', 'b', 'i', 'u',
     's', 'mark', 'abbr',
+  ]);
+  // Tag emphasis yang boleh lolos dengan satu karakter (mis. "&" aksen).
+  const EMPHASIS_TAGS = new Set(['em', 'strong', 'i', 'b', 'u', 's', 'sup', 'sub', 'mark']);
+  // Phrasing/inline-only: anak-anak yang aman untuk tetap menganggap induk
+  // ber-teks-langsung sebagai 'typography' (copy induk + anak inline disusun
+  // ulang via posisi absolut). Anak block di luar set ini => induk 'container'.
+  const PHRASING_TAGS = new Set([
+    'span', 'em', 'strong', 'b', 'i', 'u', 's', 'small', 'mark', 'abbr', 'code',
+    'time', 'sup', 'sub', 'a', 'br', 'q', 'cite', 'dfn', 'kbd', 'samp', 'var',
+    'wbr', 'output', 'data', 'bdi', 'bdo', 'ruby', 'rt', 'rp',
+    // Inline media di dalam blok teks adalah PHRASING: headline hero Mistral
+    // adalah <p>text + <img> (bendera) + <br>; tanpa ini classify jatuh ke
+    // CLASS_HINT "js-title" → container tanpa teks → headline hilang.
+    'img', 'svg',
   ]);
 
   const CLASS_HINT =
@@ -59,6 +73,8 @@ export function installDomPruner(): void {
   const elementChildren = (el: Element): Element[] => Array.from(el.children);
 
   const directText = (el: Element): string => {
+    const scramble = (el.getAttribute('data-scramble-text') ?? '').replace(/\s+/g, ' ').trim();
+    if (scramble) return scramble;
     let out = '';
     for (const node of Array.from(el.childNodes)) {
       if (node.nodeType === Node.TEXT_NODE) out += node.nodeValue ?? '';
@@ -69,12 +85,159 @@ export function installDomPruner(): void {
   const stripPrivateUse = (value: string): string =>
     value.replace(/[\uE000-\uF8FF]/g, ' ');
 
+  // Teks "screen-reader-only" (u-sr-only / visually-hidden): tetap ada di
+  // innerText (1×1 px, ter-clip) tetapi tidak terlihat — tanpa dibuang, teks
+  // ganda muncul di elemen pembungkus ("Bekijk vacatures" dobel).
+  const srOnlyTexts = (el: Element): string[] => {
+    const out: string[] = [];
+    let nodes: Element[] = [];
+    try {
+      nodes = Array.from(
+        el.querySelectorAll('[class*="sr-only" i], [class*="visually-hidden" i], [class*="screen-reader" i]'),
+      );
+    } catch {
+      return out;
+    }
+    for (const node of nodes) {
+      try {
+        const r = node.getBoundingClientRect();
+        if (r.width > 2 || r.height > 2) continue; // kelas sr-only tapi tampak = konten asli
+        const t = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (t) out.push(t);
+      } catch {
+        /* abaikan */
+      }
+    }
+    return out;
+  };
+
   const textOf = (el: Element): string => {
+    const ownScramble = (el.getAttribute('data-scramble-text') ?? '').replace(/\s+/g, ' ').trim();
+    if (ownScramble && el.children.length === 0) return stripPrivateUse(ownScramble);
     const node = el as HTMLElement;
-    const raw = typeof node.innerText === 'string' && node.innerText.length > 0
+    let raw = typeof node.innerText === 'string' && node.innerText.length > 0
       ? node.innerText
       : el.textContent ?? '';
-    return stripPrivateUse(raw).replace(/\s+/g, ' ').trim();
+    try {
+      for (const sc of Array.from(el.querySelectorAll('[data-scramble-text]'))) {
+        const targetText = (sc.getAttribute('data-scramble-text') ?? '').trim();
+        const currText = (sc.textContent ?? '').trim();
+        if (targetText && currText && currText !== targetText) {
+          raw = raw.replace(currText, targetText);
+        }
+      }
+    } catch {
+      /* abaikan */
+    }
+    for (const hidden of srOnlyTexts(el)) {
+      raw = raw.replace(hidden, '');
+    }
+    // Teks yang terpotong habis lewat leluhur overflow:hidden TIDAK terlihat
+    // di referensi, tetapi innerText tetap membawanya — tombol "Login" dulu
+    // ter-render "Login Studio Vibe" (dropdown translate-y-10 di klip 20px).
+    if (node.childElementCount > 0 && raw.length <= 240) {
+      for (const hidden of clippedTexts(el)) {
+        if (!hidden) continue;
+        const pattern = hidden.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split(/\s+/).join('\\s+');
+        raw = raw.replace(new RegExp(pattern, 'g'), ' ');
+      }
+    }
+    // Baris eksplisit (<br> → \n di innerText) DIPERTAHANKAN: meruntuhkannya
+    // menghilangkan jeda baris yang disengaja ("Makers van <br>pallets" menjadi
+    // satu baris yang membungkus salah). Spasi lain tetap dinormalisasi.
+    const cleaned = stripPrivateUse(raw)
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t\f\v\u00a0]+/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .join('\n')
+      .replace(/^\n+|\n+$/g, '');
+    if (cleaned) return cleaned;
+    return (el.getAttribute('data-scramble-text') ?? '').replace(/\s+/g, ' ').trim();
+  };
+
+  // Pecahan SplitText memakai kelas kustom (`charsClass: 'about-char'`,
+  // `wordsClass: 'word'`): token yang BERAKHIR char/word/line tetap satu
+  // keluarga. Deteksi lama hanya mengenali nama default persis, sehingga
+  // paragraf about two26 lolos sebagai 157 anak per-karakter + grid 30 kolom
+  // (teks terpecah satu huruf per sel) alih-alih satu simpul tipografi.
+  const SPLIT_TOKEN_RE = /(?:^|[-_])(?:char|word|line)$/;
+
+  const isVirtualScrollWrapper = (node: Element): boolean =>
+    node.id === 'smooth-wrapper' ||
+    node.id === 'smooth-content' ||
+    node.classList.contains('ScrollSmoother-wrapper');
+
+  const isRevealClipWrapper = (node: Element): boolean =>
+    isVirtualScrollWrapper(node) ||
+    Array.from(node.classList).some((token) => SPLIT_TOKEN_RE.test(token));
+
+  // ── Klip per-sumbu yang MENGHORMATI scroll container ─────────────────────
+  // `overflow: hidden` / `clip` benar-benar menghilangkan isi (dropdown yang
+  // di-translate keluar klip). Tetapi `overflow: auto|scroll|overlay` adalah
+  // VIEWPORT, bukan klip: isi di luar tepinya REACHABLE lewat scroll. Predikat
+  // lama memperlakukan keduanya sama, sehingga scroll container halaman
+  // (`div.page { overflow: hidden auto }` ala Lenis/Webflow) membuat SELURUH
+  // isi bawah lipatan "terpotong" dan hilang dari trace — two26 kehilangan
+  // paragraf "We believe creative work needs focus…" (189 karakter, 80px)
+  // padahal frame referensi di stop 0.25 menampilkannya.
+  const clipsAxis = (value: string): boolean => value === 'hidden' || value === 'clip';
+  const scrollsAxis = (value: string): boolean =>
+    value === 'auto' || value === 'scroll' || value === 'overlay';
+  /** Sumbu mana yang benar-benar terpotong (tidak bisa dijangkau dengan scroll). */
+  const hardClips = (cs: CSSStyleDeclaration): { x: boolean; y: boolean } => {
+    const clipPath = Boolean(cs.clipPath && cs.clipPath !== 'none');
+    return {
+      x: (clipsAxis(cs.overflowX) || clipPath) && !scrollsAxis(cs.overflowX),
+      y: (clipsAxis(cs.overflowY) || clipPath) && !scrollsAxis(cs.overflowY),
+    };
+  };
+
+  /** Teks di dalam leluhur overflow:hidden yang kotaknya keluar total dari klip. */
+  const clippedTexts = (el: Element): string[] => {
+    const out: string[] = [];
+    try {
+      for (const clipper of Array.from(el.querySelectorAll('*'))) {
+        if (isRevealClipWrapper(clipper)) continue;
+        const cs = getComputedStyle(clipper);
+        const hard = hardClips(cs);
+        if (!hard.x && !hard.y) continue;
+        const cr = clipper.getBoundingClientRect();
+        for (const node of Array.from(clipper.querySelectorAll('*'))) {
+          const r = node.getBoundingClientRect();
+          if (r.width === 0 && r.height === 0) continue;
+          const outsideX = r.right <= cr.left + 1 || r.left >= cr.right - 1;
+          const outsideY = r.bottom <= cr.top + 1 || r.top >= cr.bottom - 1;
+          if (!((outsideX && hard.x) || (outsideY && hard.y))) continue;
+          const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+          if (text) out.push(text);
+        }
+      }
+    } catch {
+      /* abaikan */
+    }
+    return out;
+  };
+
+  /** Elemen yang seluruh kotaknya terpotong leluhur overflow:hidden → tidak dirender. */
+  const isClippedAway = (el: Element): boolean => {
+    try {
+      const r = el.getBoundingClientRect();
+      for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (isRevealClipWrapper(node)) continue;
+        const cs = getComputedStyle(node);
+        const hard = hardClips(cs);
+        if (!hard.x && !hard.y) continue;
+        const nr = node.getBoundingClientRect();
+        const outsideX = r.right <= nr.left + 1 || r.left >= nr.right - 1;
+        const outsideY = r.bottom <= nr.top + 1 || r.top >= nr.bottom - 1;
+        if ((outsideX && hard.x) || (outsideY && hard.y)) return true;
+      }
+    } catch {
+      /* abaikan */
+    }
+    return false;
   };
 
   const altOf = (el: Element): string => {
@@ -89,6 +252,18 @@ export function installDomPruner(): void {
   };
 
   const computeStyles = (cs: CSSStyleDeclaration): ComputedStyles => ({
+    verticalAlign: cs.verticalAlign,
+    fontKerning: cs.fontKerning,
+    lineHeight: cs.lineHeight,
+    backgroundSize: cs.backgroundSize,
+    backgroundPosition: cs.backgroundPosition,
+    backgroundRepeat: cs.backgroundRepeat,
+    borderRightWidth: cs.borderRightWidth,
+    borderRightStyle: cs.borderRightStyle,
+    borderRightColor: normalizeColor(cs.borderRightColor),
+    borderBottomWidth: cs.borderBottomWidth,
+    borderBottomStyle: cs.borderBottomStyle,
+    borderBottomColor: normalizeColor(cs.borderBottomColor),
     fontSize: cs.fontSize,
     fontWeight: cs.fontWeight,
     color: normalizeColor(cs.color),
@@ -98,6 +273,34 @@ export function installDomPruner(): void {
     letterSpacing: cs.letterSpacing || 'normal',
     textTransform: cs.textTransform || 'none',
     textAlign: cs.textAlign || 'start',
+    fontVariation: cs.fontVariationSettings || 'normal',
+    wordSpacing: cs.wordSpacing || 'normal',
+    whiteSpace: cs.whiteSpace || 'normal',
+    overflowWrap: cs.overflowWrap || 'normal',
+    hyphens: cs.hyphens || 'manual',
+    textWrap: (cs as CSSStyleDeclaration & { textWrap?: string }).textWrap || 'wrap',
+    textStrokeWidth: (cs as CSSStyleDeclaration & { webkitTextStrokeWidth?: string }).webkitTextStrokeWidth || '0px',
+    textStrokeColor: normalizeColor((cs as CSSStyleDeclaration & { webkitTextStrokeColor?: string }).webkitTextStrokeColor || cs.color),
+    textFillColor: (cs as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor || cs.color,
+    borderLeftWidth: cs.borderLeftWidth || '0px',
+    borderLeftStyle: cs.borderLeftStyle || 'none',
+    borderLeftColor: normalizeColor(cs.borderLeftColor),
+    borderTopWidth: cs.borderTopWidth || '0px',
+    borderTopStyle: cs.borderTopStyle || 'none',
+    borderTopColor: normalizeColor(cs.borderTopColor),
+    backgroundImage: cs.backgroundImage || 'none',
+    overflow: `${cs.overflowX} ${cs.overflowY}`,
+    position: cs.position || 'static',
+    zIndex: cs.zIndex || 'auto',
+    filter: cs.filter || 'none',
+    backdropFilter:
+      (cs as CSSStyleDeclaration & { backdropFilter?: string; webkitBackdropFilter?: string }).backdropFilter ||
+      (cs as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter ||
+      'none',
+    mixBlendMode: cs.mixBlendMode || 'normal',
+    pointerEvents: cs.pointerEvents || 'auto',
+    perspective: cs.perspective || 'none',
+    transformStyle: cs.transformStyle || 'flat',
   });
 
   const isRenderable = (
@@ -117,6 +320,7 @@ export function installDomPruner(): void {
   };
 
   const isFlattenable = (el: Element, tag: string, cs: CSSStyleDeclaration, kids: Element[]): boolean => {
+    if (isVirtualScrollWrapper(el) && kids.length === 1) return true;
     if (!FLATTENABLE_TAGS.has(tag)) return false;
     if (el.id) return false;
     if (el.hasAttribute('style')) return false;
@@ -130,6 +334,13 @@ export function installDomPruner(): void {
     if (cs.boxShadow !== 'none') return false;
     if (cs.transform !== 'none') return false;
     if (cs.filter !== 'none') return false;
+    const bflt =
+      (cs as CSSStyleDeclaration & { backdropFilter?: string; webkitBackdropFilter?: string }).backdropFilter ||
+      (cs as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter ||
+      'none';
+    if (bflt !== 'none') return false;
+    if (cs.perspective && cs.perspective !== 'none') return false;
+    if (cs.transformStyle && cs.transformStyle === 'preserve-3d') return false;
     if (cs.mixBlendMode !== 'normal') return false;
     if (parseFloat(cs.opacity) < 1) return false;
     if (
@@ -143,16 +354,73 @@ export function installDomPruner(): void {
     return true;
   };
 
+  const hasWebglProxyAttr = (el: Element): boolean =>
+    el.hasAttribute('data-ghost-image') ||
+    el.hasAttribute('data-ghost-work-name') ||
+    el.hasAttribute('data-webgl') ||
+    el.hasAttribute('data-sampler') ||
+    el.hasAttribute('data-curtains') ||
+    el.hasAttribute('data-three') ||
+    el.hasAttribute('data-shader');
+
+  const isSplitTextFragment = (node: Element): boolean =>
+    Array.from(node.classList).some((token) => SPLIT_TOKEN_RE.test(token)) ||
+    node.hasAttribute('data-word') ||
+    node.hasAttribute('data-char');
+
+  // Induk kalimat yang dipecah GSAP SplitText / Webflow menjadi puluhan
+  // <div class="word"> / <span class="char">: wajib diperlakukan sebagai satu
+  // simpul tipografi atomik agar kuota 200 elemen tidak habis oleh pecahan kata
+  // dan kata pendek ("I", "A", "OF", "IN") tidak terbuang sebagian.
+  const isSplitTextHost = (el: Element, kids: Element[]): boolean => {
+    if (kids.length === 0 || isSplitTextFragment(el) || el.hasAttribute('data-node')) return false;
+    if (el.querySelector('[data-node], img, svg, video, canvas, picture, iframe, a, button, input')) return false;
+    const descendants = Array.from(el.querySelectorAll('*'));
+    if (!descendants.some(isSplitTextFragment)) return false;
+    return descendants.every((d) => {
+      const dTag = d.tagName.toLowerCase();
+      return isSplitTextFragment(d) || dTag === 'br' || dTag === 'wbr' || dTag === 'span' || EMPHASIS_TAGS.has(dTag);
+    });
+  };
+
   const classify = (el: Element, tag: string): SemanticRole => {
     if (/^h[1-6]$/.test(tag)) return 'heading';
     if (tag === 'button' || tag === 'summary') return 'button';
     if (el.getAttribute('role') === 'button') return 'button';
     if (tag === 'input' && /^(submit|button|reset)$/i.test(el.getAttribute('type') ?? '')) return 'button';
+    // Tautan bergaya tombol ikon (mis. tombol email/telepon CTA tanpa teks):
+    // kelas btn/button pada <a> adalah tombol — bukan container yang ambang
+    // areanya (1% viewport) menggugurkannya.
+    if (tag === 'a' && /(^|[-_ ])(btn|button)([-_ ]|$)/i.test(classOf(el))) return 'button';
     if (MEDIA_TAGS.has(tag)) return 'media';
+    if (hasWebglProxyAttr(el) && !textOf(el).trim() && tag !== 'a') return 'media';
+    // A linked card is still an action. Class hints such as `slider-item`
+    // must not erase its label before the budget reservation runs.
+    if (tag === 'a' && textOf(el).trim()) return 'button';
+
+    const kids = elementChildren(el);
+    if (isSplitTextHost(el, kids) && textOf(el).trim().length > 0) return 'typography';
 
     const cls = `${classOf(el)} ${el.getAttribute('data-section') ?? ''}`;
-    if (CARD_HINT.test(cls)) return 'card';
     if (CONTAINER_TAGS.has(tag)) return 'container';
+
+    // Simpul dengan copy langsung sendiri lolos sebagai typography HANYA bila
+    // semua anak elemennya inline/phrasing (<em>, <sup>, <span>...). Kalau
+    // tidak, teks langsungnya ("52", "yang ") terbuang dan halaman generated
+    // tampil buntung. Kontainer yang mencampur teks langsung dengan anak
+    // BLOCK tetap 'container' — memaksanya jadi typography merusak layout
+    // (regresi doc-height pada ~10 situs kohor saat aturan ini terlalu luas).
+    // Pengecekan ini WAJIB sebelum CLASS_HINT dan CARD_HINT: hint kelas
+    // ("menu", "nav", "work", "project") tidak boleh mengalahkan konten teks
+    // nyata (tombol Menu 37×19px atau judul proyek CSS-Modules `Work_title`).
+    // Ambang 1 karakter dilonggarkan untuk glyph besar (digit counter
+    // "7","0" berukuran 100px+ — tanpanya angka "700.000+" hilang total)
+    // serta kata tunggal SplitText (`.word` seperti "a" atau "i").
+    const direct = directText(el);
+    if (direct.length >= 2 || (direct.length === 1 && (bigGlyph(el) || el.classList.contains('word')))) {
+      if (kids.every((kid) => PHRASING_TAGS.has(kid.tagName.toLowerCase()))) return 'typography';
+    }
+    if (CARD_HINT.test(cls)) return 'card';
     if (CLASS_HINT.test(cls)) return 'container';
     if (TEXT_TAGS.has(tag)) return 'typography';
 
@@ -161,23 +429,105 @@ export function installDomPruner(): void {
     return 'container';
   };
 
+  /** Glyph tunggal yang besar hampir pasti konten (digit counter, bukan dekorasi). */
+  const bigGlyph = (el: Element): boolean => {
+    try {
+      return Number.parseFloat(getComputedStyle(el).fontSize) >= 20;
+    } catch {
+      return false;
+    }
+  };
+
+  /** Latar terukur non-transparan (permukaan UI yang benar-benar dicat). */
+  const hasPaintedBackground = (el: Element): boolean => {
+    try {
+      const bg = getComputedStyle(el).backgroundColor;
+      return Boolean(bg) && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)' && !/\/\s*0(?:\.0+)?\s*\)/.test(bg);
+    } catch {
+      return false;
+    }
+  };
+
+  // Strip odometer: span lebar-0 dengan teks digit bertumpuk + transform roll,
+  // diklip leluhur overflow-hidden. Pembawa animasi nyata — filter lebar 0
+  // membuangnya dan roll (699… → 700.000+) hilang dari rekonstruksi.
+  const rollCarrier = (el: Element): boolean => {
+    try {
+      const r = el.getBoundingClientRect();
+      if (r.width > 2 || r.height < 100) return false;
+      const cs = getComputedStyle(el);
+      return cs.transform !== 'none';
+    } catch {
+      return false;
+    }
+  };
+
   const isKept = (role: SemanticRole, tag: string, r: DOMRect, text: string, el: Element): boolean => {
     const vp = window.innerWidth * window.innerHeight;
     const area = r.width * r.height;
     if (role === 'heading') return true;
     if (role === 'button') return area >= 100;
-    if (role === 'media') return area >= 250;
+    // Ikon kecil (mail/telepon 14×14 = 196 px², lencana sertifikasi 11×11)
+    // adalah konten visual nyata — ambang media 250 px² menggugurkannya.
+    if (role === 'media') return area >= (tag === 'svg' ? 100 : 250);
     if (role === 'card') return area >= 600;
-    if (role === 'typography') return text.length >= 2 && area >= 30;
-    if (CONTAINER_TAGS.has(tag)) return area >= vp * 0.01;
-    return CLASS_HINT.test(classOf(el)) && area >= vp * 0.01;
+    // Tag emphasis boleh satu karakter: aksen "&" berwarna di wordmark footer
+    // hilang total kalau ambang >=2 diterapkan seragam. Glyph tunggal besar
+    // (digit counter) lolos dengan aturan yang sama seperti klasifikasinya.
+    if (role === 'typography') {
+      const minLength = EMPHASIS_TAGS.has(tag) || bigGlyph(el) || el.classList.contains('word') ? 1 : 2;
+      if (text.length >= minLength && area >= 30) return true;
+      // Strip roll odometer: kotak 0×tinggi — tetap konten yang dirender.
+      return rollCarrier(el) && text.length >= 2;
+    }
+    if (CONTAINER_TAGS.has(tag)) {
+      if (area >= vp * 0.01) return true;
+      if (area >= 576 && CLASS_HINT.test(classOf(el)) && hasPaintedBackground(el)) return true;
+      return false;
+    }
+    if (CLASS_HINT.test(classOf(el)) && area >= vp * 0.01) return true;
+    // Permukaan kecil ber-hint (pill div "Menu" 89×42 latar #042a22): div TIDAK
+    // ada di CONTAINER_TAGS, jadi jalur ini yang menangkapnya.
+    if (area >= 576 && CLASS_HINT.test(classOf(el)) && hasPaintedBackground(el)) return true;
+    return false;
   };
 
-  const scoreOf = (role: SemanticRole, r: DOMRect, el: Element): number => {
+  const scoreOf = (role: SemanticRole, r: DOMRect, el: Element, cs?: CSSStyleDeclaration): number => {
     const vp = window.innerWidth * window.innerHeight;
     const areaRatio = (r.width * r.height) / vp;
     const hint = CLASS_HINT.test(classOf(el)) ? 10 : 0;
-    return ROLE_SCORE[role] + Math.min(30, areaRatio * 150) + hint;
+    // Teks antarmuka (navigasi/header) kalah skor dari kartu besar pada
+    // halaman padat (2053 node, kuota 200) — tanpa bonus, tombol Menu dan
+    // link nav terbuang walau sudah diklasifikasikan typography.
+    let landmark = 0;
+    try {
+      if (el.closest('header, nav, [role="navigation"], [role="banner"], footer, [role="contentinfo"]')) {
+        if (role === 'typography' || role === 'button') landmark = 25;
+        // Permukaan UI kecil (pill "Menu" ber-latar) juga konten landmark —
+        // tanpa bonus, skor container 40-an kalah potongan budget.
+        else if (role === 'container' && hasPaintedBackground(el)) landmark = 25;
+      }
+    } catch {
+      /* abaikan */
+    }
+    // Tipografi DISPLAY (headline/stat raksasa) adalah konten utama — tanpa
+    // bonus, digit counter 178px kalah dari kartu dan angka "700.000+" hilang.
+    let display = 0;
+    if (role === 'typography' || role === 'heading') {
+      try {
+        const fontSize = Number.parseFloat((cs ?? getComputedStyle(el)).fontSize);
+        if (Number.isFinite(fontSize) && fontSize >= 48) display = Math.min(25, fontSize / 8);
+      } catch {
+        /* abaikan */
+      }
+    }
+    // Elemen sectioning (section/main/article/header/footer) membawa struktur
+    // dan background band halaman — tanpa bonus, seluruh band (mis. seksi
+    // statistik gelap) terbuang dari kuota oleh kartu-kartu kecil.
+    const tag = el.tagName.toLowerCase();
+    const structural =
+      tag === 'section' || tag === 'main' || tag === 'article' || tag === 'header' || tag === 'footer' ? 30 : 0;
+    return ROLE_SCORE[role] + Math.min(30, areaRatio * 150) + hint + landmark + display + structural;
   };
 
   // Kontrak id v3 adalah q-path ("q0.1.0.0.1.0.1.0", sufiks tabrakan "#1",
@@ -206,24 +556,94 @@ export function installDomPruner(): void {
   const run = (options: PruneOptions): BrowserPrunedElement[] => {
     const bridge = (window.__PROBE__ ??= {} as ProbeBridge);
     const candidates: Candidate[] = [];
+    const preserved = new Set<Element>((options.preserveSelectors ?? []).flatMap(selector => Array.from(document.querySelectorAll(selector))));
+    // Teks yang pre-sweep lihat terbuka saat scroll, lalu tertutup lagi di
+    // s=0. Tanpa ini panel akordeon tidak punya kotak dan tidak masuk trace.
+    for (const el of Array.from(document.querySelectorAll('[data-stdir-reveal]'))) preserved.add(el);
+    // Fase 4.7: kandidat terkunci posisi (fixed/sticky) — dijamin lolos
+    // budget agar mekanisme halaman (nav fixed, menu sticky) tak hilang.
+    const lockedEls = new WeakSet<Element>();
     const recordedByText = new Map<string, Element>();
     const envelopeMinX = -0.2 * options.viewport.width;
     const envelopeMaxX = 1.2 * options.viewport.width;
+    // maxTextLength <= 0 = tanpa pemotongan: copy utuh untuk rekonstruksi
+    // fidelity penuh (menghindari teks ter-clip di halaman generated).
+    const textCap = options.maxTextLength > 0 ? options.maxTextLength : Number.POSITIVE_INFINITY;
 
     const nestedDuplicate = (text: string, el: Element): boolean => {
       if (text.length < 2) return false;
       const previous = recordedByText.get(text);
+      // The measured label owns its offset inside the action. Keeping only
+      // the anchor's innerText would draw it under an absolutely placed icon.
+      if (previous?.contains(el) && previous.closest('a, button')) return false;
       if (previous && (previous.contains(el) || el.contains(previous))) return true;
       recordedByText.set(text, el);
       return false;
     };
 
     const textFor = (el: Element, role: SemanticRole): string => {
-      if (role === 'heading' || role === 'typography' || role === 'button') return textOf(el).slice(0, options.maxTextLength);
+      if (role === 'heading' || role === 'typography' || role === 'button') return textOf(el).slice(0, textCap);
       if (role === 'media') return altOf(el).slice(0, 80);
       // Paritas sensor: simpul dengan teks langsung membawa cuplikan teksnya
       // (field `x` sensor v3) apa pun perannya.
-      return directText(el).length > 0 ? textOf(el).slice(0, options.maxTextLength) : '';
+      return directText(el).length > 0 ? textOf(el).slice(0, textCap) : '';
+    };
+
+    // Rect teks LANGSUNG per text-node (di-trim): elemen campuran seperti
+    // <p>Kiln <em>&</em> Co.</p> menyimpan posisi pasti setiap penggal teks,
+    // sehingga builder bisa memisahkan prefix/anak/tail tanpa menebak spasi.
+    const directRuns = (el: Element): Array<{ x: number; y: number; w: number; h: number; t: string }> => {
+      const out: Array<{ x: number; y: number; w: number; h: number; t: string }> = [];
+      if (el.children.length === 0) return out;
+      for (const node of Array.from(el.childNodes)) {
+        if (node.nodeType !== 3) continue;
+        const raw = node.nodeValue ?? '';
+        const trimmed = raw.trim();
+        if (!trimmed) continue;
+        try {
+          const start = raw.indexOf(trimmed);
+          const range = document.createRange();
+          range.setStart(node, start);
+          range.setEnd(node, start + trimmed.length);
+          const rr = range.getBoundingClientRect();
+          if (rr.width < 1 || rr.height < 1) continue;
+          out.push({ x: roundInt(rr.left), y: roundInt(rr.top), w: roundInt(rr.width), h: roundInt(rr.height), t: trimmed.slice(0, 60) });
+          if (out.length >= 4) break;
+        } catch {
+          /* rentang gagal dihitung — lewati */
+        }
+      }
+      return out;
+    };
+
+    const paintFrame = (el: Element, cs: CSSStyleDeclaration): BrowserPrunedElement['paint'] => {
+      if (el.children.length && !['img', 'svg', 'video', 'canvas'].includes(el.tagName.toLowerCase())) return undefined;
+      try {
+        const px = (s: string) => Number.parseFloat(s) || 0;
+        const width = px(cs.width) + (cs.boxSizing === 'border-box' ? 0 : px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth));
+        const height = px(cs.height) + (cs.boxSizing === 'border-box' ? 0 : px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth));
+        if (width <= 0 || height <= 0) return undefined;
+        let m = new DOMMatrix();
+        const lengths = (cs.translate === 'none' ? [] : cs.translate.split(/\s+/));
+        const length = (s: string | undefined, size: number) => s?.endsWith('%') ? px(s) * size / 100 : px(s ?? '0');
+        if (lengths.length > 2 && px(lengths[2]!) !== 0) return undefined;
+        m = m.translate(length(lengths[0], width), length(lengths[1], height));
+        const rotation = cs.rotate === 'none' ? '0deg' : cs.rotate.replace(/^z\s+/, '');
+        if (!/^-?[\d.e+]+(deg|rad|turn|grad)$/.test(rotation)) return undefined;
+        const angle = px(rotation) * (rotation.endsWith('turn') ? 360 : rotation.endsWith('grad') ? 0.9 : rotation.endsWith('rad') ? 180 / Math.PI : 1);
+        m = m.rotate(angle);
+        const scales = cs.scale === 'none' ? [1, 1] : cs.scale.split(/\s+/).map(Number);
+        m = m.scale(scales[0] ?? 1, scales[1] ?? scales[0] ?? 1);
+        m = m.multiply(new DOMMatrix(cs.transform === 'none' ? undefined : cs.transform));
+        if (!m.is2D) return undefined;
+        const [ox = 0, oy = 0] = cs.transformOrigin.split(/\s+/).map(px);
+        const points = [[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) => {
+          const p = m.transformPoint({ x: x! - ox, y: y! - oy });
+          return [p.x + ox, p.y + oy];
+        });
+        const round = (n: number) => Math.round(n * 10000) / 10000;
+        return { size: [round(width), round(height)], offset: [round(Math.min(...points.map(p => p[0]!))), round(Math.min(...points.map(p => p[1]!)))], transform: m.toString(), origin: cs.transformOrigin };
+      } catch { return undefined; }
     };
 
     const toData = (el: Element, role: SemanticRole, text: string, r: DOMRect, cs: CSSStyleDeclaration, depth: number): BrowserPrunedElement => {
@@ -238,6 +658,38 @@ export function installDomPruner(): void {
         : el.tagName === 'IMG'
           ? { complete: image.complete }
           : undefined;
+      // URL media ter-resolve: tanpa ini AST tidak bisa mereferensikan gambar
+      // sama sekali (audit bench4: 0/798 elemen punya src padahal 131 <img>).
+      const mediaSrc = el.tagName === 'VIDEO'
+        ? (video.currentSrc || video.getAttribute('src') || '').trim()
+        : el.tagName === 'IMG'
+          ? (image.currentSrc || image.getAttribute('src') || '').trim()
+          : el.tagName === 'IFRAME'
+            ? (el.getAttribute('src') ?? '').trim()
+            : (/url\(["']?([^"')]+)["']?\)/.exec(cs.backgroundImage)?.[1] ?? '');
+      const posterSrc = el.tagName === 'VIDEO' ? (video.getAttribute('poster') ?? '').trim() : '';
+      // Anchor tujuan nyata (rekonstruksi menautkan ke halaman asli; `javascript:`
+      // dan kosong dibuang). href SPA di-copy sebagai string — tidak dieksekusi.
+      const linkHref = (() => {
+        if (el.tagName !== 'A') return '';
+        const raw = (el.getAttribute('href') ?? '').trim();
+        if (!raw || raw.startsWith('javascript:')) return '';
+        try { return new URL(raw, location.href).href.slice(0, 600); } catch { return ''; }
+      })();
+      // Markup <svg> inline (ikon/wordmark): disimpan sebagai data-URI oleh
+      // builder. `currentColor` dibekukan ke warna terukur — data-URI di
+      // dalam <img> tidak mewarisi color halaman (ikon jadi hitam/kosong).
+      const svgMarkup = (() => {
+        if (el.tagName.toLowerCase() !== 'svg') return undefined;
+        try {
+          const html = el.outerHTML;
+          if (html.length > 8192) return undefined; // terpotong = XML rusak
+          const color = cs.color && cs.color !== 'rgba(0, 0, 0, 0)' ? cs.color : '';
+          return color ? html.replace(/currentColor/g, color) : html;
+        } catch {
+          return undefined;
+        }
+      })();
       return {
         id: '',
         tagName: el.tagName.toLowerCase(),
@@ -250,8 +702,21 @@ export function installDomPruner(): void {
           height: roundInt(r.height),
         },
         styles: computeStyles(cs),
+        paint: paintFrame(el, cs),
+        ...(svgMarkup ? { svg: svgMarkup } : {}),
+        // data-URI inline (ikon) dipotong longgar — memotongnya merusak URL;
+        // URL http cukup 600 char.
+        ...(mediaSrc
+          ? { src: mediaSrc.startsWith('data:') ? mediaSrc.slice(0, 12000) : mediaSrc.slice(0, 600) }
+          : {}),
+        ...(posterSrc ? { poster: posterSrc.slice(0, 600) } : {}),
+        ...(linkHref ? { link: linkHref } : {}),
         parentRef: null,
         domDepth: depth,
+        ...(() => {
+          const runs = directRuns(el);
+          return runs.length > 0 ? { runs } : {};
+        })(),
         ...(host || poster || content || fallback
           ? {
               mediaFlags: {
@@ -329,6 +794,10 @@ export function installDomPruner(): void {
       if (SKIP_TAGS.has(tag) || el.hasAttribute('hidden')) return;
       if (tag !== 'svg' && el.closest('svg')) return;
       if (tag === 'a' && TRACKING_HREF.test(el.getAttribute('href') ?? '')) return;
+      // Varian hover Webflow (`.is-overlay`): duplikat layer dengan warna
+      // hover (pill Menu hijau-terang, label tombol ungu-terang) yang TIDAK
+      // terlihat saat istirahat — merender-nya menimpa keadaan normal.
+      if (el.classList.contains('is-overlay')) return;
 
       const cs = getComputedStyle(el);
       const kids = elementChildren(el);
@@ -340,17 +809,63 @@ export function installDomPruner(): void {
       }
 
       const r = el.getBoundingClientRect();
-      if (!isRenderable(cs, r, options.minWidth, options.minHeight, envelopeMinX, envelopeMaxX)) {
+      // Elemen yang seluruhnya terpotong leluhur overflow:hidden tidak terlihat
+      // di referensi (konten dropdown yang di-translate keluar klip): jangan
+      // pernah menjadi simpul — anak-anaknya tetap ditelusuri (panel absolute
+      // bisa hidup di luar klip).
+      if (!isExplicit && !preserved.has(el) && isClippedAway(el)) {
+        for (const kid of kids) visit(kid, depth + 1);
+        return;
+      }
+      // Target terpilih (plan/discovery) menembus `visibility:hidden`: panel
+      // non-aktif harus ada di trace agar replay punya alamat. `display:none`
+      // dan kotak 0×0 tetap keluar — tidak ada kotak untuk direkonstruksi.
+      // Demikian pula elemen proxy WebGL pada situs tak-terinstrumentasi
+      // (mis. `<img style="visibility:hidden">` setelah upload tekstur GPU,
+      // portal `<canvas>`, atau jangkar `[data-ghost-image]`/`[data-webgl]`).
+      const preservedHiddenSized = preserved.has(el) && cs.display !== 'none' && r.width > 0 && r.height > 0;
+      const webglOrHiddenMedia =
+        !isExplicit &&
+        cs.display !== 'none' &&
+        r.width >= 16 &&
+        r.height >= 16 &&
+        ((tag === 'img' && Boolean((el as HTMLImageElement).currentSrc || el.getAttribute('src'))) ||
+          tag === 'canvas' ||
+          hasWebglProxyAttr(el));
+      const scrollRevealed = el.hasAttribute('data-stdir-reveal');
+      if (!preservedHiddenSized && !scrollRevealed && !webglOrHiddenMedia && !isRenderable(cs, r, options.minWidth, options.minHeight, envelopeMinX, envelopeMaxX) && !rollCarrier(el)) {
         // Wrapper animasi ber-data-node (mode measured) bisa 0×0 karena semua
         // anaknya out-of-flow absolute. Tetap turun: simpul yang dimodelkan di
         // dalamnya (media/tombol) adalah objek penilaian evaluator.
-        if (isExplicit && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.contentVisibility !== 'hidden') {
+        // Fase 4.7: wrapper kolaps TANPA data-node juga wajib ditembus — anak
+        // position:fixed keluar dari flow dan membuat induk 0×0 (terukur:
+        // custom element <global-navigation> membungkus <header> fixed di
+        // mistral.ai) → traversal lama berhenti dan SELURUH mekanisme nav
+        // hilang dari trace.
+        const collapsedWrapper =
+          cs.display !== 'none' &&
+          cs.visibility !== 'hidden' &&
+          cs.contentVisibility !== 'hidden' &&
+          kids.length > 0 &&
+          r.width <= 1 &&
+          r.height <= 1;
+        const wrapsWebglOrMedia =
+          !isExplicit &&
+          cs.display !== 'none' &&
+          kids.length > 0 &&
+          el.querySelector('img[src], canvas, [data-ghost-image], [data-webgl], [data-sampler], [data-three]') !== null;
+        if (
+          ((isExplicit || collapsedWrapper) && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.contentVisibility !== 'hidden') ||
+          wrapsWebglOrMedia ||
+          // Pembungkus height:0 yang menyimpan teks scroll-reveal (akordeon).
+          el.querySelector('[data-stdir-reveal]') !== null
+        ) {
           for (const kid of kids) visit(kid, depth + 1);
         }
         return;
       }
 
-      if (!isExplicit && isFlattenable(el, tag, cs, kids)) {
+      if (!isExplicit && !preserved.has(el) && !webglOrHiddenMedia && isFlattenable(el, tag, cs, kids)) {
         const only = kids[0];
         if (only) visit(only, depth + 1);
         return;
@@ -362,14 +877,80 @@ export function installDomPruner(): void {
         const role = classify(el, tag);
         const text =
           role === 'heading' || role === 'typography' || role === 'button'
-            ? textOf(el).slice(0, options.maxTextLength)
+            ? textOf(el).slice(0, textCap)
             : role === 'media'
               ? altOf(el).slice(0, 80)
               : '';
-        if (isKept(role, tag, r, text, el) && !nestedDuplicate(text, el)) {
-          candidates.push({ el, depth, score: scoreOf(role, r, el), data: toData(el, role, text, r, cs, depth) });
+        // Fase 4.7: elemen terkunci posisi (nav fixed, menu sticky) adalah
+        // MEKANISME halaman — jamin lolos meski isKept gagal (header
+        // transparan = container tanpa painted background → skor rendah dan
+        // terpotong budget → mekanisme sticky/fixed hilang dari trace).
+        const positionLocked =
+          (cs.position === 'fixed' || cs.position === 'sticky') &&
+          r.width >= 80 &&
+          r.height >= 20 &&
+          r.width * r.height >= 2400;
+        // Pembawa background-image via CLASS (mis. dekorasi hero `cat-media`
+        // bg-[url(cat.gif)], diamond): tanpa backgroundColor, isKept selalu
+        // menolaknya — padahal ia permukaan yang benar-benar dicat.
+        const bgImageCarrier = (() => {
+          try {
+            const image = cs.backgroundImage;
+            return Boolean(image) && image !== 'none' && image.includes('url(') && r.width >= 24 && r.height >= 24;
+          } catch {
+            return false;
+          }
+        })();
+        // Permukaan efek komposit (glassmorphism backdrop-filter, blur filter,
+        // mix-blend-mode) sering ber-background transparan — wajib lolos prune.
+        const bflt =
+          (cs as CSSStyleDeclaration & { backdropFilter?: string; webkitBackdropFilter?: string }).backdropFilter ||
+          (cs as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter ||
+          'none';
+        const compositeSurface =
+          r.width >= 24 &&
+          r.height >= 24 &&
+          ((bflt && bflt !== 'none') ||
+            (cs.filter && cs.filter !== 'none') ||
+            (cs.mixBlendMode && cs.mixBlendMode !== 'normal') ||
+            (cs.perspective && cs.perspective !== 'none') ||
+            cs.transformStyle === 'preserve-3d');
+        // Permukaan tercat mini (mis. blok warna hero `js-square`, pill chip):
+        // div kecil ber-background SOLID tanpa class-hint selalu gugur isKept —
+        // padahal artwork hero (kotak/diamond GSAP) adalah objek yang dicat.
+        const paintedSurface = r.width >= 24 && r.height >= 24 && hasPaintedBackground(el);
+        const borderedSurface = r.width >= 24 && r.height >= 24 &&
+          [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].some(w => parseFloat(w) > 0);
+        // Ikon di dalam tautan (mail/telepon 24×24, sering svg atau div
+        // ber-background): isKept menolaknya (area/peran), lalu kuota
+        // membuang yang lolos. Tanpa ikon, tombol tersisa kotak warna solid
+        // (APC elem_159/160).
+        const actionIcon = (() => {
+          if (r.width < 8 || r.height < 8 || r.width > 96 || r.height > 96) return false;
+          const host = el.closest('a, button');
+          if (!host || host === el) return false;
+          if (tag === 'img' || tag === 'svg') return true;
+          return Boolean(cs.backgroundImage && cs.backgroundImage !== 'none' && cs.backgroundImage.includes('url('));
+        })();
+        const revealBox = (() => {
+          const raw = el.getAttribute('data-stdir-reveal');
+          if (!raw) return r;
+          const parts = raw.split(',').map(Number);
+          if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n)) || (parts[2] ?? 0) < 1 || (parts[3] ?? 0) < 1) return r;
+          if (r.width >= 8 && r.height >= 8 && !isClippedAway(el)) return r;
+          return new DOMRect(parts[0], parts[1], parts[2], parts[3]);
+        })();
+        const keptText = text || el.getAttribute('data-stdir-reveal-text') || '';
+        if (
+          preserved.has(el) ||
+          webglOrHiddenMedia ||
+          ((isKept(role, tag, r, text, el) || positionLocked || bgImageCarrier || compositeSurface || paintedSurface || borderedSurface || actionIcon) && !nestedDuplicate(text, el))
+        ) {
+          candidates.push({ el, depth, score: scoreOf(role, revealBox, el, cs) + (webglOrHiddenMedia || compositeSurface ? 25 : 0), data: toData(el, role, keptText, revealBox, cs, depth) });
+          if (positionLocked) lockedEls.add(el);
         }
         if (role === 'media' && tag === 'img' && el.closest('picture')) return;
+        if ((role === 'heading' || role === 'typography') && text.length > 0 && isSplitTextHost(el, kids)) return;
       }
 
       for (const kid of kids) visit(kid, depth + 1);
@@ -381,15 +962,17 @@ export function installDomPruner(): void {
 
     // Kuota berlaku hanya untuk simpul heuristik; simpul eksplisit tak pernah
     // dipotong budget (instrumentasi = kontrak observasi, bukan kandidat).
-    const heuristicBudget = Math.max(0, options.maxElements - explicit.length);
-    let selected = candidates;
-    if (candidates.length > heuristicBudget) {
+    const required = candidates.filter(candidate => preserved.has(candidate.el));
+    const optional = candidates.filter(candidate => !preserved.has(candidate.el));
+    const heuristicBudget = Math.max(0, options.maxElements - explicit.length - required.length);
+    let selected = optional;
+    if (optional.length > heuristicBudget) {
       // A1: kuota stratified — pemotongan global peringkat-skornya membiarkan
       // kartu carousel menghabiskan seluruh kuota dan mengeliminasi paragraf
       // editorial utama (COLLINS F8). Reservasi: heading h1-h3 tak boleh
       // terbuang; copy editorial (p/blockquote panjang) minimal 15 slot.
       const wanted = heuristicBudget;
-      const byIndex = candidates.map((candidate, index) => ({ index, candidate }));
+      const byIndex = optional.map((candidate, index) => ({ index, candidate }));
       const isHeading = (entry: (typeof byIndex)[number]): boolean =>
         /^h[1-3]$/.test(entry.candidate.el.tagName.toLowerCase());
       const isEditorial = (entry: (typeof byIndex)[number]): boolean => {
@@ -401,9 +984,133 @@ export function installDomPruner(): void {
 
       const headings = byIndex.filter(isHeading);
       const editorialFloor = byIndex.filter(isEditorial).sort(byScoreDesc).slice(0, 15);
+      // Display-type reservation: teks terbesar halaman (headline hero,
+      // sub-headline 40px+) tidak boleh kalah budget oleh ratusan kartu.
+      // Kasus nyata: hero Mistral adalah <p> 96px (< 120 karakter) sehingga
+      // lolos dari reservasi heading & editorial dan hilang dari trace.
+      const fontSizeOf = (entry: (typeof byIndex)[number]): number =>
+        Number.parseFloat(entry.candidate.data.styles.fontSize);
+      const displayText = byIndex
+        .filter((entry) => {
+          const role = entry.candidate.data.semanticRole;
+          return (role === 'heading' || role === 'typography') && fontSizeOf(entry) >= 40;
+        })
+        .sort((a, b) => fontSizeOf(b) - fontSizeOf(a))
+        .slice(0, 8);
+      const inlineParts = byIndex.filter(({ candidate: c }) =>
+        displayText.some(({ candidate: parent }) => parent.el.contains(c.el) &&
+          PHRASING_TAGS.has(c.el.tagName.toLowerCase())));
+      // Dekorasi/artwork pembawa background-image via class (cat, diamond,
+      // blob hero): area kecil = skor rendah = terpotong budget. Reservasi
+      // 8 terbesar agar artwork hero tidak hilang dari rekonstruksi.
+      const isNonTransparentBg = (bg: string | undefined): boolean => {
+        if (!bg) return false;
+        const trimmed = bg.trim();
+        if (!trimmed || trimmed === 'transparent' || /^rgba?\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/i.test(trimmed)) return false;
+        if (/\/\s*0(?:\.0+)?\s*\)$/.test(trimmed)) return false;
+        return /rgb|#|okl(?:ab|ch)|color\(/i.test(trimmed);
+      };
+      const bgCarriers = byIndex
+        .filter((entry) => entry.candidate.data.semanticRole === 'container' &&
+          (Boolean(entry.candidate.data.src) || isNonTransparentBg(entry.candidate.data.styles.bg)))
+        .sort((a, b) =>
+          (b.candidate.data.rect.width * b.candidate.data.rect.height) - (a.candidate.data.rect.width * a.candidate.data.rect.height),
+        )
+        .slice(0, 16);
+      const solidBgCarriers = byIndex
+        .filter((entry) => entry.candidate.data.semanticRole === 'container' && isNonTransparentBg(entry.candidate.data.styles.bg))
+        .sort((a, b) =>
+          (b.candidate.data.rect.width * b.candidate.data.rect.height) - (a.candidate.data.rect.width * a.candidate.data.rect.height),
+        )
+        .slice(0, 8);
+      // Dekorasi tercat (artwork hero: sembilan kotak berwarna `js-square`,
+      // kucing `cat-media` ber-bg-image): area kecil-menengah = skor rendah =
+      // SELALU kalah potongan budget di halaman padat (terbukti: 0/9 kotak +
+      // kucing tidak pernah masuk trace). Reservasi TERARAH: hanya permukaan
+      // berwarna nyata (saturasi terukur) atau ber-bg-image, area <= 3%
+      // viewport — seksi struktural besar (menang skor sendiri) dan permukaan
+      // netral/putih (chip, hairline) tidak memakan slot.
+      const paintedDecor = (() => {
+        const saturationOf = (color: string): number => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return 0;
+            ctx.fillStyle = 'rgb(1, 2, 3)';
+            ctx.fillStyle = color;
+            if (ctx.fillStyle === 'rgb(1, 2, 3)' && !/rgb\(1,2,3\)/.test(color)) return 0;
+            ctx.fillRect(0, 0, 1, 1);
+            const data = ctx.getImageData(0, 0, 1, 1).data;
+            return Math.max(data[0]!, data[1]!, data[2]!) - Math.min(data[0]!, data[1]!, data[2]!);
+          } catch {
+            return 0;
+          }
+        };
+        const viewportArea = window.innerWidth * window.innerHeight;
+        return byIndex
+          .filter((entry) => {
+            const data = entry.candidate.data;
+            const area = data.rect.width * data.rect.height;
+            if (area < 576 || area > viewportArea * 0.03) return false;
+            const role = data.semanticRole;
+            if (role === 'media' || role === 'typography' || role === 'heading') return false;
+            if (data.src) return true;
+            return saturationOf(data.styles.bg ?? '') >= 24;
+          })
+          .sort((a, b) =>
+            (b.candidate.data.rect.width * b.candidate.data.rect.height) - (a.candidate.data.rect.width * a.candidate.data.rect.height),
+          )
+          .slice(0, 16);
+      })();
+      // Landmark header (logo svg + CTA): mekanisme tetap setiap halaman.
+      const headerLandmarks = byIndex
+        .filter((entry) => entry.candidate.el.closest('header, [role="banner"]') !== null)
+        .sort((a, b) =>
+          (b.candidate.data.rect.width * b.candidate.data.rect.height) - (a.candidate.data.rect.width * a.candidate.data.rect.height),
+        )
+        .slice(0, 4);
+      // Fase 4.7: reservasi posisi-terkunci lebih dulu — mekanisme dulu,
+      // konten kemudian (paralel dengan reservasi heading/editorial).
+      const lockedReserved = byIndex.filter((entry) => lockedEls.has(entry.candidate.el)).slice(0, 16);
+      // Copy footer (alamat, hak cipta, tautan hukum) kalah skor dari kartu
+      // besar, tapi heading-nya lolos reservasi — kolom "Afleveradres" jadi
+      // judul tanpa isi. Ikon aksi (mail/telepon) sama: host-nya lolos, anak
+      // ikonnya tidak.
+      const footerCopy = byIndex.filter((entry) => {
+        let inFooter = false;
+        try { inFooter = entry.candidate.el.closest('footer, [role="contentinfo"]') !== null; } catch { inFooter = false; }
+        return inFooter && (entry.candidate.data.text ?? '').trim().length >= 2;
+      }).slice(0, 48);
+      // Logo sertifikasi di footer (PEFC/FSC 18×22 = di bawah ambang nyaman,
+      // kalah kuota oleh kartu): media apa pun di dalam footer ikut direservasi.
+      const footerMedia = byIndex.filter(({ candidate: c }) => {
+        const role = c.data.semanticRole;
+        if (role !== 'media') return false;
+        try { return c.el.closest('footer, [role="contentinfo"]') !== null; } catch { return false; }
+      }).slice(0, 16);
+      const actionIcons = byIndex.filter(({ candidate: c }) => {
+        const host = c.el.closest('a, button');
+        if (!host || host === c.el) return false;
+        const w = c.data.rect.width;
+        const h = c.data.rect.height;
+        if (w < 8 || h < 8 || w > 96 || h > 96) return false;
+        const tag = c.el.tagName.toLowerCase();
+        return tag === 'img' || tag === 'svg' || Boolean(c.data.src);
+      }).slice(0, 24);
+      // Keep complete visible actions (label + icon + small painted frame),
+      // rather than reserving an image while dropping the link around it.
+      const actions = byIndex.filter(({ candidate: c }) =>
+        ['a', 'button'].includes(c.el.tagName.toLowerCase()) && c.el.textContent?.trim() &&
+        c.data.rect.y >= 0 && c.data.rect.y < window.innerHeight && c.data.rect.x < window.innerWidth &&
+        c.data.rect.x + c.data.rect.width > 0).slice(0, 16);
+      const actionParts = byIndex.filter(({ candidate: c }) => actions.some(({ candidate: a }) =>
+        a.el === c.el || a.el.contains(c.el) ||
+        (c.el.contains(a.el) && c.data.rect.width * c.data.rect.height <= window.innerWidth * window.innerHeight * 0.04)));
       const reserved: (typeof byIndex)[number][] = [];
       const reservedIdx = new Set<number>();
-      for (const entry of [...headings, ...editorialFloor]) {
+      for (const entry of [...lockedReserved, ...footerMedia, ...footerCopy, ...actionIcons, ...headings, ...displayText, ...inlineParts, ...actionParts, ...solidBgCarriers, ...bgCarriers, ...paintedDecor, ...headerLandmarks, ...editorialFloor]) {
         if (reserved.length >= wanted) break;
         if (!reservedIdx.has(entry.index)) {
           reservedIdx.add(entry.index);
@@ -416,8 +1123,9 @@ export function installDomPruner(): void {
         .filter((entry) => !reservedIdx.has(entry.index))
         .slice(0, Math.max(0, wanted - reserved.length));
       const keep = new Set([...reserved, ...rest].map((entry) => entry.index));
-      selected = candidates.filter((_, index) => keep.has(index));
+      selected = optional.filter((_, index) => keep.has(index));
     }
+    if (required.length) selected = [...required, ...selected].sort((a, b) => a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
 
     // Gabungan eksplisit + heuristik dalam urutan dokumen (halaman tanpa
     // data-node: identik dengan urutan heuristik lama → id elem_N stabil).
@@ -446,12 +1154,48 @@ export function installDomPruner(): void {
 
     return merged.map((candidate, index) => {
       let ancestor = candidate.el.parentElement;
-      while (ancestor && !idByElement.has(ancestor)) ancestor = ancestor.parentElement;
+      let inheritedZIndex = candidate.data.styles.zIndex;
+      let inheritedPosition = candidate.data.styles.position;
+      while (ancestor && !idByElement.has(ancestor)) {
+        if ((!inheritedZIndex || inheritedZIndex === 'auto') && ancestor instanceof Element) {
+          try {
+            const acs = getComputedStyle(ancestor);
+            if (acs.zIndex && acs.zIndex !== 'auto' && acs.position !== 'static') {
+              inheritedZIndex = acs.zIndex;
+              if (!inheritedPosition || inheritedPosition === 'static') {
+                inheritedPosition = 'relative';
+              }
+            }
+          } catch {
+            /* abaikan */
+          }
+        }
+        ancestor = ancestor.parentElement;
+      }
       const parentRef = ancestor ? idByElement.get(ancestor) ?? null : null;
+      const el = candidate.el;
+      const inline: NonNullable<BrowserPrunedElement['inline']> = [];
+      if (directText(el) && elementChildren(el).length && elementChildren(el).every(k => PHRASING_TAGS.has(k.tagName.toLowerCase()))) {
+        let complete = true;
+        for (const child of Array.from(el.childNodes)) {
+          if (child.nodeType === Node.TEXT_NODE) inline.push({ text: child.textContent ?? '' });
+          else if (child instanceof Element && child.tagName === 'BR') inline.push({ br: true });
+          else if (child instanceof Element) {
+            const childId = idByElement.get(child);
+            if (childId) inline.push({ childId }); else complete = false;
+          }
+        }
+        if (!complete) inline.length = 0;
+      }
       return {
         ...candidate.data,
+        styles:
+          inheritedZIndex !== candidate.data.styles.zIndex || inheritedPosition !== candidate.data.styles.position
+            ? { ...candidate.data.styles, zIndex: inheritedZIndex, position: inheritedPosition }
+            : candidate.data.styles,
         id: ids[index] ?? `elem_${index}`,
         parentRef,
+        ...(inline.length ? { inline } : {}),
       };
     });
   };

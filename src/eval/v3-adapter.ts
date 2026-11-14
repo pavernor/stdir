@@ -107,20 +107,54 @@ const ATOMIC_HOST_TAGS = new Set(['svg', 'video', 'picture', 'mux-player', 'mux-
 const MEDIA_HOST_TAGS = new Set(['img', ...ATOMIC_HOST_TAGS]);
 
 /**
+ * Id elemen yang subtree-nya mengandung teks (langsung atau lewat anak).
+ * Kontainer seperti ini tetap mengecat glyph anak-anaknya, jadi warna
+ * computed-nya relevan — beda dengan wrapper ikon kosong yang hanya
+ * mewarisi `color` tanpa mengecat apa pun.
+ */
+function textSubtreeIds(elements: CompactElement[]): Set<string> {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const ids = new Set<string>();
+  for (const element of elements) {
+    if (!element.text || element.text.trim().length === 0) continue;
+    ids.add(element.id);
+    let current = element.p;
+    const seen = new Set<string>();
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      ids.add(current);
+      current = byId.get(current)?.p;
+    }
+  }
+  return ids;
+}
+
+/**
  * CSS `color` on a media host or an empty inline wrapper is inherited state,
  * not evidence of painted pixels.  The v3 sensor cannot inspect SVG `fill`
  * paint reliably, so appearance comparison must not turn that inherited value
  * into a false text-color mismatch (COLLINS arrow/icon residuals).
+ *
+ * `textInSubtree` menutup asimetri lintas-arm yang menjadi false positive
+ * nyata (h1 referensi menyimpan teks langsung, kandidat merender h1 sebagai
+ * div dengan teks di span anak): kontainer yang subtree-nya berteks juga
+ * permukaan glyph, jadi `color` miliknya diukur — bukan "transparent".
  */
-function measuredPaintedColor(element: CompactElement): string | undefined {
+function measuredPaintedColor(element: CompactElement, textInSubtree = false): string | undefined {
   const tag = element.tag.toLowerCase();
   if (MEDIA_HOST_TAGS.has(tag) || SVG_INTERNAL_TAGS.has(tag)) return undefined;
+  // Host media kanonik (wrapper div ber-`data-media-host`): tidak punya warna
+  // teks; warna warisan div (#15140f) bukan cat teks (video moremedia).
+  if ((element as { mh?: number }).mh === 1) return undefined;
+  // Teks outline (fill transparan, -webkit-text-fill-color): tidak ada cat
+  // fill; membandingkan `color` warisan induk = false positive (marquee).
+  if ((element.style as { tfc?: string } | undefined)?.tfc === 'transparent') return undefined;
   // A retained link/list/button can be the styled parent of a text leaf, so
   // its color remains relevant even when the compact trace stores no direct
   // text on that parent. Empty spans, on the other hand, are the transparent
   // arrow/icon wrappers seen in COLLINS and must not inherit paint semantics.
   if (!element.text || element.text.trim().length === 0) {
-    if (!['a', 'button', 'li'].includes(tag)) return undefined;
+    if (!['a', 'button', 'li'].includes(tag) && !textInSubtree) return undefined;
   }
   return element.style?.c;
 }
@@ -475,6 +509,10 @@ export function evaluateV3(
   const refById = new Map(reference.elements.map((e) => [e.id, e]));
   const refAlignContract = textAlignContract(reference);
   const genAlignContract = textAlignContract(candidate);
+  // Klasifikasi "permukaan glyph" harus simetris antar-arm: id yang sama bisa
+  // menyimpan teks langsung di satu arm dan di anak-anaknya di arm lain.
+  const refTextSubtree = textSubtreeIds(reference.elements);
+  const genTextSubtree = textSubtreeIds(candidate.elements);
 
   // Deteksi topologi (tabrakan media) berjalan atas SELURUH simpul kandidat:
   // stack media dengan id shadow-path tidak ter-match ke referensi, jadi graf
@@ -489,7 +527,7 @@ export function evaluateV3(
     textAlign: measuredTextAlign(e, genAlignContract),
     clipPath: e.clip,
     text: e.text,
-    color: measuredPaintedColor(e),
+    color: measuredPaintedColor(e, genTextSubtree.has(e.id)),
     bgColor: e.style?.bg,
     fontFamily: e.style?.ff,
     fontSize: e.style?.fs !== undefined ? `${e.style.fs}px` : undefined,
@@ -530,7 +568,7 @@ export function evaluateV3(
       canonicalClass,
       clipPath: e.clip,
       text: e.text,
-      color: measuredPaintedColor(e),
+      color: measuredPaintedColor(e, refTextSubtree.has(e.id)),
       bgColor: e.style?.bg,
       fontFamily: rFamily,
       fontSize: rSize,
@@ -549,14 +587,20 @@ export function evaluateV3(
         // (`zero_inset`) tetap menjadi penanda transisi clip→none.
         if (s.clip !== undefined) carriedClip = s.clip;
         const ax = s.ax ?? (s.t ? (() => { const m = parseMatrix(s.t!); return m ? decompose(m) : null; })() : null);
-        // Kanal viewport (Pilar 4): trace v3 menyimpan `y` = posisi scroll frame,
-        // jadi posisi viewport = docY (rect0 + lm + translasi sendiri) − scroll.
+        // Kanal viewport (Pilar 4). Dua konvensi trace:
+        //  - probe (`scrollProgressMode: 'maxScroll'`): state.y SUDAH posisi
+        //    viewport terukur (sampler: viewportY = rect.top) — lm adalah gerak
+        //    induk yang sudah tercermin di y, menambahkannya menggandakan gerak
+        //    (hero fixed nightkidz dituduh "scrolls with the document").
+        //  - bridge lama: y = posisi scroll frame → viewport = docY − y.
+        const probeViewportConvention =
+          (reference as { metadata?: { scrollProgressMode?: string } }).metadata?.scrollProgressMode === 'maxScroll';
         const docY = e.rect[1] + (s.lm?.[1] ?? 0) + (ax?.t?.[1] ?? 0);
         refTraj.push({
           scrollProgress: s.s,
           targetId: e.id,
           vector: vec(ax as any, s.o ?? 1, carriedClip),
-          viewportY: docY - s.y,
+          viewportY: probeViewportConvention ? s.y : docY - s.y,
         });
       }
     }
@@ -585,7 +629,7 @@ export function evaluateV3(
         textAlign: genAlign,
         clipPath: gElem.clip,
         text: gElem.text,
-        color: measuredPaintedColor(gElem),
+        color: measuredPaintedColor(gElem, genTextSubtree.has(gElem.id)),
         bgColor: gElem.style?.bg,
         fontFamily: gFamily,
         fontSize: gSize,

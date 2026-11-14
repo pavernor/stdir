@@ -68,19 +68,30 @@ function mapEase(ease: string): string {
 
 function toRuntimeTimeline(timeline: STDIRScrollTimeline, fixedTriggerIds: Set<string>): RuntimeTimeline {
   const progresses = timeline.tracks.flatMap((track) => track.pivots.map((pivot) => pivot.progress));
-  const startProgress = progresses.length > 0 ? Math.min(...progresses) : 0;
-  const endProgress = progresses.length > 0 ? Math.max(...progresses) : 1;
+  const pivotStart = progresses.length > 0 ? Math.min(...progresses) : 0;
+  const pivotEnd = progresses.length > 0 ? Math.max(...progresses) : 1;
   const pinned = timeline.pin ?? false;
-  const span = Math.max(1e-6, endProgress - startProgress);
+  // Measured window only when the runtime will actually pin. A stripped
+  // native-fixed trigger keeps the legacy pivot-extent remap.
+  const runtimePin = pinned && !fixedTriggerIds.has(timeline.triggerId);
+  const pinRange = runtimePin && timeline.pinRange && timeline.pinRange[1] > timeline.pinRange[0]
+    ? timeline.pinRange
+    : undefined;
+  const startProgress = pinRange ? pinRange[0] : pivotStart;
+  const endProgress = pinRange ? pinRange[1] : pivotEnd;
+  const span = Math.max(1e-6, (pinRange ? pinRange[1] - pinRange[0] : pivotEnd - pivotStart));
+  const remapOrigin = pinRange ? pinRange[0] : pivotStart;
 
   return {
     id: timeline.id,
     triggerId: timeline.triggerId,
     startProgress,
     endProgress,
-    pin: pinned,
+    // Native fixed positioning already owns the viewport anchor. Pinning it
+    // again creates a full-viewport spacer that intercepts unrelated clicks.
+    pin: pinned && !fixedTriggerIds.has(timeline.triggerId),
     pinSpacing: !fixedTriggerIds.has(timeline.triggerId),
-    scrub: timeline.scrub ?? true,
+    scrub: timeline.scrub === true ? 0.8 : (timeline.scrub ?? 0.8),
     anticipatePin: timeline.anticipatePin ?? 1,
     ...(timeline.isTrigger ? { isTrigger: true } : {}),
     ...(timeline.triggerData
@@ -90,7 +101,7 @@ function toRuntimeTimeline(timeline: STDIRScrollTimeline, fixedTriggerIds: Set<s
       targetId: track.targetId,
       property: PROPERTY_MAP[track.property] ?? track.property,
       pivots: track.pivots.map((pivot) => ({
-        progress: pinned ? Math.min(1, Math.max(0, (pivot.progress - startProgress) / span)) : pivot.progress,
+        progress: pinned ? Math.min(1, Math.max(0, (pivot.progress - remapOrigin) / span)) : pivot.progress,
         value: typeof pivot.value === 'number' ? pivot.value : (Number.isNaN(Number(pivot.value)) ? pivot.value : Number.parseFloat(pivot.value) || 0),
       })),
     })),
@@ -132,7 +143,7 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
             : scrollSpan()),
         pin: timeline.pin,
         pinSpacing: timeline.pinSpacing,
-        scrub: timeline.isTrigger ? false : timeline.scrub,
+        scrub: timeline.isTrigger ? false : (timeline.scrub === true ? 0.8 : (typeof timeline.scrub === 'number' ? timeline.scrub : 0.8)),
         anticipatePin: timeline.anticipatePin,
         ...(timeline.isTrigger ? { toggleActions: 'play none none none', once: true } : {}),
       },
@@ -171,15 +182,23 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
       } else {
         tl.set(target, { [track.property]: first.value }, 0);
         let previousProgress = first.progress;
+        let previousValue = first.value;
         for (let index = 1; index < track.pivots.length; index += 1) {
           const pivot = track.pivots[index];
           if (!pivot) continue;
-          tl.to(
+          tl.fromTo(
             target,
-            { [track.property]: pivot.value, ease: 'none', duration: Math.max(0.0001, pivot.progress - previousProgress) },
+            { [track.property]: previousValue },
+            {
+              [track.property]: pivot.value,
+              ease: 'none',
+              duration: Math.max(0.0001, pivot.progress - previousProgress),
+              immediateRender: false,
+            },
             previousProgress,
           );
           previousProgress = pivot.progress;
+          previousValue = pivot.value;
         }
       }
     }
@@ -198,13 +217,13 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
 
 export function buildKineticsModule(spec: STDIRSpec) {
   const fixedTriggerIds = new Set<string>();
-  const timelines = spec.kinetics.map((timeline) => toRuntimeTimeline(timeline, fixedTriggerIds));
 
   const walk = (node: STDIRSpec['root']): void => {
     if (node.layout?.position === 'fixed') fixedTriggerIds.add(node.id);
     for (const child of node.children ?? []) walk(child);
   };
   walk(spec.root);
+  const timelines = spec.kinetics.map((timeline) => toRuntimeTimeline(timeline, fixedTriggerIds));
   const wrapIds = new Set<string>();
   let trackCount = 0;
 

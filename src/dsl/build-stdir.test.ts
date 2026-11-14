@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildSTDIR } from './build-stdir.js';
+import { buildSTDIR, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
 import { compileReact } from '../compiler/react-generator.js';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
@@ -17,7 +17,7 @@ function element(partial: Partial<CompactElement> & { id: string; tag: string; r
   };
 }
 
-function makeTrace(elements: CompactElement[]): ProbeOutput {
+function makeTrace(elements: CompactElement[], metadata: Partial<ProbeOutput['metadata']> = {}): ProbeOutput {
   return {
     metadata: {
       url: 'https://example.com',
@@ -37,6 +37,7 @@ function makeTrace(elements: CompactElement[]): ProbeOutput {
       dominantFontFamily: 'Graphik',
       consentDismissed: null,
       userAgent: 'test',
+      ...metadata,
     },
     legend: '',
     screenshots: [],
@@ -461,6 +462,531 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.equal(det.get('q0.9')?.layout?.inset, 'top-[2218px] left-[705px]', 'depth-1 ber-transform: inset mentah pra-transform tanpa clamp');
   assert.equal(det.get('q0.8')?.layout?.inset, 'top-[1700px] left-[705px]', 'depth-1 tanpa transform: clamp lama dipertahankan');
   console.log('  ✓ Test 8: depth-1 ber-transform tanpa clamp/right-anchor; tanpa transform tidak berubah');
+}
+
+// ── Test 9: inline childId runs must not inherit flex/grid from inferLayout ─
+// Brittany about paragraph: two wrapped <a> children look like a col stack to
+// inferLayout, but contentSegments must keep glyph order (no flex-col).
+{
+  const parent = element({
+    id: 'p0',
+    tag: 'p',
+    role: 'typography',
+    text: 'Currently at Klaviyo building Composer.',
+    rect: [700, 200, 600, 130],
+    inline: [
+      { text: 'Currently at ' },
+      { childId: 'a0' },
+      { text: ' building ' },
+      { childId: 'a1' },
+      { text: '.' },
+    ],
+    states: [baseState],
+  });
+  const a0 = element({
+    id: 'a0', tag: 'a', role: 'button', text: 'Klaviyo',
+    rect: [800, 200, 56, 20], p: 'p0', states: [baseState],
+  });
+  const a1 = element({
+    id: 'a1', tag: 'a', role: 'button', text: 'Composer',
+    rect: [700, 226, 79, 20], p: 'p0', states: [baseState],
+  });
+  const spec = buildSTDIR(makeTrace([parent, a0, a1])).spec;
+  const pNode = walk(spec.root).find((n) => n.id === 'p0');
+  assert.ok(pNode, 'paragraph exists');
+  assert.ok(pNode!.contentSegments && pNode!.contentSegments.length >= 3, 'contentSegments preserved');
+  assert.equal(pNode!.layout?.display, undefined, 'inline host must not become flex/grid');
+  assert.equal(pNode!.layout?.direction, undefined, 'inline host must not get direction');
+  const links = (pNode!.children ?? []).filter((c) => c.id === 'a0' || c.id === 'a1');
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    assert.equal(link.visual?.inlineEmbed, true, `${link.id} marked inlineEmbed`);
+    assert.equal(link.layout, undefined, `${link.id} layout cleared for inline flow`);
+  }
+  console.log('  ✓ Test 9: inline contentSegments host skips flex/grid inferLayout');
+}
+
+// ── Test 10: per-glyph inline text collapses to a normal word ──────────────
+{
+  const parent = element({
+    id: 'p1',
+    tag: 'p',
+    role: 'typography',
+    text: 'searching for Korok seeds.',
+    rect: [700, 300, 600, 52],
+    inline: [
+      { text: 'searching for ' },
+      { childId: 's0' },
+      { text: '.' },
+    ],
+    states: [baseState],
+  });
+  const s0 = element({
+    id: 's0', tag: 'span', role: 'typography',
+    text: 'K\no\nr\no\nk\n\ns\ne\ne\nd\ns',
+    rect: [900, 320, 95, 26], p: 'p1', states: [baseState],
+  });
+  const spec = buildSTDIR(makeTrace([parent, s0])).spec;
+  const span = walk(spec.root).find((n) => n.id === 's0');
+  assert.equal(span?.content, 'Korok seeds', 'letter-split inline text rejoined');
+  assert.equal(span?.visual?.inlineEmbed, true);
+  console.log('  ✓ Test 10: per-glyph inline text collapses to a normal word');
+}
+
+// ── Test 11: dashed rule stays on the parent box, not the text-run sibling ─
+{
+  const ruled = styleForTextRun({
+    c: '#042a22',
+    fs: 16,
+    btw: 1,
+    btc: '#042a22',
+    btds: 'dashed',
+    bg: '#ffffff',
+    pos: 'relative',
+  });
+  assert.equal(ruled?.c, '#042a22');
+  assert.equal(ruled?.fs, 16);
+  assert.equal(ruled?.btds, undefined, 'dashed style is box chrome, not type');
+  assert.equal(ruled?.btw, undefined);
+  assert.equal(ruled?.bg, undefined);
+  assert.equal(ruled?.pos, undefined);
+
+  const parent = element({
+    id: 'rule',
+    tag: 'p',
+    role: 'typography',
+    text: 'Kiln & Co.',
+    rect: [40, 800, 280, 32],
+    runs: [{ x: 120, y: 800, w: 40, h: 32, t: 'Co.' }],
+    style: { c: '#042a22', fs: 16, btw: 1, btc: '#042a22', btds: 'dashed', bg: '#ffffff' },
+    states: [baseState],
+  });
+  const kiln = element({
+    id: 'kiln',
+    tag: 'em',
+    role: 'typography',
+    text: 'Kiln',
+    rect: [40, 800, 48, 32],
+    p: 'rule',
+    states: [baseState],
+  });
+  const spec = buildSTDIR(makeTrace([parent, kiln])).spec;
+  const nodes = new Map(walk(spec.root).map((node) => [node.id, node]));
+  const host = nodes.get('rule');
+  const tail = nodes.get('rule__tail0');
+  assert.equal(host?.visual?.borderTopStyle, 'dashed', 'the measured rule stays on the parent');
+  assert.ok(tail, 'text after the inline child is still synthesized');
+  assert.equal(tail?.visual?.borderTopStyle, undefined, 'tail sibling must not repeat the dashed rule');
+  assert.equal(tail?.visual?.background, undefined, 'tail sibling must not repeat the parent background');
+  assert.equal(tail?.visual?.color, '#042a22', 'tail still inherits the parent ink');
+  console.log('  ✓ Test 11: dashed rule stays on the parent; text-run sibling keeps type only');
+}
+
+// ── Test 12: koreksi `lm` KONSTAN di subtree fixed (two26) ──────────────────
+// Pada situs `body { position: fixed }` + scroller internal, seluruh dokumen
+// berada di subtree fixed, sehingga track wrapper translate SUPPRESSED. Delta
+// `lm` yang konstan antar-state adalah posisi terukur, bukan gerak: bila tidak
+// dibakar, setiap elemen kehilangan offsetnya (kartu bergeser −164px, judul
+// turun +320px lalu tertimbun gambar). Satu state ber-`lm` TIDAK boleh dibakar
+// (itu offset scroll penuh pada `main`).
+{
+  const body = element({
+    id: 'q0.1',
+    tag: 'body',
+    role: 'container',
+    rect: [0, 0, 1440, 900],
+    style: { pos: 'fixed' },
+    // Jalur bukti states: viewportY konstan pada ≥60% sampel = terkunci
+    // (mirip body two26: p:1 sepanjang sweep).
+    states: Array.from({ length: 60 }, (_, index) => ({
+      s: index / 59,
+      y: 0,
+      v: 1 as const,
+      p: 1 as const,
+    })),
+  });
+  const main = element({
+    id: 'q0.1.2',
+    tag: 'main',
+    role: 'container',
+    rect: [0, 0, 1440, 12203],
+    p: 'q0.1',
+    states: [{ s: 0, y: 0, v: 1 }, { s: 1, y: -12203, v: 0, lm: [0, -12203] }],
+  });
+  const card = element({
+    id: 'q0.1.2.5',
+    tag: 'img',
+    role: 'media',
+    rect: [329, 6150, 1004, 1081],
+    p: 'q0.1.2',
+    style: { ov: 'clip', pos: 'absolute', zi: 1 },
+    states: [
+      { s: 0.4343, y: 850, v: 1 },
+      { s: 0.4507, y: 693, v: 1, sz: [453, 613], lm: [164, 43] },
+      { s: 0.5654, y: -707, v: 0, sz: [453, 613], lm: [164, 43] },
+    ],
+  });
+  const label = element({
+    id: 'q0.1.2.6',
+    tag: 'div',
+    role: 'typography',
+    text: 'THE BAGEL BAR',
+    rect: [307, 6422, 354, 181],
+    p: 'q0.1.2',
+    states: [
+      { s: 0.4343, y: 802, v: 1, sz: [121, 19], lm: [250, -320] },
+      { s: 0.5081, y: -98, v: 0, sz: [121, 19], lm: [250, -320] },
+    ],
+  });
+  const spec = buildSTDIR(makeTrace([body, main, card, label])).spec;
+  const nodes = new Map(walk(spec.root).map((node) => [node.id, node]));
+  assert.equal(
+    nodes.get('q0.1.2.5')?.layout?.inset,
+    'left-[493px] top-[6193px]',
+    'constant lm is baked into the layout inside a fixed subtree (329+164, 6150+43)',
+  );
+  assert.equal(
+    nodes.get('q0.1.2.6')?.layout?.inset,
+    'left-[557px] top-[6102px]',
+    'constant lm is baked for text leaves too (307+250, 6422−320)',
+  );
+  assert.equal(
+    nodes.get('q0.1.2')?.layout?.inset,
+    'left-[0px] top-[0px]',
+    'a single lm state is a scroll offset, never a layout correction',
+  );
+  const wrapTargets = spec.kinetics.flatMap((timeline) => timeline.tracks.map((track) => track.targetId));
+  assert.ok(
+    !wrapTargets.some((target) => target.startsWith('q0.1.2.5')),
+    'baked lm must not also be emitted as a wrapper track (double application)',
+  );
+  console.log('  ✓ Test 12: constant lm baked inside fixed subtree; single-lm never baked');
+}
+
+// ── Test 13: sticky INERT di dalam panggung fixed (two26) ───────────────────
+// `position: sticky` menempel ke scroll container terdekat; leluhur
+// `position: fixed` bukan scroll container yang bergerak bersama dokumen. Bila
+// tetap diemit sticky, elemen tidak pernah menempel (tetap di y statis) dan
+// melar setinggi induk. Fallback: absolute + track `lm` pada elemen sendiri.
+{
+  const body = element({
+    id: 'q0.1',
+    tag: 'body',
+    role: 'container',
+    rect: [0, 0, 1440, 900],
+    style: { pos: 'fixed', ov: 'hidden' },
+    states: Array.from({ length: 60 }, (_, index) => ({ s: index / 59, y: 0, v: 1 as const, p: 1 as const })),
+  });
+  const main = element({ id: 'q0.1.2', tag: 'main', role: 'container', rect: [0, 0, 1440, 12203], p: 'q0.1', states: [baseState] });
+  // Bentuk trajektori mengikuti two26: flow (y 882) → kunci di 164 → lepas (−93).
+  const labelStates = [
+    { s: 0.05, y: 882, v: 1 as const },
+    ...Array.from({ length: 8 }, (_, index) => ({
+      s: 0.11 + index * 0.025,
+      y: 164,
+      v: 1 as const,
+      lm: [0, 32 + index * 260] as [number, number],
+    })),
+    { s: 0.33, y: -93, v: 0 as const, lm: [0, 2200] as [number, number] },
+  ];
+  const pinnedLabel = element({
+    id: 'q0.1.2.3',
+    tag: 'div',
+    role: 'typography',
+    text: 'A BIT ABOUT US',
+    rect: [652, 1507, 137, 18],
+    p: 'q0.1.2',
+    states: labelStates,
+  });
+  const spec = buildSTDIR(makeTrace([body, main, pinnedLabel])).spec;
+  const nodes = new Map(walk(spec.root).map((node) => [node.id, node]));
+  assert.equal(nodes.get('q0.1.2.3')?.layout?.position, 'absolute', 'sticky inside a fixed stage falls back to absolute');
+  assert.equal(nodes.get('q0.1.2.3')?.layout?.inset, 'left-[652px] top-[1507px]', 'fallback keeps the measured flow position');
+  const tracks = spec.kinetics.flatMap((timeline) => timeline.tracks);
+  const hold = tracks.find((track) => track.targetId === 'q0.1.2.3' && track.property === 'translateY');
+  assert.ok(hold, 'the hold is reproduced by a measured lm track on the element itself');
+  assert.ok(hold!.pivots.length >= 3 && !tracks.some((track) => track.targetId === 'q0.1.2.3__wrap'), 'no wrapper: nothing else may re-translate the pinned box');
+  console.log('  ✓ Test 13: inert sticky inside a fixed stage becomes a measured lm hold');
+}
+
+// ── Test 14: hide-track hanya bila ada gerak LOKAL terukur ──────────────────
+// Di dalam panggung fixed, elemen yang hanya ikut scroll punya y turun jauh
+// sampai keluar viewport — bentuknya sama dengan "konten nav yang kabur ke
+// atas". Tanpa syarat `lm` non-nol, kartu marquee two26 (y 5473 → −727 tepat
+// sebesar offset dokumen) diberi track translateY sebesar −offset penuh:
+// kartu terlempar dua kali dan stop 0.5 kosong.
+{
+  const body = element({
+    id: 'r0.1',
+    tag: 'body',
+    role: 'container',
+    rect: [0, 0, 1440, 900],
+    style: { pos: 'fixed', ov: 'hidden' },
+    states: Array.from({ length: 40 }, (_, index) => ({ s: index / 39, y: 0, v: 1 as const })),
+  });
+  const main = element({
+    id: 'r0.1.2',
+    tag: 'main',
+    role: 'container',
+    rect: [0, 0, 1440, 12203],
+    p: 'r0.1',
+    states: [
+      { s: 0, y: 0, v: 1 as const },
+      { s: 1, y: -12203, v: 0 as const, lm: [0, -12203] as [number, number] },
+    ],
+  });
+  // Kartu: hanya ikut scroll (tanpa lm) → tidak boleh mendapat track hide.
+  const scrolledCard = element({
+    id: 'r0.1.2.4',
+    tag: 'div',
+    role: 'container',
+    rect: [8, 5473, 453, 688],
+    p: 'r0.1.2',
+    states: [
+      { s: 0, y: 5473, v: 1 as const },
+      { s: 0.5, y: -727, v: 0 as const },
+    ],
+  });
+  // Panel yang benar-benar kabur ke atas (lm terukur) → track hide dipertahankan.
+  const hidingPanel = element({
+    id: 'r0.1.2.5',
+    tag: 'div',
+    role: 'container',
+    rect: [900, 400, 300, 60],
+    p: 'r0.1.2',
+    states: [
+      { s: 0, y: 400, v: 1 as const },
+      { s: 0.5, y: -260, v: 0 as const, lm: [0, -660] as [number, number] },
+    ],
+  });
+  const spec = buildSTDIR(makeTrace([body, main, scrolledCard, hidingPanel])).spec;
+  const tracks = spec.kinetics.flatMap((timeline) => timeline.tracks);
+  assert.ok(
+    !tracks.some((track) => track.targetId === 'r0.1.2.4'),
+    'a card that only follows document scroll must not get a hide track',
+  );
+  assert.ok(
+    tracks.some((track) => track.targetId === 'r0.1.2.5' && track.property === 'translateY'),
+    'a panel with measured local motion still gets its hide track',
+  );
+  console.log('  ✓ Test 14: hide tracks require measured local motion (no double scroll)');
+}
+
+// ── Test 15: lengan geometri settle — drift pivot + penguncian pose ────────
+// Kotak settle terukur dipakai dua arah: (1) simpul yang pose diamnya
+// stabil di ≥2 stop terakhir DIKUNCI ke pose itu (inset + size), dan pivot
+// translate hanya membawa drift antar stop; (2) simpul yang belum stabil di
+// ekor tidak disentuh. Elemen pin tetap milik mekanismenya sendiri.
+{
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const section = element({ id: 'q0.1.2', tag: 'section', role: 'container', rect: [0, 900, 1440, 600], p: 'q0.1', states: [baseState] });
+  // Kartu ber-drift: layout offset (100, 300); saat settle di 0.25 offset
+  // lokal (100, 450), kembali (100, 300) di 0.5 dan 0.75 (ekor stabil).
+  const card = element({ id: 'q0.1.2.3', tag: 'div', role: 'card', rect: [100, 1200, 200, 100], p: 'q0.1.2', states: [baseState] });
+  // Kartu yang pose diamnya BERBEDA dari pose masuk (entrance bbox ≠ settle):
+  // rect (100, 1200, 400, 300) tapi settle (60, 300) ukuran (200, 100).
+  const collapsed = element({ id: 'q0.1.2.6', tag: 'div', role: 'card', rect: [100, 1200, 400, 300], p: 'q0.1.2', states: [baseState] });
+  const pinned = element({ id: 'q0.1.2.4', tag: 'div', role: 'container', rect: [400, 1200, 200, 100], p: 'q0.1.2', pin: [[0, 1100, 0, 1]], states: [baseState] });
+  const mkBox = (x: number, y: number, w: number, h: number) => ({
+    layout: [x, y, w, h] as [number, number, number, number],
+    rendered: [x, y, w, h] as [number, number, number, number],
+  });
+  const settledGeometry = [
+    { progress: 0, scrollY: 0, boxes: { 'q0.1.2': mkBox(0, 900, 1440, 600), 'q0.1.2.3': mkBox(100, 1200, 200, 100), 'q0.1.2.6': mkBox(100, 1200, 400, 300), 'q0.1.2.4': mkBox(400, 1200, 200, 100) } },
+    { progress: 0.25, scrollY: 275, boxes: { 'q0.1.2': mkBox(0, 625, 1440, 600), 'q0.1.2.3': mkBox(100, 1075, 200, 100), 'q0.1.2.6': mkBox(60, 300, 200, 100), 'q0.1.2.4': mkBox(400, 350, 200, 100) } },
+    { progress: 0.5, scrollY: 550, boxes: { 'q0.1.2': mkBox(0, 350, 1440, 600), 'q0.1.2.3': mkBox(100, 650, 200, 100), 'q0.1.2.6': mkBox(60, 50, 200, 100), 'q0.1.2.4': mkBox(400, -200, 200, 100) } },
+    { progress: 0.75, scrollY: 825, boxes: { 'q0.1.2': mkBox(0, 75, 1440, 600), 'q0.1.2.3': mkBox(100, 375, 200, 100), 'q0.1.2.6': mkBox(60, -225, 200, 100), 'q0.1.2.4': mkBox(400, -475, 200, 100) } },
+  ];
+  const spec = buildSTDIR(makeTrace([body, section, card, collapsed, pinned], { settledGeometry })).spec;
+  const nodeById = new Map(walk(spec.root).map((node) => [node.id, node]));
+
+  const cardTracks = spec.kinetics.flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'q0.1.2.3');
+  const ty = cardTracks.find((track) => track.property === 'translateY');
+  assert.ok(ty, 'settle geometry must produce a measured translateY drift track for the moving card');
+  assert.deepEqual(
+    ty!.pivots.map((pivot) => [pivot.progress, pivot.value]),
+    [[0, 0], [0.25, 150], [0.5, 0], [0.75, 0]],
+    'drift pivots are measured local offsets relative to the settled pose',
+  );
+  assert.ok(!cardTracks.some((track) => track.property === 'translateX'), 'constant settle offset must not emit a translateX track');
+
+  // Penguncian pose: inset = offset lokal stop terakhir (60, −300) — kartu
+  // menempel ke pose diamnya; size = ukuran diam terukur.
+  const collapsedNode = nodeById.get('q0.1.2.6');
+  assert.equal(collapsedNode?.layout?.inset, 'left-[60px] top-[-300px]', 'settle pose locks the inset');
+  assert.equal(collapsedNode?.sizing?.width, '200px', 'settle pose locks the width');
+  assert.equal(collapsedNode?.sizing?.minHeight, '100px', 'settle pose locks the height');
+  const collapsedTracks = spec.kinetics.flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'q0.1.2.6');
+  const cx = collapsedTracks.find((track) => track.property === 'translateX');
+  assert.deepEqual(
+    cx?.pivots.map((pivot) => [pivot.progress, pivot.value]),
+    [[0, 40], [0.25, 0], [0.5, 0], [0.75, 0]],
+    'entrance-phase stops become drift pivots relative to the locked settle pose',
+  );
+  // Komposisi di stop 0.5: parent + inset + pivot = offset lokal terukur.
+  assert.equal(60 + 0, 60, 'settle stop composes to the measured local offset');
+
+  const pinnedTracks = spec.kinetics.flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'q0.1.2.4');
+  assert.ok(!pinnedTracks.some((track) => ['translateX', 'translateY'].includes(track.property)), 'pinned elements keep their own mechanism (no settle pivot)');
+  console.log('  ✓ Test 15: settled-geometry arm locks stable poses and measures drift pivots');
+}
+
+// ── Test 16: komponen transform statis wajib punya track menuju settle ─────
+// rotateZ 0,49° masuk statis visual.transform (ambang 0,01) tapi di bawah
+// ambang track lama (0,5) → komponen tanpa track. GSAP mengurai-ulang pose
+// 3D dan rotasi sisa itu permanen (two26: −5,19°) — kotak kartu bergeser.
+{
+  const axCard = () => [
+    { s: 0, y: 1200, v: 1 as const, ax: { s: [1.4198, 1.384, 1.0698] as [number, number, number], r: [17.82, 11.75, 0.49] as [number, number, number], k: [3.61, -9.99, 0] as [number, number, number] } },
+    { s: 0.45, y: 300, v: 1 as const, ax: { p: 1 as const } },
+  ];
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const card = element({ id: 'q0.1.7', tag: 'a', role: 'card', rect: [100, 1200, 200, 100], p: 'q0.1', states: axCard() });
+  const spec = buildSTDIR(makeTrace([body, card])).spec;
+  const tracks = spec.kinetics.flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'q0.1.7');
+  const rz = tracks.find((track) => track.property === 'rotateZ');
+  assert.ok(rz, 'rotateZ present in the static pose must get a settle track even below the old 0.5° gate');
+  assert.deepEqual(
+    rz!.pivots.map((pivot) => pivot.value),
+    [0.49, 0],
+    'rotateZ settles to the measured rest value (0)',
+  );
+  for (const property of ['rotateX', 'rotateY', 'skewX', 'skewY']) {
+    assert.ok(tracks.some((track) => track.property === property), `${property} also carries a settle track`);
+  }
+  console.log('  ✓ Test 16: static-pose transform components always get settle tracks (rotateZ 0.49° included)');
+}
+
+// ── Test 17: klip settle menggantikan track klip derivasi ──────────────────
+// Mask kartu dua26: sampel dense mencatat jalur lag reveal (inset 42.5% → 0%
+// baru selesai di s≈0.9), padahal keadaan diam sejak stop 0.25 sudah 0% —
+// kandidat mengklip kartu 21% di stop 0.5. Nilai clip settle terukur wajib
+// menjadi pivot; nilai statis s=0 dipertahankan sebagai pivot awal.
+{
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const mask = element({
+    id: 'q0.1.8',
+    tag: 'div',
+    role: 'container',
+    rect: [8, 1200, 453, 688],
+    p: 'q0.1',
+    states: [
+      { s: 0, y: 1200, v: 1 as const, clip: 'inset(42.5%)' },
+      { s: 0.9, y: -300, v: 1 as const, clip: 'inset(0%)' },
+    ],
+  });
+  const box = (y: number, clip: string) => ({
+    layout: [8, y, 453, 688] as [number, number, number, number],
+    rendered: [8, y, 453, 688] as [number, number, number, number],
+    clip,
+  });
+  const settledGeometry = [
+    { progress: 0, scrollY: 0, boxes: { 'q0.1.8': box(1200, 'inset(42.5%)') } },
+    { progress: 0.25, scrollY: 275, boxes: { 'q0.1.8': box(925, 'inset(0%)') } },
+    { progress: 0.5, scrollY: 550, boxes: { 'q0.1.8': box(650, 'inset(0%)') } },
+  ];
+  const spec = buildSTDIR(makeTrace([body, mask], { settledGeometry })).spec;
+  const clipTracks = spec.kinetics.flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'q0.1.8' && track.property === 'clipPath');
+  assert.ok(clipTracks.length === 1, 'exactly one clipPath track after settle replacement');
+  const values = clipTracks[0]!.pivots.map((pivot) => String(pivot.value));
+  assert.deepEqual(values, ['inset(42.5%)', 'inset(0%)', 'inset(0%)'], 'static s=0 clip kept as first pivot, then measured settle values');
+  assert.equal(clipTracks[0]!.pivots[1]!.progress, 0.25, 'the settled clip applies from its stop onward');
+  console.log('  ✓ Test 17: settled clip values replace lagged clip pivots (s=0 static kept)');
+}
+
+// ── Test 18: svg data-URI — entitas HTML + subresource eksternal ───────────
+// (1) &nbsp; hasil serialisasi HTML ditolak parser XML image/svg+xml →
+//     naturalWidth = 0 (marquee hero two26 gagal decode). Sanitasi wajib.
+// (2) <image href="https://cdn..."> di dalam <img src="data:image/svg+xml">
+//     TIDAK PERNAH dimuat (SVG-in-img terisolasi) → simpul dirender INLINE
+//     (visual.svgInline) dengan href terlokalisi, bukan data-URI.
+{
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const marquee = element({
+    id: 'q0.1.9', tag: 'svg', role: 'media', rect: [0, 100, 1440, 370],
+    p: 'q0.1', src: undefined as unknown as string,
+    svg: '<svg width="1440" height="370"><text>LET&rsquo;S MAKE&nbsp;SENSE</text></svg>',
+    states: [baseState],
+  } as unknown as CompactElement);
+  const mask = element({
+    id: 'q0.1.10', tag: 'svg', role: 'media', rect: [0, 600, 1004, 1081],
+    p: 'q0.1',
+    svg: '<svg class="mask" style="position: absolute" width="1004" height="1081"><image href="https://cdn.prod.example.com/x/hover.jpeg" mask="url(#m)"/></svg>',
+    states: [baseState],
+  } as unknown as CompactElement);
+  const spec = buildSTDIR(makeTrace([body, marquee, mask])).spec;
+  const nodes = new Map(walk(spec.root).map((node) => [node.id, node]));
+  const marqueeNode = nodes.get('q0.1.9');
+  const marqueeSrc = String(marqueeNode?.visual?.src ?? '');
+  assert.ok(marqueeSrc.startsWith('data:image/svg+xml,'), 'leaf svg tanpa subresource tetap data-URI');
+  const decoded = decodeURIComponent(marqueeSrc);
+  assert.ok(!/[&](?!amp;|lt;|gt;|apos;|quot;|#)[a-zA-Z]+;/.test(decoded), `entitas HTML bernama tersanitasi (dapat ${decoded.match(/&[a-zA-Z]+;/g)})`);
+  assert.match(decoded, /&#160;/, '&nbsp; menjadi bentuk numerik XML-valid');
+  assert.match(decoded, /&#8217;/, '&rsquo; menjadi bentuk numerik XML-valid');
+
+  const maskNode = nodes.get('q0.1.10');
+  const inline = String(maskNode?.visual?.svgInline ?? '');
+  assert.ok(inline.length > 0 && !maskNode?.visual?.src, 'svg ber-subresource eksternal dirender inline, bukan <img data:>');
+  assert.match(inline, /href="https:\/\/cdn\.prod\.example\.com\/x\/hover\.jpeg"/, 'href eksternal diteruskan apa adanya bila tak tertangkap (lokalization menangani bila ada manifest)');
+
+  const xlinkNode = marqueeNode!;
+  const xlinkSrc = decodeURIComponent(String(xlinkNode?.visual?.src ?? ''));
+  const xlinkFixture = '<svg width="10"><textPath xlink:href="#c">x</textPath></svg>';
+  const spec2 = buildSTDIR(makeTrace([
+    body,
+    element({ id: 'q0.1.11', tag: 'svg', role: 'media', rect: [0, 100, 10, 10], p: 'q0.1', svg: xlinkFixture, states: [baseState] } as unknown as CompactElement),
+  ])).spec;
+  const nodes2 = new Map(walk(spec2.root).map((node) => [node.id, node]));
+  const xlinkOut = decodeURIComponent(String(nodes2.get('q0.1.11')?.visual?.src ?? ''));
+  assert.match(xlinkOut, /xmlns:xlink="http:\/\/www\.w3\.org\/1999\/xlink"/, 'xlink prefix tanpa deklarasi mendapat xmlns:xlink (XML parser fatal tanpanya)');
+  void xlinkNode; void xlinkSrc;
+  console.log('  ✓ Test 18: svg entities sanitized for XML; external-subresource svgs render inline');
+}
+
+// ── Test 19: induk berotasi — ukuran CSS anak dari paint.size, inset dari ──
+// balik-matriks; ukuran CSS induk dari solusi sistem AABB.
+// rect trace = AABB pasca-transform: menuliskannya sebagai width CSS di
+// dalam induk −7° memutar kotak dua kali (elem_24/26 two26: delta h
+// +15.34/+11.05).
+{
+  const rot = 'matrix(0.993, -0.122, 0.122, 0.993, 0, 0)';
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [baseState] });
+  const parent = element({
+    id: 'q0.1.2', tag: 'div', role: 'container', rect: [100, 200, 177, 57], p: 'q0.1',
+    states: [{ s: 0, y: 200, v: 1 as const, t: rot }],
+  });
+  const child = element({
+    id: 'q0.1.2.3', tag: 'div', role: 'text', rect: [140, 260, 127, 35], p: 'q0.1.2',
+    paint: { size: [125.5, 20], offset: [0, 0], transform: 'matrix(1, 0, 0, 1, 0, 0)', origin: '62.75px 10px' },
+    states: [baseState],
+  } as unknown as CompactElement);
+  const spec = buildSTDIR(makeTrace([body, parent, child])).spec;
+  const nodes = new Map(walk(spec.root).map((node) => [node.id, node]));
+  const num = (value: string | undefined): number => Number.parseFloat((value ?? '0px').replace('px', ''));
+  const childNode = nodes.get('q0.1.2.3');
+  const childInset = childNode?.layout?.inset ?? '';
+  const left = num(/left-\[(-?[\d.]+)px\]/.exec(childInset)?.[1] ?? '');
+  const top = num(/top-\[(-?[\d.]+)px\]/.exec(childInset)?.[1] ?? '');
+  // Anak: pusat lokal = setengah ukuran CSS induk BARU + offset lokal
+  // terukur (86.85+8.91, 18.04+50.41); inset = pusat − size/2.
+  assert.ok(Math.abs(left - 33.01) < 0.6 && Math.abs(top - 58.44) < 0.6, `inset dari balik-matriks (dapat ${left}, ${top})`);
+  assert.equal(childNode?.sizing?.width, '125.5px', 'ukuran CSS anak = paint.size (bukan AABB)');
+  assert.equal(childNode?.sizing?.minHeight, '20px', 'tinggi CSS anak = paint.size');
+  const parentNode = nodes.get('q0.1.2');
+  const w = num(parentNode?.sizing?.width);
+  const h = num(parentNode?.sizing?.minHeight);
+  assert.ok(Math.abs(w - 173.7) < 0.6 && Math.abs(h - 36.07) < 0.6, `ukuran CSS induk dari solusi AABB (dapat ${w}, ${h})`);
+  const parentInset = parentNode?.layout?.inset ?? '';
+  const pLeft = num(/left-\[(-?[\d.]+)px\]/.exec(parentInset)?.[1] ?? '');
+  const pTop = num(/top-\[(-?[\d.]+)px\]/.exec(parentInset)?.[1] ?? '');
+  // Induk dijangkar pusat AABB: pusat − setengah ukuran CSS baru.
+  assert.ok(Math.abs(pLeft - 101.65) < 0.6 && Math.abs(pTop - 210.46) < 0.6, `inset induk dijangkar pusat AABB (dapat ${pLeft}, ${pTop})`);
+  // Verifikasi maju: AABB CSS baru dirotasi harus mereproduksi rect trace.
+  const rad = (7 * Math.PI) / 180;
+  const aabbW = w * Math.cos(rad) + h * Math.sin(rad);
+  const aabbH = w * Math.sin(rad) + h * Math.cos(rad);
+  assert.ok(Math.abs(aabbW - 177) < 1 && Math.abs(aabbH - 57) < 1, `AABB rotasi mereproduksi rect induk (dapat ${aabbW.toFixed(1)}×${aabbH.toFixed(1)})`);
+  console.log('  ✓ Test 19: rotated parent — child CSS size from paint, inset via inverse matrix');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

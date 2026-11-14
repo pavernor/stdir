@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — transform-proxy smooth scroll with intro lock</title>
+<!--
+  Reproduces the ScrollSmoother class of page without any library:
+    - the WINDOW owns scroll (body gets the content height),
+    - a fixed `overflow:hidden` wrapper mirrors that height (same scroll delta),
+    - content follows window.scrollY through a lerped transform (lag),
+    - reveals are driven by the page's scroll logic (window.scrollY), so
+      writing wrapper.scrollTop shifts pixels but reveals NOTHING,
+    - an intro phase snaps scroll back to 0 for LOCK_MS (scroll lock).
+  ?lock=<ms> overrides the lock duration (default 1200).
+  ?lockDelay=<ms> delays each snap-back (default 0 = immediate).
+-->
+<style>
+  html, body { margin: 0; background: #e9e4d8; font: 16px/1.4 sans-serif; }
+  #wrap { position: fixed; inset: 0; overflow: hidden; }
+  #content { will-change: transform; }
+  section { height: 900px; display: flex; align-items: center; justify-content: center; }
+  .reveal { opacity: 0; font-size: 64px; color: #14110f; }
+  .reveal.on { opacity: 1; }
+  .block { width: 420px; height: 260px; background: #1f6f66; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="content">
+    <section><h1 id="hero" class="reveal on">Hero</h1></section>
+    <section><div class="reveal" data-at="600"><div class="block"></div>Chapter one</div></section>
+    <section><div class="reveal" data-at="1500"><div class="block"></div>Chapter two</div></section>
+    <section><div class="reveal" data-at="2400"><div class="block"></div>Chapter three</div></section>
+    <section><div class="reveal" data-at="3300"><div class="block"></div>Chapter four</div></section>
+  </div>
+</div>
+<script>
+  const content = document.getElementById('content');
+  const lockMs = Number(new URLSearchParams(location.search).get('lock') ?? 1200);
+  const lockUntil = performance.now() + lockMs;
+  document.body.style.height = content.scrollHeight + 'px';
+  let current = 0;
+  // ?lockDelay=<ms>: the snap-back happens LATE (after the offset was briefly
+  // readable as "moved") — a single early read would mistake it for ownership.
+  const lockDelay = Number(new URLSearchParams(location.search).get('lockDelay') ?? 0);
+  const snapBack = () => { if (performance.now() < lockUntil + lockDelay) window.scrollTo(0, 0); };
+  window.addEventListener('scroll', () => {
+    if (performance.now() >= lockUntil || window.scrollY === 0) return;
+    if (lockDelay > 0) setTimeout(snapBack, lockDelay);
+    else snapBack();
+  });
+  const tick = () => {
+    const target = window.scrollY;
+    current += (target - current) * 0.18;
+    if (Math.abs(target - current) < 0.05) current = target;
+    content.style.transform = `translate3d(0, ${-current}px, 0)`;
+    for (const el of document.querySelectorAll('[data-at]')) {
+      el.classList.toggle('on', current >= Number(el.dataset.at));
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

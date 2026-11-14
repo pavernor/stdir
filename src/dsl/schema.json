@@ -116,9 +116,94 @@
       "items": {
         "$ref": "#/definitions/ScrollTimeline"
       }
+    },
+    "interactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "scopeId", "initial", "states", "transitions"],
+        "properties": {
+          "id": { "type": "string" },
+          "scopeId": { "type": "string" },
+          "initial": { "type": "string" },
+          "states": { "type": "object", "additionalProperties": { "$ref": "#/definitions/behaviorValues" } },
+          "transitions": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "required": ["controlId", "from", "to", "frames"],
+              "properties": {
+                "controlId": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" },
+                "frames": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["t", "values"], "properties": { "t": { "type": "number", "minimum": 0 }, "values": { "$ref": "#/definitions/behaviorValues" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "timeTracks": {
+      "type": "array",
+      "description": "Time-sampling arm (Fase 4.7): tween waktu terukur (t-keyed), diputar sekali (onEnter).",
+      "items": {
+        "type": "object",
+        "required": [
+          "targetId",
+          "property",
+          "from",
+          "to",
+          "durationMs",
+          "delayMs"
+        ],
+        "properties": {
+          "targetId": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string",
+            "enum": [
+              "opacity",
+              "translateY",
+              "translateX"
+            ]
+          },
+          "from": {
+            "type": "number"
+          },
+          "to": {
+            "type": "number"
+          },
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "delayMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "trigger": {
+            "oneOf": [
+              { "type": "object", "required": ["kind"], "properties": { "kind": { "const": "load" } }, "additionalProperties": false },
+              { "type": "object", "required": ["kind", "progress"], "properties": { "kind": { "const": "scroll" }, "progress": { "type": "number", "minimum": 0, "maximum": 1 } }, "additionalProperties": false }
+            ]
+          },
+          "samples": {
+            "type": "array", "minItems": 2,
+            "items": { "type": "object", "required": ["t", "value"], "properties": { "t": { "type": "number", "minimum": 0 }, "value": { "type": "number" } } }
+          }
+        }
+      }
     }
   },
   "definitions": {
+    "behaviorValues": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "required": ["style", "attributes"],
+        "properties": {
+          "style": { "type": "object", "propertyNames": { "enum": ["opacity", "transform", "visibility", "display", "color", "backgroundColor", "height"] }, "additionalProperties": { "type": "string" } },
+          "attributes": { "type": "object", "propertyNames": { "enum": ["aria-selected", "aria-expanded", "aria-hidden", "data-active", "data-open"] }, "additionalProperties": { "type": ["string", "null"] } }
+        }
+      }
+    },
     "ASTNode": {
       "type": "object",
       "required": [
@@ -153,11 +238,40 @@
             "transform": {
               "type": "string"
             },
+            "filter": {
+              "type": "string"
+            },
+            "backdropFilter": {
+              "type": "string"
+            },
+            "mixBlendMode": {
+              "type": "string"
+            },
+            "pointerEvents": {
+              "type": "string"
+            },
+            "perspective": {
+              "type": "string"
+            },
+            "transformStyle": {
+              "type": "string"
+            },
             "opacity": {
               "type": "number"
             },
             "src": {
               "type": "string"
+            },
+            "canvasFrames": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["progress", "src"],
+                "properties": {
+                  "progress": { "type": "number" },
+                  "src": { "type": "string" }
+                }
+              }
             },
             "mediaType": {
               "type": "string"
@@ -190,46 +304,167 @@
                 "readyRule"
               ],
               "properties": {
-                "initial": { "type": "string", "enum": ["poster", "content", "fallback"] },
-                "ready": { "type": "string", "enum": ["content", "poster", "fallback"] },
-                "timeout": { "type": "string", "enum": ["poster", "fallback"] },
-                "error": { "type": "string", "enum": ["poster", "fallback"] },
-                "readyRule": { "type": "string", "enum": ["fill-host", "preserve-measured-inset"] },
-                "fallbackColor": { "type": "string" }
+                "initial": {
+                  "type": "string",
+                  "enum": [
+                    "poster",
+                    "content",
+                    "fallback"
+                  ]
+                },
+                "ready": {
+                  "type": "string",
+                  "enum": [
+                    "content",
+                    "poster",
+                    "fallback"
+                  ]
+                },
+                "timeout": {
+                  "type": "string",
+                  "enum": [
+                    "poster",
+                    "fallback"
+                  ]
+                },
+                "error": {
+                  "type": "string",
+                  "enum": [
+                    "poster",
+                    "fallback"
+                  ]
+                },
+                "readyRule": {
+                  "type": "string",
+                  "enum": [
+                    "fill-host",
+                    "preserve-measured-inset"
+                  ]
+                },
+                "fallbackColor": {
+                  "type": "string"
+                }
               }
             },
             "mediaPhases": {
               "type": "object",
               "description": "Per-phase geometry; readiness (loading/ready) and animation (initial/reveal/settled) are never mixed.",
-              "required": ["readiness", "animation", "classification"],
+              "required": [
+                "readiness",
+                "animation",
+                "classification"
+              ],
               "properties": {
                 "readiness": {
                   "type": "object",
-                  "required": ["loading", "ready", "delta", "swap", "contentInset"],
+                  "required": [
+                    "loading",
+                    "ready",
+                    "delta",
+                    "swap",
+                    "contentInset"
+                  ],
                   "properties": {
-                    "loading": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                    "ready": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                    "delta": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                    "swap": { "type": "boolean" },
-                    "contentInset": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+                    "loading": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "ready": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "delta": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "swap": {
+                      "type": "boolean"
+                    },
+                    "contentInset": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    }
                   }
                 },
                 "animation": {
                   "type": "object",
-                  "required": ["initial", "settled", "delta", "kind"],
+                  "required": [
+                    "initial",
+                    "settled",
+                    "delta",
+                    "kind"
+                  ],
                   "properties": {
-                    "initial": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                    "settled": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                    "delta": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                    "kind": { "type": "string", "enum": ["static", "reveal"] }
+                    "initial": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "settled": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "delta": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "static",
+                        "reveal"
+                      ]
+                    }
                   }
                 },
                 "classification": {
                   "type": "object",
-                  "required": ["loadingToReady", "readyToSettled"],
+                  "required": [
+                    "loadingToReady",
+                    "readyToSettled"
+                  ],
                   "properties": {
-                    "loadingToReady": { "type": "string", "enum": ["readiness", "static"] },
-                    "readyToSettled": { "type": "string", "enum": ["animation:reveal", "static"] }
+                    "loadingToReady": {
+                      "type": "string",
+                      "enum": [
+                        "readiness",
+                        "static"
+                      ]
+                    },
+                    "readyToSettled": {
+                      "type": "string",
+                      "enum": [
+                        "animation:reveal",
+                        "static"
+                      ]
+                    }
                   }
                 }
               }
@@ -238,8 +473,12 @@
               "type": "object",
               "description": "Reference ids for paint layers; the evaluator already classifies them as atomic internals.",
               "properties": {
-                "poster": { "type": "string" },
-                "content": { "type": "string" }
+                "poster": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -414,6 +653,13 @@
         },
         "pin": {
           "type": "boolean"
+        },
+        "pinRange": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 0, "maximum": 1 },
+          "description": "Measured stick window in track-progress units. Absent means the pin range is the pivot extent."
         },
         "anticipatePin": {
           "type": "number"

@@ -496,8 +496,29 @@ dijelaskan DAN ditutup (regresi + re-audit), ketidakpastian dipertahankan,
 label/versi terkunci berurutan, arm-sensor tetap tidak dipromosikan.
 Menunggu putusan pembekuan validator → STAGE73 lock → kohor 7 situs.
 
+## 14. Pin-progress (2026-11-12) — kanal aditif, bukan klasifikasi baru
+
+`pvc` sudah interval tempel terverifikasi. Yang belum ada adalah progress
+lokal di dalam interval itu, dan pin GSAP yang panjangnya mengikuti rentang
+pivot, bukan interval tempel.
+
+| Field | Semantik | Bukan |
+|---|---|---|
+| `element.pin` | Fase tempel `pvc` yang panjangnya ≥ 80px (`2 × PIN_SCROLL_DELTA`). Tuple `[y0, y1, s0, s1]`: px scroll aktual + fraksi `maxScroll` | Pengganti `pvc`. Blip satu lompatan tetap hanya di `pvc` |
+| `state.pp` | Progress lokal 0–1 pada keyframe yang jatuh di dalam fase. Dihilangkan di luar fase | Klaim anchoring. `p` / `pv` tidak ditulis ulang |
+| `timeline.pinRange` | Jendela yang sama, dalam satuan progress pivot, hanya bila pin GSAP memang sudah diemit dan setiap pivot sudah berada di dalam fase | Izin untuk memendekkan pin atau menelan gerak di luar tempel |
+
+Aturan konsumsi: jejak tanpa `pin` identik dengan sebelumnya. Sticky/fixed
+native tidak mendapat pin GSAP kedua. Pivot di luar fase membuat `pinRange`
+tidak dipasang — memotong gerak itu ke dalam pin akan memutarnya pada waktu
+yang salah. Sampler adaptif tidak diubah: progress tidak masuk fingerprint,
+karena sampel kasar sudah membawa `actualY`.
+
 ## Log
 
+- 2026-11-12 — Pin-progress (§14): `pin` / `pp` / `pinRange` aditif. Konsumsi hanya
+  memperpanjang pin GSAP yang sudah diemit bila setiap pivot berada di dalam
+  fase. `p` / `pv` / `pvc` tidak berubah. Sampler adaptif tidak diubah.
 - 2026-09-30 — Tahap A diimplementasikan (bridge `pos`/`ps`/`cb`/`sc`, sensor
   `cb`/`sc` untuk rekaman berikutnya, tipe kompak). Determinisme aditif
   terbukti; mode bayangan kohort penuh dijalankan; hasil di §3.

@@ -4,6 +4,30 @@ import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 
 console.log('[test] Starting react-generator.test.ts...');
 
+{
+  const ruled: STDIRNode = {
+    id: 'rule',
+    tag: 'div',
+    kind: 'leaf',
+    role: 'card',
+    visual: { borderTopWidth: '1px', borderTopColor: '#042a22', borderTopStyle: 'dashed' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#fff', ink: '#111', accent: '#0a0' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [ruled] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  assert.match(source, /borderTopStyle: "dashed"/, 'dashed rule must override Tailwind preflight solid');
+  console.log('  ✓ dashed border style is emitted inline');
+}
+
 function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNode {
   return {
     id,
@@ -157,8 +181,8 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   const compiled = compileReact(spec);
   assert.ok(compiled.source.includes('<video'), 'video tag must be emitted');
   assert.ok(compiled.source.includes('autoPlay loop muted playsInline'), 'video must have autoplay attributes');
-  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8.m3u8'), 'video must have data-hls attribute');
-  assert.ok(compiled.source.includes('poster="https://image.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/thumbnail.webp?width=1200"'), 'poster must be derived for Mux video');
+  assert.ok(compiled.source.includes('data-hls={"https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8.m3u8'), 'video must have data-hls attribute');
+  assert.ok(compiled.source.includes('poster={"https://image.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/thumbnail.webp?width=1200"}'), 'poster must be derived for Mux video');
   assert.ok(compiled.source.includes('https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/high.mp4'), 'MP4 rendition fallback must be included');
   assert.ok(compiled.source.includes('https://stream.mux.com/uNSzCRdcdhvgngsypEJY016PoQPE5rrHzjfkAlRz02cg8/medium.mp4'), 'Medium MP4 rendition fallback must be included');
   assert.ok(compiled.source.includes('hls.js'), 'hls.js runtime script loader must be included in component');
@@ -210,8 +234,8 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   };
 
   const compiled = compileReact(spec);
-  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/videoA123.m3u8"'), 'Video 1 HLS attribute emitted');
-  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/videoB456.m3u8"'), 'Video 2 HLS attribute emitted');
+  assert.ok(compiled.source.includes('data-hls={"https://stream.mux.com/videoA123.m3u8"}'), 'Video 1 HLS attribute emitted');
+  assert.ok(compiled.source.includes('data-hls={"https://stream.mux.com/videoB456.m3u8"}'), 'Video 2 HLS attribute emitted');
   assert.ok(compiled.source.includes('hlsInstances.forEach'), 'Cleanup destroy hook emitted on unmount');
   assert.ok(compiled.source.includes('video.muted = true'), 'Autoplay policy explicitly sets muted on video DOM');
   console.log('  ✓ Test 7: Multi-video HLS stream isolation, cleanup hooks, and autoplay compliance verified');
@@ -295,9 +319,9 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   };
 
   const compiled = compileReact(spec);
-  assert.ok(compiled.source.includes('data-hls="https://stream.mux.com/abc123XYZ.m3u8?redundant_streams=true"'), 'Derived .m3u8 stream from image.mux.com URL');
-  assert.ok(compiled.source.includes('poster="https://image.mux.com/abc123XYZ/thumbnail.webp?width=1200"'), 'Derived thumbnail poster');
-  assert.ok(!compiled.source.includes('type="application/x-mpegURL" src="https://image.mux.com'), 'Must not emit image URL as application/x-mpegURL');
+  assert.ok(compiled.source.includes('data-hls={"https://stream.mux.com/abc123XYZ.m3u8?redundant_streams=true"}'), 'Derived .m3u8 stream from image.mux.com URL');
+  assert.ok(compiled.source.includes('poster={"https://image.mux.com/abc123XYZ/thumbnail.webp?width=1200"}'), 'Derived thumbnail poster');
+  assert.ok(!compiled.source.includes('type="application/x-mpegURL" src={"https://image.mux.com'), 'Must not emit image URL as application/x-mpegURL');
   console.log('  ✓ Test 9: Video node with image.mux.com properly derives HLS stream and poster');
 }
 
@@ -710,7 +734,7 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   assert.ok(source.includes('data-media-host="true"'), 'wrapper carries the media-host marker');
   assert.ok(!source.includes('<video data-node="q9.0"'), 'the video element is not the host');
   assert.ok(source.includes('data-media-content="true"') && source.includes('data-node="q9.0__content"'), 'content layer has the reference id');
-  assert.ok(source.includes('data-media-poster="true"') && source.includes('poster="/fixtures/poster.png"'), 'poster is an attribute on the content video');
+  assert.ok(source.includes('data-media-poster="true"') && source.includes('poster={"/fixtures/poster.png"}'), 'poster is an attribute on the content video');
   assert.ok(!source.includes('<img data-media-poster'), 'no separate poster <img> layer for native hosts');
   console.log('  ✓ Test 18: canonical native video uses a wrapper div host and a native poster attribute');
 }
@@ -765,6 +789,173 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   const photoLine = source.split('\n').find((line) => line.includes('data-node="q0.0.1"')) ?? '';
   assert.ok(!photoLine.includes('aspectRatio'), 'imgs with a real src keep their intrinsic ratio untouched');
   console.log('  ✓ Test 19: placeholder img preserves measured aspect ratio; icons and real photos untouched');
+}
+
+// -------------------------------------------------------------
+// Test 20: inline-embed image flows INSIDE headline text (hero flag).
+// Regresi nyata: preflight Tailwind `img { display: block }` memecah baris
+// "Mistral ⚑ is #1" menjadi tiga baris; nudge optis referensi juga hilang.
+// -------------------------------------------------------------
+{
+  const flag: STDIRNode = {
+    id: 'elem_30',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    visual: {
+      src: '/assets/media/sovereign-flag.gif',
+      inlineEmbed: true,
+      aspectRatio: '77 / 77',
+      transform: 'translate(-14.4px, -9.6px)',
+    },
+    sizing: { width: '77px', minHeight: '77px' },
+    children: [],
+  };
+  const headline: STDIRNode = {
+    id: 'elem_29',
+    tag: 'div',
+    kind: 'container',
+    role: 'text',
+    content: 'Mistral is #1\nin Sovereign AI.',
+    contentSegments: [
+      { text: 'Mistral' },
+      { text: ' ' },
+      { childId: 'elem_30' },
+      { text: 'is #1' },
+      { br: true },
+      { text: 'in Sovereign AI.' },
+    ],
+    typography: { whiteSpace: 'normal' },
+    layout: { position: 'absolute', inset: 'top-[254px] left-[406px]' },
+    sizing: { width: '628px', minHeight: '192px' },
+    children: [flag],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#fbfbf8', ink: '#000000', accent: '#ff5229' },
+      typography: { displayFamily: 'ALTMistral', bodyFamily: 'Inter', typeScale: [16, 96] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [headline] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  const flagLine = source.split('\n').find((line) => line.includes('data-node="elem_30"')) ?? '';
+  assert.ok(flagLine.includes('display: "inline-block"'), 'inline flag must override preflight img{display:block}');
+  assert.ok(flagLine.includes("transform: 'translate(-14.4px, -9.6px)'"), 'measured optical nudge is replayed as inline transform');
+  assert.ok(source.includes('{"Mistral"}{" "}<img'), 'gap space is emitted BEFORE the inline image (reference "Mistral " + <img>)');
+  const occurrences = source.split('data-node="elem_30"').length - 1;
+  assert.equal(occurrences, 1, 'inline flag is rendered exactly once (not duplicated as a separate child)');
+  console.log('  ✓ Test 20: inline-embed image flows inside text with measured nudge, no preflight line break');
+}
+
+// -------------------------------------------------------------
+// Test 20b: inline ANCHOR tetap plain inline; hanya media/transform yang
+// dapat inline-block. Regresi nyata (Brittany elem_24/25): anchor inline-block
+// mengambil kotak line-height (26px, bukan kotak glyph 20px) → Δh +6, Δy −3,
+// Δx −20 pada layout contract; sumbernya plain inline.
+// -------------------------------------------------------------
+{
+  const link: STDIRNode = {
+    id: 'q1.24',
+    tag: 'a',
+    kind: 'leaf',
+    role: 'text',
+    visual: { inlineEmbed: true, verticalAlign: 'baseline', link: 'https://www.klaviyo.com/' },
+    content: 'Klaviyo',
+    children: [],
+  };
+  const plainSpan: STDIRNode = { ...link, id: 'q1.27', tag: 'span', visual: { inlineEmbed: true }, content: 'Korok seeds', link: undefined } as STDIRNode;
+  const transformedSpan: STDIRNode = {
+    ...plainSpan,
+    id: 'q1.28',
+    visual: { inlineEmbed: true, transform: 'matrix(0,1,-1,0,0,0)' },
+  } as STDIRNode;
+  const host: STDIRNode = {
+    id: 'q1.23',
+    tag: 'div',
+    kind: 'container',
+    role: 'text',
+    content: "Currently, I'm a Senior Frontend Engineer at Klaviyo.",
+    contentSegments: [
+      { text: "Currently, I'm a Senior Frontend Engineer at" },
+      { text: ' ' },
+      { childId: 'q1.24' },
+      { text: '. ' },
+      { childId: 'q1.27' },
+      { text: '. ' },
+      { childId: 'q1.28' },
+      { text: '.' },
+    ],
+    layout: { position: 'absolute', inset: 'top-[267px] left-[705px]' },
+    sizing: { width: '607px' },
+    children: [link, plainSpan, transformedSpan],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#0a192f', ink: '#e2e8f0', accent: '#64ffda' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [host] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  const linkLine = source.split('\n').find((line) => line.includes('data-node="q1.24"')) ?? '';
+  const spanLine = source.split('\n').find((line) => line.includes('data-node="q1.27"')) ?? '';
+  const transformedLine = source.split('\n').find((line) => line.includes('data-node="q1.28"')) ?? '';
+  assert.ok(linkLine.includes('display: "inline"'), `anchor inline harus plain inline eksplisit (dapat: ${linkLine})`);
+  assert.ok(spanLine.includes('display: "inline"'), 'span teks inline tetap inline eksplisit');
+  assert.ok(transformedLine.includes('inline-block'), 'node inline ber-transform sendiri tetap butuh box inline-block');
+
+  // Div ber-tag inline (hasil resolusi tag) harus mendapat display:inline —
+  // tanpa ini preflight membuatnya block dan baris patah (elem_46/47).
+  const inlineDiv: STDIRNode = { ...plainSpan, id: 'q1.29', tag: 'div' } as STDIRNode;
+  const host2: STDIRNode = {
+    ...host,
+    id: 'q1.23b',
+    contentSegments: [{ text: 'Lead Engineer · ' }, { childId: 'q1.29' }],
+    children: [inlineDiv],
+  };
+  const spec2: STDIRSpec = { ...spec, root: { ...spec.root, children: [host2] } };
+  const source2 = compileReact(spec2).source;
+  const divLine = source2.split('\n').find((line) => line.includes('data-node="q1.29"')) ?? '';
+  assert.ok(divLine.includes('display: "inline"'), `div inline wajib display:inline eksplisit (dapat: ${divLine})`);
+  console.log('  ✓ Test 20b: inline anchor/span plain inline; media & transformed keep inline-block');
+}
+
+// -------------------------------------------------------------
+// Test 21: alt text with embedded quotes must be a JSX expression attr
+// -------------------------------------------------------------
+{
+  const img: STDIRNode = {
+    id: 'elem_q',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    content: 'Welcome with "quoted" alt',
+    visual: { src: '/assets/media/x.webp' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#000', ink: '#fff', accent: '#0f0' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] },
+      scaleRange: 1,
+    },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [img] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  assert.ok(
+    source.includes('alt={"Welcome with \\"quoted\\" alt"}'),
+    'quoted alt must use JSX expression form, not raw alt="...\\"..."',
+  );
+  assert.equal(source.includes('alt="Welcome with \\"'), false, 'raw JSON-in-attribute form is invalid JSX');
+  console.log('  ✓ Test 21: quoted alt emits JSX expression attribute');
 }
 
 console.log('[test] All react-generator tests passed successfully!');

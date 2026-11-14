@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — app-shell container owns scroll</title>
+<!--
+  The window has NO scroll range; a natively scrollable container
+  (`overflow-y:auto`) owns the narrative. Trusted wheel input moves the
+  container, so calibration must pick it (and never the window).
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 16px/1.4 sans-serif; }
+  #app { height: 100vh; overflow-y: auto; }
+  section { height: 900px; display: flex; align-items: center; justify-content: center; font-size: 64px; }
+  section:nth-child(odd) { background: #e9e4d8; }
+  section:nth-child(even) { background: #cfd8d2; }
+</style>
+</head>
+<body>
+<div id="app">
+  <section>One</section>
+  <section>Two</section>
+  <section>Three</section>
+  <section>Four</section>
+</div>
+</body>
+</html>

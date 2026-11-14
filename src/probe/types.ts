@@ -1,3 +1,5 @@
+import type { InteractionPlan, InteractionRecording, TimeObservation } from './behavior-types.js';
+
 export type SemanticRole =
   | 'heading'
   | 'container'
@@ -16,6 +18,19 @@ export interface Rect {
 }
 
 export interface ComputedStyles {
+  /** Optional for compatibility with older sensor fixtures. */
+  verticalAlign?: string;
+  fontKerning?: string;
+  lineHeight?: string;
+  backgroundSize?: string;
+  backgroundPosition?: string;
+  backgroundRepeat?: string;
+  borderRightWidth?: string;
+  borderRightStyle?: string;
+  borderRightColor?: string;
+  borderBottomWidth?: string;
+  borderBottomStyle?: string;
+  borderBottomColor?: string;
   fontSize: string;
   fontWeight: string;
   color: string;
@@ -28,6 +43,52 @@ export interface ComputedStyles {
   textTransform: string;
   /** Computed `text-align` (raw: 'start' | 'center' | ...); normalized by the evaluator. */
   textAlign: string;
+  /** Computed `font-variation-settings` (raw; 'normal' when unset) — variable fonts. */
+  fontVariation: string;
+  /** Computed `word-spacing` (px or 'normal'). */
+  wordSpacing: string;
+  /** Computed `white-space` ('normal' when unset). */
+  whiteSpace: string;
+  /** Computed `overflow-wrap` ('normal' when unset). */
+  overflowWrap: string;
+  /** Computed `hyphens` ('manual' when unset). */
+  hyphens: string;
+  /** Computed `text-wrap` ('wrap' when unset). */
+  textWrap: string;
+  /** Computed `-webkit-text-stroke-width` ('0px' when unset) — teks outline. */
+  textStrokeWidth: string;
+  /** Computed `-webkit-text-stroke-color`. */
+  textStrokeColor: string;
+  /** Computed `-webkit-text-fill-color` (fallback ke color) — fill transparan = outline-only. */
+  textFillColor: string;
+  /** Computed border-left width/style/color — untuk aksen garis (rule) editorial. */
+  borderLeftWidth: string;
+  borderLeftStyle: string;
+  borderLeftColor: string;
+  /** Computed border-top width/style/color — untuk hairline pemisah seksi. */
+  borderTopWidth: string;
+  borderTopStyle: string;
+  borderTopColor: string;
+  /** Computed background-image — gradient dekoratif (vessel/backdrop). */
+  backgroundImage: string;
+  /** Computed overflow — 'hidden'/'clip' berarti konten dclip (figure/shelf). */
+  overflow: string;
+  /** Computed CSS position ('static' | 'relative' | 'absolute' | 'fixed' | 'sticky'). */
+  position?: string;
+  /** Computed CSS z-index ('auto' atau bilangan bulat). */
+  zIndex?: string;
+  /** Computed CSS filter ('none' atau daftar fungsi blur/contrast/dll.). */
+  filter?: string;
+  /** Computed CSS backdrop-filter ('none' atau efek glass blur/saturate). */
+  backdropFilter?: string;
+  /** Computed CSS mix-blend-mode ('normal' atau mode komposit). */
+  mixBlendMode?: string;
+  /** Computed CSS pointer-events ('auto' | 'none' | ...). */
+  pointerEvents?: string;
+  /** Computed CSS perspective ('none' atau jarak px). */
+  perspective?: string;
+  /** Computed CSS transform-style ('flat' | 'preserve-3d'). */
+  transformStyle?: string;
 }
 
 export interface ScrollState {
@@ -50,6 +111,14 @@ export interface ScrollState {
   isVisible: boolean;
   /** Computed `clip-path` (null bila 'none'): kanal reveal (F5/Pilar 3). */
   clipPath?: string | null;
+  /** Warna teks terukur pada sampel scroll ini (untuk deteksi inversi warna lintas seksi). */
+  color?: string;
+  /** Warna latar terukur pada sampel scroll ini. */
+  bgColor?: string;
+  /** Nilai computed z-index numerik pada sampel scroll ini. */
+  zIndex?: number | null;
+  /** Nilai computed position pada sampel scroll ini. */
+  position?: string;
 }
 
 export interface PrunedElement {
@@ -97,6 +166,12 @@ export interface CompactScrollState {
    * anchor-flow memakai `pv`.
    */
   pv?: 1;
+  /**
+   * Local progress 0–1 through a verified stick phase (`element.pin`).
+   * Omitted outside a phase. Not an anchoring claim: `p` / `pv` / `pvc` are
+   * unchanged. Not a dense-fingerprint channel.
+   */
+  pp?: number;
 }
 
 /** Kontrak A §10/§12 — semantik temporal bukti anchoring (frame jangkar): */
@@ -126,6 +201,18 @@ export interface AnchorSpanEvidence {
 export type CssPosition = 'fixed' | 'sticky' | 'absolute' | 'relative';
 
 export interface CompactStyle {
+  va?: string;
+  fk?: string;
+  lh?: number | 'normal';
+  bgs?: string;
+  bgp?: string;
+  bgr?: string;
+  brw?: number;
+  brc?: string;
+  brds?: 'dashed' | 'dotted';
+  bbw?: number;
+  bbc?: string;
+  bbds?: 'dashed' | 'dotted';
   fs?: number;
   fw?: number;
   c?: string;
@@ -136,6 +223,42 @@ export interface CompactStyle {
   ls?: number;
   /** text-transform: upper | lower | cap (omitted when none). */
   tt?: 'upper' | 'lower' | 'cap';
+  /** border-left width px (omitted when 0); aksen garis editorial. */
+  blw?: number;
+  /** border-left style when not solid (dashed/dotted). Omitted for solid. */
+  blds?: 'dashed' | 'dotted';
+  /** border-left color hex (omitted when transparent). */
+  blc?: string;
+  /** border-top width px (omitted when 0); hairline pemisah seksi. */
+  btw?: number;
+  /** border-top style when not solid. */
+  btds?: 'dashed' | 'dotted';
+  /** border-top color hex (omitted when transparent). */
+  btc?: string;
+  /** background-image gradient ternormalisasi (omitted when none/url()). */
+  bgi?: string;
+  /** overflow: hidden|clip (omitted when visible/auto/scroll). */
+  ov?: 'hidden' | 'clip';
+  /** border-radius mentah (bisa persen/slash), omitted when 0. */
+  brs?: string;
+  /** font-variation-settings mentah (omitted when normal). */
+  fvs?: string;
+  /** word-spacing px (omitted when 0/normal). */
+  wsp?: number;
+  /** white-space (omitted when normal). */
+  wspace?: string;
+  /** overflow-wrap (omitted when normal). */
+  ow?: string;
+  /** hyphens (omitted when manual/none). */
+  hy?: string;
+  /** text-wrap (omitted when wrap). */
+  tw?: string;
+  /** -webkit-text-stroke-width px (omitted when 0) — teks outline. */
+  tsw?: number;
+  /** -webkit-text-stroke-color hex (omitted when transparent). */
+  tsc?: string;
+  /** -webkit-text-fill-color 'transparent' (omitted otherwise) — fill kosong. */
+  tfc?: 'transparent';
   /** object-fit kanonik pemutar media (omitted when default 'fill'). */
   of?: 'cover' | 'contain' | 'none' | 'scale-down';
   /**
@@ -144,14 +267,50 @@ export interface CompactStyle {
    * oleh sensor v3). Perubahan nilai per-frame ada di state.ps.
    */
   pos?: CssPosition;
+  /** Computed numeric z-index (omitted when 'auto'). */
+  zi?: number;
+  /** Computed CSS filter (omitted when 'none'). */
+  flt?: string;
+  /** Computed CSS backdrop-filter (omitted when 'none') — glassmorphism. */
+  bflt?: string;
+  /** Computed CSS mix-blend-mode (omitted when 'normal'). */
+  mbm?: string;
+  /** Computed CSS pointer-events ('none' when non-interactive overlay). */
+  pe?: 'none' | 'auto';
+  /** Computed CSS perspective (omitted when 'none'). */
+  persp?: string;
+  /** Computed CSS transform-style ('preserve-3d' when 3D scene container). */
+  tstyle?: 'preserve-3d';
 }
 
+/** Same-frame, pre-transform border box and its painted local offset.
+ * Individual CSS translate/rotate/scale are composed into this matrix.
+ * Only affine leaf surfaces are captured; a bounding box is never a size. */
+export interface PaintFrame {
+  size: [number, number];
+  offset: [number, number];
+  transform: string;
+  origin: string;
+}
+
+export type InlineSegment = { text: string } | { childId: string } | { br: true };
+
 export interface CompactElement {
+  paint?: PaintFrame;
+  inline?: InlineSegment[];
   id: string;
   tag: string;
   role: SemanticRole;
   text?: string;
   rect: [number, number, number, number];
+  /** Rect teks langsung per text-node (elemen campuran teks+anak inline). */
+  runs?: Array<{ x: number; y: number; w: number; h: number; t: string }>;
+  /** Snapshot lokal (canvas/poster): path relatif `assets/media/….png`. */
+  shot?: string;
+  /** Multi-phase scroll snapshots untuk `<canvas>` dinamis (WebGL/2D). */
+  canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number }>;
+  /** Snapshot kontainer counter/odometer (rect dokumen + file). */
+  shots?: Array<{ x: number; y: number; w: number; h: number; path: string }>;
   style?: CompactStyle;
   p?: string;
   d?: number;
@@ -167,6 +326,8 @@ export interface CompactElement {
   src?: string;
   mediaType?: string;
   poster?: string;
+  /** Anchor tujuan ter-resolve (hanya <a>). */
+  link?: string;
   ax?: { t?: [number, number, number]; s?: [number, number, number]; r?: [number, number, number]; k?: [number, number, number]; p?: 1 };
   trig?: { at: number; atStart?: number; durMs: number; ease: string; delayMs: number; prop: string; clipFrom?: string; clipTo?: string;
            props?: Record<string, { durMs: number; ease: string; delayMs: number }>;
@@ -201,6 +362,13 @@ export interface CompactElement {
   /** Kontrak §13 — span observasi PENUH (semua interval terukur, dengan
    *  rentang jangkar); menutup dead-zone predikat pvc/pfc. */
   pvo?: Array<[number, number, number, number]>;
+  /**
+   * Verified stick phases long enough to be a pin (≥80px). Tuple
+   * [y0, y1, s0, s1]: scroll px (actualY, same axis as pvc) and maxScroll
+   * fraction. Audit channel. Does not replace pvc. The builder may use it
+   * only to extend a GSAP pin that would already be emitted.
+   */
+  pin?: Array<[number, number, number, number]>;
 }
 
 export interface HScrollInfo {
@@ -285,14 +453,159 @@ export interface TraceObservability {
   hpass?: HPassRecord;
 }
 
+/**
+ * Siapa yang menggerakkan narasi scroll, dan BAGAIMANA itu dibuktikan.
+ * `wheel-verified` = offset yang maju di bawah input wheel tepercaya (yang
+ * dialami pengguna). `static-fallback` = tebakan geometri; frame hasilnya
+ * belum terbukti dapat dicapai pengguna dan harus dilaporkan UNVERIFIED.
+ */
+export interface ScrollDriverEvidence {
+  driver: 'window' | 'container';
+  /** Deskriptor kontainer (null untuk window). */
+  selector: string | null;
+  method: 'wheel-verified' | 'static-fallback';
+  /** ms sampai offset pertama kali bertahan (intro scroll-lock ditunggu). */
+  readyAfterMs: number;
+  /** Jumlah percobaan wheel yang tidak menghasilkan offset bertahan. */
+  lockedAttempts: number;
+  wheelMovedPx: { window: number; container: number };
+  windowMax: number;
+  /** ms sejak navigasi sampai scroll terbukti tidak terkunci (untuk arm frame). */
+  readySinceNavigationMs?: number;
+  note?: string;
+}
+
+/**
+ * Bukti satu frame referensi. `settled-arm` = load bersih, satu lompatan dari
+ * atas ke stop, ditunggu sampai frame berturut stabil terhadap lantai ambient
+ * terukur → fungsi dari (url, progress) saja. `sweep` = diambil di tengah
+ * dense-scan pada halaman yang sudah menerima stimulus lain (pre-sweep,
+ * kalibrasi): kanvas/animasi bisa masih tertinggal — bukan state diam.
+ */
+export interface ReferenceFrameEvidence {
+  progress: number;
+  source: 'settled-arm' | 'sweep';
+  /** Offset scroll aktual saat frame diambil. */
+  offsetY: number;
+  /** true bila ≥3 pasang frame berturut (jeda 1 dtk) mencapai ambang stabil. */
+  stable: boolean;
+  waitedMs: number;
+  /** Skor kemiripan pasangan frame terakhir (1 = identik). */
+  lastStability: number;
+  /** Ambang yang dipakai (diturunkan dari lantai ambient di s=0). */
+  threshold: number;
+  note?: string;
+}
+
+/** Kotak satu elemen pada keadaan settle. */
+export interface SettledElementBox {
+  /**
+   * Kotak layout tanpa transform (offsetLeft/Top/Width/Height; relatif
+   * offsetParent — diagnostik, bukan kontrak koordinat).
+   */
+  layout: [number, number, number, number];
+  /** Kotak ter-render (getBoundingClientRect, viewport px pada scrollY tsb). */
+  rendered: [number, number, number, number];
+  /**
+   * clip-path terkomputasi pada keadaan settle (ada bila ≠ none). Track klip
+   * hasil sampel dense mencatat jalur lag reveal; nilai settle inilah yang
+   * dilihat pengguna (two26: mask kartu nyangkut inset 21% di stop 0.5).
+   */
+  clip?: string;
+}
+
+/** Satu stop lengan geometri settle. */
+export interface SettledGeometrySample {
+  progress: number;
+  /** Offset scroll aktual saat kotak dibaca. */
+  scrollY: number;
+  /** Kunci = id elemen ter-jembatan (elem_N). */
+  boxes: Record<string, SettledElementBox>;
+}
+
+export interface ScrollSettleSummary {
+  samples: number;
+  /** Sampel yang state-nya diam (dua bacaan berturut dalam toleransi 0.5px). */
+  converged: number;
+  /** Sisa gerak terbesar (px per poll) pada sampel yang TIDAK konvergen. */
+  maxResidualPx: number;
+  maxWaitMs: number;
+  /** Slot tanda-tangan yang dikecualikan sebagai animasi waktu. */
+  maskedSlots: number;
+  unconvergedProgress: number[];
+  /** Sampel yang offset aktualnya meleset >4px dari target. */
+  offTarget?: number;
+}
+
 export interface TraceMetadata {
   url: string;
   slug: string;
   title: string;
   viewport: [number, number];
   totalScrollHeight: number;
+  /**
+   * Konvensi progres `s` pada states: 'maxScroll' = fraksi rentang scroll
+   * (= progress runtime, tanpa koreksi) — probe saat ini; 'document' =
+   * fraksi totalScrollHeight (trace lama, builder mengalikan scrollScale).
+   */
+  scrollProgressMode?: 'maxScroll' | 'document';
+  /** Bukti pemilik scroll vertikal (kalibrasi wheel) — lihat ScrollDriverEvidence. */
+  scrollDriver?: ScrollDriverEvidence;
+  /** Ringkasan konvergensi settle per sampel scroll. */
+  scrollSettle?: ScrollSettleSummary;
+  /** Asal + kestabilan tiap screenshot referensi. */
+  referenceFrames?: ReferenceFrameEvidence[];
+  /**
+   * Lengan geometri SETTLE: kotak tiap elemen ter-jembatan diukur pada
+   * keadaan diam tiap stop (waypoint + tunggu settle, rezim sama dengan
+   * frame referensi). Sampel dense mencatat posisi mid-flight untuk halaman
+   * ber-animasi waktu/lerp (scrub 0.8, marquee) — kotak settle inilah yang
+   * dilihat pengguna saat berhenti, dan yang dipakai scorer.
+   */
+  settledGeometry?: SettledGeometrySample[];
+  /**
+   * Time-sampling arm (Fase 4.7): konfigurasi + hasil burst wall-clock pada
+   * load terisolasi (5 posisi × [baseline, klik, transisi]).
+   */
+  timeSampling?: {
+    windowMs: number;
+    samples: number;
+    runs?: number;
+    /** Load-run replications actually executed (may be < runs after early-exit). */
+    completedLoadRuns?: number;
+    positions: number[];
+    interactions: Array<{ progress: number; label: string | null; atMs: number }>;
+    installedBeforeNavigation?: boolean;
+    /**
+     * Best-of-N early-exit: stop further load replications when consecutive
+     * settled-ramp signatures agree within epsilon (audit trail; windows never joined).
+     */
+    earlyExit?: {
+      requestedRuns: number;
+      completedLoadRuns: number;
+      stoppedEarly: boolean;
+      epsilon: { opacity: number; translatePx: number };
+      maxDelta: number | null;
+      comparedKeys: number;
+      reason: string;
+    };
+  };
   scrollSteps: number[];
   denseScanCount: number;
+  /**
+   * Dense scan planning audit: adaptive coarse→fine vs legacy even spacing.
+   * Quiet segments = consecutive coarse fingerprints identical (no fine fill).
+   */
+  denseAdaptive?: {
+    mode: 'adaptive' | 'linear';
+    fineStepPx: number;
+    coarseStepPx: number;
+    coarseSamples: number;
+    refineSegments: number;
+    fineSamplesAdded: number;
+    quietSegments: number;
+    totalSamples: number;
+  };
   keyframeCoverage: number;
   sampledAt: string;
   elementCount: number;
@@ -338,6 +651,15 @@ export interface ProbeOutput {
   legend: string;
   elements: CompactElement[];
   screenshots: ScreenshotRecord[];
+  interactions?: InteractionRecording[];
+  /**
+   * Bukti bahwa kanal interaksi SUDAH DIUKUR: jumlah graf/edge hasil
+   * discovery dan daftar kandidat yang dilewati (mis. klik yang menavigasi
+   * antar halaman — di luar lingkup state-machine in-page). Hasil nihil
+   * adalah pengukuran, bukan ketidakhadiran pengukuran.
+   */
+  interactionDiscovery?: { graphs: number; edges: number; skipped: string[] };
+  timeObservations?: TimeObservation[];
 }
 
 export interface ProbeConfig {
@@ -350,8 +672,31 @@ export interface ProbeConfig {
   mediaTimeoutMs: number;
   timeoutMs: number;
   maxElements: number;
+  /**
+   * Batas panjang teks per simpul yang dipertahankan pruner. Default riset 120
+   * (budget token SSL-Graph). Nilai <= 0 berarti tanpa pemotongan (teks penuh),
+   * dipakai untuk rekonstruksi fidelity penuh di mana copy tidak boleh ter-clip.
+   */
+  maxTextLength: number;
   denseScan: boolean;
   denseStepPx: number;
+  /**
+   * Coarse→fine dense scan (default true). Sparse sweep first; refine only
+   * where consecutive state fingerprints differ. Use false for legacy even spacing.
+   */
+  denseAdaptive?: boolean;
+  /**
+   * Time-sampling arm (Fase 4.7 candidate): durasi burst sampling wall-clock
+   * SETELAH settle di s=0, untuk menangkap tween berbasis waktu (entrance
+   * GSAP/IntersectionObserver, loader, carousel autoplay) yang tidak terukur
+   * oleh sumbu scroll. 0 = nonaktif (default, perilaku lama).
+   */
+  timeWindowMs: number;
+  /** Replikasi jendela load untuk merger best-of-N (default 1). */
+  timeRuns?: number;
+  interactionPlans?: InteractionPlan[];
+  /** Discovery otomatis kontrol/graf interaksi (pre-pass + record pass). */
+  interactionDiscovery?: boolean;
   denseSettleMs: number;
   minDenseSamples: number;
   maxDenseSamples: number;
@@ -374,6 +719,8 @@ export interface ProbeConfig {
   /** Jalankan stimulus horizontal (H-pass) setelah V-pass. */
   hpass: boolean;
   hStepPx: number;
+  /** Tulis trajektori dense ke `dense.json` (konsumen di luar proses probe). */
+  exportDense?: boolean;
 }
 
 export interface DenseScrollSample {
@@ -395,9 +742,12 @@ export interface PruneOptions {
   minHeight: number;
   maxTextLength: number;
   viewport: { width: number; height: number };
+  preserveSelectors?: string[];
 }
 
 export interface BrowserPrunedElement {
+  paint?: PaintFrame;
+  inline?: InlineSegment[];
   id: string;
   tagName: string;
   semanticRole: SemanticRole;
@@ -406,6 +756,22 @@ export interface BrowserPrunedElement {
   styles: ComputedStyles;
   parentRef: string | null;
   domDepth: number;
+  /** Rect teks langsung (per text-node) untuk elemen campuran teks+anak inline. */
+  runs?: Array<{ x: number; y: number; w: number; h: number; t: string }>;
+  /** URL media ter-resolve (img.currentSrc / video.currentSrc) — dipakai AST. */
+  src?: string;
+  /** Poster video ter-resolve. */
+  poster?: string;
+  /** Anchor tujuan ter-resolve (hanya <a>; `javascript:` dibuang). */
+  link?: string;
+  /** Snapshot lokal elemen dinamis (canvas / poster video): path relatif `assets/media/….png`. */
+  shot?: string;
+  /** Multi-phase scroll snapshots untuk `<canvas>` dinamis. */
+  canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number }>;
+  /** Snapshot kontainer counter/odometer (animasi waktu): rect dokumen + file. */
+  shots?: Array<{ x: number; y: number; w: number; h: number; path: string }>;
+  /** Markup <svg> inline (ikon/wordmark) dengan currentColor dibekukan. */
+  svg?: string;
   /** Marker kanonik dari DOM terinstrumentasi (`data-media-*`) — bukti mode render. */
   mediaFlags?: { host?: boolean; poster?: boolean; content?: boolean; fallback?: boolean };
   /** Readiness per-media yang diamati saat snapshot (Tahap 7.4). */
@@ -426,7 +792,11 @@ export interface ProbeBridge {
   readX(): Record<string, number>;
   injectOverlay(elements?: HTMLElement[]): void;
   removeOverlay(): void;
-  prepareScroll(): void;
+  prepareScroll(): { driver: 'window' | 'container'; selector: string | null; verified: boolean };
+  /** Pemilik scroll hasil kalibrasi wheel (el=null → window). */
+  scrollDriver?: { el: HTMLElement | null };
+  /** Tanda-tangan posisi+opasitas simpul terlacak untuk uji konvergensi. */
+  settleSignature(): number[];
   scrollToProgress(progress: number): { y: number; maxScroll: number };
   readScrollY(): number;
   readScrollMetrics(): { maxScroll: number; viewportHeight: number };

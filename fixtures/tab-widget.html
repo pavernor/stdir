@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tab widget fixture</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; }
+  section { padding: 40px; background: #fafafa; }
+  .tabs { display: flex; gap: 8px; }
+  .tabs button { cursor: pointer; padding: 8px 16px; border: 1px solid #ccc; background: #e8e8e8; transition: background-color .2s; }
+  .tabs button[aria-selected="true"] { background: #ffffff; color: #000; }
+  .panels { position: relative; height: 120px; margin-top: 16px; }
+  .panel { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; padding: 20px; background: #ffffff; border: 1px solid #dddddd; }
+  .panel.active { opacity: 1; visibility: visible; }
+</style>
+</head>
+<body>
+<section id="widget">
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-panel="a">Tab A</button>
+    <button role="tab" aria-selected="false" data-panel="b">Tab B</button>
+    <button role="tab" aria-selected="false" data-panel="c">Tab C</button>
+    <button id="noop" style="cursor:pointer">No-op</button>
+  </div>
+  <div class="panels">
+    <div class="panel active" id="panel-a">Panel A content</div>
+    <div class="panel" id="panel-b">Panel B content</div>
+    <div class="panel" id="panel-c">Panel C content</div>
+  </div>
+</section>
+<script>
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panels = { a: document.getElementById('panel-a'), b: document.getElementById('panel-b'), c: document.getElementById('panel-c') };
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      for (const other of tabs) other.setAttribute('aria-selected', other === tab ? 'true' : 'false');
+      for (const [key, panel] of Object.entries(panels)) panel.classList.toggle('active', key === tab.dataset.panel);
+    });
+  }
+</script>
+</body>
+</html>

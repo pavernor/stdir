@@ -1,4 +1,5 @@
 import type { STDIRPivot, STDIRSpec, STDIRTrack } from './types.js';
+import { BEHAVIOR_ATTRIBUTES, BEHAVIOR_STYLES, type BehaviorValue } from '../probe/behavior-types.js';
 
 export interface ValidationResult {
   valid: boolean;
@@ -101,6 +102,47 @@ export function validateSTDIR(spec: unknown): ValidationResult {
   } else {
     const ids = new Set<string>();
     collectIds(candidate.root, ids, 'root', errors);
+    for (const track of candidate.timeTracks ?? []) {
+      if (!ids.has(track.targetId)) errors.push(`timeTracks: missing target ${track.targetId}`);
+      if (!['opacity', 'translateX', 'translateY'].includes(track.property)) errors.push('timeTracks: unsupported property');
+      if (![track.from, track.to, track.durationMs, track.delayMs].every(Number.isFinite) || track.durationMs <= 0 || track.delayMs < 0) errors.push('timeTracks: invalid timing/value');
+      if (track.trigger && track.trigger.kind !== 'load' && (track.trigger.kind !== 'scroll' || !Number.isFinite(track.trigger.progress) || track.trigger.progress < 0 || track.trigger.progress > 1)) errors.push('timeTracks: invalid trigger');
+      if (track.samples) {
+        if (track.samples.length < 2 || track.samples[0]?.t !== 0 || track.samples.at(-1)?.t !== track.durationMs) errors.push('timeTracks: sample duration mismatch');
+        track.samples.forEach((point, i) => { if (!Number.isFinite(point.t) || !Number.isFinite(point.value) || point.t < 0 || (i > 0 && point.t <= track.samples![i - 1]!.t)) errors.push('timeTracks: invalid sample sequence'); });
+      }
+    }
+    const graphIds = new Set<string>();
+    for (const graph of candidate.interactions ?? []) {
+      if (!graph.id || graphIds.has(graph.id) || !ids.has(graph.scopeId)) errors.push('interactions: invalid graph id/scope');
+      graphIds.add(graph.id);
+      if (!graph.states?.[graph.initial] || !Array.isArray(graph.transitions) || !graph.transitions.length) { errors.push(`${graph.id}: missing initial state/transitions`); continue; }
+      const targetIds = Object.keys(graph.states[graph.initial]!);
+      const valuesValid = (values: Record<string, BehaviorValue>) => {
+        if (!values || Object.keys(values).length !== targetIds.length) { errors.push(`${graph.id}: state target coverage mismatch`); return; }
+        for (const id of targetIds) {
+          const value = values[id];
+          if (!ids.has(id) || !value?.style || !value.attributes) { errors.push(`${graph.id}: missing target/value ${id}`); continue; }
+          for (const [key, v] of Object.entries(value.style)) if (!BEHAVIOR_STYLES.includes(key as typeof BEHAVIOR_STYLES[number]) || typeof v !== 'string') errors.push(`${graph.id}: invalid style ${key}`);
+          for (const [key, v] of Object.entries(value.attributes)) if (!BEHAVIOR_ATTRIBUTES.includes(key as typeof BEHAVIOR_ATTRIBUTES[number]) || (v !== null && typeof v !== 'string')) errors.push(`${graph.id}: invalid attribute ${key}`);
+        }
+      };
+      Object.values(graph.states).forEach(valuesValid);
+      const edges = new Set<string>();
+      const reachable = new Set([graph.initial]);
+      for (const edge of graph.transitions) {
+        const key = `${edge.from}/${edge.controlId}`;
+        if (!ids.has(edge.controlId) || !graph.states[edge.from] || !graph.states[edge.to] || edges.has(key)) errors.push(`${graph.id}: invalid/ambiguous edge ${key}`);
+        edges.add(key);
+        if (!edge.frames?.length || edge.frames[0]?.t !== 0) { errors.push(`${graph.id}: missing transition frames`); continue; }
+        edge.frames.forEach((frame, i) => {
+          if (!Number.isFinite(frame.t) || frame.t < 0 || (i > 0 && frame.t < edge.frames[i - 1]!.t)) errors.push(`${graph.id}: invalid frame time`);
+          valuesValid(frame.values);
+        });
+      }
+      for (let i = 0; i < Object.keys(graph.states).length; i++) for (const edge of graph.transitions) if (reachable.has(edge.from)) reachable.add(edge.to);
+      if (Object.keys(graph.states).some(s => !reachable.has(s))) errors.push(`${graph.id}: unreachable state`);
+    }
 
     if (!Array.isArray(candidate.kinetics)) {
       errors.push('kinetics must be an array');
