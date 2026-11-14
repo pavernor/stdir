@@ -189,12 +189,21 @@ async function main(): Promise<void> {
   const proofDir = path.join(options.specDir, 'proof');
   await fs.ensureDir(proofDir);
   const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  // KOORDINAT KANONIK (§12): piksel scroll aktual. Stop kandidat mengikuti
+  // offset TERCATAT lengan referensi — dokumen yang tumbuh saat scroll
+  // (lazy render) membuat fraksi 0.25×maxScroll-final ≠ stop 0.25 referensi
+  // (pudding: 8563 vs 8167px — batas chapter ada di dalam selisih itu).
+  const refOffsets = new Map(
+    (trace.metadata?.referenceFrames ?? []).map((frame) => [frame.progress, frame.offsetY]),
+  );
   const traceSteps = (trace.screenshots ?? []).map((s) => s.progress).filter((p) => Number.isFinite(p));
   const positions = traceSteps.length >= 3 ? Array.from(new Set([0, ...traceSteps, 1])).sort((a, b) => a - b) : [0, 0.5, 1];
   const capturedShots: Array<{ progress: number; path: string }> = [];
   const scrollOcclusionChecks: DemoCheck[] = [];
   for (const progress of positions) {
-    await page.evaluate((value) => window.scrollTo(0, value), Math.round(maxScroll * progress));
+    const recorded = refOffsets.get(progress);
+    const scrollTarget = recorded ?? Math.round(maxScroll * progress);
+    await page.evaluate((value) => window.scrollTo(0, value), scrollTarget);
     // Masa tenam kandidat = rezim lengan referensi: frame referensi direkam
     // SETELAH halaman diam (waypoint + tunggu stabil + tenam ~2,2 dtk).
     // Kandidat yang difoto mid-flight (scrub 0.8, lerp marquee, entrance

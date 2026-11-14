@@ -606,8 +606,9 @@ async function snapshotDynamicMedia(
             // ratusan px: frame wajib diambil di offset px yang PERSIS sama
             // dengan stop lengan referensi (actualY sampel settle), lewat
             // jalur yang sama (0 → stop tunggal).
-            const step = stop.progress;
+            const step = stop.offsetY !== null ? stop.offsetY : stop.progress;
             if (stop.offsetY !== null) {
+              // Stop dicatat sebagai PIKSEL kanonik (§12) — bukan fraksi.
               const maxScroll = await page.evaluate(() =>
                 Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
               );
