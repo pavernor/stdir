@@ -595,7 +595,9 @@ async function snapshotDynamicMedia(
           for (const step of config.steps ?? []) {
             if (step <= 0) continue;
             await jumpToScrollProgress(page, step, owner);
-            await page.waitForTimeout(260);
+            // Transisi chart svg (morph d3) ~600-700ms — 260ms menangkap
+            // keadaan transisi: pita bercampur antar-chapter (pudding s025).
+            await page.waitForTimeout(target.kind === 'svg' ? 850 : 260);
             const stepBox = await page.evaluate((sel: string) => {
               const el = document.querySelector<HTMLElement>(sel);
               if (!el) return null;
