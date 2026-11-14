@@ -4,10 +4,10 @@ import json
 import pathlib
 import re
 
-ROOT = pathlib.Path("runs/demo")
+ROOT = pathlib.Path("runs/cohort75")
 rows = []
-for contract_path in sorted(ROOT.glob("c75-*/proof/contract.json")):
-    site = contract_path.parent.parent.name.replace("c75-", "")
+for contract_path in sorted(ROOT.glob("*/proof/contract.json")):
+    site = contract_path.parent.parent.name
     try:
         data = json.loads(contract_path.read_text())
     except Exception as error:

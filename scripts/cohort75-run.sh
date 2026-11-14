@@ -21,7 +21,7 @@ i=0
 for entry in "${SITES[@]}"; do
   site="${entry%%|*}"
   url="${entry#*|}"
-  port=$((4300 + i))
+  port=$((5300 + i))
   echo "[$(date -Is)] === $site ($url) ===" | tee -a runs/cohort75/batch.log
 
   # Trace dari percobaan sebelumnya dipakai ulang (probe = langkah termahal).
