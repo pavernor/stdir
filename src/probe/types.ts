@@ -772,6 +772,12 @@ export interface BrowserPrunedElement {
   shots?: Array<{ x: number; y: number; w: number; h: number; path: string }>;
   /** Markup <svg> inline (ikon/wordmark) dengan currentColor dibekukan. */
   svg?: string;
+  /**
+   * Markup svg melampaui batas 8KB → direkam sebagai SNAPSHOT raster
+   * (`shot`/`canvasFrames`), bukan markup — chart d3 besar tidak muat
+   * sebagai string dan markup terpotong = XML rusak (pudding elem_148).
+   */
+  svgRaster?: boolean;
   /** Marker kanonik dari DOM terinstrumentasi (`data-media-*`) — bukti mode render. */
   mediaFlags?: { host?: boolean; poster?: boolean; content?: boolean; fallback?: boolean };
   /** Readiness per-media yang diamati saat snapshot (Tahap 7.4). */

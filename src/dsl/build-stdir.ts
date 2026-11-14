@@ -2489,13 +2489,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         if (url.startsWith('assets/')) return `/${url}`;
         return '';
       };
-      // Snapshot canvas (konten dinamis JS/WebGL): dirender sebagai <img>
-      // statis dari file snapshot terukur, atau multi-phase crossfade bila
-      // kanvas berubah melintasi scroll (`canvasFrames`).
-      if (element.tag === 'canvas' && element.shot && !element.src) {
+      // Snapshot canvas & svg-raster (konten dinamis JS/chart d3): dirender
+      // sebagai <img>/latar statis dari snapshot terukur, atau multi-phase
+      // crossfade bila kontennya berubah melintasi scroll (`canvasFrames`).
+      // Svg besar tak ter-capture markup (batas 8KB) — raster-nya adalah
+      // bukti terukurnya (pudding elem_148).
+      if ((element.tag === 'canvas' || element.tag === 'svg') && element.shot && !element.src) {
         visual.src = localizeMediaUrl(element.shot);
       }
-      if (element.tag === 'canvas' && element.canvasFrames && element.canvasFrames.length >= 2) {
+      if ((element.tag === 'canvas' || element.tag === 'svg') && element.canvasFrames && element.canvasFrames.length >= 2) {
         const frames = element.canvasFrames
           .map((frame) => ({ progress: frame.progress, src: localizeMediaUrl(frame.path) }))
           .filter((frame) => Boolean(frame.src));
@@ -2638,6 +2640,28 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       }
       const last = carriers[carriers.length - 1]!;
       if (first.rect[0] < element.rect[0] || last.rect[0] + last.rect[2] > element.rect[0] + element.rect[2] + 2) return null;
+      // Komposisi glyph SUNGGUHAN: ≥2 carrier berukuran glyph (bukan satu
+      // paragraf label — anchor CTA brittany: ikon + 1 label, bukan split-text;
+      // melepas label dari kotaknya mengubah lebar 175→242), dan tak ada
+      // saudara lain yang mengiris bbox carrier (ikon lume berada DI LUAR
+      // span-x huruf; ikon flex CTA berada SEBANDUNG label).
+      if (carriers.length < 2) return null;
+      const maxH = Math.max(...carriers.map((child) => child.rect[3]));
+      for (const child of carriers) {
+        if (child.rect[2] > maxH * 1.6) return null;
+      }
+      const bbox = {
+        x0: first.rect[0],
+        y0: top,
+        x1: last.rect[0] + last.rect[2],
+        y1: top + height,
+      };
+      const intersects = (r: [number, number, number, number]): boolean =>
+        r[0] < bbox.x1 && r[0] + r[2] > bbox.x0 && r[1] < bbox.y1 && r[1] + r[3] > bbox.y0;
+      for (const sibling of ownChildren) {
+        if ((sibling.text ?? '').trim() || sibling.id === first.id) continue;
+        if (intersects(sibling.rect)) return null;
+      }
       return {
         carriers,
         padLeft: Math.max(0, Math.round(first.rect[0] - element.rect[0])),

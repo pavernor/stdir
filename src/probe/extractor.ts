@@ -327,11 +327,13 @@ async function snapshotDynamicMedia(
   // 1) Tandai target di halaman: kanvas, video, dan kontainer counter/odometer.
   // Counter = animasi hitung berbasis WAKTU (tak punya padanan scrub); snapshot
   // statis pada state settle adalah representasi paling jujur.
-  const targets = await page.evaluate(() => {
+  const rasterIds = new Set(pruned.filter((item) => item.svgRaster).map((item) => item.id));
+  const targets = await page.evaluate((rasterIdList: string[]) => {
+    const rasterIds = new Set(rasterIdList);
     const bridge = window.__PROBE__;
     const out: Array<{
       key: string;
-      kind: 'canvas' | 'video' | 'counter';
+      kind: 'canvas' | 'video' | 'counter' | 'svg';
       id: string;
       x: number;
       y: number;
@@ -339,7 +341,7 @@ async function snapshotDynamicMedia(
       h: number;
     }> = [];
     if (!bridge) return out;
-    const mark = (el: Element, kind: 'canvas' | 'video' | 'counter', index: number, id: string): void => {
+    const mark = (el: Element, kind: 'canvas' | 'video' | 'counter' | 'svg', index: number, id: string): void => {
       el.setAttribute('data-probe-shot', `${kind}-${index}`);
       const r = el.getBoundingClientRect();
       out.push({
@@ -361,6 +363,17 @@ async function snapshotDynamicMedia(
         mark(el, 'canvas', canvasIndex, id);
         canvasIndex += 1;
       }
+    }
+    // Svg besar (markup melampaui batas 8KB): direkam sebagai snapshot raster
+    // — chart d3/scrollytelling (pudding elem_148) tidak punya kanal markup.
+    let svgIndex = 0;
+    for (let i = 0; i < bridge.elements.length && svgIndex < 6; i += 1) {
+      const el = bridge.elements[i];
+      if (!el || !el.isConnected || el.tagName.toLowerCase() !== 'svg') continue;
+      const id = bridge.elementIds[i] ?? '';
+      if (!id || !rasterIds.has(id)) continue;
+      mark(el, 'svg', svgIndex, id);
+      svgIndex += 1;
     }
     let videoIndex = 0;
     for (let i = 0; i < bridge.elements.length && videoIndex < 8; i += 1) {
@@ -411,7 +424,7 @@ async function snapshotDynamicMedia(
       counterIndex += 1;
     }
     return out;
-  });
+  }, Array.from(rasterIds));
 
   if (targets.length === 0) return;
   const byId = new Map(pruned.map((item) => [item.id, item]));
@@ -560,10 +573,11 @@ async function snapshotDynamicMedia(
       if (!item) continue;
       if (target.kind === 'video') {
         if (!item.poster) item.poster = `assets/media/${name}`;
-      } else if (target.kind === 'canvas') {
+      } else if (target.kind === 'canvas' || target.kind === 'svg') {
         item.shot = `assets/media/${name}`;
-        // Multi-phase canvas capture untuk situs hybrid/WebGL layar besar:
-        // satu PNG di s=0 membekukan adegan kanvas lintas scroll.
+        // Multi-phase capture untuk kanvas hybrid/WebGL DAN chart svg
+        // scrollytelling (chart d3 berubah lintas scroll — pudding elem_148):
+        // satu PNG di s=0 membekukan adegan lintas scroll.
         if (
           config.denseScan &&
           (config.steps?.length ?? 0) >= 2 &&

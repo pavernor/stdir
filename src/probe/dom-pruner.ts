@@ -690,6 +690,10 @@ export function installDomPruner(): void {
           return undefined;
         }
       })();
+      // Svg besar (chart d3 dsb.) tidak muat sebagai markup — ditandai untuk
+      // snapshot raster multi-fase di extractor (bukti kehadiran kanal, bukan
+      // ketidakhadiran pengukuran).
+      const svgRaster = svgMarkup === undefined && el.tagName.toLowerCase() === 'svg';
       return {
         id: '',
         tagName: el.tagName.toLowerCase(),
@@ -704,6 +708,7 @@ export function installDomPruner(): void {
         styles: computeStyles(cs),
         paint: paintFrame(el, cs),
         ...(svgMarkup ? { svg: svgMarkup } : {}),
+        ...(svgRaster ? { svgRaster: true } : {}),
         // data-URI inline (ikon) dipotong longgar — memotongnya merusak URL;
         // URL http cukup 600 char.
         ...(mediaSrc

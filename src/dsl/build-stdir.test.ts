@@ -1215,6 +1215,22 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 26: split-text letters flow inline (innerText composes the word, host copy suppressed)');
 }
 
+// ── Test 26b: CTA flex ikon + SATU label bukan komposisi glyph ──────────────
+// (brittany paint-pipeline: label dilepas dari kotaknya → lebar 175→242).
+// Satu carrier = domain supresi; label tetap kotak absolut terukur.
+{
+  const action = element({ id: 'q26b.action', tag: 'a', role: 'button', text: 'Read the announcement', rect: [400, 520, 300, 56], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const icon = element({ id: 'q26b.icon', tag: 'img', role: 'media', rect: [408, 528, 32, 32], p: 'q26b.action', states: [{ s: 0, y: 0, v: 1 as const }] });
+  const label = element({ id: 'q26b.label', tag: 'p', role: 'typography', text: 'Read the announcement', p: 'q26b.action', rect: [456, 528, 175, 32], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const { spec, report } = buildSTDIR(makeTrace([action, icon, label], { totalScrollHeight: 2000, viewport: [1440, 900] }));
+  const hostNode = walk(spec.root).find((n) => n.id === 'q26b.action');
+  const labelNode = walk(spec.root).find((n) => n.id === 'q26b.label');
+  assert.equal(hostNode?.layout?.paddingLeft, undefined, 'CTA flex tidak dialirkan inline');
+  assert.ok(labelNode?.layout, 'label tetap membawa kotak terukurnya');
+  assert.equal((report.inlineGlyphHosts ?? []).includes('q26b.action'), false, 'CTA tidak tercatat sebagai glyph inline');
+  console.log('  ✓ Test 26b: flex CTA (icon + single label) stays measured-absolute, not inline-flowed');
+}
+
 // ── Test 27: perlindungan parsial tetap hidup — 'Wij' vs anak 'W','m' ────────
 // Komposisi PARSIAL bukan bukti: host 'Wij' dengan anak 'W' dan 'm' masih
 // punya teks milik sendiri ('ij' tidak dibawa siapa pun). Pengurangan
@@ -1253,6 +1269,34 @@ function walk(node: STDIRNode): STDIRNode[] {
   } as unknown as STDIRSpec;
   assert.equal(findDuplicateTextNodes(benign).length, 0, 'host ber-segmen dikecualikan; konten ⊃ turunan bukan duplikat');
   console.log('  ✓ Test 28: provenance gate flags composed hosts, exempts segment paths');
+}
+
+// ── Test 29: svg besar tanpa markup → snapshot raster menjadi bukti visual ──
+// Chart d3 scrollytelling (pudding elem_148): markup >8KB tak direkam sensor,
+// tapi snapshot raster (shot/canvasFrames) harus mengalir ke visual —
+// kotak svg kosong = halaman scrollytelling kosong.
+{
+  const svgShot = element({
+    id: 'q29.chart',
+    tag: 'svg',
+    rect: [395, 400, 650, 784],
+    shot: 'assets/media/svg-0.png',
+    canvasFrames: [
+      { progress: 0, path: 'assets/media/svg-0.png' },
+      { progress: 0.25, path: 'assets/media/svg-0-s025.png' },
+    ],
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const svgBare = element({ id: 'q29.bare', tag: 'svg', rect: [0, 0, 100, 100], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const { spec } = buildSTDIR(makeTrace([svgShot, svgBare], { totalScrollHeight: 2000, viewport: [1440, 900] }));
+  const nodes = walk(spec.root);
+  const chart = nodes.find((n) => n.id === 'q29.chart');
+  assert.ok(chart?.visual?.src, 'svg ber-shot → visual.src terisi dari snapshot raster');
+  assert.equal(chart?.visual?.src, '/assets/media/svg-0.png', 'src ter-lokalisasi (prefiks /)');
+  assert.ok((chart?.visual?.canvasFrames?.length ?? 0) >= 2, 'svg ber-frames → crossfade multi-fase');
+  const bare = nodes.find((n) => n.id === 'q29.bare');
+  assert.equal(bare?.visual?.src, undefined, 'svg tanpa snapshot tetap tanpa src (tidak mengarang)');
+  console.log('  ✓ Test 29: oversized svg consumes raster snapshot (shot + canvasFrames)');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');
