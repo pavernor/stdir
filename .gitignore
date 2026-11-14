@@ -45,6 +45,9 @@ runs/vai-track/hold/
 !/runs/direct-baseline/
 !/runs/demo/
 /runs/demo/*/assets/fonts/
+!/runs/cohort75/
+/runs/cohort75/*/trace.json
+/runs/cohort75/batch.attempt*.log
 /runs/eval-v2/*/
 /runs/eval-direct/*/candidate*/
 /runs/eval-generic/*/candidate*/
