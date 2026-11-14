@@ -20,8 +20,7 @@ export async function verifyBehavior(
   spec: STDIRSpec,
   trace: ProbeOutput,
   interactionEvidence?: { graphs: number; edges: number; skipped: string[] } | null,
-): Promise<DemoCheck[]> {
-  const checks: DemoCheck[] = [];
+): Promise<DemoCheck[]> {  const checks: DemoCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, status: ok ? 'pass' : 'fail', detail });
   const readValues = (expected: Record<string, BehaviorValue>) => page.evaluate(expected => {
     const out: Record<string, BehaviorValue> = {};
@@ -148,11 +147,32 @@ export async function verifyBehavior(
     void failed;
   }
   const runtime = await page.evaluate(() => (window as unknown as { __stdirRuntime?: { timeTracks: Record<string, { installed: boolean; played: boolean; complete: boolean }> } }).__stdirRuntime ?? null);
-  if (!spec.timeTracks?.length) checks.push({ name: 'time-motion', status: 'unverified', detail: trace.timeObservations ? 'Sampling ran, but no supported settled entrance was derived.' : 'No early-load temporal observations.' });
+  if (!spec.timeTracks?.length) checks.push(classifyTimeMotion(trace));
   for (const track of spec.timeTracks ?? []) {
     const key = `${track.targetId}/${track.property}`;
     const status = runtime?.timeTracks[key];
     add(`time:${key}`, Boolean(status?.installed && status.played && status.complete), status ? JSON.stringify(status) : 'missing runtime evidence');
   }
   return checks;
+}
+
+/**
+ * Kanal waktu tanpa track terderivasi: bedakan NIHIL TERUKUR (sampling
+ * berjalan, 0 ramp settled pada N run — bukti negatif, paritas dengan
+ * interactionDiscovery) dari KETIADAAN PENGUKURAN (trace lama tanpa
+ * timeObservations — tetap unverified, tidak boleh diklaim).
+ */
+export function classifyTimeMotion(trace: ProbeOutput): DemoCheck {
+  if (!trace.timeObservations) {
+    return { name: 'time-motion', status: 'unverified', detail: 'No early-load temporal observations.' };
+  }
+  const sampling = trace.metadata.timeSampling;
+  const runs = sampling?.earlyExit?.completedLoadRuns ?? sampling?.completedLoadRuns ?? sampling?.runs ?? 0;
+  return {
+    name: 'time-motion',
+    status: 'not-applicable',
+    detail:
+      `time channel measured: ${runs} completed load run(s), no settled entrance ramp within the ${sampling?.windowMs ?? 1500}ms window` +
+      (runs === 0 ? ' (run evidence missing — treat as unverified in claims)' : ''),
+  };
 }

@@ -2392,7 +2392,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         );
       }
       // Konten dclip terukur (figure memotong vessel yang lebih besar).
-      if (element.style?.ov) visual.overflowHidden = true;
+      // clip vs hidden dibedakan: clip tidak menciptakan scroll container,
+      // sehingga sticky keturunannya tetap menempel ke viewport (pudding
+      // elem_4: `clip` diratakan ke hidden dulu → sticky stage di-clamp,
+      // konten bergeser +128px persis).
+      if (element.style?.ov === 'clip') visual.overflowClip = true;
+      else if (element.style?.ov === 'hidden') visual.overflowHidden = true;
       // Radius elips terukur (vessel) — bentuk ikut terekonstruksi.
       if (element.style?.brs) visual.borderRadius = element.style.brs;
       // Efek komposit terukur (glassmorphism backdrop-filter, blur filter, blend-mode, pointer-events, 3D):
@@ -2998,6 +3003,35 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     return !props?.has(track.property) && !(props?.has('transform') && /^(translate|scale|rotate|skew)/.test(track.property)) &&
       !timeTracks.some(t => t.targetId === track.targetId && t.property === track.property);
   }) })).filter(t => t.tracks.length > 0);
+
+  // ── Keadaan awal kanal scrub HARUS tertulis di style ─────────────────────
+  // `tl.set(target, {...}, 0)` di runtime tidak dijamin ter-render pada
+  // playhead 0 (zero-duration tween di posisi 0 + scrub: GSAP hanya merender
+  // tween yang "mulai"). pudding elem_91: overlay krem 1440x900 terukur
+  // opacity 0 di s=0, hanya hidup di pivot scrub — dirender OPAK, menutup
+  // 24/24 label (elem_9 "VICE" dll). Bakar pivot pertama (progress 0) timeline
+  // scrub ke visual simpul; scrub GSAP menimpa style inline saat berjalan,
+  // jadi tidak ada konflik. Timeline ber-trigger dikecualikan: nilai from-nya
+  // hanya berlaku SAAT PICU (immediateRender:false), bukan keadaan s=0.
+  {
+    const nodeById = new Map<string, STDIRNode>();
+    const indexNodes = (node: STDIRNode): void => {
+      nodeById.set(node.id, node);
+      for (const child of node.children) indexNodes(child);
+    };
+    indexNodes(rootNode);
+    for (const timeline of spec.kinetics) {
+      if (timeline.isTrigger) continue;
+      for (const track of timeline.tracks) {
+        if (track.property !== 'opacity') continue;
+        const first = track.pivots[0];
+        if (!first || first.progress !== 0 || typeof first.value !== 'number') continue;
+        const node = nodeById.get(track.targetId);
+        if (!node || node.visual?.opacity !== undefined) continue;
+        node.visual = { ...node.visual, opacity: first.value };
+      }
+    }
+  }
   const validation = validateSTDIR(spec);
   const { count, depth } = countNodes(rootNode);
 

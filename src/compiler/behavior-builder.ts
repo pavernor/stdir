@@ -101,7 +101,15 @@ function applyRecordedBehavior(scope: HTMLElement | null): () => void {
     };
     if (track.trigger?.kind === 'load') play();
     else {
-      const trigger = ScrollTrigger.create({ trigger: el, start: track.trigger?.kind === 'scroll' ? () => (track.trigger!.progress ?? 0) * Math.max(0, document.documentElement.scrollHeight - innerHeight) : 'top 92%', once: true, onEnter: play });
+      // progress >= 1: start == maxScroll. Scroll tak pernah MELEWATI start,
+      // dan end default ("bottom top" elemen) berada di atas maxScroll →
+      // rentang tak terjangkau. Probe empiris (scripts/gsap-trigger-probe.ts):
+      // start saja / end "max" / end di luar jangkauan TIDAK menyala;
+      // rentang nol (end = start) menyala tepat saat scroll mencapai start.
+      // Track progress < 1 dibiarkan end default (62/67 sudah lulus).
+      const startPx = () => (track.trigger!.progress ?? 0) * Math.max(0, document.documentElement.scrollHeight - innerHeight);
+      const zeroRange = track.trigger?.kind === 'scroll' && (track.trigger!.progress ?? 0) >= 1;
+      const trigger = ScrollTrigger.create({ trigger: el, start: track.trigger?.kind === 'scroll' ? startPx : 'top 92%', ...(zeroRange ? { end: startPx } : {}), once: true, onEnter: play });
       cleanups.push(() => trigger.kill());
     }
     cleanups.push(() => timeline?.kill());

@@ -1018,4 +1018,56 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 20: M4 computed from the full cluster range (dense traces no longer false-FAIL)');
 }
 
+// ── Test 21: `ov: 'clip'` ≠ hidden — sticky tidak boleh di-clamp leluhur ─────
+// Meratakan clip → overflowHidden membuat compiler mengemit scroll container
+// (pudding elem_4): sticky stage di-clamp ke tepi leluhur, seluruh konten
+// bergeser +128px persis. clip TIDAK menciptakan scroll container.
+{
+  const body = element({ id: 'q21', tag: 'body', role: 'container', rect: [0, 0, 1440, 2200], states: [baseState] });
+  const clipper = element({ id: 'q21.clip', tag: 'article', role: 'container', rect: [0, 0, 1440, 2000], p: 'q21', style: { ov: 'clip' }, states: [baseState] });
+  const hider = element({ id: 'q21.hid', tag: 'section', role: 'card', rect: [0, 2000, 1440, 200], p: 'q21', style: { ov: 'hidden' }, states: [baseState] });
+  const { spec } = buildSTDIR(makeTrace([body, clipper, hider]));
+  const nodes = walk(spec.root);
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  assert.equal(byId.get('q21.clip')?.visual?.overflowClip, true, 'ov=clip tersimpan sebagai overflowClip');
+  assert.equal(byId.get('q21.clip')?.visual?.overflowHidden, undefined, 'clip tidak diratakan ke overflowHidden');
+  assert.equal(byId.get('q21.hid')?.visual?.overflowHidden, true, 'ov=hidden tetap overflowHidden');
+  const compiled = compileReact(spec).source;
+  assert.ok(compiled.includes('overflow-clip'), 'compiler mengemit overflow-clip untuk ov=clip');
+  assert.ok(compiled.includes('overflow-hidden'), 'compiler tetap mengemit overflow-hidden untuk ov=hidden');
+  console.log('  ✓ Test 21: measured overflow clip vs hidden preserved (sticky no longer clamped)');
+}
+
+// ── Test 22: keadaan awal kanal scrub opacity ter-bake ke style ──────────────
+// pivot scrub hanya hidup di GSAP; tl.set(...,0) tidak dijamin ter-render pada
+// playhead 0 (pudding elem_91: overlay krem terukur opacity 0 dirender OPAK,
+// menutup 24/24 label). Pivot pertama (progress 0) harus tertulis di visual.
+{
+  const body = element({ id: 'q22', tag: 'body', role: 'container', rect: [0, 0, 1440, 2200], states: [baseState] });
+  const fading = element({
+    id: 'q22.fade',
+    tag: 'div',
+    role: 'card',
+    rect: [0, 100, 1440, 900],
+    p: 'q22',
+    states: [
+      { s: 0, y: 100, v: 1 as const, o: 0 },
+      { s: 0.4, y: 100, v: 1 as const, o: 1 },
+      { s: 1, y: 100, v: 1 as const, o: 1 },
+    ],
+  });
+  const { spec } = buildSTDIR(makeTrace([body, fading]));
+  const track = spec.kinetics
+    .filter((timeline) => !timeline.isTrigger)
+    .flatMap((timeline) => timeline.tracks)
+    .find((track) => track.targetId === 'q22.fade' && track.property === 'opacity');
+  assert.ok(track, 'scrub opacity track terderivasi dari states');
+  assert.equal(track!.pivots[0]?.progress, 0, 'pivot pertama pada progress 0');
+  assert.equal(track!.pivots[0]?.value, 0, 'keadaan awal terukur opacity 0');
+  const nodes = walk(spec.root);
+  const baked = nodes.find((node) => node.id === 'q22.fade');
+  assert.equal(baked?.visual?.opacity, 0, 'keadaan awal opacity ter-bake ke visual simpul');
+  console.log('  ✓ Test 22: initial scrub opacity baked into node style (overlay can no longer render opaque)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

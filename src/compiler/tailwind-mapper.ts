@@ -155,7 +155,10 @@ export function mapVisual(visual: STDIRNode['visual'], theme: STDIRTheme): strin
   if (background) classes.push(`bg-[${background.replace(/ /g, '_')}]`);
   // clipPath di-emit lewat inlineStyle di react-generator agar aman dari kutip/path SVG dan kompatibel WebKit.
   // Konten dclip terukur (figure): anak yang lebih besar tidak boleh bocor.
-  if (visual.overflowHidden) classes.push('overflow-hidden');
+  // clip vs hidden: keduanya memotong, hanya clip yang tidak menciptakan
+  // scroll container (sticky keturunan tetap menempel ke viewport).
+  if (visual.overflowClip) classes.push('overflow-clip');
+  else if (visual.overflowHidden) classes.push('overflow-hidden');
   // Aksen garis terukur: lebar + warna per sisi (preflight Tailwind sudah
   // menetapkan border-style solid, jadi cukup width & color).
   if (visual.borderLeftWidth) classes.push(`border-l-[${visual.borderLeftWidth.replace(/ /g, '_')}]`);

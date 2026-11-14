@@ -146,6 +146,13 @@ export interface STDIRVisual {
   backgroundImage?: string;
   /** Konten dclip terukur (overflow hidden), mis. figure yang memotong anak. */
   overflowHidden?: boolean;
+  /**
+   * `overflow: clip` terukur. BUKAN sama dengan hidden: clip tidak menciptakan
+   * scroll container, jadi sticky di dalamnya tetap menempel ke viewport.
+   * Meratakan keduanya ke boolean (pudding elem_4) memaksa sticky stage
+   * di-clamp ke tepi leluhur — seluruh konten bergeser +128px.
+   */
+  overflowClip?: boolean;
   /** border-radius mentah terukur (persen/slash), mis. '46% 46% 40% 40% / 38% 38% 60% 60%'. */
   borderRadius?: string;
   /** Transform awal (pra-scroll) dari state-0 trace — F4 progress 0. */
