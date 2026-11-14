@@ -594,11 +594,21 @@ async function snapshotDynamicMedia(
           }
           for (const step of config.steps ?? []) {
             if (step <= 0) continue;
-            await jumpToScrollProgress(page, step, owner);
-            // Chart svg scrollytelling ter-lerp pada scroll halus (pudding):
-            // nilai scroll mulus butuh detik untuk konvergen setelah lompatan —
-            // 850ms masih menangkap transisi antar-chapter.
-            await page.waitForTimeout(target.kind === 'svg' ? 2000 : 260);
+            // Chart svg scrollytelling ter-lerp dan ber-morph per ambang:
+            // lompatan langsung 0→8563px membicu ambang berbeda daripada
+            // scroll pengguna. Dekati target bertahap (⅓, ⅔, penuh) agar
+            // nilai scroll mulus dan ambang terlewati seperti scroll asli.
+            if (target.kind === 'svg') {
+              for (const fraction of [0.33, 0.66, 1]) {
+                await jumpToScrollProgress(page, step * fraction, owner);
+                await page.waitForTimeout(450);
+              }
+            } else {
+              await jumpToScrollProgress(page, step, owner);
+            }
+            // Chart svg ter-lerp pada scroll halus (pudding): konvergensi
+            // melewati detik setelah kedatangan.
+            await page.waitForTimeout(target.kind === 'svg' ? 1600 : 260);
             const stepBox = await page.evaluate((sel: string) => {
               const el = document.querySelector<HTMLElement>(sel);
               if (!el) return null;
