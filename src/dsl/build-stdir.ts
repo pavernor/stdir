@@ -528,9 +528,16 @@ function deriveTheme(
     if (last !== undefined && Math.abs(size - last) / last < 0.04) continue;
     clusters.push(round1(size));
   }
-  const typeScale = clusters.slice(0, 10);
-  const minScale = typeScale[0] ?? 0;
-  const maxScale = typeScale[typeScale.length - 1] ?? 0;
+  // M4 (skala tipografi ≥ 10×) dihitung dari RENTANG PENUH klaster. slice(0,10)
+  // lama memotong klaster ekstrem pada trace padat — dua26: 12 klaster
+  // [11.9 … 128] terpotong di 80 → 6.7 (false FAIL); rentang aslinya
+  // 128/11.9 = 10.8 (PASS). typeScale tetap ≤10 entri tapi ekstrem
+  // dipertahankan (8 pertama + 2 terakhir) karena fontRole/klaunp turunannya
+  // membaca ujung skala.
+  const typeScale =
+    clusters.length > 10 ? [...clusters.slice(0, 8), ...clusters.slice(-2)] : clusters;
+  const minScale = clusters[0] ?? 0;
+  const maxScale = clusters[clusters.length - 1] ?? 0;
   const scaleRange = minScale > 0 ? round1(maxScale / minScale) : 1;
 
   const bodyMedian = median(fontSizes);

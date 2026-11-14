@@ -989,4 +989,33 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 19: rotated parent — child CSS size from paint, inset via inverse matrix');
 }
 
+// ── Test 20: M4 dari rentang penuh klaster (trace padat) ───────────────────
+// slice(0,10) lama memotong klaster ekstrem pada trace padat — dua26: 12
+// klaster [11.9…128] terpotong di 80 → scaleRange 6.7 (false FAIL); rentang
+// penuh = 128/11.9 = 10.8 (PASS). typeScale ≤10 entri tapi ekstrem dipertahankan.
+{
+  const sizes = [11.9, 12.8, 14, 16, 18, 24, 54, 60, 68, 80, 100, 128];
+  const body = element({ id: 'q0.1', tag: 'body', role: 'container', rect: [0, 0, 1440, 2200], states: [baseState] });
+  const textEls = sizes.map((fs, index) =>
+    element({
+      id: `q0.1.h${index}`,
+      tag: 'h2',
+      role: 'heading',
+      rect: [20, 60 + index * 160, 420, 90],
+      p: 'q0.1',
+      text: `Heading ${index}`,
+      style: { fs },
+      states: [baseState],
+    }),
+  );
+  const { report, spec } = buildSTDIR(makeTrace([body, ...textEls]));
+  assert.equal(report.m4Pass, true, 'M4 dari rentang penuh: 128/11.9 = 10.8 (PASS, bukan 80/11.9 = 6.7)');
+  assert.ok(Math.abs(report.scaleRange - 10.8) < 0.05, `scaleRange = ${report.scaleRange}`);
+  const scale = spec.theme.typography.typeScale;
+  assert.equal(scale.length, 10, 'typeScale tetap ≤10 entri');
+  assert.equal(scale[0], 11.9, 'ekstrem bawah dipertahankan');
+  assert.equal(scale[scale.length - 1], 128, 'ekstrem atas dipertahankan');
+  console.log('  ✓ Test 20: M4 computed from the full cluster range (dense traces no longer false-FAIL)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
