@@ -66,6 +66,8 @@ export function mapLayout(layout: STDIRLayout | undefined): string[] {
 
   if (layout.inset) classes.push(layout.inset);
   if (layout.zIndex !== undefined) classes.push(`z-[${layout.zIndex}]`);
+  if (layout.paddingLeft) classes.push(`pl-[${layout.paddingLeft}]`);
+  if (layout.paddingTop) classes.push(`pt-[${layout.paddingTop}]`);
   if (layout.overflowX === 'auto') {
     classes.push('overflow-x-auto', 'overflow-y-hidden');
   }

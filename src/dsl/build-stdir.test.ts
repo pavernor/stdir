@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildSTDIR, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
+import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
 import { compileReact } from '../compiler/react-generator.js';
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
@@ -956,7 +956,7 @@ function walk(node: STDIRNode): STDIRNode[] {
     states: [{ s: 0, y: 200, v: 1 as const, t: rot }],
   });
   const child = element({
-    id: 'q0.1.2.3', tag: 'div', role: 'text', rect: [140, 260, 127, 35], p: 'q0.1.2',
+    id: 'q0.1.2.3', tag: 'div', role: 'typography', rect: [140, 260, 127, 35], p: 'q0.1.2',
     paint: { size: [125.5, 20], offset: [0, 0], transform: 'matrix(1, 0, 0, 1, 0, 0)', origin: '62.75px 10px' },
     states: [baseState],
   } as unknown as CompactElement);
@@ -1166,6 +1166,93 @@ function walk(node: STDIRNode): STDIRNode[] {
   } as unknown as STDIRSpec;
   assert.equal(findLockedCompensationTracks(benignSlide).length, 0, 'slide kecil pada fixed & kompensasi pada absolute → tidak ditandai');
   console.log('  ✓ Test 25: locked-compensation detector flags violations, passes legitimate slides');
+}
+
+// ── Test 26: bentuk lume — teks host tersusun penuh oleh anak huruf ─────────
+// <a>Lume</a> dengan span split-text "L","u","m","e": gabungan teks anak yang
+// dipertahankan == teks host → host TIDAK punya teks milik sendiri. Dulu
+// `ownText` batas-kata tidak pernah mencoret huruf tunggal 'L' dari 'Lume'
+// → salinan host tercetak di alur di samping huruf absolutnya ("LumeLume").
+{
+  const letters = ['L', 'u', 'm', 'e'];
+  const rects = [[140, 70, 14, 34], [154, 70, 16, 34], [170, 70, 23, 34], [194, 70, 15, 34]] as [number, number, number, number][];
+  const host = element({
+    id: 'q26.logo',
+    tag: 'a',
+    role: 'button',
+    text: 'Lume',
+    rect: [72, 60, 136, 55],
+    link: 'https://lume.land/',
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const spans = letters.map((ch, i) =>
+    element({
+      id: `q26.letter${i}`,
+      tag: 'span',
+      role: 'typography',
+      text: ch,
+      p: 'q26.logo',
+      rect: rects[i]!,
+      states: [{ s: 0, y: 0, v: 1 as const }],
+    }),
+  );
+  const icon = element({ id: 'q26.icon', tag: 'svg', role: 'media', rect: [72, 60, 52, 55], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const { spec, report } = buildSTDIR(makeTrace([host, icon, ...spans], { totalScrollHeight: 2000, viewport: [1440, 900] }));
+  const nodes = walk(spec.root);
+  const hostNode = nodes.find((n) => n.id === 'q26.logo');
+  assert.equal(hostNode?.content, undefined, `host tanpa konten sendiri (dapat ${JSON.stringify(hostNode?.content)})`);
+  assert.equal(hostNode?.layout?.paddingLeft, '68px', 'padding kiri terukur = origin host → huruf pertama (140−72)');
+  assert.equal(hostNode?.layout?.paddingTop, '10px', 'padding atas terukur = origin host → huruf pertama (70−60)');
+  assert.equal(hostNode?.layout?.display, undefined, 'flex dihapus: alur inline butuh display blok polos');
+  for (let i = 0; i < letters.length; i += 1) {
+    const letterNode = nodes.find((n) => n.id === `q26.letter${i}`);
+    assert.equal(letterNode?.content, letters[i], `huruf ${i} tetap membawa teksnya`);
+    assert.equal(letterNode?.layout, undefined, `huruf ${i} mengalir inline (tanpa kotak absolut)`);
+  }
+  assert.equal((report.inlineGlyphHosts ?? []).includes('q26.logo'), true, 'host tercatat sebagai glyph inline');
+  assert.equal((report.duplicateTextNodes ?? []).length, 0, 'gerbang provenance bersih untuk build benar');
+  assert.equal(findDuplicateTextNodes(spec).length, 0, 'tidak ada host berkonten tersusun-penuh tersisa di spec');
+  console.log('  ✓ Test 26: split-text letters flow inline (innerText composes the word, host copy suppressed)');
+}
+
+// ── Test 27: perlindungan parsial tetap hidup — 'Wij' vs anak 'W','m' ────────
+// Komposisi PARSIAL bukan bukti: host 'Wij' dengan anak 'W' dan 'm' masih
+// punya teks milik sendiri ('ij' tidak dibawa siapa pun). Pengurangan
+// batas-kata yang lama tetap wajib — huruf tunggal tak boleh memotong kata
+// induk ('W' di 'Wij').
+{
+  const host = element({ id: 'q27.host', tag: 'div', role: 'typography', text: 'Wij', rect: [0, 0, 60, 30], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const w = element({ id: 'q27.w', tag: 'span', role: 'typography', text: 'W', p: 'q27.host', rect: [0, 0, 14, 30], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const m = element({ id: 'q27.m', tag: 'span', role: 'typography', text: 'm', p: 'q27.host', rect: [30, 0, 14, 30], states: [{ s: 0, y: 0, v: 1 as const }] });
+  const { spec } = buildSTDIR(makeTrace([host, w, m], { totalScrollHeight: 2000, viewport: [1440, 900] }));
+  const hostNode = walk(spec.root).find((n) => n.id === 'q27.host');
+  assert.equal(hostNode?.content, 'Wij', 'komposisi parsial → host mempertahankan teksnya sendiri');
+  console.log('  ✓ Test 27: partial composition keeps host text (word-boundary protection intact)');
+}
+
+// ── Test 28: gerbang provenance menandai spec pelanggar secara eksplisit ────
+{
+  const node = (id: string, content: string | undefined, children: STDIRNode[] = [], contentSegments?: unknown): STDIRNode =>
+    ({ id, tag: 'div', kind: 'container', role: 'text', content, children, ...(contentSegments ? { contentSegments } : {}) } as unknown as STDIRNode);
+  const base = {
+    version: '2.0' as const,
+    theme: { colors: { ground: '#ffffff', ink: '#000000', accent: '#000000' }, typography: { displayFamily: 'a', bodyFamily: 'a', typeScale: [16] } },
+    metadata: { title: 't', url: 'u', viewport: [1440, 900] as [number, number], totalScrollHeight: 2000, renderingParadigm: 'dom' as const, layoutMode: 'absolute' as const, sampledAt: '', generatedBy: 'deterministic' as const },
+  };
+  const violating = {
+    ...base,
+    root: { id: 'root', tag: 'body', kind: 'container' as const, role: 'section' as const, children: [node('q28.a', 'Lume', [node('q28.a1', 'L'), node('q28.a2', 'u'), node('q28.a3', 'm'), node('q28.a4', 'e')])] },
+  } as unknown as STDIRSpec;
+  assert.equal(findDuplicateTextNodes(violating).length, 1, 'konten == gabungan turunan → ditandai');
+  const benign = {
+    ...base,
+    root: { id: 'root', tag: 'body', kind: 'container' as const, role: 'section' as const, children: [
+      node('q28.b', 'Docs', [node('q28.b1', 'Docs')], [{ text: 'Docs' }]),
+      node('q28.c', 'Docs', [node('q28.c1', 'Docs'), node('q28.c2', 'more')]),
+    ] },
+  } as unknown as STDIRSpec;
+  assert.equal(findDuplicateTextNodes(benign).length, 0, 'host ber-segmen dikecualikan; konten ⊃ turunan bukan duplikat');
+  console.log('  ✓ Test 28: provenance gate flags composed hosts, exempts segment paths');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

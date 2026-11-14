@@ -64,6 +64,12 @@ async function main(): Promise<void> {
   for (const locked of report.lockedCompensationTracks ?? []) {
     console.log(`[stdir]   warning: scroll-compensation track on viewport-locked node: ${locked}`);
   }
+  for (const dup of report.duplicateTextNodes ?? []) {
+    console.log(`[stdir]   warning: host content fully composed by children (duplicate render): ${dup}`);
+  }
+  if ((report.inlineGlyphHosts?.length ?? 0) > 0) {
+    console.log(`[stdir] inline-glyph flow: ${(report.inlineGlyphHosts ?? []).length} host(s) — huruf statis dialirkan inline: ${(report.inlineGlyphHosts ?? []).join(', ')}`);
+  }
   if (!report.validation.valid) process.exitCode = 1;
 }
 

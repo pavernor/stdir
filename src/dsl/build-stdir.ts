@@ -52,6 +52,10 @@ export interface BuildReport {
   validation: ValidationResult;
   /** Trek kompensasi scroll yang masih menumpang pada simpul terkunci viewport. */
   lockedCompensationTracks?: string[];
+  /** Host yang kontennya tersusun penuh oleh turunannya — tanda duplikat render. */
+  duplicateTextNodes?: string[];
+  /** Host glyph inline: huruf statis dialirkan inline, salinan host disupresi. */
+  inlineGlyphHosts?: string[];
 }
 
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -1804,6 +1808,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     );
   };
   const hasBackgroundFixedCanvas = elements.some(isBackgroundFixedCanvasEl);
+  // Host split-text yang salinan teksnya dibuang karena tersusun penuh oleh
+  // anak-anaknya (provenance, lihat composedByChildren di toNode).
+  const duplicateTextSuppressed: string[] = [];
+  // Host glyph inline: huruf statis terbukti satu baris → dialirkan inline.
+  const inlineGlyphHosts: string[] = [];
   const toNode = (element: CompactElement, depth: number): STDIRNode => {
     // Anak inline yang teksnya ada DI TENGAH induk ("Kiln & Co."): anak tetap
     // menjadi simpul sendiri (gaya aksennya utuh), dan penggal teks SETELAH
@@ -2577,8 +2586,91 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       }
       return out;
     };
-    const carried = carriedTexts(ownChildren).sort((a, b) => b.length - a.length);
+    const carriedDomOrder = carriedTexts(ownChildren);
+    const carried = [...carriedDomOrder].sort((a, b) => b.length - a.length);
     const hasChildText = carried.length > 0;
+    // Bukti komposisi penuh (provenance teks): bila gabungan teks turunan
+    // yang dipertahankan — dalam urutan DOM — SAMA dengan teks host, host
+    // tidak punya teks milik sendiri; `innerText`-nya dihitung dari anak
+    // (split-text: <a>Lume</a> → span "L","u","m","e"). Tanpa aturan ini
+    // salinan host tercetak di alur di samping huruf absolutnya (lume
+    // elem_8 "LumeLume"; 144 host di kohort 7 situs). Pengurangan
+    // batas-kata `ownText` sengaja TIDAK menyentuh kasus ini — huruf tunggal
+    // 'L' tak berbatas kata di 'Lume' — jadi keduanya hidup berdampingan:
+    // komposisi penuh → buang; parsial ('Wij' vs anak 'W','m') → kurang.
+    const stripWs = (value: string): string => value.replace(/\s+/g, '');
+    const composedByChildren =
+      hasChildText &&
+      stripWs(element.text ?? '').length > 0 &&
+      stripWs(carriedDomOrder.join('')) === stripWs(element.text ?? '') &&
+      !['img', 'video', 'canvas', 'svg', 'input', 'textarea'].includes(element.tag);
+    if (composedByChildren) duplicateTextSuppressed.push(element.id);
+    // ── Bukti baris inline (provenance huruf, langkah 2) ────────────────────
+    // Komposisi penuh + semua carrier: daun murni, tanpa gerak sendiri, bukan
+    // tautan/media/form, dan SATU GARIS (y setia ±2px, tinggi setia ±2px,
+    // x monotonik, di dalam kotak host). Maka huruf-huruf itu adalah
+    // split-text presentasi (lume elem_8 "L","u","m","e") — emisikan sebagai
+    // ALUR INLINE di host, bukan blok absolut: innerText menyusun kata utuh
+    // ("Lume", bukan "L\nu\nm\ne") dan piksel mengikuti alur seperti situs
+    // aslinya. Padding host = offset terukur origin → huruf pertama
+    // (ikon absolute tidak mengalir, jadi offset itu harus dijaga).
+    // Carrier bergerak / multi-baris / ber-tautan tetap blok absolut
+    // (jalur supresi) — posisi terukurnya lebih penting daripada innerText.
+    const inlineGlyphProof = (() => {
+      if (!composedByChildren) return null;
+      const carriers = ownChildren.filter((child) => (child.text ?? '').trim());
+      if (carriers.length === 0) return null;
+      for (const child of carriers) {
+        if ((childrenOf.get(child.id) ?? []).length > 0) return null;
+        if (['a', 'img', 'video', 'svg', 'canvas', 'button', 'input', 'textarea', 'iframe'].includes(child.tag)) return null;
+        const ys = new Set(child.states.map((state) => state.y));
+        if (ys.size > 1) return null;
+        if (!child.states.every((state) => !state.t && state.v === 1 && state.o === undefined && !state.clip && !state.ax)) return null;
+      }
+      const first = carriers[0]!;
+      const top = first.rect[1];
+      const height = first.rect[3];
+      let cursorX = first.rect[0];
+      for (const child of carriers) {
+        if (Math.abs(child.rect[1] - top) > 2 || Math.abs(child.rect[3] - height) > 2) return null;
+        if (child.rect[0] < cursorX - 2) return null;
+        cursorX = child.rect[0] + child.rect[2];
+      }
+      const last = carriers[carriers.length - 1]!;
+      if (first.rect[0] < element.rect[0] || last.rect[0] + last.rect[2] > element.rect[0] + element.rect[2] + 2) return null;
+      return {
+        carriers,
+        padLeft: Math.max(0, Math.round(first.rect[0] - element.rect[0])),
+        padTop: Math.max(0, Math.round(first.rect[1] - element.rect[1])),
+      };
+    })();
+    if (inlineGlyphProof) {
+      inlineGlyphHosts.push(element.id);
+      for (const child of inlineGlyphProof.carriers) {
+        const nodeChild = children.find((candidate) => candidate.id === child.id);
+        if (!nodeChild) continue;
+        delete nodeChild.layout;
+        if (nodeChild.sizing) {
+          delete nodeChild.sizing.width;
+          delete nodeChild.sizing.minHeight;
+        }
+        // Matriks identitas pada span inline diabaikan browser — buang agar
+        // tidak menyesatkan pembaca spec.
+        if (nodeChild.visual) delete nodeChild.visual.transform;
+      }
+      if (nodeLayout) {
+        // flex/grid memaksa item jadi block-level → innerText meliputi baris;
+        // alur inline butuh display blok polos.
+        delete nodeLayout.display;
+        delete nodeLayout.direction;
+        delete nodeLayout.gap;
+        delete nodeLayout.align;
+        delete nodeLayout.justify;
+        delete nodeLayout.columns;
+        nodeLayout.paddingLeft = `${inlineGlyphProof.padLeft}px`;
+        nodeLayout.paddingTop = `${inlineGlyphProof.padTop}px`;
+      }
+    }
     // Copy induk = teks langsungnya saja: buang bagian yang sudah dibawa anak
     // yang dipertahankan. Tanpa ini induk yang punya anak inline (<em>, <sup>)
     // kehilangan copy-nya ("yang diingat" -> '', "52" hilang) atau merender
@@ -2605,11 +2697,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         .join('\n')
         .replace(/^\n+|\n+$/g, '');
     };
-    const content = element.text
-      ? hasChildText && childElements.length > 0
-        ? ownText(element.text) || undefined
-        : element.text
-      : undefined;
+    const content = composedByChildren
+      ? undefined
+      : element.text
+        ? hasChildText && childElements.length > 0
+          ? ownText(element.text) || undefined
+          : element.text
+        : undefined;
 
     // DOM child order and whitespace are observed, never inferred from an
     // average glyph width. Older traces without this channel stay on the
@@ -3077,9 +3171,39 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     capturedFamilies,
     validation,
     lockedCompensationTracks: findLockedCompensationTracks(spec),
+    duplicateTextNodes: findDuplicateTextNodes(spec),
+    inlineGlyphHosts: [...inlineGlyphHosts],
   };
 
   return { spec, report };
+}
+
+/**
+ * Pemeriksaan provenance teks (dinamis, dijalankan pada setiap build): konten
+ * host yang GABUNGAN teks turunan daunnya — dalam urutan DOM — sama dengan
+ * konten host itu tanda duplikat render (host mencetak salinan di alur di
+ * samping anak absolutnya; lume elem_8 "Lume" + span huruf "L","u","m","e").
+ * Host dengan `contentSegments` dikecualikan: jalur segmen tidak pernah
+ * mencetak `content`, anaknya melebur ke dalam baris konten.
+ */
+export function findDuplicateTextNodes(spec: STDIRSpec): string[] {
+  const stripWs = (value: string): string => (value ?? '').replace(/\s+/g, '');
+  const leafText = (node: STDIRNode): string => {
+    if (node.children.length === 0) return stripWs(node.content ?? '');
+    return node.children.map(leafText).join('');
+  };
+  const flagged: string[] = [];
+  const walk = (node: STDIRNode): void => {
+    const content = stripWs(node.content ?? '');
+    if (content && !node.contentSegments?.length && node.children.length > 0) {
+      if (node.children.map(leafText).join('') === content) {
+        flagged.push(node.id);
+      }
+    }
+    for (const child of node.children) walk(child);
+  };
+  walk(spec.root);
+  return flagged;
 }
 
 /**

@@ -27,6 +27,13 @@ export interface STDIRLayout {
   position?: 'relative' | 'absolute' | 'fixed' | 'sticky';
   inset?: string;
   zIndex?: number;
+  /**
+   * Kompensasi terukur untuk host glyph inline: jarak origin host → huruf
+   * pertama (bukti baris inline, lihat inlineGlyphProof). Bukan gaya situs —
+   * mengembalikan offset glyph yang dulu dipegang anak absolut.
+   */
+  paddingLeft?: string;
+  paddingTop?: string;
   /** Kontainer scroll horizontal native (h-pass sensor) — shelf terlepas
    *  dari scroll vertikal; pengguna menscrollnya secara horizontal (F6). */
   overflowX?: 'auto';
