@@ -325,27 +325,38 @@ const VIDEO_FREEZE_SEC = 0.5;
 async function freezeVideosOnPage(page: Page, seekSec: number): Promise<void> {
   await page
     .evaluate(async (seek: number) => {
+      // Stream HLS (Mux dsb.) memuat segmen progresif: seek bisa menunggu
+      // buffer, dan bingkai baru perlu readyState ≥ 2 sebelum dilukis.
+      const waitReady = async (v: HTMLVideoElement, level: number, deadlineMs: number) => {
+        const t0 = Date.now();
+        while (v.readyState < level && Date.now() - t0 < deadlineMs) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      };
+      const seekTo = (v: HTMLVideoElement, target: number) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          };
+          v.addEventListener('seeked', done, { once: true });
+          try {
+            v.currentTime = target;
+          } catch {
+            done();
+          }
+          setTimeout(done, 6000);
+        });
       for (const v of Array.from(document.querySelectorAll('video'))) {
         try {
           v.pause();
-          if (v.readyState < 1) {
-            await new Promise<void>((resolve) => {
-              const done = () => resolve();
-              v.addEventListener('loadeddata', done, { once: true });
-              setTimeout(done, 1500);
-            });
-          }
-          if (Math.abs(v.currentTime - seek) > 0.05) {
-            await new Promise<void>((resolve) => {
-              const done = () => resolve();
-              v.addEventListener('seeked', done, { once: true });
-              try {
-                v.currentTime = seek;
-              } catch {
-                done();
-              }
-              setTimeout(done, 1500);
-            });
+          await waitReady(v, 1, 4000);
+          if (v.readyState >= 1 && Math.abs(v.currentTime - seek) > 0.05) {
+            await seekTo(v, seek);
+            await waitReady(v, 2, 4000); // HAVE_CURRENT_DATA di posisi baru
           }
           v.pause();
         } catch {
