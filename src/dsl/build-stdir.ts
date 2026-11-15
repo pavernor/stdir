@@ -2565,7 +2565,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // probe) adalah bingkai kanonik — dirender sebagai <img>; video hidup
       // autoplay-loop tidak dapat direkonstruksi secara deterministik
       // (cuberto: framenya berbeda antara lengan referensi dan kandidat).
-      if (trace.metadata?.videoFreeze && element.mediaType === 'video' && element.poster) {
+      if (trace.metadata?.videoFreeze && (element.mediaType === 'video' || element.tag === 'video') && element.poster) {
         const frozenPoster = localizeMediaUrl(element.poster);
         if (frozenPoster) {
           visual.src = frozenPoster;

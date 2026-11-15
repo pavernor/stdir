@@ -623,7 +623,10 @@ async function snapshotDynamicMedia(
       const item = byId.get(target.id);
       if (!item) continue;
       if (target.kind === 'video') {
-        if (!item.poster) item.poster = `assets/media/${name}`;
+        // Snapshot lokal berbingkai-beku = poster KANONIK (videoFreeze) —
+        // poster atribut remote (image.mux.com) tidak dapat dirender offline
+        // dan framenya tidak deterministik.
+        item.poster = `assets/media/${name}`;
       } else if (target.kind === 'canvas' || target.kind === 'svg') {
         item.shot = `assets/media/${name}`;
         // Multi-phase capture untuk kanvas hybrid/WebGL DAN chart svg
