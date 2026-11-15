@@ -1436,4 +1436,23 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 33: videoFreeze contract renders frozen poster as img, drops mp4 reference');
 }
 
+// ── Test 36: paint.size menyimpang dari rect + transform identik → rect menang ─
+// Svg pudding elem_2: rect kontrak 284×88 vs paint 280×68,25 (snapshot prune
+// di momen layout berbeda) — layout strict −4px. Kotak jangkar = rect.
+{
+  const svgEl = element({
+    id: 'q36.svg',
+    tag: 'svg',
+    role: 'media',
+    rect: [578, 22, 284, 88],
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  svgEl.paint = { size: [280, 68.25], offset: [0, 0], transform: 'matrix(1, 0, 0, 1, 0, 0)', origin: '140px 34.125px' };
+  const { spec } = buildSTDIR(makeTrace([svgEl]));
+  const node = walk(spec.root).find((n) => n.id === 'q36.svg');
+  assert.equal(node?.sizing?.width, '284px', 'sizing mengikuti rect kontrak (284), bukan paint (280)');
+  assert.equal(node?.sizing?.minHeight, '88px', 'tinggi mengikuti rect kontrak (88)');
+  console.log('  ✓ Test 36: paint/rect divergence with identity transform resolves to the contract rect');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

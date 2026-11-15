@@ -1236,7 +1236,23 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   };
   /** Rect "desain": posisi settle (delta lm terakhir) + ukuran maksimum antar-state. */
   const designRect = (el: CompactElement): [number, number, number, number] => {
-    if (el.paint) return [...designOrigin(el), ...el.paint.size];
+    if (el.paint) {
+      // Kotak jangkar = rect getBoundingClientRect (sumber kontrak layout).
+      // Bila transform awal identik (tanpa skala) dan paint.size menyimpang
+      // dari rect (>2px — snapshot prune di momen layout berbeda: font settle,
+      // svg menyusut), rect yang benar (pudding elem_2 svg: rect 284×88 vs
+      // paint 280×68,25 → layout strict −4px). Elemen BERPUTAR (diamond 45°):
+      // rect = AABB rotasi — ukuran CSS dari paint tetap yang benar.
+      const m0 = el.states[0]?.s === 0 ? parseMatrix2D(el.states[0]?.t ?? null) : null;
+      const pm = parseMatrix2D(el.paint.transform ?? null);
+      const nearIdentity = (m: ReturnType<typeof parseMatrix2D> | null): boolean =>
+        !m || (Math.abs(m.b) <= 0.01 && Math.abs(m.c) <= 0.01 && Math.abs(m.a - 1) <= 0.02 && Math.abs(m.d - 1) <= 0.02);
+      const identityScale = nearIdentity(m0) && nearIdentity(pm);
+      const dw = Math.abs(el.paint.size[0] - el.rect[2]);
+      const dh = Math.abs(el.paint.size[1] - el.rect[3]);
+      if (identityScale && (dw > 2 || dh > 2)) return [...designOrigin(el), el.rect[2], el.rect[3]];
+      return [...designOrigin(el), ...el.paint.size];
+    }
     let maxW = el.rect[2];
     let maxH = el.rect[3];
     for (const state of el.states) {
