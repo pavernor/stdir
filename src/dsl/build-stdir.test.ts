@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
+import { resolveTag } from '../compiler/tailwind-mapper.js';
 import { compileReact } from '../compiler/react-generator.js';
 import type { CompactElement, CompactStyle, ProbeOutput } from '../probe/types.js';
 import type { STDIRNode, STDIRSpec } from './types.js';
@@ -1433,7 +1434,28 @@ function walk(node: STDIRNode): STDIRNode[] {
   const legacyNode = walk(legacy.root).find((n) => n.id === 'q33.vid');
   assert.equal(legacyNode?.visual?.mediaType, 'video', 'trace lama tetap jalur video');
   assert.equal(legacyNode?.visual?.frozenPoster, undefined, 'trace lama tanpa frozenPoster');
-  console.log('  ✓ Test 33: videoFreeze contract renders frozen poster as img, drops mp4 reference');
+  // Crossfade multi-fase MENANG atas poster beku (per-stop §12 piksel).
+  const vidFrames = element({
+    id: 'q33.frames',
+    tag: 'video',
+    role: 'media',
+    rect: [78, 459, 1275, 717],
+    mediaType: 'video',
+    poster: 'assets/media/video-video-9.png',
+    canvasFrames: [
+      { progress: 0, path: 'assets/media/video-video-9.png' },
+      { progress: 8167, path: 'assets/media/video-video-9-s025.png' },
+    ],
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const { spec: specFrames } = buildSTDIR(makeTrace([vidFrames]));
+  const framesNode = walk(specFrames.root).find((n) => n.id === 'q33.frames');
+  assert.equal(framesNode?.visual?.frozenPoster, undefined, 'frames menang — tanpa frozenPoster');
+  assert.ok((framesNode?.visual?.canvasFrames?.length ?? 0) >= 2, 'canvasFrames terbawa');
+  assert.equal(resolveTag(framesNode!), 'div', 'resolveTag: crossfade div (img per-stop)');
+  const outFrames = compileReact(specFrames);
+  assert.ok(outFrames.source.includes('video-video-9-s025.png'), 'frame per-stop ter-render (crossfade)');
+  console.log('  ✓ Test 33b: multi-phase frames win over frozen poster; resolveTag picks crossfade div');
 }
 
 // ── Test 36: paint.size menyimpang dari rect + transform identik → rect menang ─

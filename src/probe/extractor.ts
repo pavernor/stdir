@@ -638,6 +638,60 @@ async function snapshotDynamicMedia(
         // poster atribut remote (image.mux.com) tidak dapat dirender offline
         // dan framenya tidak deterministik.
         item.poster = `assets/media/${name}`;
+        // Multi-phase band frames (videoFreeze): video/hero-band yang isinya
+        // berganti per scroll (slideshow cuberto grid↔showreel) direkam
+        // sebagaimana tampilnya per stop referensi → kandidat meng-crossfade
+        // antar frame deterministik (runtime data-canvas-frame).
+        if (
+          config.denseScan &&
+          (config.steps?.length ?? 0) >= 2 &&
+          settled?.settledOffsets && settled.settledOffsets.length >= 2
+        ) {
+          const vframes: Array<{ progress: number; path: string; size: number }> = [];
+          const baseStat = await fs.stat(shotPath).catch(() => null);
+          if (baseStat && baseStat.size > 0) {
+            vframes.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
+          }
+          const stopByKey = new Map(settled.settledOffsets.map((s) => [s.progress, s.offsetY]));
+          for (const step of config.steps ?? []) {
+            if (step <= 0) continue;
+            const offsetPx = stopByKey.get(step);
+            if (offsetPx === undefined) continue;
+            const maxScroll = await page.evaluate(() =>
+              Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+            );
+            await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
+            await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
+            await page.waitForTimeout(600);
+            const vBox = await page.evaluate((sel: string) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              if (!el) return null;
+              const b = el.getBoundingClientRect();
+              return { x: b.x, y: b.y, width: b.width, height: b.height };
+            }, selector);
+            if (!vBox || vBox.width < 40 || vBox.height < 40) continue;
+            const vClip = {
+              x: Math.max(0, Math.round(vBox.x)),
+              y: Math.max(0, Math.round(vBox.y)),
+              width: Math.min(viewport.width, Math.round(vBox.width)),
+              height: Math.min(viewport.height, Math.round(vBox.height)),
+            };
+            if (vClip.x + vClip.width > viewport.width || vClip.y + vClip.height > viewport.height) continue;
+            const stepName = `video-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
+            const stepPath = path.join(mediaDir, stepName);
+            await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true });
+            const st = await fs.stat(stepPath).catch(() => null);
+            if (st && st.size > 2_000) {
+              // Stop kanonik §12: piksel scroll aktual (bukan fraksi) —
+              // fraksi × maxScroll-runtime meleset saat dokumen bermutasi.
+              vframes.push({ progress: offsetPx, path: `assets/media/${stepName}`, size: st.size });
+            }
+          }
+          const vsizes = vframes.map((f) => f.size);
+          if (vframes.length >= 2 && Math.max(...vsizes) - Math.min(...vsizes) > 512) {
+            item.canvasFrames = vframes.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+          }
+        }
       } else if (target.kind === 'canvas' || target.kind === 'svg') {
         item.shot = `assets/media/${name}`;
         // Multi-phase capture untuk kanvas hybrid/WebGL DAN chart svg

@@ -2549,7 +2549,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if ((element.tag === 'canvas' || element.tag === 'svg') && element.shot && !element.src) {
         visual.src = localizeMediaUrl(element.shot);
       }
-      if ((element.tag === 'canvas' || element.tag === 'svg') && element.canvasFrames && element.canvasFrames.length >= 2) {
+      if ((element.tag === 'canvas' || element.tag === 'svg' || element.tag === 'video') && element.canvasFrames && element.canvasFrames.length >= 2) {
         const frames = element.canvasFrames
           .map((frame) => ({ progress: frame.progress, src: localizeMediaUrl(frame.path) }))
           .filter((frame) => Boolean(frame.src));
@@ -2608,12 +2608,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // (cuberto: framenya berbeda antara lengan referensi dan kandidat).
       if (trace.metadata?.videoFreeze && (element.mediaType === 'video' || element.tag === 'video') && element.poster) {
         const frozenPoster = localizeMediaUrl(element.poster);
-        if (frozenPoster) {
+        if (frozenPoster && !(visual.canvasFrames && visual.canvasFrames.length >= 2)) {
+          // Crossfade multi-fase menang bila tersedia; poster beku = fallback.
           visual.src = frozenPoster;
           visual.frozenPoster = true;
         }
       }
-      if (element.mediaType && !visual.frozenPoster) visual.mediaType = element.mediaType;
+      if (element.mediaType && !(visual.frozenPoster || (visual.canvasFrames && visual.canvasFrames.length >= 2))) {
+        visual.mediaType = element.mediaType;
+      }
       if (element.link) visual.link = element.link;
       if (element.style?.of) visual.objectFit = element.style.of;
       if (element.poster) {
