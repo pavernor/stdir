@@ -2778,18 +2778,27 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       const candidates = ownChildren
         .filter((child) => flat(child.text ?? '').length > 0)
         .map((child) => ({ child, token: flat(child.text ?? '') }));
-      // Penanda sah: non-ASCII (emoji/piktograf ikon-font) atau multi-karakter.
-      // Satu huruf Latin tunggal ('W' di 'Wij') adalah bentuk ambigu yang
-      // dilindungi aturan batas-kata ownText — bukan provenance (Test 27).
+      // Anchor inti: penanda non-ASCII (emoji/piktograf ikon-font) atau
+      // multi-karakter. Bila host punya anchor inti, kata satu-karakter ASCII
+      // ('&' span cuberto) juga sah sebagai anchor — menolaknya menghilangkan
+      // anak dari segmen sementara anak tetap dirender → teks dobel.
       const isMarker = (token: string): boolean =>
         token.length > 1 || [...token].some((ch) => (ch.codePointAt(0) ?? 0) > 0x2000);
-      const anchors = candidates.filter((c) => isMarker(c.token) && textFlat.includes(c.token));
+      const markerAnchors = candidates.filter((c) => isMarker(c.token) && textFlat.includes(c.token));
+      if (markerAnchors.length === 0) return null;
+      const anchors = candidates.filter((c) => textFlat.includes(c.token));
       if (anchors.length === 0) return null;
       // Konsumsi berurutan: posisi kemunculan tiap anchor dalam T harus
       // monotonik terhadap urutan geometri (y, x); bila silang → tak bisa
-      // di-resolve, abort.
+      // di-resolve, abort. Anchor yang punya anak ter-pertahankan juga
+      // abort: menjadikannya inlineEmbed memindahkan titik koordinat anak
+      // absolutnya (cuberto elem_7 '&' dengan elem_8 bersarang: elem_8
+      // bergeser −274px).
       const geoOrder = [...anchors].sort((a, b) =>
         a.child.rect[1] - b.child.rect[1] || a.child.rect[0] - b.child.rect[0]);
+      for (const anchor of geoOrder) {
+        if ((childrenOf.get(anchor.child.id) ?? []).length > 0) return null;
+      }
       let cursor = 0;
       const spans: Array<{ start: number; end: number; anchor: typeof anchors[number] }> = [];
       for (const anchor of geoOrder) {
@@ -2808,21 +2817,26 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         return text.length;
       };
       const segments: Array<{ text?: string; childId?: string; br?: boolean }> = [];
+      let prevRawEnd = 0;
       let flatCursor = 0;
       for (const span of spans) {
-        if (span.start > flatCursor) {
-          // Spasi di batas anchor milik segmen teks — tanpa ini 'Made with'
-          // kehilangan spasi sebelum link ('Made withcontrib.rocks.').
-          let end = rawIndexOfFlat(span.start);
-          while (end < text.length && /\s/.test(text[end]!)) end += 1;
-          // Runtuh \n beruntun (artefak sensor untuk anak inline) → satu <br>.
-          segments.push({ text: text.slice(rawIndexOfFlat(flatCursor), end).replace(/\n{2,}/g, '\n') });
+        const flatStart = textFlat.indexOf(span.anchor.token, flatCursor);
+        if (flatStart < 0) return null;
+        const flatEnd = flatStart + span.anchor.token.length;
+        const rawStart = rawIndexOfFlat(flatStart);
+        // Celah raw sejak akhir anchor sebelumnya (spasi antar kata WAJIB
+        // terbawa — tanpa ini kata-kata bergabung: 'Digitaldesign').
+        const gap = text.slice(prevRawEnd, rawStart);
+        if (gap.length > 0) {
+          segments.push({ text: gap.replace(/\n{2,}/g, '\n') });
         }
         segments.push({ childId: span.anchor.child.id });
-        flatCursor = span.end;
+        prevRawEnd = rawIndexOfFlat(flatEnd);
+        flatCursor = flatEnd;
       }
-      if (flatCursor < textFlat.length) {
-        segments.push({ text: text.slice(rawIndexOfFlat(flatCursor)).replace(/\n{2,}/g, '\n') });
+      const tail = text.slice(prevRawEnd);
+      if (tail.length > 0) {
+        segments.push({ text: tail.replace(/\n{2,}/g, '\n') });
       }
       // Anak tanpa penanda (membawa teksnya sendiri, mis. 'Canada🦉H2R 1W1')
       // disisipkan setelah ekor, terurut (y, x) — approximasi terdokumentasi.
@@ -2835,12 +2849,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // Validitas: semua childId harus anak ter-pertahankan.
       const ids = new Set(children.map((child) => child.id));
       if (!segments.every((segment) => !segment.childId || ids.has(segment.childId))) return null;
-      // Host wajib menyumbang kata sendiri di antara anchor — bila anchor
-      // menghabiskan seluruh teks, itu komposisi penuh (jalur composedBy-
-      // Children/supresi), bukan alur ikon; segmen degenerate merusak layout
-      // (brittany: 18 host tersintesis saat guard ini belum ada).
+      // Host wajib menyumbang kata sendiri di antara anchor — kecuali saat
+      // komposisi multi-anchor (≥2): headline cuberto 'Digital design &
+      // development agency' tersusun penuh oleh 5 span kata + celah spasi —
+      // segmennya justru alur yang benar. Degenerate = SATU anchor menelan
+      // seluruh teks (elem_47 brittany) → abort.
       const hasOwnWords = segments.some((segment) => segment.text && segment.text.trim().length > 0);
-      if (!hasOwnWords) return null;
+      if (spans.length < 2 && !hasOwnWords) return null;
       synthesizedSegmentHosts.push(element.id);
       return segments;
     })();
