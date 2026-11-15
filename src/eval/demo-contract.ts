@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { BehaviorValue } from '../probe/behavior-types.js';
-import { sameBehavior } from '../probe/interactions.js';
+import { diffBehavior, sameBehavior } from '../probe/interactions.js';
 
 /**
  * `vacuous` = pemeriksaan berjalan, tetapi buktinya tidak sah untuk stop ini
@@ -48,7 +48,15 @@ export async function verifyBehavior(
     });
   }
   for (const graph of spec.interactions ?? []) {
-    add(`interaction:${graph.id}:initial`, sameBehavior(await readValues(graph.states[graph.initial]!), graph.states[graph.initial]!), 'initial state matches recorded targets');
+    const initialActual = await readValues(graph.states[graph.initial]!);
+    const initialOk = sameBehavior(initialActual, graph.states[graph.initial]!);
+    add(
+      `interaction:${graph.id}:initial`,
+      initialOk,
+      initialOk
+        ? 'initial state matches recorded targets'
+        : `mismatch: ${diffBehavior(initialActual, graph.states[graph.initial]!)}`,
+    );
     const scopeSelector = `[data-node=${JSON.stringify(graph.scopeId)}]`;
     const readRuntimeState = () => page.locator(scopeSelector).getAttribute('data-behavior-state');
     const controlSelector = (id: string) => `[data-node=${JSON.stringify(id)}]`;
@@ -96,7 +104,11 @@ export async function verifyBehavior(
         const noJump = Math.abs(await page.evaluate(() => window.scrollY) - y0) <= 3;
         if (state !== edge.to || !sameBehavior(actual, graph.states[edge.to]!) || !noJump) {
           failed.add(index);
-          checks.push({ name: `interaction:${graph.id}:${index}`, status: 'fail', detail: `${edge.from} → ${edge.to}; state=${state}; scrollStable=${noJump}` });
+          const why: string[] = [];
+          if (state !== edge.to) why.push(`state runtime=${state ?? 'null'} ≠ ${edge.to}`);
+          if (!noJump) why.push('scroll melompat saat klik');
+          if (!sameBehavior(actual, graph.states[edge.to]!)) why.push(diffBehavior(actual, graph.states[edge.to]!));
+          checks.push({ name: `interaction:${graph.id}:${index}`, status: 'fail', detail: `${edge.from} → ${edge.to}; ${why.join('; ')}`.slice(0, 1500) });
         } else {
           add(`interaction:${graph.id}:${index}`, true, `${edge.from} → ${edge.to}; state=${state}; scrollStable=${noJump}${note}`);
         }

@@ -62,15 +62,58 @@ export async function nodeBindings(page: Page): Promise<NodeBinding[]> {
   });
 }
 
+/** Dimensi px diperiksa dengan toleransi 1px — render lintas lingkungan
+ *  bervariasi sub-piksel (metrik font); 0,4px bukan perbedaan perilaku. */
+function styleValueEqual(key: string, a: string | undefined, b: string | undefined): boolean {
+  if (key === 'opacity') return Math.abs(Number(a) - Number(b)) < 0.025;
+  if ((key === 'height' || key === 'width') && (a ?? '').endsWith('px') && (b ?? '').endsWith('px')) {
+    return Math.abs(Number.parseFloat(a!) - Number.parseFloat(b!)) <= 1;
+  }
+  return a === b;
+}
+
 export function sameBehavior(a: Record<string, BehaviorValue>, b: Record<string, BehaviorValue>): boolean {
   if (Object.keys(a).length !== Object.keys(b).length) return false;
   return Object.entries(a).every(([id, value]) => {
     const other = b[id];
     if (!other || JSON.stringify(value.attributes) !== JSON.stringify(other.attributes)) return false;
-    return Object.entries(value.style).every(([key, v]) => key === 'opacity'
-      ? Math.abs(Number(v) - Number(other.style.opacity)) < 0.025
-      : v === other.style[key as keyof BehaviorValue['style']]);
+    return Object.entries(value.style).every(([key, v]) =>
+      styleValueEqual(key, String(v), other.style[key as keyof BehaviorValue['style']]));
   });
+}
+
+/** Dump ketidakcocokan target/atribut/gaya — detail jujur untuk pemeriksa interaksi. */
+export function diffBehavior(a: Record<string, BehaviorValue>, b: Record<string, BehaviorValue>): string {
+  const diffs: string[] = [];
+  const ids = new Set([...Object.keys(b), ...Object.keys(a)]);
+  for (const id of ids) {
+    const actual = a[id];
+    const expected = b[id];
+    if (!expected) {
+      diffs.push(`${id}: target tak terduga (tidak direkam)`);
+      continue;
+    }
+    if (!actual) {
+      diffs.push(`${id}: elemen tidak ditemukan di halaman`);
+      continue;
+    }
+    for (const [key, expectedValue] of Object.entries(expected.attributes)) {
+      const actualValue = (actual.attributes as Record<string, string | null | undefined>)[key];
+      if (actualValue !== expectedValue) {
+        diffs.push(`${id}.attributes.${key}: rekam=${JSON.stringify(expectedValue)} live=${JSON.stringify(actualValue)}`);
+      }
+    }
+    for (const [key, expectedValue] of Object.entries(expected.style)) {
+      const actualValue = (actual.style as Record<string, string | undefined>)[key];
+      const equal = key === 'opacity'
+        ? Math.abs(Number(actualValue) - Number(expectedValue)) < 0.025
+        : actualValue === expectedValue;
+      if (!equal) {
+        diffs.push(`${id}.${key}: rekam=${JSON.stringify(expectedValue)} live=${JSON.stringify(actualValue)}`);
+      }
+    }
+  }
+  return diffs.slice(0, 8).join(' | ') || 'tanpa ketidakcocokan terdeteksi';
 }
 
 interface BoundTarget {
