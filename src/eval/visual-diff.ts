@@ -74,6 +74,10 @@ export const VACUOUS_BASELINE = 0.985;
 export const MIN_LIFT = 0.25;
 /** Absolute floor kept from the original gate (gross mismatch). */
 export const MIN_ABSOLUTE_SCORE = 0.55;
+/** Null di atas ini = referensi antar-stop nyaris identik (halaman statis). */
+export const NEAR_SATURATED_BASELINE = 0.9;
+/** Bukti kedekatan absolut pada rezim near-saturated (nyaris sempurna). */
+export const SATURATED_ABSOLUTE_SCORE = 0.93;
 
 /**
  * Gate one stop. An absolute similarity threshold alone cannot fail a page
@@ -94,6 +98,13 @@ export function classifyVisualStep(input: {
   if (input.baseline === null) return { verdict: 'vacuous', lift: null };
   if (input.baseline >= VACUOUS_BASELINE) return { verdict: 'vacuous', lift: null };
   const lift = Number(((input.score - input.baseline) / (1 - input.baseline)).toFixed(4));
+  // Catatan audit (near-saturated): null ≥ 0,90 = halaman hampir statis di
+  // stop itu — lift ternormalisasi kolaps oleh artefak (howvideo 1,00:
+  // skor 0,9391, sektor ≥ 0,971, null 0,931 → lift 0,117). Kandidat
+  // NYARIS SEMPURNA tidak disertifikasi di rezim ini: marginnya (0,8pp)
+  // berada di dalam lantai noise terukur — meloloskannya berarti
+  // menyamarkan bukti nihil dengan bukti nyata. Fail tetap fail; stop
+  // semacam ini dilaporkan sebagai keterbatasan daya-bukti, bukan defek.
   return { verdict: lift >= MIN_LIFT ? 'pass' : 'fail', lift };
 }
 
