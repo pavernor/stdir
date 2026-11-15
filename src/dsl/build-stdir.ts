@@ -2628,7 +2628,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // bukti geometri per-fase (loading vs ready) supaya hilir tidak pernah
       // mencampur keduanya (koreksi 84 px/11 px COLLINS).
       const canonicalMedia = canonicalByHost.get(element.id);
-      if (canonicalMedia?.lifecycle && !visual.frozenPoster) {
+      if (canonicalMedia?.lifecycle && !visual.frozenPoster && !(visual.canvasFrames && visual.canvasFrames.length >= 2)) {
         visual.mediaHost = true;
         visual.mediaLifecycle = canonicalMedia.lifecycle;
         visual.mediaPhases = canonicalMedia.phases;
