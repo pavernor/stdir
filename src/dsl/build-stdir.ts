@@ -354,7 +354,13 @@ function collapseInlineLetterSplit(text: string): string {
   if (nonempty.length >= 2 && nonempty.every((line) => [...line].length <= 1)) {
     return lines.map((line) => (line.length === 0 ? ' ' : line)).join('').replace(/ +/g, ' ').trim();
   }
-  return text.replace(/\n+/g, ' ').replace(/ +/g, ' ').trim();
+  // Spasi tepi adalah PEMISAH antar segmen inline: span teks bold situs nyata
+  // membawa spasi di dalamnya (' Playback' — howvideo; margin nol). Trim
+  // menghapusnya → kata bergabung ('toPlayback'). Pertahankan satu spasi
+  // tepi bila aslinya ber-whitespace; runtuhkan sisanya.
+  const lead = /^\s/.test(text) ? ' ' : '';
+  const trail = /\s$/.test(text) ? ' ' : '';
+  return lead + text.replace(/\n+/g, ' ').replace(/ +/g, ' ').trim() + trail;
 }
 
 export interface BuildSTDIROptions {
@@ -485,22 +491,41 @@ function deriveTheme(
   };
   const isColor = (color: string): boolean => /^#|^rgb/.test(color);
   const docGround = (() => {
-    // Utamakan html/body (id q0 / q0.1 di trace v3) — urutan elemen trace
-    // dimulai dari shadow-DOM sehingga "yang lebar pertama" bisa seksi gelap.
+    // Utamakan html/body — id q0 (trace v3) atau elem_0 (trace elem-N):
+    // urutan elemen trace dimulai dari shadow-DOM sehingga "yang lebar
+    // pertama" bisa seksi gelap.
     const body = elements.find((el) =>
-      /^q0(\.\d+)?$/.test(el.id) && el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg));
+      (/^(q0(\.\d+)?|elem_0)$/.test(el.id) || (el.d === 0 && el.tag === 'body')) && el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg));
     if (body?.style?.bg) return body.style.bg;
     return elements.find((el) =>
       el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg)
       && el.rect[2] >= viewportWidth * 0.9)?.style?.bg ?? null;
   })();
-  let ground: string | null = docGround;
-
-  for (const [candidate] of sortedBgs) {
-    if (contrastRatio(candidate, ink) >= 2.5) {
-      ground = candidate;
-      break;
+  let ground: string | null = null;
+  const bodyCanvas = elements.find((el) =>
+    el.tag === 'body' && el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg));
+  const hasWideOpaqueCanvas = elements.some((el) =>
+    el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg) && el.rect[2] >= viewportWidth * 0.9);
+  if (bodyCanvas) {
+    // Kanvas body OPAK tercatat: keputusan = AREA TERBOBOT — wrapper/blok
+    // besar bisa menutupi body (dua26: body #f8eee8 tertutup wrapper
+    // #fffff1; COLLINS: seksi gelap besar). Loop memilih yang terlihat
+    // dominan di beranda.
+    for (const [candidate] of sortedBgs) {
+      if (contrastRatio(candidate, ink) >= 2.5) {
+        ground = candidate;
+        break;
+      }
     }
+    if (!ground) ground = bodyCanvas.style!.bg ?? null;
+  } else if (hasWideOpaqueCanvas) {
+    // Tanpa kanvas body (transparan/tidak direkam): elemen selebar ≥90% opak
+    // adalah kanvas efektif (nav putih howvideo — latar live putih).
+    ground = docGround;
+  } else {
+    // Kanvas transparan = putih browser: tint blok berulang (blockquote
+    // howvideo #bedcf2) bukan kanvas — tanpa guard ini halaman jadi biru.
+    ground = '#ffffff';
   }
 
   // Bayesian prior fallback based on text ink luminance:
