@@ -2242,14 +2242,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           ...(element.hscroll && element.hscroll.sw > rect[2]
             ? { scrollExtent: `${Math.round(element.hscroll.sw * 10) / 10}px` }
             : {}),
-          ...(stickyOffY && !element.style?.mt ? { offsetY: stickyOffY } : {}),
-          ...(stickyOffX && !element.style?.ml ? { offsetX: stickyOffX } : {}),
-          // Margin terukur (ikon inline ml-1 panah nav brittany = 4px dari
-          // lebar host 120.42px) —Sparse dari sensor; absen = nol.
-          ...(element.style?.mt ? { marginTop: element.style.mt } : {}),
-          ...(element.style?.mb ? { marginBottom: element.style.mb } : {}),
-          ...(element.style?.ml ? { marginLeft: element.style.ml } : {}),
-          ...(element.style?.mr ? { marginRight: element.style.mr } : {}),
+          ...(stickyOffY ? { offsetY: stickyOffY } : {}),
+          ...(stickyOffX ? { offsetX: stickyOffX } : {}),
+          // Margin TIDAK dipetakan di jalur absolut: kotak absolut ditempatkan
+          // dari rect terukur — margin terukur sudah tercakup dalam offset
+          // kompensasi; meng-emisi keduanya menggeser kotak sebanyak margin
+          // (regresi brittany 62/1 → 58/5, lume 40/1 → 38/3). Margin mengalir
+          // HANYA untuk anak inline (jalur inlineEmbed di bawah).
         };
       }
       if (isHeroForeground || isHeroFloating) {
@@ -2767,6 +2766,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       const text = element.text;
       const textFlat = flat(text);
       if (!textFlat) return null;
+      // Semua anak WAJIB membawa teks: anak tanpa teks (svg ikon murni) tak
+      // bisa ditempatkan dalam alur — ia tetap absolut dan menabrak teks yang
+      // mengalir (lume elem_21: tombol Search icon+text+icon → visual
+      // 0.2789→0.0899 saat guard ini belum ada).
+      if (ownChildren.some((child) => !flat(child.text ?? '').length)) return null;
+      // Teks terformat (`pre`/`code`) = whitespace adalah identitas — jalur
+      // absolut per-token sudah piksel-setia (lume elem_68/77/91: blok kode
+      // sintaks turun 0.86→0.19 saat mengalir).
+      if (['pre', 'code', 'textarea'].includes(element.tag)) return null;
       const candidates = ownChildren
         .filter((child) => flat(child.text ?? '').length > 0)
         .map((child) => ({ child, token: flat(child.text ?? '') }));
@@ -2803,8 +2811,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       let flatCursor = 0;
       for (const span of spans) {
         if (span.start > flatCursor) {
+          // Spasi di batas anchor milik segmen teks — tanpa ini 'Made with'
+          // kehilangan spasi sebelum link ('Made withcontrib.rocks.').
+          let end = rawIndexOfFlat(span.start);
+          while (end < text.length && /\s/.test(text[end]!)) end += 1;
           // Runtuh \n beruntun (artefak sensor untuk anak inline) → satu <br>.
-          segments.push({ text: text.slice(rawIndexOfFlat(flatCursor), rawIndexOfFlat(span.start)).replace(/\n{2,}/g, '\n') });
+          segments.push({ text: text.slice(rawIndexOfFlat(flatCursor), end).replace(/\n{2,}/g, '\n') });
         }
         segments.push({ childId: span.anchor.child.id });
         flatCursor = span.end;
@@ -2823,6 +2835,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // Validitas: semua childId harus anak ter-pertahankan.
       const ids = new Set(children.map((child) => child.id));
       if (!segments.every((segment) => !segment.childId || ids.has(segment.childId))) return null;
+      // Host wajib menyumbang kata sendiri di antara anchor — bila anchor
+      // menghabiskan seluruh teks, itu komposisi penuh (jalur composedBy-
+      // Children/supresi), bukan alur ikon; segmen degenerate merusak layout
+      // (brittany: 18 host tersintesis saat guard ini belum ada).
+      const hasOwnWords = segments.some((segment) => segment.text && segment.text.trim().length > 0);
+      if (!hasOwnWords) return null;
       synthesizedSegmentHosts.push(element.id);
       return segments;
     })();
@@ -2888,6 +2906,18 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         if (!child) continue;
         child.visual = { ...(child.visual ?? {}), inlineEmbed: true };
         delete child.layout;
+        // Margin terukur HANYA di jalur ini: anak mengalir inline sehingga
+        // margin memengaruhi posisi render (panah ml-1 brittany = 4px dari
+        // lebar host 120.42px). Anak absolut memperoleh margin lewat
+        // kompensasi offset — meng-emisi keduanya menggeser dobel.
+        const source = byId.get(childId);
+        if (source?.style?.ml || source?.style?.mr || source?.style?.mt || source?.style?.mb) {
+          child.sizing = { ...(child.sizing ?? {}) };
+          if (source.style.ml) child.sizing.marginLeft = source.style.ml;
+          if (source.style.mr) child.sizing.marginRight = source.style.mr;
+          if (source.style.mt) child.sizing.marginTop = source.style.mt;
+          if (source.style.mb) child.sizing.marginBottom = source.style.mb;
+        }
         // Per-glyph split text often arrives as "K\no\nr\no\nk\n\ns…". jsxText
         // turns those newlines into <br/>, so an inline word becomes a vertical
         // column and blows the host height (Brittany "Korok seeds" Δh +260).

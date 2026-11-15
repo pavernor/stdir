@@ -1324,15 +1324,18 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 30: measured font-feature-settings flow to emitted inline style');
 }
 
-// ── Test 31: margin terukur mengalir sampai emitter ─────────────────────────
+// ── Test 31: margin terukur mengalir hanya di jalur inline ──────────────────
 // Panah nav brittany: svg ml-1 (4px) — 100.42 teks + 4 + 16 = 120.42px live.
-// Tanpa kanal margin, host 116.23px (layout strict −3.77).
+// Margin mengalir HANYA untuk anak inlineEmbed (host ber-segmen): anak
+// absolut memperoleh margin lewat kompensasi offset — keduanya sekaligus
+// menggeser dobel (regresi brittany 62/1 → 58/5 pernah terjadi).
 {
   const arrow = element({
     id: 'q31.arrow',
     tag: 'svg',
     role: 'media',
     rect: [1088, 845, 16, 16],
+    p: 'q31.span',
   });
   arrow.style = { ml: '4px' } as CompactStyle;
   const span = element({
@@ -1341,16 +1344,20 @@ function walk(node: STDIRNode): STDIRNode[] {
     role: 'typography',
     text: 'Upstatement',
     rect: [984, 840, 120, 20],
+    inline: [{ text: 'Upstatement' }, { childId: 'q31.arrow' }],
     states: [{ s: 0, y: 0, v: 1 as const }],
   });
   const { spec } = buildSTDIR(makeTrace([span, arrow], { totalScrollHeight: 2000, viewport: [1440, 900] }));
   const nodes = walk(spec.root);
+  const spanNode = nodes.find((n) => n.id === 'q31.span');
+  assert.ok(spanNode?.contentSegments?.length, 'host ber-segmen terukur');
   const arrowNode = nodes.find((n) => n.id === 'q31.arrow');
-  assert.equal(arrowNode?.sizing?.marginLeft, '4px', 'margin kiri terukur masuk sizing');
+  assert.equal(arrowNode?.sizing?.marginLeft, '4px', 'margin kiri terukur masuk sizing anak inline');
   assert.equal(arrowNode?.sizing?.marginTop, undefined, 'margin nol tidak direkam (sparse)');
+  assert.equal(arrowNode?.visual?.inlineEmbed, true, 'anak mengalir inline');
   const output = compileReact(spec);
   assert.ok(output.source.includes('ml-[4px]'), 'emiter membawa ml-[4px]');
-  console.log('  ✓ Test 31: measured margins flow to emitted classes (arrow ml-1 = 4px of host width)');
+  console.log('  ✓ Test 31: measured margins flow only on the inlineEmbed path (arrow ml-1 = 4px)');
 }
 
 // ── Test 32: sintesis segmen dari bukti penanda emoji ikon-font ─────────────
