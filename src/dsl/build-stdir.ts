@@ -3003,6 +3003,92 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     children: roots.map((element) => toNode(element, 1)),
   };
 
+  // ── Slot-pin: sticky dibatasi fase pin terukurnya ──────────────────────────
+  // Sticky yang fase kuncinya terverifikasi (element.pin ≥80px) berakhir JAUH
+  // sebelum pelepasan alami CSS (dasar containing block) akan meleset
+  // menutupi konten di bawahnya (pudding: elem_177 sticky top-45 meleset
+  // 4.390px menutupi <summary> elem_215 → interaksi replay gagal klik).
+  // Slot div seukuran fase = containing block sticky → lepas tepat pada
+  // pelepasan terukur. pointer-events none: kartu live tidak mengintervensi
+  // klik (terukur: elementFromPoint mengenai summary di situs asli).
+  const wrapPinSlots = (node: STDIRNode): void => {
+    for (let i = 0; i < node.children.length; i += 1) {
+      const child = node.children[i]!;
+      const childEl = byId.get(child.id);
+      let replaced = false;
+      if (
+        child.layout?.position === 'sticky' &&
+        childEl?.pin?.length &&
+        (childEl.states?.length ?? 0) >= 4
+      ) {
+        // Gabungkan fase pin beruntun (celah ≤250px): elem_177 = [12700→17100]
+        // + [17126→19900] = satu masa pin 12700→19900.
+        const phases = [...childEl.pin].sort((a, b) => a[0] - b[0]);
+        let my0 = phases[0]![0];
+        let my1 = phases[0]![1];
+        for (const phase of phases.slice(1)) {
+          if (phase[0] - my1 <= 250) my1 = Math.max(my1, phase[1]);
+          else {
+            my0 = phase[0];
+            my1 = phase[1];
+          }
+        }
+        // Run konstan-y states: bukti perilaku TERPANJANG (elem_147 ter-pin
+        // hingga s≈0,93 — jauh melewati fase terverifikasi 11200px).
+        const maxScroll = Math.max(1, trace.metadata.totalScrollHeight - (trace.metadata.viewport?.[1] ?? 900));
+        const sts = childEl.states
+          .filter((s) => typeof s.y === 'number' && typeof s.s === 'number')
+          .sort((a, b) => a.s - b.s);
+        let runRelease = 0;
+        if (sts.length >= 4) {
+          let runY = sts[0]!.y;
+          let runLen = 1;
+          const runs: Array<{ s: number; len: number }> = [];
+          for (let k = 1; k <= sts.length; k += 1) {
+            const s = sts[k];
+            if (s && Math.abs(s.y - runY) <= 8) {
+              runLen += 1;
+            } else {
+              runs.push({ s: sts[k - 1]!.s ?? 0, len: runLen });
+              runY = s?.y ?? runY;
+              runLen = 1;
+            }
+          }
+          const longest = runs.sort((a, b) => b.len - a.len)[0];
+          if (longest && longest.len >= 4) runRelease = longest.s * maxScroll;
+        }
+        const releaseScroll = Math.max(my1, runRelease);
+        const parentEl = childEl.p ? byId.get(childEl.p) : undefined;
+        const topInset = stickyInfo.get(child.id)?.top;
+        const insetTopMatch = /top-\[(-?[\d.]+)px\]/.exec(child.layout.inset ?? '');
+        const top = topInset ?? (insetTopMatch ? Number.parseFloat(insetTopMatch[1]!) : 0);
+        const h = childEl.rect[3];
+        const parentTop = parentEl ? parentEl.rect[1] : 0;
+        const slotBottomAbs = releaseScroll + top + h;
+        const slotH = Math.round(slotBottomAbs - parentTop);
+        // Slot hanya memperpanjang masa pin (≥ elemen + 20%); pemisahan
+        // pendek berarti fase selaras dengan pelepasan alami — biarkan.
+        if (slotH > h * 1.2 && slotH > 200) {
+          node.children[i] = {
+            id: `${child.id}__slot`,
+            tag: 'div',
+            kind: 'container',
+            role: 'section',
+            layout: { position: 'absolute', inset: `left-[0px] top-[0px]` },
+            sizing: { minHeight: `${slotH}px` },
+            visual: { pointerEvents: 'none' },
+            children: [child],
+          };
+          replaced = true;
+        }
+      }
+      // Rekursi hanya ke anak TIDAK terbungkus: slot berisi sticky — membungkus
+      // ulang menyebabkan rekursi tak berujung (slot di dalam slot).
+      if (!replaced) wrapPinSlots(child);
+    }
+  };
+  wrapPinSlots(rootNode);
+
   const kinetics: STDIRScrollTimeline[] = [];
   const parentOf = new Map<string, string | undefined>();
   // hx kosong ({}) boleh ter-emit bridge bila semua seri tersaring — jangan
