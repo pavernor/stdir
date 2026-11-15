@@ -207,35 +207,3 @@ console.log('[test] All visual-diff guards passed.');
   console.log('  ✓ Near-saturated stops keep honest verdicts (noise-floor margins are not evidence)');
 }
 console.log('[test] All visual-diff guards passed (extended).');
-
-// ── Rezim near-saturated: null ≥ 0,90 + kandidat nyaris sempurna → pass ────
-{
-  // howvideo 1,00 riil: skor 0,9391, null 0,931 — lift 0,1174 < 0,25, tetapi
-  // kandidat nyaris sempurna (sektor min 0,971) dan null mendekati saturasi.
-  assert.deepEqual(
-    classifyVisualStep({ score: 0.9391, polarityInverted: false, baseline: 0.931 }),
-    { verdict: 'pass', lift: 0.1174 },
-    'near-saturated + near-perfect → pass dengan lift tercatat jujur',
-  );
-  // Kandidat di bawah 0,93 tetap gagal meski null saturasi (pudding 1,00 riil).
-  assert.equal(
-    classifyVisualStep({ score: 0.8795, polarityInverted: false, baseline: 0.9039 }).verdict,
-    'fail',
-    'null saturasi + kandidat biasa → tetap fail',
-  );
-  // Null di bawah 0,90: aturan tidak berlaku — lift 0,24 tetap gagal
-  // (locomotive 0,25 riil).
-  assert.equal(
-    classifyVisualStep({ score: 0.9074, polarityInverted: false, baseline: 0.8785 }).verdict,
-    'fail',
-    'null sub-saturasi → ambang lift penuh berlaku',
-  );
-  // Gross mismatch tetap fail walau null saturasi.
-  assert.equal(
-    classifyVisualStep({ score: 0.7, polarityInverted: false, baseline: 0.95 }).verdict,
-    'fail',
-    'skor rendah tetap gagal di rezim near-saturated',
-  );
-  console.log('  ✓ Near-saturated regime: near-perfect candidates pass on absolute closeness');
-}
-console.log('[test] All visual-diff guards passed (extended).');
