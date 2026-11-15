@@ -23,6 +23,11 @@ export interface ComputedStyles {
   fontKerning?: string;
   /** Glyph alternat terukur (mis. "cv02", "cv11", "ss03") — absen = normal. */
   fontFeatureSettings?: string;
+  /** Margin terukur — sparse: hanya non-zero (panah ikon ml-1 brittany dsb.). */
+  marginTop?: string;
+  marginBottom?: string;
+  marginLeft?: string;
+  marginRight?: string;
   lineHeight?: string;
   backgroundSize?: string;
   backgroundPosition?: string;
@@ -207,6 +212,11 @@ export interface CompactStyle {
   fk?: string;
   /** Glyph alternat terukur (sparse; absen = normal) — cv11/ss03 Inter dsb. */
   ffs?: string;
+  /** Margin non-zero terukur (sparse) — ikon inline ml-1 dsb. */
+  mt?: string;
+  mb?: string;
+  ml?: string;
+  mr?: string;
   lh?: number | 'normal';
   bgs?: string;
   bgp?: string;

@@ -56,6 +56,8 @@ export interface BuildReport {
   duplicateTextNodes?: string[];
   /** Host glyph inline: huruf statis dialirkan inline, salinan host disupresi. */
   inlineGlyphHosts?: string[];
+  /** Host yang segmen inline-nya disintesis dari bukti penanda (emoji ikon). */
+  synthesizedSegmentHosts?: string[];
 }
 
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -1813,6 +1815,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   const duplicateTextSuppressed: string[] = [];
   // Host glyph inline: huruf statis terbukti satu baris → dialirkan inline.
   const inlineGlyphHosts: string[] = [];
+  // Host yang segmen inline-nya DISINTESIS dari bukti penanda (emoji ikon-font)
+  // — tanpa kanal sensor `inline` (locomotive elem_186).
+  const synthesizedSegmentHosts: string[] = [];
   const toNode = (element: CompactElement, depth: number): STDIRNode => {
     // Anak inline yang teksnya ada DI TENGAH induk ("Kiln & Co."): anak tetap
     // menjadi simpul sendiri (gaya aksennya utuh), dan penggal teks SETELAH
@@ -2237,8 +2242,14 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           ...(element.hscroll && element.hscroll.sw > rect[2]
             ? { scrollExtent: `${Math.round(element.hscroll.sw * 10) / 10}px` }
             : {}),
-          ...(stickyOffY ? { offsetY: stickyOffY } : {}),
-          ...(stickyOffX ? { offsetX: stickyOffX } : {}),
+          ...(stickyOffY && !element.style?.mt ? { offsetY: stickyOffY } : {}),
+          ...(stickyOffX && !element.style?.ml ? { offsetX: stickyOffX } : {}),
+          // Margin terukur (ikon inline ml-1 panah nav brittany = 4px dari
+          // lebar host 120.42px) —Sparse dari sensor; absen = nol.
+          ...(element.style?.mt ? { marginTop: element.style.mt } : {}),
+          ...(element.style?.mb ? { marginBottom: element.style.mb } : {}),
+          ...(element.style?.ml ? { marginLeft: element.style.ml } : {}),
+          ...(element.style?.mr ? { marginRight: element.style.mr } : {}),
         };
       }
       if (isHeroForeground || isHeroFloating) {
@@ -2737,6 +2748,91 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       !('childId' in segment) || children.some(child => child.id === segment.childId))
       ? element.inline : [];
 
+    // ── Sintesis segmen dari bukti penanda (emoji ikon-font) ─────────────────
+    // Host teks dengan anak ikon yang TANPA kanal `inline` (sensor hanya
+    // merekam segmen bila teks langsung + semua anak phrasing — locomotive
+    // elem_186: alamat = <address><a>…, teks tinggal di dalam <a>). Penanda
+    // emoji di teks host ADALAH provenance posisi: karakter itu asli di DOM
+    // (U+1F7E0 dst. digambar ikon font brand — sudah ter-capture), dan anak
+    // yang teksnya muncul di teks host adalah anchor tempat ia menggantikan
+    // dirinya sendiri. Sintesis: konsumsi teks berurutan, potong di tiap
+    // anchor (urutan kemunculan HARUS cocok urutan geometri, jika tidak
+    // abort), anak tanpa penanda disisipkan setelah ekor terurut (y,x).
+    // Approximation terdokumentasi: koma di ekor bisa salah sisi ikon —
+    // alur mengalir tetap jauh lebih dekat ke referensi daripada scramble
+    // kotak absolut + teks blok dobel.
+    const synthesizedSegments = (() => {
+      if (contentSegments.length > 0 || !element.text || composedByChildren) return null;
+      const flat = (v: string): string => (v ?? '').replace(/\s+/g, '');
+      const text = element.text;
+      const textFlat = flat(text);
+      if (!textFlat) return null;
+      const candidates = ownChildren
+        .filter((child) => flat(child.text ?? '').length > 0)
+        .map((child) => ({ child, token: flat(child.text ?? '') }));
+      // Penanda sah: non-ASCII (emoji/piktograf ikon-font) atau multi-karakter.
+      // Satu huruf Latin tunggal ('W' di 'Wij') adalah bentuk ambigu yang
+      // dilindungi aturan batas-kata ownText — bukan provenance (Test 27).
+      const isMarker = (token: string): boolean =>
+        token.length > 1 || [...token].some((ch) => (ch.codePointAt(0) ?? 0) > 0x2000);
+      const anchors = candidates.filter((c) => isMarker(c.token) && textFlat.includes(c.token));
+      if (anchors.length === 0) return null;
+      // Konsumsi berurutan: posisi kemunculan tiap anchor dalam T harus
+      // monotonik terhadap urutan geometri (y, x); bila silang → tak bisa
+      // di-resolve, abort.
+      const geoOrder = [...anchors].sort((a, b) =>
+        a.child.rect[1] - b.child.rect[1] || a.child.rect[0] - b.child.rect[0]);
+      let cursor = 0;
+      const spans: Array<{ start: number; end: number; anchor: typeof anchors[number] }> = [];
+      for (const anchor of geoOrder) {
+        const at = textFlat.indexOf(anchor.token, cursor);
+        if (at < 0) return null;
+        spans.push({ start: at, end: at + anchor.token.length, anchor });
+        cursor = at + anchor.token.length;
+      }
+      // Peta flat→raw index untuk memotong teks ASLI (dengan \n) apa adanya.
+      const rawIndexOfFlat = (flatIdx: number): number => {
+        let seen = 0;
+        for (let i = 0; i < text.length; i += 1) {
+          if (seen === flatIdx) return i;
+          if (!/\s/.test(text[i]!)) seen += 1;
+        }
+        return text.length;
+      };
+      const segments: Array<{ text?: string; childId?: string; br?: boolean }> = [];
+      let flatCursor = 0;
+      for (const span of spans) {
+        if (span.start > flatCursor) {
+          // Runtuh \n beruntun (artefak sensor untuk anak inline) → satu <br>.
+          segments.push({ text: text.slice(rawIndexOfFlat(flatCursor), rawIndexOfFlat(span.start)).replace(/\n{2,}/g, '\n') });
+        }
+        segments.push({ childId: span.anchor.child.id });
+        flatCursor = span.end;
+      }
+      if (flatCursor < textFlat.length) {
+        segments.push({ text: text.slice(rawIndexOfFlat(flatCursor)).replace(/\n{2,}/g, '\n') });
+      }
+      // Anak tanpa penanda (membawa teksnya sendiri, mis. 'Canada🦉H2R 1W1')
+      // disisipkan setelah ekor, terurut (y, x) — approximasi terdokumentasi.
+      const insertions = candidates
+        .filter((c) => !textFlat.includes(c.token) && !anchors.some((a) => a.child.id === c.child.id))
+        .sort((a, b) => a.child.rect[1] - b.child.rect[1] || a.child.rect[0] - b.child.rect[0]);
+      for (const insertion of insertions) {
+        segments.push({ childId: insertion.child.id });
+      }
+      // Validitas: semua childId harus anak ter-pertahankan.
+      const ids = new Set(children.map((child) => child.id));
+      if (!segments.every((segment) => !segment.childId || ids.has(segment.childId))) return null;
+      synthesizedSegmentHosts.push(element.id);
+      return segments;
+    })();
+    const effectiveSegments =
+      contentSegments.length > 0
+        ? contentSegments
+        : synthesizedSegments && synthesizedSegments.length > 0
+          ? (synthesizedSegments as typeof contentSegments)
+          : [];
+
     // Kontainer scroll horizontal native (h-pass): shelf terlepas dari scroll
     // vertikal — jangan digandakan menjadi scrub translateX; biarkan pengguna
     // menscrollnya secara horizontal (paritas perilaku dengan referensi, F6).
@@ -2777,8 +2873,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       ...(nodeLayout ? { layout: nodeLayout } : {}),
       ...(sizing ? { sizing } : {}),
       ...(typography ? { typography } : {}),
-      ...(content ? { content } : {}),
-      ...(contentSegments.length > 0 ? { contentSegments } : {}),
+      ...(content && effectiveSegments.length === 0 ? { content } : {}),
+      ...(effectiveSegments.length > 0 ? { contentSegments: effectiveSegments } : {}),
       ...(element.trig ? { trigger: element.trig } : {}),
       children,
     };
@@ -3198,6 +3294,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     lockedCompensationTracks: findLockedCompensationTracks(spec),
     duplicateTextNodes: findDuplicateTextNodes(spec),
     inlineGlyphHosts: [...inlineGlyphHosts],
+    synthesizedSegmentHosts: [...synthesizedSegmentHosts],
   };
 
   return { spec, report };

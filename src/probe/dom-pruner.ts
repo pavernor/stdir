@@ -258,6 +258,12 @@ export function installDomPruner(): void {
     // persen (brittany elem_50 'Upstatement' 120.4→115.4px tanpa ini) —
     // sparse: hanya bila bukan 'normal'.
     ...(cs.fontFeatureSettings && cs.fontFeatureSettings !== 'normal' ? { fontFeatureSettings: cs.fontFeatureSettings } : {}),
+    // Margin non-zero (ikon inline ml-1 panah nav brittany = 4px lebar host)
+    // sparse: hanya non-zero, sisanya noise token.
+    ...(cs.marginTop && cs.marginTop !== '0px' ? { marginTop: cs.marginTop } : {}),
+    ...(cs.marginBottom && cs.marginBottom !== '0px' ? { marginBottom: cs.marginBottom } : {}),
+    ...(cs.marginLeft && cs.marginLeft !== '0px' ? { marginLeft: cs.marginLeft } : {}),
+    ...(cs.marginRight && cs.marginRight !== '0px' ? { marginRight: cs.marginRight } : {}),
     lineHeight: cs.lineHeight,
     backgroundSize: cs.backgroundSize,
     backgroundPosition: cs.backgroundPosition,

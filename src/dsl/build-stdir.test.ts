@@ -1323,3 +1323,73 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.ok(output.source.includes('cv02'), 'emitter membawa fontFeatureSettings inline');
   console.log('  ✓ Test 30: measured font-feature-settings flow to emitted inline style');
 }
+
+// ── Test 31: margin terukur mengalir sampai emitter ─────────────────────────
+// Panah nav brittany: svg ml-1 (4px) — 100.42 teks + 4 + 16 = 120.42px live.
+// Tanpa kanal margin, host 116.23px (layout strict −3.77).
+{
+  const arrow = element({
+    id: 'q31.arrow',
+    tag: 'svg',
+    role: 'media',
+    rect: [1088, 845, 16, 16],
+  });
+  arrow.style = { ml: '4px' } as CompactStyle;
+  const span = element({
+    id: 'q31.span',
+    tag: 'span',
+    role: 'typography',
+    text: 'Upstatement',
+    rect: [984, 840, 120, 20],
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const { spec } = buildSTDIR(makeTrace([span, arrow], { totalScrollHeight: 2000, viewport: [1440, 900] }));
+  const nodes = walk(spec.root);
+  const arrowNode = nodes.find((n) => n.id === 'q31.arrow');
+  assert.equal(arrowNode?.sizing?.marginLeft, '4px', 'margin kiri terukur masuk sizing');
+  assert.equal(arrowNode?.sizing?.marginTop, undefined, 'margin nol tidak direkam (sparse)');
+  const output = compileReact(spec);
+  assert.ok(output.source.includes('ml-[4px]'), 'emiter membawa ml-[4px]');
+  console.log('  ✓ Test 31: measured margins flow to emitted classes (arrow ml-1 = 4px of host width)');
+}
+
+// ── Test 32: sintesis segmen dari bukti penanda emoji ikon-font ─────────────
+// <address> locomotive: teks host berisi penanda emoji (karakter asli DOM,
+// digambar ikon font) dan anak span ikon TANPA kanal `inline` (teks langsung
+// tinggal di dalam <a> anaknya). Anchor = anak yang teksnya muncul di teks
+// host; urutan kemunculan wajib cocok geometri; anak tanpa penanda
+// disisipkan setelah ekor terurut (y,x).
+{
+  const mkIcon = (id: string, text: string, rect: [number, number, number, number]) =>
+    element({ id, tag: 'span', role: 'typography', text, rect, p: 'q32.addr', states: [{ s: 0, y: 0, v: 1 as const }] });
+  const addr = element({
+    id: 'q32.addr',
+    tag: 'address',
+    role: 'container',
+    text: '🟤1211🔠\n\nJean-Talon Est🔚🔞\nMontréal\n\n\n\n,',
+    rect: [40, 6347, 1130, 154],
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const icons = [
+    mkIcon('q32.i1', '🟤', [40, 6346, 99, 78]),
+    mkIcon('q32.i2', '🔠', [236, 6346, 187, 78]),
+    mkIcon('q32.i3', '🔚🔞', [808, 6346, 122, 78]),
+    mkIcon('q32.i4', '🛑🚹🚺', [276, 6423, 196, 78]),
+    mkIcon('q32.i5', 'Canada🦉H2R 1W1', [501, 6423, 509, 78]),
+  ];
+  const { spec, report } = buildSTDIR(makeTrace([addr, ...icons], { totalScrollHeight: 6598, viewport: [1440, 900] }));
+  const host = walk(spec.root).find((n) => n.id === 'q32.addr');
+  const segs = host?.contentSegments ?? [];
+  assert.ok(segs.length > 0, 'segmen tersintesis');
+  const seq = segs.map((s) => ('childId' in s && s.childId ? s.childId : s.text ?? s.br ? '<br>' : ''));
+  assert.equal(seq[0], 'q32.i1', 'anchor pertama = ikon 🟤');
+  assert.ok(seq.includes('q32.i5'), 'anak penyisipan Canada hadir di segmen');
+  const hostTextSegs = segs.filter((s) => 'text' in s && s.text).map((s) => (s as { text: string }).text);
+  assert.ok(hostTextSegs.some((t) => t.includes('1211')), 'teks 1211 tetap sebagai segmen teks');
+  assert.ok(!hostTextSegs.some((t) => t.includes('🟤')), 'penanda emoji anchor TIDAK dicetak sebagai teks');
+  assert.equal(host?.content, undefined, 'host tanpa konten blok terpisah (jalur segmen)');
+  assert.equal((report.synthesizedSegmentHosts ?? []).includes('q32.addr'), true, 'host tercatat tersintesis');
+  console.log('  ✓ Test 32: emoji-marker hosts synthesize inline segments (icons flow in text order)');
+}
+
+console.log('[test] All build-stdir tests passed successfully!\n');

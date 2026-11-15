@@ -1308,6 +1308,10 @@ export function toCompactElement(
   if (item.styles.verticalAlign) style.va = item.styles.verticalAlign;
   if (item.styles.fontKerning) style.fk = item.styles.fontKerning;
   if (item.styles.fontFeatureSettings) style.ffs = item.styles.fontFeatureSettings;
+  if (item.styles.marginTop) style.mt = item.styles.marginTop;
+  if (item.styles.marginBottom) style.mb = item.styles.marginBottom;
+  if (item.styles.marginLeft) style.ml = item.styles.marginLeft;
+  if (item.styles.marginRight) style.mr = item.styles.marginRight;
   const measuredLineHeight = pxToNumber(item.styles.lineHeight ?? '');
   if (measuredLineHeight && fontSize) style.lh = measuredLineHeight / fontSize;
   else if (item.styles.lineHeight === 'normal') style.lh = 'normal';

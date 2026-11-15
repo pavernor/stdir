@@ -48,6 +48,11 @@ export interface STDIRSizing {
   containerType?: 'inline-size' | 'normal';
   offsetY?: string;
   offsetX?: string;
+  /** Margin terukur (sparse, non-zero) — bukan kompensasi builder (offsetX/Y). */
+  marginTop?: string;
+  marginBottom?: string;
+  marginLeft?: string;
+  marginRight?: string;
 }
 
 export interface STDIRTypography {

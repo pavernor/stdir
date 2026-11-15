@@ -70,6 +70,9 @@ async function main(): Promise<void> {
   if ((report.inlineGlyphHosts?.length ?? 0) > 0) {
     console.log(`[stdir] inline-glyph flow: ${(report.inlineGlyphHosts ?? []).length} host(s) — huruf statis dialirkan inline: ${(report.inlineGlyphHosts ?? []).join(', ')}`);
   }
+  if ((report.synthesizedSegmentHosts?.length ?? 0) > 0) {
+    console.log(`[stdir] synthesized inline segments: ${(report.synthesizedSegmentHosts ?? []).length} host(s) dari bukti penanda: ${(report.synthesizedSegmentHosts ?? []).join(', ')}`);
+  }
   if (!report.validation.valid) process.exitCode = 1;
 }
 
