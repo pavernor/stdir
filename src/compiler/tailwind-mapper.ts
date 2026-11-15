@@ -126,6 +126,9 @@ const NO_BLOCK_CHILD_TAGS = new Set([
 
 export function resolveTag(node: STDIRNode): string {
   const tag = node.tag?.toLowerCase() ?? '';
+  // Kontrak videoFreeze: poster beku dirender sebagai <img> deterministik —
+  // <video> autoplay-loop tidak dapat diparitasikan framenya.
+  if (node.visual?.frozenPoster && node.visual?.poster) return 'img';
   if (node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2) return 'div';
   if (node.children.length > 0 && (tag === 'img' || tag === 'video' || tag === 'mux-video' || tag === 'mux-player')) return 'div';
   if (node.children.length > 0 && NO_BLOCK_CHILD_TAGS.has(tag)) return 'div';

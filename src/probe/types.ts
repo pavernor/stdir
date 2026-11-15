@@ -651,6 +651,13 @@ export interface TraceMetadata {
   /** Frame dengan scrollY aktual < diminta (transien situs, mis. reset preloader); dikeluarkan dari states secara eksplisit. */
   scrollLagSamples?: number;
   scrollLagExcluded?: boolean;
+  /**
+   * Kontrak videoFreeze: semua video dibekukan (pause + seek 0.5 dtk) sebelum
+   * tiap screenshot stop referensi dan sebelum tangkapan poster — frame
+   * referensi dan poster kandidat menampilkan bingkai waktu yang sama.
+   * Konsumen (builder) wajib merender poster beku, bukan video hidup.
+   */
+  videoFreeze?: { seekSec: number };
   /** Bound saat SCAN; `scrollBounds` = bound per frame (sejajar scrollSteps) untuk trace P4. */
   maxScrollAtScan?: number | null;
   scrollBounds?: number[];

@@ -314,6 +314,48 @@ async function captureFontDescriptors(
  * <img> statis; video tanpa poster mendapat thumbnail frame awal. Dilewati
  * bila elemen terlalu kecil / di luar viewport (fixed overlay dsb).
  */
+const VIDEO_FREEZE_SEC = 0.5;
+
+/**
+ * Bekukan semua video di halaman: pause + seek ke waktu tetap (0.5 dtk) dan
+ * tunggu event `seeked` (maks 1.5 dtk/video). Video autoplay-loop yang HIDUP
+ * membuat framenya tak deterministik antara lengan referensi dan tangkapan
+ * poster — dibekukan, keduanya melihat bingkai yang sama (dimensi waktu).
+ */
+async function freezeVideosOnPage(page: Page, seekSec: number): Promise<void> {
+  await page
+    .evaluate(async (seek: number) => {
+      for (const v of Array.from(document.querySelectorAll('video'))) {
+        try {
+          v.pause();
+          if (v.readyState < 1) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              v.addEventListener('loadeddata', done, { once: true });
+              setTimeout(done, 1500);
+            });
+          }
+          if (Math.abs(v.currentTime - seek) > 0.05) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              v.addEventListener('seeked', done, { once: true });
+              try {
+                v.currentTime = seek;
+              } catch {
+                done();
+              }
+              setTimeout(done, 1500);
+            });
+          }
+          v.pause();
+        } catch {
+          /* satu video gagal tidak boleh menggagalkan pembekuan */
+        }
+      }
+    }, seekSec)
+    .catch(() => undefined);
+}
+
 async function snapshotDynamicMedia(
   page: Page,
   config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[] },
@@ -470,6 +512,11 @@ async function snapshotDynamicMedia(
         // fase masuk-pin yang netral.
         await jumpToScrollProgress(page, 0, owner);
         await page.waitForTimeout(260);
+      }
+      if (target.kind === 'video') {
+        // Poster video = bingkai beku pada waktu tetap — sama dengan yang
+        // dilihat lengan referensi (kontrak videoFreeze).
+        await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
       }
       const rect = await page.evaluate((sel: string) => {
         const el = document.querySelector<HTMLElement>(sel);
@@ -2027,9 +2074,14 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         screenshotsDirAbs,
         timeoutMs: config.timeoutMs,
         prepare: async (arm) => {
-          if (!config.dismissCookies) return;
-          await dismissConsent(arm).catch(() => null);
-          await hideConsentResidue(arm).catch(() => 0);
+          if (config.dismissCookies) {
+            await dismissConsent(arm).catch(() => null);
+            await hideConsentResidue(arm).catch(() => 0);
+          }
+          // Bekukan video SEBELUM tiap screenshot stop: frame referensi dan
+          // poster kandidat melihat bingkai waktu yang sama (kontrak
+          // videoFreeze) — autoplay-loop membuat framenya nondeterministik.
+          await freezeVideosOnPage(arm, VIDEO_FREEZE_SEC);
         },
         similarity: async (a, b, maskRects) => {
           const urlA = dataUrl(a);
@@ -2047,8 +2099,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         .finally(async () => {
           await metricsPage.close().catch(() => undefined);
         });
-      output.metadata.referenceFrames =
-        frames ??
+      output.metadata.videoFreeze = { seekSec: VIDEO_FREEZE_SEC };
+      output.metadata.referenceFrames =        frames ??
         visual.map((sample) => ({
           progress: sample.progress,
           source: 'sweep' as const,

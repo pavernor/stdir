@@ -1399,4 +1399,41 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 32: emoji-marker hosts synthesize inline segments (icons flow in text order)');
 }
 
+// ── Test 33: videoFreeze — poster beku dirender <img>, video hidup tidak ────
+// Video autoplay-loop tidak dapat diparitasikan framenya antara lengan
+// referensi dan kandidat (cuberto 4 visual fail). Kontrak: probe membekukan
+// video (pause + seek 0.5 dtk) sebelum screenshot; builder merender poster
+// beku sebagai <img> deterministik.
+{
+  const vid = element({
+    id: 'q33.vid',
+    tag: 'video',
+    role: 'media',
+    rect: [78, 459, 1275, 717],
+    mediaType: 'video',
+    poster: 'assets/media/video-video-0.png',
+    src: 'https://cuberto.com/assets/showreel/short.mp4',
+    states: [{ s: 0, y: 0, v: 1 as const }],
+  });
+  const makeTraceFrozen = (): ProbeOutput => {
+    const t = makeTrace([vid]);
+    t.metadata.videoFreeze = { seekSec: 0.5 };
+    return t;
+  };
+  const { spec } = buildSTDIR(makeTraceFrozen());
+  const node = walk(spec.root).find((n) => n.id === 'q33.vid');
+  assert.equal(node?.visual?.frozenPoster, true, 'flag frozenPoster terpasang');
+  assert.equal(node?.visual?.src, '/assets/media/video-video-0.png', 'src = poster beku (bukan mp4)');
+  assert.equal(node?.visual?.mediaType, undefined, 'mediaType video dihapus — resolveTag memilih img');
+  const output = compileReact(spec);
+  assert.ok(output.source.includes('video-video-0.png'), 'poster beku ter-render');
+  assert.ok(!output.source.includes('short.mp4'), 'mp4 tidak dirujuk (deterministik offline)');
+  // Tanpa kontrak videoFreeze (trace lama): perilaku lama dipertahankan.
+  const { spec: legacy } = buildSTDIR(makeTrace([vid]));
+  const legacyNode = walk(legacy.root).find((n) => n.id === 'q33.vid');
+  assert.equal(legacyNode?.visual?.mediaType, 'video', 'trace lama tetap jalur video');
+  assert.equal(legacyNode?.visual?.frozenPoster, undefined, 'trace lama tanpa frozenPoster');
+  console.log('  ✓ Test 33: videoFreeze contract renders frozen poster as img, drops mp4 reference');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

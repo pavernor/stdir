@@ -144,6 +144,8 @@ export interface STDIRVisual {
   color?: string;
   /** Do not lower inherited CSS color as a painted text-color utility. */
   suppressColor?: boolean;
+  /** Kontrak videoFreeze: node merender poster beku (frame @0.5 dtk) sebagai <img> — video hidup tidak direkonstruksi. */
+  frozenPoster?: boolean;
   background?: string;
   clipPath?: string;
   /** Aksen garis kiri terukur (rule editorial), mis. '2px' + '#b4451f'. */

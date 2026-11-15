@@ -2561,7 +2561,18 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           visual.src = 'data:image/svg+xml,' + encodeURIComponent(body);
         }
       }
-      if (element.mediaType) visual.mediaType = element.mediaType;
+      // Kontrak videoFreeze (dimensi waktu): poster beku (frame @0.5 dtk dari
+      // probe) adalah bingkai kanonik — dirender sebagai <img>; video hidup
+      // autoplay-loop tidak dapat direkonstruksi secara deterministik
+      // (cuberto: framenya berbeda antara lengan referensi dan kandidat).
+      if (trace.metadata?.videoFreeze && element.mediaType === 'video' && element.poster) {
+        const frozenPoster = localizeMediaUrl(element.poster);
+        if (frozenPoster) {
+          visual.src = frozenPoster;
+          visual.frozenPoster = true;
+        }
+      }
+      if (element.mediaType && !visual.frozenPoster) visual.mediaType = element.mediaType;
       if (element.link) visual.link = element.link;
       if (element.style?.of) visual.objectFit = element.style.of;
       if (element.poster) {
@@ -2573,7 +2584,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // bukti geometri per-fase (loading vs ready) supaya hilir tidak pernah
       // mencampur keduanya (koreksi 84 px/11 px COLLINS).
       const canonicalMedia = canonicalByHost.get(element.id);
-      if (canonicalMedia?.lifecycle) {
+      if (canonicalMedia?.lifecycle && !visual.frozenPoster) {
         visual.mediaHost = true;
         visual.mediaLifecycle = canonicalMedia.lifecycle;
         visual.mediaPhases = canonicalMedia.phases;
