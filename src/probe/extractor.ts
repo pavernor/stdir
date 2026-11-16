@@ -30,6 +30,7 @@ import {
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
 import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { attachPinProgress } from './pin-progress.js';
+import { INSTALL_DETERMINISM_SCRIPT, pumpFrames, freezePage } from './determinism.js';
 import type {
   BrowserPrunedElement,
   CompactElement,
@@ -1610,6 +1611,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         '    return orig.call(this, type, attrs);',
         '  };',
         '})();',
+        INSTALL_DETERMINISM_SCRIPT,
       ].join('\n'),
     });
 

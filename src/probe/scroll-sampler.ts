@@ -12,6 +12,7 @@ import type {
   SettledGeometrySample,
 } from './types.js';
 import { jumpToScrollProgress, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
+import { freezePage, pumpFrames } from './determinism.js';
 
 export interface ScrollSample {
   progress: number;
@@ -1012,6 +1013,14 @@ export async function captureSettledFrames(
         if (target < 0) note = `scroll owner ${selector} not found on fresh load`;
         else if (Math.abs(offsetY - target) > 4) note = `offset did not stick (target ${target}, actual ${offsetY})`;
       }
+
+      // Determinisme: majukan jam animasi sintetis (tween GSAP/d3/lerp
+      // konvergen ke keadaan akhirnya pada frame ke-K yang sama di kedua
+      // lengan) lalu BEKUKAN halaman — stabilitas frame tak lagi tergantung
+      // ambient; screenshot referensi dan poster kandidat melihat keadaan
+      // halaman yang identik (kontrak videoFreeze + determinisme).
+      await pumpFrames(page, 240);
+      await freezePage(page);
 
       // Region ambient yang diketahui: <video> di fold awal terus berputar
       // (dua26: video orang & kucing) sehingga stabilitas frame mentah
