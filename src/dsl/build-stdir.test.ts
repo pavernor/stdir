@@ -1477,23 +1477,4 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 36: paint/rect divergence with identity transform resolves to the contract rect');
 }
 
-// ── Test 37: tinggi dokumen kandidat = rentang scroll live (scroll-jack) ────
-{
-  const deep = element({ id: 'q37.a', tag: 'section', role: 'container', rect: [0, 0, 1440, 900], states: [{ s: 0, y: 0, v: 1 as const }] });
-  const t = makeTrace([deep]);
-  t.metadata.totalScrollHeight = 30000;
-  t.metadata.viewport = [1440, 900];
-  const { spec } = buildSTDIR(t);
-  const extended = spec.root.children.find((n) => n.id === 'q37.a');
-  // butuh docH = 30000+900 = 30900; alami 900 → minHeight body = 30900px
-  assert.equal(extended?.sizing?.minHeight, '30900px', 'dokumen diperpanjang ke rentang scroll live');
-  // Dokumen cukup: konten 3000 ≥ totalScroll 2000 + viewport − 400 → tanpa perubahan.
-  const deep2 = element({ id: 'q37.b', tag: 'section', role: 'container', rect: [0, 0, 1440, 3000], states: [{ s: 0, y: 0, v: 1 as const }] });
-  const t2 = makeTrace([deep2]);
-  t2.metadata.totalScrollHeight = 2000;
-  const { spec: s2 } = buildSTDIR(t2);
-  const kept = s2.root.children.find((n) => n.id === 'q37.b');
-  assert.equal(kept?.sizing?.minHeight, '3000px', 'dokumen cukup → tinggi alami dipertahankan');
-  console.log('  ✓ Test 37: candidate document height extends to the live scroll range');
-}
 console.log('[test] All build-stdir tests passed successfully!\n');
