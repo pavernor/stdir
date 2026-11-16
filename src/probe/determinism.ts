@@ -36,7 +36,8 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   let rafQ = [];
   const timers = new Map();
 
-  const nativeNow = () => performance.now();
+  const nativePerf = performance.now.bind(performance);
+  const nativeNow = () => nativePerf();
 
   const fireRAF = () => {
     const q = rafQ;
