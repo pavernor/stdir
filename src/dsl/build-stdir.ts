@@ -3115,7 +3115,17 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // stop demo memetakan ke kedalaman scroll yang sama dengan live (§12);
   // stop 0,5 demo = 16333px ≈ stop 0,5 referensi (sebelumnya 6170px →
   // konten dalam tak terjangkau, halaman hitam).
-
+  const neededDocH = trace.metadata.totalScrollHeight + (trace.metadata.viewport?.[1] ?? 900);
+  for (const child of rootNode.children) {
+    // Hanya KANVAS (lebar ≥90% viewport): daun kecil (svg 284px) tidak
+    // boleh ikut diperpanjang menjadi 2900px.
+    const wide = Number.parseFloat((child.sizing?.width ?? '0').replace('px', '')) || 0;
+    if (wide < viewportWidth * 0.9 && child.children.length === 0) continue;
+    const h = Number.parseFloat((child.sizing?.minHeight ?? '0').replace('px', '')) || 0;
+    if (neededDocH > h + 200) {
+      child.sizing = { ...(child.sizing ?? {}), minHeight: `${Math.round(neededDocH)}px` };
+    }
+  }
 
   const kinetics: STDIRScrollTimeline[] = [];
   const parentOf = new Map<string, string | undefined>();
