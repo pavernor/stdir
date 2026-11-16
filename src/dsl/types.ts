@@ -53,6 +53,11 @@ export interface STDIRSizing {
   marginBottom?: string;
   marginLeft?: string;
   marginRight?: string;
+  /** Padding terukur (sparse, non-zero) — border-box: inset konten, kotak luar tetap terukur. */
+  paddingTop?: string;
+  paddingBottom?: string;
+  paddingLeft?: string;
+  paddingRight?: string;
 }
 
 export interface STDIRTypography {

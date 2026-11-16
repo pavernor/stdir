@@ -1427,6 +1427,10 @@ export function toCompactElement(
   if (item.styles.marginBottom) style.mb = item.styles.marginBottom;
   if (item.styles.marginLeft) style.ml = item.styles.marginLeft;
   if (item.styles.marginRight) style.mr = item.styles.marginRight;
+  if (item.styles.paddingTop) style.pt = item.styles.paddingTop;
+  if (item.styles.paddingBottom) style.pb = item.styles.paddingBottom;
+  if (item.styles.paddingLeft) style.pl = item.styles.paddingLeft;
+  if (item.styles.paddingRight) style.pr = item.styles.paddingRight;
   const measuredLineHeight = pxToNumber(item.styles.lineHeight ?? '');
   if (measuredLineHeight && fontSize) style.lh = measuredLineHeight / fontSize;
   else if (item.styles.lineHeight === 'normal') style.lh = 'normal';

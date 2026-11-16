@@ -2280,6 +2280,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         return {
           ...(rect[2] > 0 ? { width: `${rect[2]}px` } : {}),
           ...(rect[3] > 0 ? { minHeight: `${rect[3]}px` } : {}),
+          // Padding terukur (border-box): inset konten di dalam kotak luar
+          // terukur — chip inline px-2 = lebar teks + padding (linear
+          // elem_93: 105px live vs 92,5px tanpa padding).
+          ...(element.style?.pt ? { paddingTop: element.style.pt } : {}),
+          ...(element.style?.pb ? { paddingBottom: element.style.pb } : {}),
+          ...(element.style?.pl ? { paddingLeft: element.style.pl } : {}),
+          ...(element.style?.pr ? { paddingRight: element.style.pr } : {}),
           ...(element.hscroll && element.hscroll.sw > rect[2]
             ? { scrollExtent: `${Math.round(element.hscroll.sw * 10) / 10}px` }
             : {}),

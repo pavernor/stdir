@@ -264,6 +264,12 @@ export function installDomPruner(): void {
     ...(cs.marginBottom && cs.marginBottom !== '0px' ? { marginBottom: cs.marginBottom } : {}),
     ...(cs.marginLeft && cs.marginLeft !== '0px' ? { marginLeft: cs.marginLeft } : {}),
     ...(cs.marginRight && cs.marginRight !== '0px' ? { marginRight: cs.marginRight } : {}),
+    // Padding non-zero (chip kode px-2 dsb.) — lebar chip inline = teks +
+    // padding; tanpa ini chip inline −12px (linear elem_93).
+    ...(cs.paddingTop && cs.paddingTop !== '0px' ? { paddingTop: cs.paddingTop } : {}),
+    ...(cs.paddingBottom && cs.paddingBottom !== '0px' ? { paddingBottom: cs.paddingBottom } : {}),
+    ...(cs.paddingLeft && cs.paddingLeft !== '0px' ? { paddingLeft: cs.paddingLeft } : {}),
+    ...(cs.paddingRight && cs.paddingRight !== '0px' ? { paddingRight: cs.paddingRight } : {}),
     lineHeight: cs.lineHeight,
     backgroundSize: cs.backgroundSize,
     backgroundPosition: cs.backgroundPosition,

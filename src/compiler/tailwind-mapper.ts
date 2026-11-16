@@ -50,6 +50,10 @@ export function mapSizing(sizing: STDIRSizing | undefined): string[] {
   if (sizing.maxWidth) classes.push(`max-w-[${sizing.maxWidth.replace(/\s+/g, '')}]`);
   if (sizing.minHeight) classes.push(`min-h-[${sizing.minHeight.replace(/\s+/g, '')}]`);
   if (sizing.containerType === 'inline-size') classes.push('[container-type:inline-size]');
+  if (sizing.paddingTop) classes.push(`pt-[${sizing.paddingTop}]`);
+  if (sizing.paddingBottom) classes.push(`pb-[${sizing.paddingBottom}]`);
+  if (sizing.paddingLeft) classes.push(`pl-[${sizing.paddingLeft}]`);
+  if (sizing.paddingRight) classes.push(`pr-[${sizing.paddingRight}]`);
   if (sizing.offsetY) classes.push(`mt-[${sizing.offsetY.replace(/\s+/g, '')}]`);
   if (sizing.offsetX) classes.push(`ml-[${sizing.offsetX.replace(/\s+/g, '')}]`);
   if (sizing.marginTop) classes.push(`mt-[${sizing.marginTop}]`);

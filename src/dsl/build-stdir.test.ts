@@ -1477,4 +1477,26 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 36: paint/rect divergence with identity transform resolves to the contract rect');
 }
 
+// ── Test 38: padding terukur → sizing → kelas (chip kode px linear) ─────────
+// Chip <p> inline dengan padding: lebar chip = teks + padding (live 105px
+// vs 92,5px tanpa padding — layout strict −12,47px).
+{
+  const chip = element({
+    id: 'q38.chip',
+    tag: 'p',
+    role: 'typography',
+    text: 'vehicle_state',
+    rect: [486, 678, 105, 24],
+  });
+  chip.style = { pt: '2px', pb: '2px', pl: '6px', pr: '6px' } as CompactStyle;
+  const { spec } = buildSTDIR(makeTrace([chip]));
+  const node = walk(spec.root).find((n) => n.id === 'q38.chip');
+  assert.equal(node?.sizing?.paddingLeft, '6px', 'padding kiri terukur masuk sizing');
+  assert.equal(node?.sizing?.paddingTop, '2px', 'padding atas terukur masuk sizing');
+  const output = compileReact(spec);
+  assert.ok(output.source.includes('pl-[6px]'), 'emiter membawa pl-[6px]');
+  assert.ok(output.source.includes('pt-[2px]'), 'emiter membawa pt-[2px]');
+  console.log('  ✓ Test 38: measured padding flows to emitted classes (code chip px)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

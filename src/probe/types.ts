@@ -28,6 +28,11 @@ export interface ComputedStyles {
   marginBottom?: string;
   marginLeft?: string;
   marginRight?: string;
+  /** Padding terukur — sparse: hanya non-zero (chip kode px-2 linear dsb.). */
+  paddingTop?: string;
+  paddingBottom?: string;
+  paddingLeft?: string;
+  paddingRight?: string;
   lineHeight?: string;
   backgroundSize?: string;
   backgroundPosition?: string;
@@ -217,6 +222,11 @@ export interface CompactStyle {
   mb?: string;
   ml?: string;
   mr?: string;
+  /** Padding non-zero terukur (sparse) — chip kode px-2 dsb. */
+  pt?: string;
+  pb?: string;
+  pl?: string;
+  pr?: string;
   lh?: number | 'normal';
   bgs?: string;
   bgp?: string;
