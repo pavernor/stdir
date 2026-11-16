@@ -3108,6 +3108,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   };
   wrapPinSlots(rootNode);
 
+  // ── Tinggi dokumen kandidat = rentang scroll live (scroll-jack) ────────────
+  // Situs scroll-jacked menyediakan ruang scroll lewat body yang diperpanjang
+  // JS-nya — rekonstruksi alami hanya 13240px (tinggi body terukur s=0).
+  // Kanvas = body: minHeight body = totalScrollHeight + viewport → fraksi
+  // stop demo memetakan ke kedalaman scroll yang sama dengan live (§12);
+  // stop 0,5 demo = 16333px ≈ stop 0,5 referensi (sebelumnya 6170px →
+  // konten dalam tak terjangkau, halaman hitam).
+
+
   const kinetics: STDIRScrollTimeline[] = [];
   const parentOf = new Map<string, string | undefined>();
   // hx kosong ({}) boleh ter-emit bridge bila semua seri tersaring — jangan
