@@ -601,7 +601,11 @@ export function compileReact(spec: STDIRSpec): CompileResult {
         const nodeAttr = layerIds?.content ? ` data-node="${layerIds.content}"` : '';
         const posterMarker = replacedNative && posterSrc ? ' data-media-poster="true"' : '';
         const posterAttr = replacedNative && posterSrc ? ` poster=${jsxAttr(posterSrc)}` : '';
-        const open = `${innerPad}<video data-media-content="true"${posterMarker}${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${posterAttr}${hlsAttr}${videoLabelAttr}`;
+        // R-B: deklarasi decode eksplisit — sumber tidak decodable offline
+        // (HLS tanpa remux) ditandai; evaluator mengeluarkannya dari
+        // denominator decode dan melaporkan abstain ini.
+        const decodeAttr = node.visual?.mediaDecode === 'unsupported' ? ' data-media-decode="unsupported"' : '';
+        const open = `${innerPad}<video data-media-content="true"${decodeAttr}${posterMarker}${nodeAttr} className="${layerClass}${fitClass}"${layerStyle} autoPlay loop muted playsInline${posterAttr}${hlsAttr}${videoLabelAttr}`;
         if (sources.length > 0) return `${open}>\n${sources.join('\n')}\n${innerPad}</video>`;
         const srcAttr = src ? ` src=${jsxAttr(src)}` : '';
         return `${open}${srcAttr} />`;
@@ -644,11 +648,14 @@ export function compileReact(spec: STDIRSpec): CompileResult {
         sources.push(`${innerPad}<source src=${jsxAttr(hlsStreamUrl)} type="application/x-mpegURL" />`);
       }
 
+      // R-B: deklarasi decode eksplisit pada cabang video polos.
+      const decodeAttr = node.visual?.mediaDecode === 'unsupported' ? ' data-media-decode="unsupported"' : '';
+
       if (sources.length > 0) {
-        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${hlsAttr}${videoLabelAttr}`)}>\n${sources.join('\n')}\n${pad}</video>`;
+        element = `${openTag(` autoPlay loop muted playsInline${decodeAttr}${posterAttr}${hlsAttr}${videoLabelAttr}`)}>\n${sources.join('\n')}\n${pad}</video>`;
       } else {
         const srcAttr = src ? ` src=${jsxAttr(src)}` : '';
-        element = `${openTag(` autoPlay loop muted playsInline${posterAttr}${srcAttr}${videoLabelAttr}`)} />`;
+        element = `${openTag(` autoPlay loop muted playsInline${decodeAttr}${posterAttr}${srcAttr}${videoLabelAttr}`)} />`;
       }
     } else if (childrenJsx.length > 0 && contentLine) {
       element = `${openTag('')}>\n${contentLine}\n${childrenJsx}\n${pad}</${tag}>`;

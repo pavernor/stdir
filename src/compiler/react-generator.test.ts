@@ -958,4 +958,36 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 21: quoted alt emits JSX expression attribute');
 }
 
+// ── R-B: decode media (offline) ─────────────────────────────────────────────
+{
+  const videoLocal: STDIRNode = {
+    id: 'vidlocal',
+    tag: 'video',
+    kind: 'leaf',
+    role: 'media',
+    visual: { src: '/assets/media/f2a4341f752d_cover.mp4' },
+    children: [],
+  };
+  const videoUnsupported: STDIRNode = {
+    id: 'vidhls',
+    tag: 'video',
+    kind: 'leaf',
+    role: 'media',
+    visual: { src: 'https://stream.mux.com/24sVhODKN2Ml3fXJ5b01RJ4iON02mwZe2uvRM1sqU45DU.m3u8', mediaDecode: 'unsupported', poster: '/assets/media/poster.jpg' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: { colors: { ground: '#fff', ink: '#111', accent: '#0a0' }, typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] }, scaleRange: 1 },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [videoLocal, videoUnsupported] },
+    kinetics: [],
+  };
+  const source = compileReact(spec).source;
+  assert.match(source, /type="video\/mp4"[\s\S]*?assets\/media\/f2a4341f752d_cover\.mp4/, 'mp4 lokal terikat sebagai sumber decodable');
+  assert.ok(!/data-hls=[^>]*assets\/media/.test(source), 'mp4 lokal TIDAK memicu runtime HLS eksternal');
+  assert.match(source, /data-media-decode="unsupported"/, 'video HLS tanpa remux membawa deklarasi unsupported eksplisit');
+  assert.match(source, /poster=.*assets\/media\/poster\.jpg[\s\S]*?data-media-decode="unsupported"|data-media-decode="unsupported"[^>]*poster=/, 'unsupported tetap menampilkan poster');
+  console.log('  ✓ Test 22: R-B — mp4 lokal tanpa runtime eksternal; HLS tanpa remux = unsupported + poster');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

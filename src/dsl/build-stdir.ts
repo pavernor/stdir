@@ -2566,6 +2566,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         const localized = localizeMediaUrl(element.src);
         if (localized) visual.src = localized;
       }
+      // R-B: video yang sumbernya tetap intermediate (HLS/mov tidak
+      // terlokalisasi ke aset mp4) = TIDAK decodable offline — deklarasikan
+      // eksplisit (poster), jangan diam-diam mengikat URL eksternal.
+      if (element.tag === 'video' && typeof visual.src === 'string' && /\.(m3u8|mov|ts)(?:[?#]|$)/i.test(visual.src)) {
+        visual.mediaDecode = 'unsupported';
+      }
       // F2/F3: svg inline → data-URI. xmlns wajib (tanpanya <img> menolak
       // memuat), width/height wajib (tanpanya naturalWidth = 0).
       if (element.svg && !element.src) {

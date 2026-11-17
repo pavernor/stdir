@@ -349,6 +349,31 @@ async function main(): Promise<void> {
     status: metrics.brokenImages.length + badResponses.length + requestFailures.filter(entry => entry.startsWith(BASE)).length === 0 ? 'pass' : 'fail',
     detail: [...metrics.brokenImages, ...badResponses, ...requestFailures.filter(entry => entry.startsWith(BASE))].join(', ') || 'all requested resources loaded',
   });
+  // R-B: video decode readiness — setiap <video> harus readyState ≥ 2
+  // (HAVE_CURRENT_DATA) ATAU ber-tanda data-media-decode="unsupported"
+  // dengan poster (abstain eksplisit, keluar dari denominator). Decode-fail
+  // (src gagal dimuat/didakwa decodable) ≠ render-fail (milik visual-diff).
+  {
+    const videos = await page.evaluate(() => Array.from(document.querySelectorAll('video')).map(video => ({
+      src: (video.currentSrc || video.getAttribute('src') || '').slice(0, 120),
+      readyState: video.readyState,
+      errorCode: video.error ? video.error.code : null,
+      poster: video.getAttribute('poster') || '',
+      unsupported: video.getAttribute('data-media-decode') === 'unsupported',
+    })));
+    const decoded = videos.filter(video => video.readyState >= 2).length;
+    const abstain = videos.filter(video => video.unsupported && video.readyState < 2);
+    const decodeFail = videos.filter(video => !video.unsupported && video.readyState < 2);
+    const status = decodeFail.length === 0 ? (videos.length === 0 ? 'not-applicable' : 'pass') : 'fail';
+    const why = decodeFail.map(video => `${video.src || '(tanpa src)'} readyState=${video.readyState} error=${video.errorCode ?? 'none'}`).join(' | ');
+    checks.push({
+      name: 'media: video decode readiness (offline)',
+      status,
+      detail: videos.length === 0
+        ? 'no <video> elements bound (frame-band media is image-based)'
+        : `decoded=${decoded}/${videos.length}; unsupported-abstain=${abstain.length} (poster shown); decode-fail=${decodeFail.length}${why ? `: ${why.slice(0, 600)}` : ''}`,
+    });
+  }
   checks.push({
     name: 'offline: no external network dependencies',
     status: options.offline ? blocked.length === 0 ? 'pass' : 'fail' : 'unverified',

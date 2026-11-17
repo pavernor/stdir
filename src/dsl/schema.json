@@ -493,6 +493,13 @@
                   "type": "string"
                 }
               }
+            },
+            "mediaDecode": {
+              "description": "R-B: explicit offline-decodability declaration for video sources.",
+              "type": "string",
+              "enum": [
+                "unsupported"
+              ]
             }
           }
         },

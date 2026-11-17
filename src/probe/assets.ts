@@ -2,12 +2,16 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import fs from 'fs-extra';
 import type { Page } from 'playwright';
+import { remuxAssetName, remuxToMp4 } from './media-remux.js';
 
-export interface CapturedAsset { url: string; path: string; bytes: number; family?: string; style?: string; weight?: string }
+export interface CapturedAsset { url: string; path: string; bytes: number; family?: string; style?: string; weight?: string; decode?: 'native' | 'remuxed' | 'intermediate' | 'unsupported'; sourceUrl?: string }
 const LIMIT = 30 * 1024 * 1024;
 const fontRE = /\.(woff2?|otf|ttf)(?:[?#]|$)/i;
 const modelRE = /\.(glb|gltf|splat|obj|fbx)(?:[?#]|$)/i;
-const mediaRE = /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|m4v|ogv)(?:[?#]|$)/i;
+const mediaRE = /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|m4v|ogv|mov|ts|m3u8)(?:[?#]|$)/i;
+/** Intermediate R-B: JANGAN pernah terikat halaman — wajib remux (m3u8/mov) atau hanya provenance (ts). */
+const remuxRE = /\.(m3u8|mov)(?:[?#]|$)/i;
+const intermediateMimeRE = /(vnd\.apple\.mpegurl|video\/mp2t|video\/quicktime|x-mpegurl)/i;
 
 /** Awaitable collection. A URL is captured only after a validated body is written. */
 export function captureAssets(outDir: string) {
@@ -33,7 +37,10 @@ export function captureAssets(outDir: string) {
   async function save(url: string, type: string, body: Buffer, kind: 'fonts' | 'models' | 'media') {
     if (body.length === 0 || body.length > LIMIT) throw new Error('empty asset or asset exceeds 30 MiB');
     if (/text\/html/i.test(type) || /^\s*(<!doctype html|<html[\s>])/i.test(body.subarray(0, 200).toString())) throw new Error('HTML response instead of media');
-    if (kind === 'media' && type && !/^(image|video|audio)\//i.test(type) && !/octet-stream/i.test(type)) throw new Error(`unsupported media MIME: ${type}`);
+    // R-B: intermediate (playlist HLS / MPEG-TS / quicktime) diterima sebagai
+    // provenance — remux menuju mp4 dijalankan di complete(); media final
+    // non-decodable lain tetap ditolak.
+    if (kind === 'media' && type && !/^(image|video|audio)\//i.test(type) && !/octet-stream/i.test(type) && !intermediateMimeRE.test(type)) throw new Error(`unsupported media MIME: ${type}`);
     let basename = path.basename(new URL(url).pathname).replace(/[^\w.-]/g, '_').slice(0, 80) || 'asset';
     if (!path.extname(basename)) {
       const ext = ({ 'image/svg+xml': '.svg', 'image/webp': '.webp', 'image/png': '.png', 'image/jpeg': '.jpg', 'font/woff2': '.woff2', 'video/mp4': '.mp4' } as Record<string, string>)[type.split(';')[0]!] ?? '.bin';
@@ -155,7 +162,30 @@ export function captureAssets(outDir: string) {
         }
       }
     }));
-    return { required: urls.length, captured: urls.filter(url => saved.has(url)).length, unresolved: urls.filter(url => !saved.has(url)).map(url => ({ url, reason: failures.get(url) ?? 'not captured' })) };
+    // R-B: remux intermediate (m3u8/mov) → mp4 decodable offline. Input = URL
+    // asli (ffmpeg mengambil playlist + segmen sendiri), jadi tetap jalan
+    // meski raw m3u8 gagal tersimpan. Gagal = decode:'unsupported' (jujur).
+    const decode: Record<string, { verdict: 'native' | 'remuxed' | 'intermediate' | 'unsupported'; assetPath?: string; why?: string }> = {};
+    const remuxTargets = new Set<string>([
+      ...media.filter(entry => remuxRE.test(entry.url)).map(entry => entry.url),
+      ...urls.filter(url => remuxRE.test(url)),
+    ]);
+    for (const entry of media) {
+      if (remuxRE.test(entry.url)) continue;
+      decode[entry.url] = { verdict: /\.ts(?:[?#]|$)/i.test(entry.path) ? 'intermediate' : 'native' };
+    }
+    for (const url of remuxTargets) {
+      const name = remuxAssetName(url);
+      const relative = path.posix.join('assets', 'media', name);
+      const result = await remuxToMp4(url, path.join(outDir, relative));
+      if (result.ok) {
+        media.push({ url, path: relative, bytes: result.bytes ?? 0, decode: 'remuxed', sourceUrl: url });
+        decode[url] = { verdict: 'remuxed', assetPath: relative };
+      } else {
+        decode[url] = { verdict: 'unsupported', why: result.why };
+      }
+    }
+    return { required: urls.length, captured: urls.filter(url => saved.has(url)).length, unresolved: urls.filter(url => !saved.has(url)).map(url => ({ url, reason: failures.get(url) ?? 'not captured' })), decode };
   }
   return { fonts, models, media, attach, flush, complete };
 }

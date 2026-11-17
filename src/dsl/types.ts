@@ -205,6 +205,10 @@ export interface STDIRVisual {
   mediaPhases?: STDIRMediaPhases;
   /** Id referensi untuk layer paint (evaluator sudah menandainya internal). */
   mediaLayerIds?: { poster?: string; content?: string };
+  /** R-B: sumber konten video TIDAK decodable offline (mis. HLS tanpa remux) —
+   *  halaman menampilkan poster; evaluator mengeluarkannya dari denominator
+   *  decode dan melaporkannya sebagai abstain eksplisit. */
+  mediaDecode?: 'unsupported';
   /** Efek CSS filter terukur (blur, brightness, contrast, dll.). */
   filter?: string;
   /** Efek CSS backdrop-filter terukur (glassmorphism blur/saturate). */
