@@ -322,6 +322,66 @@ export async function verifyBehavior(
       `replayed@${triggerY}px (${zeroRange ? `zero-range ${startPx}px` : 'top 92%'}); ${JSON.stringify(after)}${after && !after.played ? ' — trigger mati meski konteks terbangun (defek nyata)' : after && !after.complete ? ' — dimainkan tapi belum selesai dalam tenggang' : ''}`,
     );
   }
+  // ── STAGE77 (docs/STAGE77_FIXED_STAGE.md): panggung tetap + phase-parity ──
+  // Inventaris dari spec (tanpa heuristik DOM): node dengan visual.canvasFrames.
+  // Tiap anchor = stop px pada jadwal node; replay deterministik (gulir, settle,
+  // baca fase tampak), rumus konversi stop SATU SUMBER dengan runtime
+  // (raw ≤ 1 → fraksi × maxScroll; lainnya px). Konteks mustahil = unverified;
+  // konteks terbangun + fase salah = fail nyata.
+  {
+    const stageNodes: Array<{ id: string; frames: Array<{ progress: number }> }> = [];
+    const walk = (node: unknown): void => {
+      const n = node as { id?: string; visual?: { canvasFrames?: Array<{ progress: number }> }; children?: unknown[] };
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n.visual?.canvasFrames) && n.visual!.canvasFrames!.length >= 2 && n.id) {
+        stageNodes.push({ id: n.id, frames: n.visual!.canvasFrames! });
+      }
+      for (const child of n.children ?? []) walk(child);
+    };
+    walk(spec.root);
+    if (stageNodes.length === 0) {
+      checks.push({ name: 'stage: inventory', status: 'not-applicable', detail: 'no multiphase stage bound (visual.canvasFrames absent — static/scroll-only page)' });
+    }
+    for (const stage of stageNodes) {
+      let fail = 0, unverified = 0, pass = 0;
+      const notes: string[] = [];
+      for (const frame of stage.frames) {
+        const result = await page.evaluate(({ id, raw }) => {
+          const host = document.querySelector(`[data-node="${id}"]`);
+          if (!host) return { ctx: 'missing' as const };
+          const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          const stop = raw > 0 && raw <= 1 ? Math.round(raw * max) : raw;
+          if (stop < 0 || stop > max) return { ctx: 'unreachable' as const, stop, max };
+          window.scrollTo({ top: stop, behavior: 'instant' });
+          return { ctx: 'ok' as const, stop };
+        }, { id: stage.id, raw: frame.progress });
+        if (result.ctx === 'missing') { unverified += 1; notes.push(`stop ${frame.progress}: host hilang`); continue; }
+        if (result.ctx === 'unreachable') { unverified += 1; notes.push(`stop ${frame.progress}: di luar maxScroll=${result.max}`); continue; }
+        await page.waitForTimeout(150);
+        const visible = await page.evaluate(({ id, stop }) => {
+          const host = document.querySelector(`[data-node="${id}"]`);
+          const imgs = Array.from(host?.querySelectorAll<HTMLImageElement>('img[data-canvas-frame]') ?? []);
+          const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          let shown: number | null = null;
+          for (const img of imgs) {
+            const opacity = parseFloat(img.style.opacity || getComputedStyle(img).opacity || '0');
+            if (opacity < 0.5) continue;
+            const v = Number.parseFloat(img.dataset.canvasFrame ?? '');
+            shown = v > 0 && v <= 1 ? Math.round(v * max) : v;
+          }
+          return { shown, stop };
+        }, { id: stage.id, stop: result.stop });
+        if (visible.shown === visible.stop) { pass += 1; }
+        else { fail += 1; notes.push(`stop ${result.stop}: tampak=${visible.shown} ≠ anchor`); }
+      }
+      const status = fail > 0 ? 'fail' : unverified > 0 ? 'unverified' : 'pass';
+      checks.push({
+        name: `stage:${stage.id}:phase-parity`,
+        status,
+        detail: `anchor ${pass}/${stage.frames.length} sesuai${fail ? `; ${notes.join(' | ')}` : ''}${unverified && !fail ? `; konteks mustahil: ${notes.join(' | ')}` : ''}`,
+      });
+    }
+  }
   return checks;
 }
 

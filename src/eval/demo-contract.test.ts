@@ -3,6 +3,7 @@ import { chromium } from 'playwright';
 import { classifyTimeMotion, verifyBehavior, type DemoCheck } from './demo-contract.js';
 import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec, STDIRTimeTrack } from '../dsl/types.js';
+import type { STDIRNode } from '../dsl/types.js';
 import type { InteractionRecording } from '../probe/behavior-types.js';
 
 console.log('[test] Starting demo-contract.test.ts...');
@@ -210,6 +211,92 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
     assert.equal(time['time:tt4/opacity']!.status, 'unverified', 'target hilang = unverified');
     console.log('  ✓ time-arm replay: pass via replay / fail nyata / unverified konteks-muat / unverified target-hilang');
     await page.close();
+  } finally {
+    await browser.close();
+  }
+}
+
+// ── Stage phase-parity (STAGE77) — e2e pada fixture runtime minimal ─────────
+// Kontrak: panggung = node canvasFrames; anchor direplay deterministik;
+// konteks mustahil = unverified; fase salah di konteks terbangun = fail.
+{
+  const bandFixture = (swapCorrectly: boolean) => `<!doctype html><html><body style="margin:0">
+<div style="height:500px"></div>
+<div data-node="st1" data-canvas-frames="true" style="position:relative;width:400px;height:300px">
+  <img data-canvas-frame="1000" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="opacity:0;position:absolute;inset:0">
+  <img data-canvas-frame="2000" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="opacity:0;position:absolute;inset:0">
+  <img data-canvas-frame="3000" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="opacity:0;position:absolute;inset:0">
+</div>
+<div style="height:3500px"></div>
+<script>
+  const sync = () => {
+    const host = document.querySelector('[data-node="st1"]');
+    if (!host) return;
+    const imgs = Array.from(host.querySelectorAll('img[data-canvas-frame]'));
+    const max = document.documentElement.scrollHeight - innerHeight;
+    let best = 0, bd = Infinity;
+    imgs.forEach((img, i) => {
+      const raw = parseFloat(img.dataset.canvasFrame);
+      const stop = raw > 0 && raw <= 1 ? raw * max : raw;
+      const d = Math.abs(scrollY - stop);
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (${swapCorrectly ? 'true' : 'false'}) imgs.forEach((img, i) => { img.style.opacity = i === best ? '1' : '0'; });
+    else imgs.forEach((img) => { img.style.opacity = img.dataset.canvasFrame === '1000' || scrollY > 2500 ? (img.dataset.canvasFrame === '3000' ? '1' : (img.dataset.canvasFrame === '1000' ? '1' : '0')) : '0'; });
+  };
+  addEventListener('scroll', sync, { passive: true });
+  sync();
+</script>
+</body></html>`;
+
+  const stageNode = (frames: number[]): STDIRNode => ({
+    id: 'st1', tag: 'div', kind: 'leaf', role: 'media',
+    visual: { canvasFrames: frames.map(p => ({ progress: p, src: 'x.png' })) },
+    children: [],
+  });
+  const specStage = (nodes: STDIRNode[]): STDIRSpec => ({
+    version: '2.0',
+    theme: { colors: { ground: '#fff', ink: '#111', accent: '#0a0' }, typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16] }, scaleRange: 1 },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: nodes },
+    kinetics: [],
+  } as STDIRSpec);
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const run = async (fixture: string, nodes: STDIRNode[]) => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.setContent(fixture);
+      const checks = await verifyBehavior(page, specStage(nodes), makeTrace({}), null);
+      await page.close();
+      return checks.filter(c => c.name.startsWith('stage:'));
+    };
+    // A. Paritas penuh, deterministik.
+    const good = bandFixture(true);
+    const a1 = await run(good, [stageNode([1000, 2000, 3000])]);
+    const a2 = await run(good, [stageNode([1000, 2000, 3000])]);
+    assert.equal(a1.length, 1, 'satu check per stage host');
+    assert.equal(a1[0]!.status, 'pass', `paritas penuh: ${a1[0]!.detail}`);
+    assert.ok(a1[0]!.detail.includes('anchor 3/3'), `semua anchor: ${a1[0]!.detail}`);
+    assert.deepEqual(a1.map(c => [c.name, c.status]), a2.map(c => [c.name, c.status]), 'replay 2x deterministik');
+    console.log('  ✓ STAGE77: phase-parity pass 3/3 anchor, deterministik 2x');
+
+    // B. Fase salah di konteks terbangun → fail nyata.
+    const b = await run(bandFixture(false), [stageNode([1000, 2000, 3000])]);
+    assert.equal(b[0]!.status, 'fail', `fase salah terdeteksi: ${b[0]!.detail}`);
+    assert.ok(b[0]!.detail.includes('≠ anchor'), 'alasan fase salah terukur');
+    console.log('  ✓ STAGE77: fase salah di konteks terbangun = fail nyata');
+
+    // C. Anchor di luar maxScroll → unverified (konteks mustahil).
+    const c = await run(good, [stageNode([1000, 5000])]);
+    assert.equal(c[0]!.status, 'unverified', `anchor mustahil: ${c[0]!.detail}`);
+    assert.ok(c[0]!.detail.includes('maxScroll'), 'alasan konteks terukur');
+    console.log('  ✓ STAGE77: anchor di luar maxScroll = unverified (konteks mustahil)');
+
+    // D. Tanpa panggung → not-applicable (inventaris nihil terukur).
+    const d = await run(good, [{ id: 'plain', tag: 'div', kind: 'leaf', role: 'card', children: [] }]);
+    assert.equal(d[0]!.name, 'stage: inventory');
+    assert.equal(d[0]!.status, 'not-applicable');
+    console.log('  ✓ STAGE77: tanpa canvasFrames = not-applicable dengan bukti inventaris');
   } finally {
     await browser.close();
   }
