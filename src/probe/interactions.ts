@@ -62,9 +62,7 @@ export async function nodeBindings(page: Page): Promise<NodeBinding[]> {
   });
 }
 
-/** Dimensi px diperiksa dengan toleransi 1px — render lintas lingkungan
- *  bervariasi sub-piksel (metrik font); 0,4px bukan perbedaan perilaku. */
-function styleValueEqual(key: string, a: string | undefined, b: string | undefined): boolean {
+export function styleValueEqual(key: string, a: string | undefined, b: string | undefined): boolean {
   if (key === 'opacity') return Math.abs(Number(a) - Number(b)) < 0.025;
   if ((key === 'height' || key === 'width') && (a ?? '').endsWith('px') && (b ?? '').endsWith('px')) {
     return Math.abs(Number.parseFloat(a!) - Number.parseFloat(b!)) <= 1;
@@ -82,7 +80,9 @@ export function sameBehavior(a: Record<string, BehaviorValue>, b: Record<string,
   });
 }
 
-/** Dump ketidakcocokan target/atribut/gaya — detail jujur untuk pemeriksa interaksi. */
+/** Dump ketidakcocokan target/atribut/gaya — detail jujur untuk pemeriksa interaksi.
+ *  Memakai toleransi yang SAMA dengan sameBehavior: derau sub-piksel (≤1px) bukan
+ *  temuan, agar pelanggaran nyata (mis. 89px → 119px) tidak tenggelam. */
 export function diffBehavior(a: Record<string, BehaviorValue>, b: Record<string, BehaviorValue>): string {
   const diffs: string[] = [];
   const ids = new Set([...Object.keys(b), ...Object.keys(a)]);
@@ -105,10 +105,7 @@ export function diffBehavior(a: Record<string, BehaviorValue>, b: Record<string,
     }
     for (const [key, expectedValue] of Object.entries(expected.style)) {
       const actualValue = (actual.style as Record<string, string | undefined>)[key];
-      const equal = key === 'opacity'
-        ? Math.abs(Number(actualValue) - Number(expectedValue)) < 0.025
-        : actualValue === expectedValue;
-      if (!equal) {
+      if (!styleValueEqual(key, actualValue, String(expectedValue))) {
         diffs.push(`${id}.${key}: rekam=${JSON.stringify(expectedValue)} live=${JSON.stringify(actualValue)}`);
       }
     }
