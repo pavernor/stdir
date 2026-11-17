@@ -513,6 +513,16 @@ export interface ReferenceFrameEvidence {
   offsetY: number;
   /** true bila ≥3 pasang frame berturut (jeda 1 dtk) mencapai ambang stabil. */
   stable: boolean;
+  /** R-D: kelas settle terukur — stable / ambient (loop amplitudo rendah) /
+   *  unstable. Ambient = vacuous jujur, bukan unverified ambigu. */
+  settleClass?: 'stable' | 'ambient' | 'unstable';
+  /** R-D: level minimum 8 sampel terakhir saat berkelas ambient. */
+  ambientLevel?: number;
+  /** R-D: amplitudo (max−min) 8 sampel terakhir saat berkelas ambient. */
+  ambientAmplitude?: number;
+  /** R-D sticky-offset: target gulir tak tercapai karena dokumen menyusut;
+   *  stabilitas diadili di posisi aktual (ujung dokumen). */
+  offsetAdjusted?: { target: number; actual: number };
   waitedMs: number;
   /** Skor kemiripan pasangan frame terakhir (1 = identik). */
   lastStability: number;

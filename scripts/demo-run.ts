@@ -19,7 +19,7 @@ import type { STDIRSpec } from '../src/dsl/types.js';
 import type { ProbeOutput } from '../src/probe/types.js';
 import { verifyBehavior, type DemoCheck } from '../src/eval/demo-contract.js';
 import { verifyForegroundOcclusion, verifyLayout } from '../src/eval/layout-contract.js';
-import { evaluateVisualDiff, maskDataUrlPairOnPage } from '../src/eval/visual-diff.js';
+import { evaluateVisualDiff, maskDataUrlPairOnPage, summarizeSettledFrames } from '../src/eval/visual-diff.js';
 import { summarizeContract } from '../src/eval/verdict.js';
 
 interface Options {
@@ -319,16 +319,7 @@ async function main(): Promise<void> {
     });
   }
   const frames = trace.metadata.referenceFrames;
-  const unsettled = (frames ?? []).filter((frame) => frame.source !== 'settled-arm' || !frame.stable);
-  referenceChecks.push({
-    name: 'reference: frames settled',
-    status: frames && frames.length > 0 && unsettled.length === 0 ? 'pass' : 'unverified',
-    detail: !frames
-      ? 'trace has no reference-frame evidence — screenshots were taken mid-sweep and may show lagging canvas/animation state'
-      : unsettled.length === 0
-        ? `${frames.length}/${frames.length} frames from a clean load, stable vs ambient floor (threshold ${Math.min(...frames.map((f) => f.threshold))})`
-        : `not settled: ${unsettled.map((f) => `${f.progress}(${f.source}, last=${f.lastStability}${f.note ? `, ${f.note}` : ''})`).join('; ')}`,
-  });
+  referenceChecks.push(summarizeSettledFrames(frames ?? []));
   // Cakupan kontrak layout dilaporkan apa adanya: ia hanya mengukur viewport
   // awal, bukan seluruh dokumen.
   const layoutMeasured = layoutChecks.filter((check) => check.name.startsWith('layout:')).length;

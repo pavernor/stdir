@@ -312,6 +312,46 @@ function referenceFrameAt(trace: ProbeOutput, progress: number) {
   );
 }
 
+/**
+ * R-D (docs/STAGE76_R-D_FRAMES_SETTLED.md): klasifikasi bukti settle frame
+ * referensi untuk check `reference: frames settled`.
+ *   stable semua (termasuk offset-adjusted yang stable) → pass
+ *   tak-stable tapi semuanya ambient (terukur) → vacuous jujur (bukan unverified)
+ *   ada unstable tanpa kelas → unverified (perilaku lama)
+ */
+export function summarizeSettledFrames(frames: Array<{ progress: number; stable: boolean; settleClass?: string; ambientLevel?: number; ambientAmplitude?: number; offsetAdjusted?: { target: number; actual: number }; source: string; lastStability: number; threshold?: number; note?: string }>): DemoCheck {
+  const unstable = frames.filter((frame) => frame.settleClass === 'unstable' || (!frame.stable && !frame.settleClass));
+  const ambient = frames.filter((frame) => frame.settleClass === 'ambient');
+  const adjusted = frames.filter((frame) => frame.offsetAdjusted);
+  const stableCount = frames.filter((frame) => frame.stable).length;
+  if (frames.length === 0) {
+    return { name: 'reference: frames settled', status: 'unverified', detail: 'trace has no reference-frame evidence — screenshots were taken mid-sweep and may show lagging canvas/animation state' };
+  }
+  if (unstable.length > 0) {
+    return {
+      name: 'reference: frames settled',
+      status: 'unverified',
+      detail: `not settled: ${unstable.map((f) => `${f.progress}(${f.source}, last=${f.lastStability}${f.note ? `, ${f.note}` : ''})`).join('; ')}`,
+    };
+  }
+  if (ambient.length > 0) {
+    return {
+      name: 'reference: frames settled',
+      status: 'vacuous',
+      detail: `stable ${stableCount}/${frames.length}; ambient (terukur, vacuous jujur — R-D): ${ambient
+        .map((f) => `stop ${f.progress} level=${f.ambientLevel ?? f.lastStability} amplitudo=${f.ambientAmplitude ?? '?'}`)
+        .join('; ')}${adjusted.length ? `; offset-adjusted: ${adjusted.map((f) => `stop ${f.progress} (${f.offsetAdjusted!.target}→${f.offsetAdjusted!.actual})`).join('; ')}` : ''}`,
+    };
+  }
+  const thresholds = frames.map((f) => f.threshold).filter((t): t is number => typeof t === 'number');
+  return {
+    name: 'reference: frames settled',
+    status: 'pass',
+    detail: `${frames.length}/${frames.length} frames from a clean load, stable vs ambient floor${thresholds.length ? ` (threshold ${Math.min(...thresholds)})` : ''}` +
+      (adjusted.length ? `; offset-adjusted: ${adjusted.map((f) => `stop ${f.progress} (${f.offsetAdjusted!.target}→${f.offsetAdjusted!.actual})`).join('; ')}` : ''),
+  };
+}
+
 export async function evaluateVisualDiff(
   browser: Browser,
   specDir: string,

@@ -975,6 +975,7 @@ export async function captureSettledFrames(
 
       let offsetY = 0;
       let note: string | undefined;
+      let offsetAdjusted: { target: number; actual: number } | undefined;
       if (progress > 0) {
         const jump = () =>
           page.evaluate(
@@ -1022,7 +1023,22 @@ export async function captureSettledFrames(
           if (target < 0 || Math.abs(offsetY - target) <= 4 || Date.now() > stickDeadline) break;
         }
         if (target < 0) note = `scroll owner ${selector} not found on fresh load`;
-        else if (Math.abs(offsetY - target) > 4) note = `offset did not stick (target ${target}, actual ${offsetY})`;
+        else if (Math.abs(offsetY - target) > 4) {
+          // R-D sticky-offset: bila offset aktual = maxScroll saat ini
+          // (dokumen menyusut pasca-gulir — lazy content), frame JUDUL yang
+          // ada di posisi aktual; adili di posisi aktual, catat jujur.
+          const maxNow = await page.evaluate((sel) => {
+            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+            return Math.round(el ? el.scrollTop : 0) + Math.max(0,
+              (el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight) -
+              (el ? el.scrollTop : window.scrollY));
+          }, selector).catch(() => Number.NaN);
+          const atEnd = Number.isFinite(maxNow) && offsetY >= maxNow - 4;
+          note = atEnd
+            ? `offset adjusted to actual document end (target ${target}, actual ${offsetY})`
+            : `offset did not stick (target ${target}, actual ${offsetY})`;
+          if (atEnd) offsetAdjusted = { target, actual: offsetY };
+        }
       }
 
       // Determinisme: majukan jam animasi sintetis ke jadwal stop (fase
@@ -1066,12 +1082,39 @@ export async function captureSettledFrames(
         if (streak >= 3) break;
       }
       const stable = streak >= 3;
+      // R-D: klasifikasi ambient (frozen: 8 sampel terakhir, amplitudo ≤ 0,01,
+      // level ≥ 0,95 — docs/STAGE76_R-D_FRAMES_SETTLED.md §2). Ambient = halaman
+      // bergerak terus pada amplitudo rendah (loop): layout stabil, piksel
+      // eksak mustahil — dilaporkan vacuous jujur, bukan unverified ambigu.
+      let settleClass: 'stable' | 'ambient' | 'unstable' = stable ? 'stable' : 'unstable';
+      let ambientLevel: number | undefined;
+      let ambientAmplitude: number | undefined;
+      if (!stable && seen.length >= 8) {
+        const tail = seen.slice(-8);
+        const amplitude = Math.max(...tail) - Math.min(...tail);
+        const level = Math.min(...tail);
+        if (amplitude <= 0.01 && level >= 0.95) {
+          settleClass = 'ambient';
+          ambientLevel = Number(level.toFixed(4));
+          ambientAmplitude = Number(amplitude.toFixed(4));
+        }
+      }
       const ambientMasked = videoRects.length > 0;
       let ambientFloor: number | undefined;
       if (progress === 0 && seen.length >= 3) {
         const resting = seen.slice(-3);
         ambientFloor = Math.min(0.995, Math.min(...resting) - 0.002);
         if (!stable) note = `top frame never reached 0.995 stability; ambient floor ${Math.min(...resting).toFixed(4)} adopted`;
+        // Stop 0 dengan floor tinggi otomatis berkelas ambient bila lolos
+        // ambang frozen di atas (kasus lume-land: 0.9896, floor 0.9876).
+        if (settleClass === 'unstable' && ambientLevel === undefined && Math.min(...resting) >= 0.95) {
+          const amplitude = Math.max(...resting) - Math.min(...resting);
+          if (amplitude <= 0.01) {
+            settleClass = 'ambient';
+            ambientLevel = Number(Math.min(...resting).toFixed(4));
+            ambientAmplitude = Number(amplitude.toFixed(4));
+          }
+        }
       }
       const file = path.join(options.screenshotsDirAbs, `step_${stepLabel(progress)}.png`);
       await fs.writeFile(file, prev);
@@ -1111,9 +1154,13 @@ export async function captureSettledFrames(
           source: 'settled-arm',
           offsetY,
           stable: stable && !note?.includes('did not stick') && !note?.includes('not found'),
+          settleClass,
           waitedMs: Date.now() - t0,
           lastStability: Number(last.toFixed(4)),
           threshold: Number((progress === 0 ? 0.995 : stabilityThreshold).toFixed(4)),
+          ...(ambientLevel !== undefined ? { ambientLevel } : {}),
+          ...(ambientAmplitude !== undefined ? { ambientAmplitude } : {}),
+          ...(offsetAdjusted ? { offsetAdjusted } : {}),
           ...(ambientMasked ? { note: `stability excludes ${videoRects.length} ambient video region(s)` } : {}),
           ...(note ? { note } : {}),
         },

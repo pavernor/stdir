@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import type { DemoCheck } from './demo-contract.js';
 import { summarizeContract } from './verdict.js';
+import { summarizeSettledFrames } from './visual-diff.js';
 
 console.log('[test] Starting verdict.test.ts...');
 
@@ -91,3 +92,40 @@ const check = (name: string, status: DemoCheck['status']): DemoCheck => ({ name,
 }
 
 console.log('[test] All verdict guards passed.');
+
+// ── R-D: klasifikasi bukti settle frame referensi (docs/STAGE76_R-D_FRAMES_SETTLED.md) ──
+{
+  const frame = (over: Partial<Parameters<typeof summarizeSettledFrames>[0][number]>) => ({
+    progress: 0.5, stable: true, source: 'settled-arm', lastStability: 1, threshold: 0.995, ...over,
+  });
+  // Semua stable (termasuk offset-adjusted) → pass dengan catatan penyesuaian.
+  const allStable = summarizeSettledFrames([
+    frame({ progress: 0 }),
+    frame({ progress: 1, offsetAdjusted: { target: 7769, actual: 7650 } }),
+  ]);
+  assert.equal(allStable.status, 'pass');
+  assert.ok(allStable.detail.includes('offset-adjusted: stop 1 (7769→7650)'), `penyesuaian tercatat: ${allStable.detail}`);
+  console.log('  ✓ R-D: offset-adjusted tetap pass dengan catatan terukur');
+
+  // Ambient terukur → vacuous jujur (bukan unverified) dengan bukti level+amplitudo.
+  const ambient = summarizeSettledFrames([
+    frame({ progress: 0 }),
+    frame({ progress: 0.5, stable: false, settleClass: 'ambient', ambientLevel: 0.9588, ambientAmplitude: 0.004 }),
+  ]);
+  assert.equal(ambient.status, 'vacuous');
+  assert.ok(ambient.detail.includes('stop 0.5 level=0.9588 amplitudo=0.004'), `bukti ambient dalam detail: ${ambient.detail}`);
+  console.log('  ✓ R-D: ambient terukur → vacuous jujur (kolom unverified kosong, klaim tetap terblokir)');
+
+  // Ambient + vacuous harus memblokir klaim fidelitas (semantik vacuous §0).
+  const summary = summarizeContract([check('reference: frames settled', 'vacuous'), check('visual:0.50', 'pass')]);
+  assert.equal(summary.referenceFaithful, 'not-established');
+  assert.match(summary.referenceFaithfulReason, /vacuous/);
+  assert.equal(summary.vacuous, 1);
+  assert.equal(summary.unverified, 0);
+  console.log('  ✓ R-D: vacuous-ambient memblokir fidelitas tanpa menjadi "unverified"');
+
+  // Unstable tanpa kelas → unverified (perilaku lama).
+  const legacy = summarizeSettledFrames([frame({ progress: 0.5, stable: false })]);
+  assert.equal(legacy.status, 'unverified');
+  console.log('  ✓ R-D: unstable tanpa kelas tetap unverified (jalur lama utuh)');
+}
