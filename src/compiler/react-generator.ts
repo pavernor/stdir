@@ -299,7 +299,11 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       const hasOwnTransform = Boolean(
         node.visual.transform && !/^matrix\(1, 0, 0, 1, 0, 0\)$/.test(node.visual.transform),
       );
-      if (isMediaEmbed || hasOwnTransform) {
+      // Padding vertikal terukur pada anak inline: hanya inline-block yang
+      // memasukkannya ke kotak rect (linear: rect = glyph box saja → tinggi
+      // chip −5,62px; inline-block: lh + pad + border = tinggi live).
+      const hasVerticalPad = Boolean(node.sizing?.paddingTop || node.sizing?.paddingBottom);
+      if (isMediaEmbed || hasOwnTransform || hasVerticalPad) {
         inlineStyle.push('display: "inline-block"');
       } else {
         // Eksplisit `inline` (bukan mengandalkan default): elemen teks inline
