@@ -54,25 +54,38 @@ sesuai → `pass`. Rumus konversi stop SATU SUMBER dengan runtime
   phase-parity adalah kanal STRUKTUR (fase mana yang tampak), independen
   dari ambang piksel.
 
-## 3. Kriteria keluaran sesi (dari papan §4)
+## 3. Kriteria keluaran sesi (dari papan §4) — HASIL
 
-1. Kontrak tertulis (dokumen ini) + kanal evaluator `stage:phase-parity`
-   dengan replay deterministik + test e2e.
-2. **Bukti end-to-end cuberto di v1-runtime**: demo 2× fresh-load →
-   phase-parity 8 host × anchor lulus dan identik antar-run — kontrak
-   bekerja SEBELUM komponen 3D ditulis.
-3. Jembatan v2 tertulis: eksekutor scene mengganti panggung DOM; kontrak
-   (s, τ), replay, dan parity tidak berubah.
+1. **Kontrak + kanal evaluator** ✅ — komit `stage77` (kanal
+   `stage:<id>:phase-parity`, replay deterministik, rumus konversi satu
+   sumber dengan runtime; test e2e 5 kasus: pass 3/3 deterministik 2×,
+   fase-salah=fail, anchor-mustahil=unverified, inventaris-nihil=not-applicable).
+2. **Bukti end-to-end cuberto di v1-runtime** ✅
+   (`runs/stage76/cuberto/contract.s77-{1,2}.json`): **8/8 host pass
+   phase-parity — 24 anchor sesuai, identik 2× fresh-load**. Kontrak
+   bekerja SEBELUM komponen 3D ditulis; fail keseluruhan tetap 2 (stop
+   visual 0,00/0,25 pra-ada — di luar kanal stage).
+3. **Jembatan v2 tertulis** ✅ — §2.1: eksekutor scene mengganti panggung
+   DOM; kontrak (s, τ), replay, dan parity tidak berubah. Penggerak:
+   `scroll` (px kanonik) · `stage` (u lokal panggung) · `clock` (R-C) —
+   kamera v2 hanyalah konsumen progres `stage`/`clock` berikutnya.
 
-## 4. Batas klaim
+## 4. Batas klaim pasca STAGE77
 
 - Phase-parity menjamin STRUKTUR fase (fase mana tampak di anchor), bukan
   piksel — piksel tetap milik visual-diff.
 - Fase yang tak punya anchor pada jadwal node tidak diadili (hanya anchor
   terekam yang direplay — edge yang tak terekam tidak pernah ditemukan,
   konsisten dengan kontrak interaksi "unrecorded edges are never invented").
+- Panggung v1 = DOM (canvasFrames band). Scene penuh (WebGL) = eksekutor
+  baru pada kontrak yang sama — klaim "v2 siap" menuntut bukti eksekutor
+  scene dengan pola bukti yang sama (replay 2× deterministik + parity).
 
 ## Log
 
 - 2026-11-18 — Kontrak dibekukan; kanal `stage:phase-parity` + bukti cuberto
   menjadi keluaran sesi.
+- 2026-11-18 — Keluaran sesi terpenuhi (§3): 8/8 host × 24 anchor pass,
+  deterministik 2× di v1-runtime; gerbang v2 melewati sesi arsitektur —
+  perluasan scene penuh kini berdiri di atas kontrak + sertifikasi, bukan
+  mata.

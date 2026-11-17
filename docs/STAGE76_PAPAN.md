@@ -198,9 +198,11 @@ kasus bukti cuberto scroll-jack: panggung tetap + replay fase.
      fase;
   4. definisi metrik scene: apa yang diukur saat "kamera bergerak tanpa
      scroll" — tanpa ini evaluasi v2 vacuous sejak hari pertama.
-- **Keluaran sesi:** dokumen kontrak (`docs/STAGE77_KONTRAK_SCENE.md`
-  atau amandemen di sini) + satu kasus bukti end-to-end (cuberto) yang
-  menunjukkan kontrak bekerja di v1-runtime sebelum komponen 3D ditulis.
+- **Keluaran sesi:** dokumen kontrak (`docs/STAGE77_FIXED_STAGE.md` —
+  **TERPENUHI 2026-11-18**) + satu kasus bukti end-to-end (cuberto) yang
+  menunjukkan kontrak bekerja di v1-runtime sebelum komponen 3D ditulis —
+  **8/8 host × 24 anchor phase-parity pass, deterministik 2×**
+  (`runs/stage76/cuberto/contract.s77-{1,2}.json`).
 
 ---
 
@@ -219,6 +221,11 @@ kasus bukti cuberto scroll-jack: panggung tetap + replay fase.
 
 ## Log
 
+- 2026-11-18 — **STAGE77 (sesi arsitektur fixed-stage) tuntas**: kontrak
+  stop-2D (s, τ) + panggung tetap + phase-parity terbeku dan terbukti di
+  v1-runtime (cuberto 8/8 host × 24 anchor, identik 2×). Rantai lengkap
+  sesuai pakat: R-D (sertifikasi visual) → STAGE77 (kontrak v2) —
+  perluasan scene penuh kini di atas keduanya.
 - 2026-11-18 — **R-D tutup — PAPAN RESIDUAL TUNTAS, GERBANG v2 TERBUKA**:
   kolom Unverified kosong (locomotive pass 5/5; lume-land vacuous-ambient
   jujur + offset-adjusted); kontrak settle (stable/ambient/unstable +
