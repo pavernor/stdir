@@ -111,7 +111,16 @@ bukti: `runs/stage76/{howvideo,cuberto}/contract.rb{1,2}.json`,
 not-applicable jujur (hero = band frame) ✅; (3) coverage membawa verdict
 decode per aset (38 native + 1 remuxed + 5 intermediate, unresolved 1→0) ✅.
 
-### R-C (P0) — Time-arm `played:false` (cuberto 14×) — determinisme load
+### R-C (P0) — Time-arm `played:false` (cuberto 14×) — determinisme load — **TUTUP 2026-11-18**
+
+Kontrak: `docs/STAGE76_R-C_TIME_ARM.md`. Komit: `9cc409c` + fix; bukti:
+`runs/stage76/cuberto/contract.rc{1,2}.json`. Kriteria: (1) replay
+deterministik satu sumber rumus dengan runtime ✅; (2) cuberto 2×:
+**68/68 pass via replay, identik 2×** — 14 fail pra-R-C terurai sebagai
+konteks-replay (hipotesis `c41a140` terkonfirmasi mekanistik); fail
+keseluruhan 16→2 (sisa = defek visual pra-ada) ✅; (3) `played:false`
+tidak lagi otomatis fail — 4 kasus terkunci test e2e ✅; kalibrasi two26
+nol delta ✅.
 
 - **Definisi:** kanal waktu kandidat masih dipengaruhi varian pemuatan situs:
   14 fail time pada cuberto terdokumentasi sebagai varian load (`c41a140`).
@@ -151,8 +160,8 @@ decode per aset (38 native + 1 remuxed + 5 intermediate, unresolved 1→0) ✅.
 ### Urutan & aturan kerja papan
 
 1. R-A → R-B → R-C (P0, wajib sebelum apa pun di v2); R-D boleh paralel
-   setelah P0 mulai jalan. **R-A TUTUP 2026-11-18 · R-B TUTUP 2026-11-18**
-   — berikutnya R-C.
+   setelah P0 mulai jalan. **R-A · R-B · R-C TUTUP 2026-11-18** — P0 tuntas;
+   berikutnya R-D, lalu gerbang v2 (§4).
 2. Satu residual = satu sesi bukti; commit per bukti (pola stage75:
    `stage76: bukti R-* — …`).
 3. Perubahan yang menyentuh perilaku pengukuran wajib kalibrasi-delta
@@ -203,6 +212,10 @@ kasus bukti cuberto scroll-jack: panggung tetap + replay fase.
 
 ## Log
 
+- 2026-11-18 — **R-C tutup (P0 TUNTAS)**: time-arm replay deterministik;
+  14 fail cuberto terurai jujur → kanal waktu 68/68 pass via replay
+  (identik 2×), fail keseluruhan 16→2 (sisa visual pra-ada); kalibrasi
+  two26 nol delta. Gerbang v2 (§4) kini hanya menunggu R-D berjalan.
 - 2026-11-18 — **R-B tutup**: kebijakan decode media beku; remux HLS→mp4
   terbukti (h264 2,8 MB); evaluator kini mengukur decode video offline
   (lubang "video hitam lolos check gambar" ditutup); bukti 2× kedua situs.

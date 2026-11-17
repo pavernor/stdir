@@ -50,15 +50,44 @@ adalah bentuk primitif dari replay fase scene: konteks (scroll ATAU waktu)
 dibangun ulang, baru keadaan diadili. R-A mengontrakkan konteks gulir;
 R-C mengontrakkan konteks waktu.
 
-## 4. Kriteria tutup R-C (dari papan)
+## 4. Kriteria tutup R-C (dari papan) — HASIL
 
-1. Arm waktu memakai replay deterministik dari spec (satu sumber rumus
-   `startPx` dengan runtime) ✅ di commit implementasi.
-2. **cuberto 2× fresh-load**: hasil time-arm stabil antar-run; 14 fail
-   pra-R-C terurai jujur (pass via replay / unverified konteks / fail nyata).
-3. `played:false` tidak lagi otomatis fail: konteks mustahil → unverified;
-   konteks terbangun tapi tetap mati → fail nyata.
+1. **Replay deterministik satu sumber rumus** ✅ — komit `9cc409c` (+fix
+   tipe test); rumus pemicu identik dengan runtime (`startPx = progress ×
+   maxScroll` untuk rentang nol; `'top 92%'` elemen untuk progress < 1).
+2. **cuberto 2× fresh-load** ✅ (`runs/stage76/cuberto/contract.rc{1,2}.json`):
+
+   | Kanal waktu pra-R-C | Pasca-R-C |
+   |---|---|
+   | 69 check: 55 pass, **14 fail (`played:false`)** | **68/68 pass via replay deterministik, identik 2×** |
+
+   Fail keseluruhan cuberto **16 → 2**; dua fail sisa = stop visual 0,00 &
+   0,25 (lift < ambang — defek kanal visual pra-ada, bukan kanal waktu).
+   Hipotesis `c41a140` ("14 fail time = varian pemuatan") terkonfirmasi
+   mekanistik: konteks gulir verifikasi tidak pernah MEMASUKI pemicu
+   (`once:true` tidak menyala bila halaman dibuka sudah melewati start).
+3. **`played:false` tidak lagi otomatis fail** ✅ — empat kasus kontrak
+   terkunci di test e2e: pass via replay / fail nyata (trigger mati meski
+   konteks terbangun) / unverified konteks-muat (track `load`) /
+   unverified target-hilang.
+4. **Kalibrasi-delta two26** ✅ — pass → pass; satu-satunya delta adalah
+   check baru R-B (aditif); nol perubahan status pada check lama
+   (`two26-calibration.rc.json`).
+
+## 5. Batas klaim pasca R-C
+
+- Replay time-arm mengonstruksi konteks pemicu; ketepatan *isi animasi*
+  (durasi/ease sampel) tetap milik kanal KTF-time (`timearm-verify.ts`).
+- Track `load` yang gagal termainkan = unverified konteks-muat — kolom ini
+  HARUS dilaporkan (pola jujur §5 papan), tidak boleh dihitung fail maupun
+  pass.
+- Replay menunggu `durationMs + delayMs + 500` — animasi yang lebih lambat
+  dari rekaman teradili fail nyata dengan alasan "belum selesai dalam
+  tenggang".
 
 ## Log
 
 - 2026-11-18 — Protokol dibekukan sebelum bukti dijalankan (pra-registrasi).
+- 2026-11-18 — Kriteria tutup terpenuhi (§4): 14 fail cuberto terurai jujur
+  menjadi 0 fail kanal waktu (68/68 pass via replay, deterministik 2×);
+  kalibrasi two26 nol delta.
