@@ -48,6 +48,8 @@ runs/vai-track/hold/
 !/runs/cohort75/
 /runs/cohort75/*/trace.json
 /runs/cohort75/batch.attempt*.log
+!/runs/stage76/
+!/runs/stage76-baseline/
 /runs/eval-v2/*/
 /runs/eval-direct/*/candidate*/
 /runs/eval-generic/*/candidate*/

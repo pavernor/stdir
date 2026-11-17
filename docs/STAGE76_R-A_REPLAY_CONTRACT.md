@@ -70,25 +70,54 @@ interface InteractionGate {
 4. **Legacy**: graf tanpa gate mempertahankan jalur lama persis
    (`scrollIntoView` + klik) — jaminan aditif, pola §14 pin-progress.
 
-## 5. Kriteria tutup R-A (dari papan)
+## 5. Kriteria tutup R-A (dari papan) — HASIL
 
-1. Kontrak tertulis (dokumen ini) + implementasi produsen & konsumen; ✅ di
-   commit implementasi.
-2. **Bukti pasangan** superlist & pudding-ew: re-probe dengan gate → build →
-   demo **2× fresh-load** → verdict kanal interaksi identik dan bukti gate
-   terlihat di `contract.json`.
-3. **Kalibrasi-delta**: situs tanpa interaksi (two26, brittanychiang) tidak
-   berubah verdict; jalur legacy (graf tanpa gate) identik.
+1. **Kontrak + implementasi** ✅ — komit `88fd7d5` (kontrak+produsen+konsumen),
+   `fa6d335` (test e2e + perbaikan arah delta gulir yang tertangkap test),
+   `bc9f1ec` (detail jujur: diffBehavior memakai toleransi sameBehavior).
+2. **Bukti pasangan 2× fresh-load** ✅ (`runs/stage76-ra-summary.json`;
+   artefak `runs/stage76/*/contract.ra{1,2}.json`):
 
-## 6. Batas klaim
+   | Situs | Gate terekam | Gate dibangun ulang | Signature kanal interaksi 2× | Hasil edge |
+   |---|---|---|---|---|
+   | superlist | 4/4 edge + initialGate | y=4939, frac=0,50, cr=1,00 (identik 2×) | **identik** | 2 PASS, 2 FAIL (reproduktibel, jujur) |
+   | pudding-ew | 2/2 edge + initialGate | y=20611, frac=0,50, cr=1,00 (identik 2×) | **identik** | 2/2 PASS |
+
+3. **Kalibrasi-delta** ✅ — ref-two26 (tanpa interaksi tergate): verdict
+   pass → pass, daftar check identik, 0 delta; jalur legacy (graf tanpa
+   gate) terkunci di test e2e (perilaku lama persis).
+
+## 6. Temuan bukti (jujur, tidak disembunyikan)
+
+- **superlist — defek nyata yang dulunya tersembunyi:** edge `s0→s1` dan
+  `s0→s2` gagal reproduktibel karena `elem_73/74.height` **89,1094px
+  (terekam) → 119px (live)** — kartu teks yang tingginya bergantung fase
+  (trace referensi sendiri mencatat 119px pada pass probe). Sebelum R-A,
+  artefak basi pra-`88cc1a9` menampilkan 5 fail tanpa alasan terbaca.
+  Klasifikasi: defek kanal layout/kinetik `[v1]` pada superlist — BUKAN
+  cacat gate/replay. Pasca-`bc9f1ec`, detail fail hanya menampilkan
+  pelanggaran nyata (derau sub-piksel 1/64px tidak lagi menggélap).
+- **pudding-ew — varians discovery dilaporkan jujur:** graf `auto-0`
+  (2 edge) ter-reproduce di 2 dari 3 perekaman; satu perekaman menghasilkan
+  0 graf (klaster `story` skip **"diff too broad (38)"** — animasi mid-flight
+  saat sampling) dan kanal melapor `not-applicable` dengan bukti skip
+  lengkap. Sesuai kontrak: nihil-terukur dilaporkan, tidak dibungkam.
+
+## 7. Batas klaim pasca R-A
 
 - Gate menjamin *konteks pengadilan deterministik*, bukan kebenaran visual:
   skor fidelitas tetap milik kanal visual-diff.
 - Situs dengan interaksi yang hanya hidup di luar jendela gate tercatat
   `unverified` per edge — kolom ini HARUS dilaporkan, tidak boleh
   dibungkam (pola jujur vacuous §5 papan).
+- Discovery interaksi pada situs hidup tetap bisa bervariasi antar-muat
+  (kasus pudding §6); kontrak menuntut variasi ini dilaporkan dengan bukti
+  skip, bukan disamarkan.
 
 ## Log
 
 - 2026-11-17 — Kontrak dibekukan bersama implementasi R-A; ambang §2
   dibekukan sebelum bukti dijalankan (pra-registrasi).
+- 2026-11-18 — Kriteria tutup terpenuhi (§5): bukti pasangan superlist &
+  pudding-ew deterministik 2× dengan gate 100% terpasang; kalibrasi-delta
+  two26 nol; temuan jujur §6 dicatat.

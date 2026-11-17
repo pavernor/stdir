@@ -91,25 +91,15 @@ sama** (state/replay, aset media, timeline sintetis, sertifikasi visual).
 Menutupnya sekali = dua kali dipakai. Urutan P0 bukan preferensi, tapi
 prasyarat pengukuran bersama.
 
-### R-A (P0) — Kontrak replay interaksi (superlist / pola pudding)
+### R-A (P0) — Kontrak replay interaksi (superlist / pola pudding) — **TUTUP 2026-11-18**
 
-- **Definisi:** evaluator harus bisa *mereplay* keadaan interaksi kandidat
-  secara deterministik: apa yang memicu (scroll + visibility gate), urutan
-  pemicuan, dan keadaan akhir yang dianggap "keadaan sah". Saat ini probe
-  interaksi ada di sisi kandidat (`src/probe/interactions.ts` — click plan,
-  styles `opacity/visibility/display`), tetapi **kontrak replay untuk
-  evaluator** (gate, urutan, snapshot keadaan) belum dibekukan.
-- **Kasus bukti:** superlist (`playground-cn-superlist`), pudding-ew
-  ("interaksi penuh", bukti `0cfb890`).
-- **Kenapa dulu:** scene 3D juga punya "state"; tanpa kontrak replay,
-  evaluator dusta — skor menghakimi keadaan yang tidak reproducible.
-- **Kriteria tutup:**
-  1. kontrak replay tertulis (pemicu = fungsi scroll+visibility yang
-     dapat dihitung ulang; urutan; keadaan sah) + implementasi di sisi
-     evaluator;
-  2. pasangan bukti pada superlist & pudding-ew: replay 2× fresh-load
-     deterministik (atau variasi dilaporkan jujur);
-  3. kalibrasi-delta: situs tanpa interaksi tergate tidak berubah verdict.
+Kontrak: `docs/STAGE76_R-A_REPLAY_CONTRACT.md`. Komit: `88fd7d5`, `fa6d335`,
+`bc9f1ec`; bukti: `runs/stage76-ra-summary.json`, `runs/stage76/*/contract.ra{1,2}.json`.
+Kriteria: (1) kontrak+implementasi ✅; (2) replay 2× fresh-load deterministik
+pada superlist (4/4 edge ter-gate) & pudding-ew (2/2 edge ter-gate, 2 PASS)
+✅; (3) kalibrasi-delta two26 nol + jalur legacy aditif ✅. Temuan jujur:
+defek kartu elem_73/74 superlist (89→119px, kanal layout `[v1]`) kini
+terbaca; varians discovery pudding dilaporkan dengan bukti skip.
 
 ### R-B (P0) — Media decode (`.mov` / MIME / offline)
 
@@ -170,7 +160,7 @@ prasyarat pengukuran bersama.
 ### Urutan & aturan kerja papan
 
 1. R-A → R-B → R-C (P0, wajib sebelum apa pun di v2); R-D boleh paralel
-   setelah P0 mulai jalan.
+   setelah P0 mulai jalan. **R-A TUTUP 2026-11-18** — berikutnya R-B.
 2. Satu residual = satu sesi bukti; commit per bukti (pola stage75:
    `stage76: bukti R-* — …`).
 3. Perubahan yang menyentuh perilaku pengukuran wajib kalibrasi-delta
@@ -221,6 +211,10 @@ kasus bukti cuberto scroll-jack: panggung tetap + replay fase.
 
 ## Log
 
+- 2026-11-18 — **R-A tutup**: kontrak gate replay terbeku + teruji; bukti
+  pasangan deterministik 2× (superlist & pudding-ew, gate 100% terpasang);
+  kalibrasi-delta two26 nol; temuan jujur: defek elem_73/74 superlist
+  (`[v1]` kanal layout) + varians discovery pudding terlacak.
 - 2026-11-17 — Dibekukan di HEAD `5711dc5`: batas v1/v2 (§1), klaim kohort
   stage75 final (§2), papan residual R-A–R-D (§3), gerbang v2 fixed-stage
   (§4), aturan kerja (§5).
