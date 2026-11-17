@@ -2137,7 +2137,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       // One reused metrics page for all settle polls (GPU compare); avoid
       // opening a fresh page per 1s stability sample across every stop.
       const metricsPage = await browser.newPage({ viewport: { width: 400, height: 300 } });
-      const frames = await captureSettledFrames(context, {
+      const settledResult = await captureSettledFrames(context, {
         url: config.url,
         steps: visual.map((sample) => sample.progress),
         driver: scrollDriverEvidence ?? null,
@@ -2174,7 +2174,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
           await metricsPage.close().catch(() => undefined);
         });
       output.metadata.videoFreeze = { seekSec: VIDEO_FREEZE_SEC };
-      output.metadata.referenceFrames =        frames ??
+      output.metadata.referenceFrames =        settledResult?.frames ??
         visual.map((sample) => ({
           progress: sample.progress,
           source: 'sweep' as const,
@@ -2187,6 +2187,9 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         }));
       const settledCount = output.metadata.referenceFrames.filter((frame) => frame.source === 'settled-arm' && frame.stable).length;
       console.log(`[probe] reference frames: ${settledCount}/${output.metadata.referenceFrames.length} settled on a clean load`);
+      if (settledResult?.boxSamples?.length) {
+        output.metadata.expandedLayout = settledResult.boxSamples;
+      }
     }
     output.metadata.estimatedTokens = estimateTokens(output);
 

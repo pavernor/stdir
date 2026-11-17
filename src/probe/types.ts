@@ -662,6 +662,16 @@ export interface TraceMetadata {
   scrollLagSamples?: number;
   scrollLagExcluded?: boolean;
   /**
+   * Kanal layout expand (scroll-jack): kotak semua elemen jembatan per stop
+   * referensi — dok = scrollY + vy. Situs scroll-jacked memuai kontennya
+   * saat scroll; layout stop terdalam = layout expand yang benar.
+   */
+  expandedLayout?: Array<{
+    progress: number;
+    scrollY: number;
+    boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>;
+  }>;
+  /**
    * Kontrak videoFreeze: semua video dibekukan (pause + seek 0.5 dtk) sebelum
    * tiap screenshot stop referensi dan sebelum tangkapan poster — frame
    * referensi dan poster kandidat menampilkan bingkai waktu yang sama.

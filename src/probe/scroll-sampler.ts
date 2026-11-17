@@ -13,6 +13,7 @@ import type {
 } from './types.js';
 import { jumpToScrollProgress, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
 import { freezePage, pumpFrames } from './determinism.js';
+import { installDomPruner } from './dom-pruner.js';
 
 export interface ScrollSample {
   progress: number;
@@ -816,6 +817,10 @@ export interface SettledFrameOptions {
   timeoutMs: number;
   /** Per-page setup identical to the main page (consent, loader wait). */
   prepare?: (page: Page) => Promise<void>;
+  /** Opsi prune untuk sampling kotak elemen per stop (kanal layout expand). */
+  pruneOptions?: Record<string, unknown>;
+  /** Rekam kotak semua elemen jembatan per stop (layout expand scroll-jack). */
+  boxSampling?: boolean;
   /** Similarity of two PNG frames in [0,1]; 1 = identical. The optional
    *  third argument lists viewport rects whose pixels are KNOWN-AMBIENT
    *  (mis. `<video>` loop di fold awal) dan harus dikecualikan dari
@@ -925,7 +930,7 @@ export async function captureSettledGeometry(
 export async function captureSettledFrames(
   context: BrowserContext,
   options: SettledFrameOptions,
-): Promise<ReferenceFrameEvidence[]> {
+): Promise<{ frames: ReferenceFrameEvidence[]; boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> }> }> {
   const deadlineMs = options.stabilityDeadlineMs ?? 20000;
   const readyAfterNav = options.driver?.readySinceNavigationMs ?? 0;
   const steps = [...options.steps].sort((a, b) => a - b);
@@ -934,7 +939,7 @@ export async function captureSettledFrames(
   const captureOne = async (
     progress: number,
     stabilityThreshold: number,
-  ): Promise<{ evidence: ReferenceFrameEvidence; ambientFloor?: number }> => {
+  ): Promise<{ evidence: ReferenceFrameEvidence; ambientFloor?: number; boxSample?: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> } }> => {
     const page = await context.newPage();
     try {
       const navStart = Date.now();
@@ -945,6 +950,12 @@ export async function captureSettledFrames(
       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
       await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
       if (options.prepare) await options.prepare(page);
+      if (options.boxSampling && options.pruneOptions) {
+        await page.evaluate(installDomPruner).catch(() => undefined);
+        await page
+          .evaluate((opts) => (window as unknown as { __PROBE__: { prune(o: Record<string, unknown>): unknown } }).__PROBE__.prune(opts), options.pruneOptions)
+          .catch(() => undefined);
+      }
       await page.waitForTimeout(Math.max(0, readyAfterNav + 1000 - (Date.now() - navStart)));
 
       const selector = options.driver?.driver === 'container' ? options.driver.selector : null;
@@ -1065,7 +1076,37 @@ export async function captureSettledFrames(
       }
       const file = path.join(options.screenshotsDirAbs, `step_${stepLabel(progress)}.png`);
       await fs.writeFile(file, prev);
+      // Kanal layout expand (scroll-jack): kotak semua elemen jembatan pada
+      // halaman beku ini — dok = scrollY + viewport y.
+      let boxSample: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> } | undefined;
+      if (options.boxSampling && options.pruneOptions) {
+        boxSample = await page
+          .evaluate((sy) => {
+            const bridge = (window as unknown as { __PROBE__?: { elements: Array<HTMLElement | null>; elementIds: Array<string> } }).__PROBE__;
+            const out: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> = {};
+            if (!bridge?.elements || !bridge?.elementIds) return out;
+            for (let index = 0; index < bridge.elements.length; index += 1) {
+              const el = bridge.elements[index];
+              const id = bridge.elementIds[index];
+              if (!el || !id || !el.isConnected) continue;
+              const r = el.getBoundingClientRect();
+              const cs = getComputedStyle(el);
+              out[id] = {
+                x: Math.round((r.x + window.scrollX) * 10) / 10,
+                y: Math.round((r.y + window.scrollY) * 10) / 10,
+                w: Math.round(r.width * 10) / 10,
+                h: Math.round(r.height * 10) / 10,
+                ...(cs.opacity && cs.opacity !== '1' ? { opacity: cs.opacity } : {}),
+                ...(cs.display && cs.display !== 'inline' && cs.display !== 'block' ? { display: cs.display } : {}),
+              };
+            }
+            return out;
+          }, Math.round(offsetY))
+          .then((boxes) => ({ progress, scrollY: Math.round(offsetY), boxes }))
+          .catch(() => undefined);
+      }
       return {
+        boxSample,
         evidence: {
           progress,
           source: 'settled-arm',
@@ -1101,20 +1142,25 @@ export async function captureSettledFrames(
   const hasZero = steps.some((step) => step === 0);
   const rest = steps.filter((step) => step !== 0);
 
+  const boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> }> = [];
   if (hasZero) {
     const zero = await captureOne(0, 0.995);
     evidence.push(zero.evidence);
     if (zero.ambientFloor !== undefined) threshold = zero.ambientFloor;
+    if (zero.boxSample) boxSamples.push(zero.boxSample);
   }
 
   const concurrency = Math.max(1, Math.min(options.parallel ?? rest.length, rest.length || 1));
   for (let index = 0; index < rest.length; index += concurrency) {
     const batch = rest.slice(index, index + concurrency);
     const captured = await Promise.all(batch.map((progress) => captureOne(progress, threshold)));
-    for (const item of captured) evidence.push(item.evidence);
+    for (const item of captured) {
+      evidence.push(item.evidence);
+      if (item.boxSample) boxSamples.push(item.boxSample);
+    }
   }
 
-  return evidence.sort((a, b) => a.progress - b.progress);
+  return { frames: evidence.sort((a, b) => a.progress - b.progress), boxSamples };
 }
 
 interface ConvergenceResult {

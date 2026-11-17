@@ -3124,6 +3124,21 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // Kelas ini butuh paradigma fixed-stage (panggung tetap + timeline replay),
   // bukan tambalan tinggi dokumen. Cuberto dipertahankan 88/4 jujur.
 
+  // ── Eksperimen terukur: docH = rentang scroll live (scroll-jack) ───────────
+  // Situs scroll-jacked menyediakan rentang scroll lewat body yang
+  // diperpanjang JS-nya (cuberto: live 36052 vs alami 13240). Dievaluasi
+  // dengan membaca STATUS runtime 14 pemeriksaan time — diagnosis dari
+  // bukti, bukan asumsi.
+  const neededDocH = trace.metadata.totalScrollHeight + (trace.metadata.viewport?.[1] ?? 900);
+  for (const child of rootNode.children) {
+    const wide = Number.parseFloat((child.sizing?.width ?? '0').replace('px', '')) || 0;
+    if (wide < viewportWidth * 0.9 && child.children.length === 0) continue;
+    const h = Number.parseFloat((child.sizing?.minHeight ?? '0').replace('px', '')) || 0;
+    if (neededDocH > h + 200) {
+      child.sizing = { ...(child.sizing ?? {}), minHeight: `${Math.round(neededDocH)}px` };
+    }
+  }
+
   const kinetics: STDIRScrollTimeline[] = [];
   const parentOf = new Map<string, string | undefined>();
   // hx kosong ({}) boleh ter-emit bridge bila semua seri tersaring — jangan
