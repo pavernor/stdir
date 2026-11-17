@@ -1,4 +1,8 @@
-import type { Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
+import path from 'path';
+import fs from 'fs-extra';
+import type { ScrollOwner } from './scroll-owner.js';
+
 
 /** Frame sintetis pompa deterministik (≈60fps). */
 export const DETERMINISM_FRAME_MS = 1000 / 60;
@@ -137,4 +141,137 @@ export async function unfreezePage(page: Page): Promise<void> {
   await page
     .evaluate(() => (globalThis as unknown as { __det: { unfreeze(): void } }).__det.unfreeze())
     .catch(() => undefined);
+}
+
+
+export const VIDEO_FREEZE_SEC = 0.5;
+
+/** Bekukan semua video: pause + seek ke waktu tetap (kontrak videoFreeze). */
+export async function freezeVideosOnPage(page: Page, seekSec: number): Promise<void> {
+  await page
+    .evaluate(async (seek: number) => {
+      for (const v of Array.from(document.querySelectorAll('video'))) {
+        try {
+          v.pause();
+          if (v.readyState < 1) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              v.addEventListener('loadeddata', done, { once: true });
+              setTimeout(done, 1500);
+            });
+          }
+          if (Math.abs(v.currentTime - seek) > 0.05) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              v.addEventListener('seeked', done, { once: true });
+              try {
+                v.currentTime = seek;
+              } catch {
+                done();
+              }
+              setTimeout(done, 1500);
+            });
+          }
+          v.pause();
+        } catch {
+          /* satu video gagal → lanjut */
+        }
+      }
+    }, seekSec)
+    .catch(() => undefined);
+}
+
+export interface BandCaptureTarget {
+  kind: 'svg' | 'video';
+  rect: [number, number, number, number];
+}
+
+export interface BandStop {
+  /** Progres fraksi stop referensi (untuk penamaan berkas). */
+  progress: number;
+  /** Offset piksel kanonik §12 — lompatan tunggal dari muat bersih. */
+  offsetY: number;
+}
+
+/**
+ * Multi-fase band per halaman SEGAR per stop: muat bersih → lompat tunggal
+ * ke offset §12 → pompa 240 frame (tween/lerp/morph konvergen) → bekukan
+ * video (pause+seek 0,5) → beku halaman → screenshot komposit band.
+ *
+ * Paritas jalur dengan lengan referensi: keadaan band di stop N = keadaan
+ * pada jalur muat-bersih→lompat-tunggal yang sama — path-dependence d3/
+ * scroll-jack tak lagi menciptakan delta (pudding 0,50/0,75; cuberto).
+ */
+export async function captureBandFrames(
+  context: BrowserContext,
+  options: { url?: string; timeoutMs?: number },
+  target: BandCaptureTarget,
+  stops: BandStop[],
+  mediaDir: string,
+  safeKey: string,
+  owner: ScrollOwner,
+  videoSeekSec: number,
+): Promise<Array<{ progress: number; path: string; size: number }>> {
+  const frames: Array<{ progress: number; path: string; size: number }> = [];
+  const tagSelector = target.kind === 'video' ? 'video' : 'svg';
+  for (const stop of stops) {
+    const p2 = await context.newPage();
+    let stepPath = '';
+    try {
+      await p2.goto(options.url ?? '', { waitUntil: 'domcontentloaded', timeout: options.timeoutMs ?? 60000 });
+      await p2.waitForLoadState('load').catch(() => undefined);
+      await p2.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => undefined);
+      await p2.waitForTimeout(1200);
+      // Tandai target by rect pada scroll 0 (posisi dokumen terukur s=0).
+      const marked = await p2
+        .evaluate(
+          ({ x, y, w, h, tg }) => {
+            const list = Array.from(document.querySelectorAll<HTMLElement>(tg));
+            let best: HTMLElement | null = null;
+            let bestD = Infinity;
+            for (const el of list) {
+              const r = el.getBoundingClientRect();
+              const d =
+                Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.width - w) + Math.abs(r.height - h);
+              if (d < bestD) {
+                bestD = d;
+                best = el;
+              }
+            }
+            if (!best || bestD > 60) return false;
+            best.setAttribute('data-band-capture', '1');
+            return true;
+          },
+          { x: target.rect[0], y: target.rect[1], w: target.rect[2], h: target.rect[3], tg: tagSelector },
+        )
+        .catch(() => false);
+      if (!marked) continue;
+      // Lompat tunggal ke offset §12 px (jalur = lengan referensi).
+      await p2.evaluate((y) => window.scrollTo(0, y), stop.offsetY);
+      await pumpFrames(p2, 240);
+      if (target.kind === 'video') await freezeVideosOnPage(p2, videoSeekSec);
+      await freezePage(p2);
+      const box = await p2
+        .evaluate(() => {
+          const el = document.querySelector('[data-band-capture="1"]');
+          if (!el) return null;
+          const b = el.getBoundingClientRect();
+          return { x: b.x, y: b.y, width: b.width, height: b.height };
+        })
+        .catch(() => null);
+      if (!box || box.width < 40 || box.height < 40) continue;
+      if (box.x + box.width > 1444 || box.y + box.height > 904) continue;
+      stepPath = path.join(mediaDir, `${target.kind}-band-${safeKey}-s${String(Math.round(stop.progress * 100)).padStart(3, '0')}.png`);
+      await p2.screenshot({ path: stepPath, clip: { x: Math.max(0, Math.round(box.x)), y: Math.max(0, Math.round(box.y)), width: Math.round(box.width), height: Math.round(box.height) } }).catch(() => undefined);
+      const st = await fs.stat(stepPath).catch(() => null);
+      if (st && st.size > 2_000) {
+        // Stop kanonik §12: piksel scroll aktual.
+        frames.push({ progress: stop.offsetY, path: `assets/media/${path.basename(stepPath)}`, size: st.size });
+      }
+    } catch {
+      /* satu stop gagal → lanjut ke stop berikutnya */
+    }
+    await p2.close().catch(() => undefined);
+  }
+  return frames;
 }
