@@ -212,6 +212,15 @@ async function main(): Promise<void> {
     const timeTrackTail = Math.max(0, ...(stdir.timeTracks ?? []).map(t => t.delayMs + t.durationMs));
     await page.waitForTimeout(2500 + timeTrackTail);
     const shotPath = path.join(proofDir, `scroll_${progress.toFixed(2)}.png`);
+    // Tunggu gambar selesai dimuat sebelum screenshot stop: cover malas yang
+    // dimuat saat scroll dalam menghasilkan tangkapan hitam bila dicapture
+    // sebelum termuat (cuberto stop 0,50). Batas 8 dtk, gagal → lanjut jujur.
+    await page
+      .waitForFunction(
+        () => [...document.images].every((image) => image.complete),
+        { timeout: 8000 },
+      )
+      .catch(() => undefined);
     await page.screenshot({ path: shotPath });
     capturedShots.push({ progress, path: shotPath });
     if (progress > 0 && (progress === 0.5 || progress === 1)) {
