@@ -101,24 +101,15 @@ pada superlist (4/4 edge ter-gate) & pudding-ew (2/2 edge ter-gate, 2 PASS)
 defek kartu elem_73/74 superlist (89→119px, kanal layout `[v1]`) kini
 terbaca; varians discovery pudding dilaporkan dengan bukti skip.
 
-### R-B (P0) — Media decode (`.mov` / MIME / offline)
+### R-B (P0) — Media decode (`.mov` / MIME / offline) — **TUTUP 2026-11-18**
 
-- **Definisi:** semua aset media yang diikat ke halaman generated harus
-  decode di browser offline. Guard MIME ada di `src/probe/assets.ts:36`
-  (`unsupported media MIME` → throw), tetapi kasus nyata masih lolos ke
-  Kohort: howvideo membawa segmen HLS `.ts` di
-  `runs/cohort75/howvideo/assets/media/` (tidak decode native Chromium),
-  cuberto showreel 6 MB `.mp4` (`assets/media/15877c17f857_short.mp4`).
-- **Kenapa dulu:** tekstur/video scene masuk lewat kanal aset yang sama;
-  decode yang gagal = stop visual vacuous palsu (bukan defek rekonstruksi).
-- **Kriteria tutup:**
-  1. kebijakan aset beku: whitelist MIME + transcoding/remux (.ts→fmp4,
-     .mov→mp4) ATAU deklarasi `media-decode: unsupported` eksplisit per
-     aset yang mengikat kanal (tidak diam-diam);
-  2. halaman generated howvideo & cuberto: 0 media gagal decode offline
-     (bukti 2×);
-  3. pola ini masuk `assets/coverage.json` sehingga evaluator bisa membedakan
-     "decode gagal" dari "decode oke tapi salah render".
+Kontrak: `docs/STAGE76_R-B_MEDIA_DECODE.md`. Komit: `2116a0c`, `fbca60b`;
+bukti: `runs/stage76/{howvideo,cuberto}/contract.rb{1,2}.json`,
+`runs/stage76/howvideo/{coverage,decode-report}.json`. Kriteria:
+(1) kebijakan beku + remux HLS→mp4 (ffmpeg `-c copy`) + tool kohor lama ✅;
+(2) 0 decode gagal offline 2× — cuberto **3/3 video ter-decode**, howvideo
+not-applicable jujur (hero = band frame) ✅; (3) coverage membawa verdict
+decode per aset (38 native + 1 remuxed + 5 intermediate, unresolved 1→0) ✅.
 
 ### R-C (P0) — Time-arm `played:false` (cuberto 14×) — determinisme load
 
@@ -160,7 +151,8 @@ terbaca; varians discovery pudding dilaporkan dengan bukti skip.
 ### Urutan & aturan kerja papan
 
 1. R-A → R-B → R-C (P0, wajib sebelum apa pun di v2); R-D boleh paralel
-   setelah P0 mulai jalan. **R-A TUTUP 2026-11-18** — berikutnya R-B.
+   setelah P0 mulai jalan. **R-A TUTUP 2026-11-18 · R-B TUTUP 2026-11-18**
+   — berikutnya R-C.
 2. Satu residual = satu sesi bukti; commit per bukti (pola stage75:
    `stage76: bukti R-* — …`).
 3. Perubahan yang menyentuh perilaku pengukuran wajib kalibrasi-delta
@@ -211,6 +203,9 @@ kasus bukti cuberto scroll-jack: panggung tetap + replay fase.
 
 ## Log
 
+- 2026-11-18 — **R-B tutup**: kebijakan decode media beku; remux HLS→mp4
+  terbukti (h264 2,8 MB); evaluator kini mengukur decode video offline
+  (lubang "video hitam lolos check gambar" ditutup); bukti 2× kedua situs.
 - 2026-11-18 — **R-A tutup**: kontrak gate replay terbeku + teruji; bukti
   pasangan deterministik 2× (superlist & pudding-ew, gate 100% terpasang);
   kalibrasi-delta two26 nol; temuan jujur: defek elem_73/74 superlist

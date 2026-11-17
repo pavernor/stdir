@@ -43,16 +43,54 @@ URL HLS eksternal tidak boleh menjadi satu-satunya sumber kanal konten.
 4. Aset `unsupported` keluar dari denominator decode dan DIHITUNG sebagai
    abstain eksplisit (dilaporkan, pola jujur vacuous).
 
-## 4. Kriteria tutup R-B (dari papan)
+## 4. Kriteria tutup R-B (dari papan) — HASIL
 
-1. Kebijakan beku (dokumen ini) + implementasi probe (assets/extractor),
-   builder/generator, dan evaluator; tool remux berdiri sendiri untuk
-   kohort lama: `scripts/stage76-rb-remux.mjs`.
-2. Halaman generated **howvideo & cuberto: 0 media gagal decode offline**,
-   bukti 2× fresh-load (`contract.rb{1,2}.json`).
-3. `coverage.json` membawa verdict decode per aset sehingga evaluator
-   membedakan decode-gagal dari render-salah.
+1. **Kebijakan + implementasi** ✅ — komit `2116a0c` (kontrak, probe
+   remux, guard intermediate, `mediaDecode` eksplisit, generator attr,
+   evaluator check, tool remux) + `fbca60b` (fix evaluator: state video
+   diukur sebelum `browser.close()` — bug run pertama).
+2. **0 media gagal decode offline, bukti 2×** ✅
+   (`runs/stage76/{howvideo,cuberto}/contract.rb{1,2}.json`):
+
+   | Situs | Video di halaman | `media: video decode readiness (offline)` | 2× |
+   |---|---|---|---|
+   | howvideo | 0 elemen `<video>` (hero = band frame multiphase, berbasis gambar) | **not-applicable** dengan alasan jujur | identik |
+   | cuberto | 3 `<video>` mp4 lokal | **pass: decoded=3/3, decode-fail=0** | identik |
+
+3. **Coverage membawa verdict decode** ✅ — howvideo: 38 native +
+   **1 remuxed** (m3u8 mux → h264 mp4 2,8 MB, 16 dtk) + 5 intermediate
+   (`.ts` provenance) + **0 unsupported**; unresolved **1 → 0**
+   (`runs/stage76/howvideo/{coverage,decode-report}.json`).
+
+## 5. Temuan bukti (jujur)
+
+- **Lubang pengukuran yang ditutup:** check "media: decoded images" lama
+  hanya menguji gambar — video hitam/broken lolos senyap (howvideo:
+  m3u8 tidak pernah tertangkap, 5 segmen `.ts` yatim). Kini decode video
+  adalah check kontrak dengan pembedaan decode-fail vs render-fail.
+- **Run pertama crash terdokumentasi:** check video memanggil
+  `page.evaluate` setelah `browser.close()` → crash sebelum contract
+  tertulis, dan `cp` sempat menyalin contract basi 16 Nov tanpa terlihat.
+  Perbaikan `fbca60b` + artefak basi dihapus; bukti final diambil dari
+  run yang sehat (fresh `generatedAt` diverifikasi).
+- **Remux terbukti:** `stream.mux.com/….m3u8` → `e819b75a08ec_*.mp4`
+  (h264, 16,0 dtk, 2,8 MB, `-c copy` tanpa re-encode) — pipeline siap
+  untuk kohor HLS berikutnya; howvideo lama tetap berbasis band frame.
+
+## 6. Batas klaim pasca R-B
+
+- Decode readiness menjamin *media ter-decode offline*; kesalahan gambar/
+  posisi video tetap milik kanal visual-diff (render-fail dilaporkan di
+  sana, tidak digandakan di sini).
+- Aset `unsupported` = abstain eksplisit dengan poster: keluar dari
+  denominator decode dan WAJIB dilaporkan (pola jujur vacuous §5 papan).
+- Remux `-c copy` mempertahankan codec sumber; sumber non-h264/vp9 tidak
+  dijanjikan decodable oleh kebijakan ini — ia jatuh ke `unsupported`
+  (poster), bukan dire-encode (re-encode mengubah bukti visual).
 
 ## Log
 
 - 2026-11-18 — Kebijakan dibekukan sebelum implementasi bukti (pra-registrasi).
+- 2026-11-18 — Kriteria tutup terpenuhi (§4): bukti 2× howvideo (not-applicable
+  jujur) & cuberto (3/3 decode pass); coverage decode lengkap (1 remuxed,
+  unresolved 1→0); lubang "video hitam lolos check gambar" ditutup.
