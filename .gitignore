@@ -47,9 +47,15 @@ runs/vai-track/hold/
 /runs/demo/*/assets/fonts/
 !/runs/cohort75/
 /runs/cohort75/*/trace.json
+/runs/cohort75/*/trace.prev*.json
+/runs/cohort75/*/trace.attempt*.json
 /runs/cohort75/batch.attempt*.log
 !/runs/stage76/
 !/runs/stage76-baseline/
+# R-D higienis push: raw trace >100MiB difilter dari riwayat (2026-11-18) —
+# salinan lokal di luar git; jangan commit ulang.
+/runs/demo/ref-two26/trace.json
+/runs/stage73/cohort/*/ref-attempt-*/trace-v3.jsonl
 /runs/eval-v2/*/
 /runs/eval-direct/*/candidate*/
 /runs/eval-generic/*/candidate*/
