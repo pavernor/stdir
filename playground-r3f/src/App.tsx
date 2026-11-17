@@ -19,6 +19,16 @@ gsap.registerPlugin(ScrollTrigger);
 
 const MODEL_URL = `${import.meta.env.BASE_URL}models/octopus.glb`.replace('//', '/');
 
+/** STAGE78 (docs/STAGE78_SCENE_IR.md): fungsi keadaan panggung DEKLARATIF —
+ *  eksekutor tidak mengarang gerak di luar IR. Anchor diinterpolasi linear
+ *  per progres scroll s; τ dibawa penuh oleh IR (trek jam-driven menyusul). */
+interface SceneIR {
+  version: string;
+  stage: { id: string; kind: string; model: string };
+  drivers?: Record<string, string>;
+  anchors: Array<{ s: number; tau: number; state: { rotationY: number; rotationX: number; posY: number } }>;
+}
+
 declare global {
   interface Window {
     __proof?: {
@@ -27,13 +37,35 @@ declare global {
       progress: number;
       triangles: number;
     };
+    __SCENE_IR__?: SceneIR;
   }
+}
+
+function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: number; rotationX: number; posY: number } {
+  if (anchors.length === 0) return { rotationY: 0, rotationX: 0, posY: 0 };
+  if (s <= anchors[0]!.s) return anchors[0]!.state;
+  const last = anchors[anchors.length - 1]!;
+  if (s >= last.s) return last.state;
+  for (let index = 0; index + 1 < anchors.length; index += 1) {
+    const low = anchors[index]!;
+    const high = anchors[index + 1]!;
+    if (s >= low.s && s <= high.s) {
+      const t = high.s === low.s ? 0 : (s - low.s) / (high.s - low.s);
+      return {
+        rotationY: low.state.rotationY + (high.state.rotationY - low.state.rotationY) * t,
+        rotationX: low.state.rotationX + (high.state.rotationX - low.state.rotationX) * t,
+        posY: low.state.posY + (high.state.posY - low.state.posY) * t,
+      };
+    }
+  }
+  return last.state;
 }
 
 function Octopus() {
   const { scene } = useGLTF(MODEL_URL);
   const group = useRef<Group>(null);
   const progress = useRef(0);
+  const sceneIR = useRef<SceneIR | null>(null);
 
   useEffect(() => {
     const trigger = ScrollTrigger.create({
@@ -46,6 +78,11 @@ function Octopus() {
         if (window.__proof) window.__proof.progress = self.progress;
       },
     });
+    // Kontrak pergi dengan halaman: IR di-fetch, bukan tertanam.
+    fetch(`${import.meta.env.BASE_URL}scene-ir.json`.replace('//', '/'))
+      .then((response) => response.json())
+      .then((ir: SceneIR) => { sceneIR.current = ir; window.__SCENE_IR__ = ir; })
+      .catch(() => { sceneIR.current = null; });
     let triangles = 0;
     scene.traverse((object) => {
       const geometry = (object as { geometry?: { index?: { count: number } | null; attributes?: { position?: { count: number } } } }).geometry;
@@ -60,10 +97,19 @@ function Octopus() {
 
   useFrame(() => {
     if (!group.current) return;
-    // Scroll-driven choreography: full turn + a gentle bob tied to progress.
-    group.current.rotation.y = progress.current * Math.PI * 2;
-    group.current.rotation.x = Math.sin(progress.current * Math.PI) * 0.25;
-    group.current.position.y = Math.sin(progress.current * Math.PI) * 0.35;
+    // Fungsi keadaan dari IR (interpolasi antar-anchor); tanpa IR = jadwal
+    // bawaan yang setara (koreografi lama), tetap deklaratif per anchor.
+    const ir = sceneIR.current;
+    const anchors: SceneIR['anchors'] = ir?.anchors ?? [
+      { s: 0, tau: 0, state: { rotationY: 0, rotationX: 0, posY: 0 } },
+      { s: 0.5, tau: 0, state: { rotationY: Math.PI, rotationX: 0.25, posY: 0.35 } },
+      { s: 1, tau: 0, state: { rotationY: Math.PI * 2, rotationX: 0, posY: 0 } },
+    ];
+    const s = progress.current;
+    const state = sampleState(anchors, s);
+    group.current.rotation.y = state.rotationY;
+    group.current.rotation.x = state.rotationX;
+    group.current.position.y = state.posY;
     if (window.__proof) window.__proof.rotationY = group.current.rotation.y;
   });
 

@@ -52,6 +52,7 @@ runs/vai-track/hold/
 /runs/cohort75/batch.attempt*.log
 !/runs/stage76/
 !/runs/stage76-baseline/
+!/runs/scene-ir/
 # R-D higienis push: raw trace >100MiB difilter dari riwayat (2026-11-18) —
 # salinan lokal di luar git; jangan commit ulang.
 /runs/demo/ref-two26/trace.json
