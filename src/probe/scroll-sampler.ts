@@ -12,7 +12,7 @@ import type {
   SettledGeometrySample,
 } from './types.js';
 import { jumpToScrollProgress, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
-import { freezePage, pumpFrames } from './determinism.js';
+import { freezePage, pumpUntilSynthetic, syntheticTargetMs } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 
 export interface ScrollSample {
@@ -1025,12 +1025,11 @@ export async function captureSettledFrames(
         else if (Math.abs(offsetY - target) > 4) note = `offset did not stick (target ${target}, actual ${offsetY})`;
       }
 
-      // Determinisme: majukan jam animasi sintetis (tween GSAP/d3/lerp
-      // konvergen ke keadaan akhirnya pada frame ke-K yang sama di kedua
-      // lengan) lalu BEKUKAN halaman — stabilitas frame tak lagi tergantung
-      // ambient; screenshot referensi dan poster kandidat melihat keadaan
-      // halaman yang identik (kontrak videoFreeze + determinisme).
-      await pumpFrames(page, 240);
+      // Determinisme: majukan jam animasi sintetis ke jadwal stop (fase
+      // slideshow/timer situs = f(jam sintetis) — sama di kedua lengan) lalu
+      // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
+      // keadaan halaman yang identik (kontrak videoFreeze + determinisme).
+      await pumpUntilSynthetic(page, syntheticTargetMs(progress));
       await freezePage(page);
 
       // Region ambient yang diketahui: <video> di fold awal terus berputar
