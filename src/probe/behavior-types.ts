@@ -36,6 +36,23 @@ export interface BehaviorValue {
   style: Partial<Record<BehaviorStyle, string>>;
   attributes: Partial<Record<BehaviorAttribute, string | null>>;
 }
+/**
+ * Gate replay (R-A, `docs/STAGE76_R-A_REPLAY_CONTRACT.md`): konteks
+ * scroll+visibility TERUKUR saat keadaan/edge direkam. Evaluator wajib
+ * membangun ulang konteks ini sebelum mengadili; gate yang tak terpenuhi
+ * = UNVERIFIED (abstain jujur), bukan fail interaksi. Koordinat px aktual
+ * (kanonik, kontrak §12-Celah-2). Aditif: rekaman tanpa gate memakai jalur
+ * replay lama tanpa perubahan.
+ */
+export interface InteractionGate {
+  scrollY: number;
+  /** Fraksi tengah kontrol terhadap tinggi viewport saat rekam (0–1). */
+  anchorFrac: number;
+  /** Rasio kotak scope terlihat di viewport saat rekam (0–1). */
+  scopeRatio: number;
+  /** Rasio kotak kontrol terlihat di viewport saat rekam (0–1). */
+  controlRatio: number;
+}
 export interface BehaviorFrame {
   t: number;
   values: Record<string, BehaviorValue>;
@@ -45,7 +62,9 @@ export interface InteractionRecording {
   scopeId: string;
   initial: string;
   states: Record<string, Record<string, BehaviorValue>>;
-  transitions: Array<{ controlId: string; from: string; to: string; frames: BehaviorFrame[] }>;
+  transitions: Array<{ controlId: string; from: string; to: string; frames: BehaviorFrame[]; gate?: InteractionGate }>;
+  /** Konteks keadaan awal; anchor pada kontrol transisi pertama. */
+  initialGate?: InteractionGate;
 }
 
 export interface NodeBinding { id: string; selector: string; tag: string }

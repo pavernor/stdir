@@ -1,8 +1,15 @@
 import type { Page } from 'playwright';
 import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
-import type { BehaviorValue } from '../probe/behavior-types.js';
+import type { BehaviorValue, InteractionGate } from '../probe/behavior-types.js';
 import { diffBehavior, sameBehavior } from '../probe/interactions.js';
+
+/**
+ * Gate replay (R-A, `docs/STAGE76_R-A_REPLAY_CONTRACT.md`) — ambang beku
+ * pra-registrasi, tidak disetel per kasus.
+ */
+const GATE_FRAC_TOL = 0.15;
+const GATE_RATIO_TOL = 0.15;
 
 /**
  * `vacuous` = pemeriksaan berjalan, tetapi buktinya tidak sah untuk stop ini
@@ -48,15 +55,6 @@ export async function verifyBehavior(
     });
   }
   for (const graph of spec.interactions ?? []) {
-    const initialActual = await readValues(graph.states[graph.initial]!);
-    const initialOk = sameBehavior(initialActual, graph.states[graph.initial]!);
-    add(
-      `interaction:${graph.id}:initial`,
-      initialOk,
-      initialOk
-        ? 'initial state matches recorded targets'
-        : `mismatch: ${diffBehavior(initialActual, graph.states[graph.initial]!)}`,
-    );
     const scopeSelector = `[data-node=${JSON.stringify(graph.scopeId)}]`;
     const readRuntimeState = () => page.locator(scopeSelector).getAttribute('data-behavior-state');
     const controlSelector = (id: string) => `[data-node=${JSON.stringify(id)}]`;
@@ -70,13 +68,93 @@ export async function verifyBehavior(
       }
       return y;
     };
-    const clickControl = async (id: string): Promise<{ note: string; y0: number }> => {
+    const clickControl = async (id: string, scroll = true): Promise<{ note: string; y0: number }> => {
       const selector = controlSelector(id);
-      await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center', inline: 'nearest' }), selector);
+      if (scroll) await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center', inline: 'nearest' }), selector);
       const y0 = await settleScroll();
       await page.locator(selector).click({ timeout: 3000 });
-      return { note: ' (native hit-test; no DOM repair)', y0 };
+      return { note: scroll ? ' (native hit-test; no DOM repair)' : ' (native hit-test; gate-anchored)', y0 };
     };
+    // Gate replay (R-A): bangun ulang konteks scroll+visibility TERUKUR
+    // sebelum mengadili keadaan/edge. Gate gagal = abstain jujur, bukan
+    // fail interaksi (aturan §4 kontrak; urutan keputusan mengikat).
+    const establishGate = async (gate: InteractionGate, controlId: string): Promise<{ ok: boolean; why: string }> => {
+      const controlSel = controlSelector(controlId);
+      const probe = await page.evaluate(({ sel, anchorFrac }) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const vh = window.innerHeight || 1;
+        const rect = el.getBoundingClientRect();
+        const frac = (rect.top + rect.height / 2) / vh;
+        const max = Math.max(0, document.documentElement.scrollHeight - vh);
+        const target = Math.max(0, Math.min(max, Math.round(window.scrollY + (anchorFrac - frac) * vh)));
+        window.scrollTo({ top: target, behavior: 'instant' });
+        return { frac, target };
+      }, { sel: controlSel, anchorFrac: gate.anchorFrac });
+      if (!probe) return { ok: false, why: 'kontrol tidak ada di halaman kandidat' };
+      await settleScroll();
+      const final = await page.evaluate(({ sel, scopeSel }) => {
+        const ratio = (el: Element): number => {
+          const rect = el.getBoundingClientRect();
+          if (rect.height <= 0) return 1;
+          const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+          return visible / rect.height;
+        };
+        const el = document.querySelector(sel);
+        const scope = document.querySelector(scopeSel);
+        if (!el) return null;
+        const vh = window.innerHeight || 1;
+        const rect = el.getBoundingClientRect();
+        return {
+          frac: (rect.top + rect.height / 2) / vh,
+          controlRatio: ratio(el),
+          scopeRatio: scope ? ratio(scope) : 1,
+        };
+      }, { sel: controlSel, scopeSel: scopeSelector });
+      if (!final) return { ok: false, why: 'kontrol hilang setelah gulir gate' };
+      const why: string[] = [];
+      if (Math.abs(final.frac - gate.anchorFrac) > GATE_FRAC_TOL) {
+        why.push(`anchorFrac=${final.frac.toFixed(2)} tak tercapai (rekam ${gate.anchorFrac.toFixed(2)} ±${GATE_FRAC_TOL}; dokumen terlalu pendek atau di tepi)`);
+      }
+      if (final.controlRatio < Math.max(0, gate.controlRatio - GATE_RATIO_TOL)) {
+        why.push(`controlRatio=${final.controlRatio.toFixed(2)} < ${gate.controlRatio.toFixed(2)}−${GATE_RATIO_TOL}`);
+      }
+      if (final.scopeRatio < Math.max(0, gate.scopeRatio - GATE_RATIO_TOL)) {
+        why.push(`scopeRatio=${final.scopeRatio.toFixed(2)} < ${gate.scopeRatio.toFixed(2)}−${GATE_RATIO_TOL}`);
+      }
+      if (why.length) return { ok: false, why: why.join('; ') };
+      return { ok: true, why: `gate ok (y=${await page.evaluate(() => Math.round(window.scrollY))}, frac=${final.frac.toFixed(2)}, cr=${final.controlRatio.toFixed(2)})` };
+    };
+    // Keadaan awal: gate initial wajib terpenuhi dulu; tak terpenuhi =
+    // UNVERIFIED (bukan fail) — konteks pengadilan tidak bisa dibangun.
+    const initialGate = graph.initialGate;
+    if (initialGate) {
+      const anchorId = graph.transitions[0]?.controlId ?? graph.scopeId;
+      const gateResult = await establishGate(initialGate, anchorId);
+      if (!gateResult.ok) {
+        checks.push({ name: `interaction:${graph.id}:initial`, status: 'unverified', detail: `gate initial tidak terpenuhi: ${gateResult.why}; keadaan awal tidak diadili (R-A)` });
+      } else {
+        const initialActual = await readValues(graph.states[graph.initial]!);
+        const initialOk = sameBehavior(initialActual, graph.states[graph.initial]!);
+        add(
+          `interaction:${graph.id}:initial`,
+          initialOk,
+          initialOk
+            ? `initial state matches recorded targets; ${gateResult.why}`
+            : `mismatch: ${diffBehavior(initialActual, graph.states[graph.initial]!)}`,
+        );
+      }
+    } else {
+      const initialActual = await readValues(graph.states[graph.initial]!);
+      const initialOk = sameBehavior(initialActual, graph.states[graph.initial]!);
+      add(
+        `interaction:${graph.id}:initial`,
+        initialOk,
+        initialOk
+          ? 'initial state matches recorded targets'
+          : `mismatch: ${diffBehavior(initialActual, graph.states[graph.initial]!)}`,
+      );
+    }
     // Graf bisa berbentuk rantai (plan) atau graf penuh (discovery): telusuri
     // edge yang from-nya sama dengan state runtime saat ini; bila buntu,
     // NAVIGASI lewat edge yang sudah terekam (BFS), bukan menuntut urutan.
@@ -91,8 +169,17 @@ export async function verifyBehavior(
       if (direct >= 0) {
         const edge = unverified.splice(direct, 1)[0]!;
         const index = edgeIndex(edge);
+        // Gate replay (R-A): konteks tercatat dibangun ulang dulu; tak
+        // terpenuhi = UNVERIFIED dengan alasan terukur, edge tidak diadili.
+        if (edge.gate) {
+          const gateResult = await establishGate(edge.gate, edge.controlId);
+          if (!gateResult.ok) {
+            checks.push({ name: `interaction:${graph.id}:${index}`, status: 'unverified', detail: `${edge.from} → ${edge.to}; gate tidak terpenuhi: ${gateResult.why}; edge tidak diadili (R-A)` });
+            continue;
+          }
+        }
         let click: { note: string; y0: number };
-        try { click = await clickControl(edge.controlId); }
+        try { click = await clickControl(edge.controlId, !edge.gate); }
         catch (error) {
           checks.push({ name: `interaction:${graph.id}:${index}:hit-test`, status: 'fail', detail: String(error).slice(0, 1500) });
           break;
@@ -110,7 +197,8 @@ export async function verifyBehavior(
           if (!sameBehavior(actual, graph.states[edge.to]!)) why.push(diffBehavior(actual, graph.states[edge.to]!));
           checks.push({ name: `interaction:${graph.id}:${index}`, status: 'fail', detail: `${edge.from} → ${edge.to}; ${why.join('; ')}`.slice(0, 1500) });
         } else {
-          add(`interaction:${graph.id}:${index}`, true, `${edge.from} → ${edge.to}; state=${state}; scrollStable=${noJump}${note}`);
+          const gateNote = edge.gate ? `; gate anchored` : '';
+          add(`interaction:${graph.id}:${index}`, true, `${edge.from} → ${edge.to}; state=${state}; scrollStable=${noJump}${gateNote}${note}`);
         }
         current = state ?? current;
         continue;
@@ -140,11 +228,32 @@ export async function verifyBehavior(
       let navigated = true;
       for (const step of path) {
         const edge = graph.transitions.find(e => e.from === current && e.controlId === step.controlId);
-        try { await clickControl(step.controlId); }
-        catch (error) {
-          checks.push({ name: `interaction:${graph.id}:nav:hit-test`, status: 'fail', detail: String(error).slice(0, 1500) });
-          navigated = false;
-          break;
+        // Edge navigasi ber-gate: bangun ulang konteksnya juga; tak
+        // terpenuhi → edge tujuan UNVERIFIED (abstain jujur), bukan nav fail.
+        if (edge?.gate) {
+          const gateResult = await establishGate(edge.gate, step.controlId);
+          if (!gateResult.ok) {
+            const remaining = unverified.filter(e => e.from === step.to);
+            for (const target of remaining) {
+              checks.push({ name: `interaction:${graph.id}:${edgeIndex(target)}`, status: 'unverified', detail: `${target.from} → ${target.to}; gate edge navigasi (${edge.from} → ${edge.to}) tidak terpenuhi: ${gateResult.why} (R-A)` });
+              unverified.splice(unverified.indexOf(target), 1);
+            }
+            navigated = false;
+            break;
+          }
+          try { await clickControl(step.controlId, false); }
+          catch (error) {
+            checks.push({ name: `interaction:${graph.id}:nav:hit-test`, status: 'fail', detail: String(error).slice(0, 1500) });
+            navigated = false;
+            break;
+          }
+        } else {
+          try { await clickControl(step.controlId); }
+          catch (error) {
+            checks.push({ name: `interaction:${graph.id}:nav:hit-test`, status: 'fail', detail: String(error).slice(0, 1500) });
+            navigated = false;
+            break;
+          }
         }
         await page.waitForTimeout((edge?.frames.at(-1)?.t ?? 0) + 80);
         const state = await readRuntimeState();

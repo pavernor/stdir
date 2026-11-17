@@ -133,10 +133,12 @@
               "type": "object", "required": ["controlId", "from", "to", "frames"],
               "properties": {
                 "controlId": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" },
-                "frames": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["t", "values"], "properties": { "t": { "type": "number", "minimum": 0 }, "values": { "$ref": "#/definitions/behaviorValues" } } } }
+                "frames": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["t", "values"], "properties": { "t": { "type": "number", "minimum": 0 }, "values": { "$ref": "#/definitions/behaviorValues" } } } },
+                "gate": { "$ref": "#/definitions/interactionGate" }
               }
             }
-          }
+          },
+          "initialGate": { "$ref": "#/definitions/interactionGate" }
         }
       }
     },
@@ -194,6 +196,17 @@
     }
   },
   "definitions": {
+    "interactionGate": {
+      "description": "Gate replay (R-A): konteks scroll+visibility terukur saat perekaman; evaluator membangun ulang sebelum mengadili.",
+      "type": "object",
+      "required": ["scrollY", "anchorFrac", "scopeRatio", "controlRatio"],
+      "properties": {
+        "scrollY": { "type": "number", "minimum": 0 },
+        "anchorFrac": { "type": "number", "minimum": 0, "maximum": 1 },
+        "scopeRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "controlRatio": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
     "behaviorValues": {
       "type": "object",
       "additionalProperties": {

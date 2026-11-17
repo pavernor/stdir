@@ -182,6 +182,31 @@ export async function readClickBurst(page: Page): Promise<{ frames: BehaviorFram
   return page.evaluate(() => (window as unknown as { __interactionBurst: Promise<{ frames: BehaviorFrame[]; scrollY: number[] }> }).__interactionBurst);
 }
 
+/** Konteks scroll+visibility terukur (R-A). `scopeSelector` boleh kosong saat
+ *  scope tidak dijadikan batasan (mis. nav internal discovery). */
+export interface GateMeasurement { scrollY: number; anchorFrac: number; scopeRatio: number; controlRatio: number }
+
+export async function measureGate(page: Page, scopeSelector: string, controlSelector: string): Promise<GateMeasurement | null> {
+  return page.evaluate(({ scopeSelector, controlSelector }) => {
+    const boxRatio = (el: Element): number => {
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) return 1;
+      const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+      return visible / rect.height;
+    };
+    const control = document.querySelector(controlSelector);
+    if (!control) return null;
+    const rect = control.getBoundingClientRect();
+    const scope = document.querySelector(scopeSelector);
+    return {
+      scrollY: Math.round(window.scrollY),
+      anchorFrac: window.innerHeight > 0 ? (rect.top + rect.height / 2) / window.innerHeight : 0.5,
+      scopeRatio: scope ? boxRatio(scope) : 1,
+      controlRatio: boxRatio(control),
+    };
+  }, { scopeSelector, controlSelector }) as Promise<GateMeasurement | null>;
+}
+
 export async function recordInteractions(page: Page, plans: InteractionPlan[], bindings: NodeBinding[]): Promise<InteractionRecording[]> {
   const recordings: InteractionRecording[] = [];
   for (const plan of plans) {
@@ -228,7 +253,9 @@ export async function recordInteractions(page: Page, plans: InteractionPlan[], b
     const snapshot = () => snapshotTargets(page, bound.targets);
     for (const key of plan.setup ?? []) { await click(key); await page.waitForTimeout(settleMs); }
     await page.waitForTimeout(settleMs);
-    const recording: InteractionRecording = { id: plan.id, scopeId: bound.scopeId, initial: plan.initial, states: { [plan.initial]: await snapshot() }, transitions: [] };
+    const firstControl = bound.targets.find(t => t.key === plan.steps[0]!.control)!;
+    const initialGate = await measureGate(page, plan.scope, firstControl.selector);
+    const recording: InteractionRecording = { id: plan.id, scopeId: bound.scopeId, initial: plan.initial, states: { [plan.initial]: await snapshot() }, transitions: [], ...(initialGate ? { initialGate } : {}) };
     for (const step of plan.steps) {
       const before = await snapshot();
       if (!sameBehavior(before, recording.states[step.from]!)) throw new Error(`${plan.id}/${step.from}: source state drifted (autoplay or incomplete settling)`);
@@ -237,6 +264,8 @@ export async function recordInteractions(page: Page, plans: InteractionPlan[], b
       // look like page contamination.
       await page.locator(control.selector).nth(control.index).scrollIntoViewIfNeeded();
       await page.waitForTimeout(150);
+      // Gate replay (R-A): konteks terukur setelah pra-gulir, sebelum klik.
+      const gate = await measureGate(page, plan.scope, control.selector);
       // Install the frame sampler before the real click. t=0 is the DOM event.
       await installClickBurst(page, control.selector, control.index, bound.targets, settleMs);
       const url = page.url();
@@ -255,7 +284,7 @@ export async function recordInteractions(page: Page, plans: InteractionPlan[], b
       recording.states[step.to] = after;
       // Drop only the stable tail, retaining one final measured frame.
       while (frames.length > 2 && sameBehavior(frames[frames.length - 2]!.values, after)) frames.pop();
-      recording.transitions.push({ controlId: control.id, from: step.from, to: step.to, frames: [{ t: 0, values: before }, ...frames] });
+      recording.transitions.push({ controlId: control.id, from: step.from, to: step.to, frames: [{ t: 0, values: before }, ...frames], ...(gate ? { gate } : {}) });
     }
     recordings.push(recording);
   }

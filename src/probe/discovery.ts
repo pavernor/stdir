@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
-import { BEHAVIOR_ATTRIBUTES, BEHAVIOR_STYLES, type BehaviorValue, type InteractionRecording, type NodeBinding } from './behavior-types.js';
-import { installClickBurst, readClickBurst, snapshotTargets, type BurstTarget } from './interactions.js';
+import { BEHAVIOR_ATTRIBUTES, BEHAVIOR_STYLES, type BehaviorValue, type InteractionGate, type InteractionRecording, type NodeBinding } from './behavior-types.js';
+import { installClickBurst, measureGate, readClickBurst, snapshotTargets, type BurstTarget } from './interactions.js';
 
 /**
  * Automatic interaction discovery (differential probing).
@@ -416,8 +416,11 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       return { values: previous, converged: false };
     };
     const initial = (await readStable()).values;
+    // Gate replay (R-A): konteks keadaan awal — anchor pada kontrol yang
+    // akan di-klik pertama (probes BFS pertama = member 0).
+    const initialGate = await measureGate(page, cluster.containerPath, memberBindings[0]!.selector);
     const states: DiscoveredState[] = [{ name: 's0', values: initial }];
-    const edges: Array<{ from: string; controlId: string; to: string; frames: Array<{ t: number; values: Record<string, BehaviorValue> }> }> = [];
+    const edges: Array<{ from: string; controlId: string; to: string; frames: Array<{ t: number; values: Record<string, BehaviorValue> }>; gate?: InteractionGate }> = [];
     const queue: Array<{ state: string; member: number }> = memberBindings.map((_, index) => ({ state: 's0', member: index }));
     let current = 's0';
     let probes = 0;
@@ -482,6 +485,8 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       await page.waitForTimeout(150);
       const before = (await readStable()).values;
       const currentState = matchState(states, before);
+      // Gate replay (R-A): konteks terukur SETELAH settle pra-klik.
+      const gate = await measureGate(page, cluster.containerPath, control.selector);
       if (!currentState || currentState.name !== item.state) {
         stats.mismatch += 1;
         // Hingga DUA retry: mismatch transien pasca-reset (entrance/scroll)
@@ -529,7 +534,7 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       const frames = [{ t: 0, values: beforeExact }, ...burst.frames];
       while (frames.length > 2 && detectionEqualBySet(frames[frames.length - 2]!.values, frames.at(-1)!.values)) frames.pop();
       frames[frames.length - 1] = { t: frames.at(-1)!.t, values: targetState.values };
-      edges.push({ from: item.state, controlId: control.id, to: targetState.name, frames });
+      edges.push({ from: item.state, controlId: control.id, to: targetState.name, frames, ...(gate ? { gate } : {}) });
       current = targetState.name;
     }
     if (edges.length === 0) {
@@ -543,6 +548,7 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       initial: 's0',
       states: Object.fromEntries(states.map(state => [state.name, state.values])),
       transitions: edges,
+      ...(initialGate ? { initialGate } : {}),
     });
   }
   plan.graphs = recordings.length;
