@@ -292,8 +292,10 @@ export async function captureBandFrames(
       if (!marked) continue;
       // Lompat tunggal ke offset §12 px (jalur = lengan referensi).
       await p2.evaluate((y) => window.scrollTo(0, y), stop.offsetY);
-      await pumpFrames(p2, 240);
-      if (target.kind === 'video') await freezeVideosOnPage(p2, videoSeekSec);
+      // Pompa hingga MENGOSENKAN: morph d3/transisi selesai mencapai
+      // keadaan akhirnya sebelum pembekuan (varian muat tak lagi memengaruhi
+      // bingkai — d3/transisi berbasis rAF berjalan pada frame pompa).
+      await pumpUntilIdle(p2, 360);
       await freezePage(p2);
       const box = await p2
         .evaluate(() => {
