@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { classifyTimeMotion, verifyBehavior } from './demo-contract.js';
+import { classifyTimeMotion, verifyBehavior, type DemoCheck } from './demo-contract.js';
 import type { ProbeOutput } from '../probe/types.js';
-import type { STDIRSpec } from '../dsl/types.js';
+import type { STDIRSpec, STDIRTimeTrack } from '../dsl/types.js';
 import type { InteractionRecording } from '../probe/behavior-types.js';
 
 console.log('[test] Starting demo-contract.test.ts...');
@@ -190,26 +190,24 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
 </script>
 </body></html>`;
 
-  const track = (targetId: string, kind: 'load' | 'scroll'): STDIRSpec['timeTracks'] extends Array<infer T> ? T : never => ({
+  const track = (targetId: string, kind: 'load' | 'scroll'): STDIRTimeTrack => ({
     targetId, property: 'opacity', from: 0, to: 1, durationMs: 300, delayMs: 0,
     ...(kind === 'load' ? { trigger: { kind: 'load' as const } } : { trigger: { kind: 'scroll' as const, progress: 0.5 } }),
   });
-  const specTime: STDIRSpec = {
-    timeTracks: [track('tt1', 'scroll'), track('tt2', 'scroll'), track('tt3', 'load'), track('tt4', 'scroll')],
-  } as STDIRSpec;
+  const specTime = { timeTracks: [track('tt1', 'scroll'), track('tt2', 'scroll'), track('tt3', 'load'), track('tt4', 'scroll')] } as unknown as STDIRSpec;
 
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.setContent(FIXTURE);
     const checks = await verifyBehavior(page, specTime, makeTrace({}), null);
-    const time = Object.fromEntries(checks.filter(c => c.name.startsWith('time:')).map(c => [c.name, c]));
-    assert.equal(time['time:tt1/opacity'].status, 'pass', `replay memainkan track: ${time['time:tt1/opacity'].detail}`);
-    assert.ok(time['time:tt1/opacity'].detail.includes('replayed@'), 'bukti replay dalam detail');
-    assert.equal(time['time:tt2/opacity'].status, 'fail', 'konteks terbangun tapi trigger mati = fail nyata');
-    assert.ok(time['time:tt2/opacity'].detail.includes('trigger mati'), 'alasan nyata dalam detail');
-    assert.equal(time['time:tt3/opacity'].status, 'unverified', 'track load tidak termainkan = unverified (konteks muat)');
-    assert.equal(time['time:tt4/opacity'].status, 'unverified', 'target hilang = unverified');
+    const time = Object.fromEntries(checks.filter(c => c.name.startsWith('time:')).map(c => [c.name, c])) as Record<string, DemoCheck>;
+    assert.equal(time['time:tt1/opacity']!.status, 'pass', `replay memainkan track: ${time['time:tt1/opacity']!.detail}`);
+    assert.ok(time['time:tt1/opacity']!.detail.includes('replayed@'), 'bukti replay dalam detail');
+    assert.equal(time['time:tt2/opacity']!.status, 'fail', 'konteks terbangun tapi trigger mati = fail nyata');
+    assert.ok(time['time:tt2/opacity']!.detail.includes('trigger mati'), 'alasan nyata dalam detail');
+    assert.equal(time['time:tt3/opacity']!.status, 'unverified', 'track load tidak termainkan = unverified (konteks muat)');
+    assert.equal(time['time:tt4/opacity']!.status, 'unverified', 'target hilang = unverified');
     console.log('  ✓ time-arm replay: pass via replay / fail nyata / unverified konteks-muat / unverified target-hilang');
     await page.close();
   } finally {
