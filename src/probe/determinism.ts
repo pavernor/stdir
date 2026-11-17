@@ -71,6 +71,32 @@ export const INSTALL_DETERMINISM_SCRIPT = `
     }
     mode = 'free';
   };
+  // Pompa hingga MENGOSENKAN: antrean rAF kosong 8 frame berturut — tween/
+  // transisi selesai mencapai keadaan akhirnya (deterministik antar-muat),
+  // bukan dibekukan di tengah transisi (kemajuan bervariasi per muat).
+  const pumpUntilIdle = (maxFrames) => {
+    mode = 'pump';
+    let idle = 0;
+    for (let i = 0; i < maxFrames && idle < 8; i += 1) {
+      const before = rafQ.length;
+      virtual += FRAME;
+      fireRAF();
+      fireDueTimers();
+      idle = rafQ.length === before ? idle + 1 : 0;
+    }
+    mode = 'free';
+  };
+  const pumpUntil = (targetMs) => {
+    mode = 'pump';
+    let guard = 0;
+    while (virtual < targetMs && guard < 2000) {
+      virtual += FRAME;
+      fireRAF();
+      fireDueTimers();
+      guard += 1;
+    }
+    mode = 'free';
+  };
   const freeze = () => {
     virtual = nativeNow();
     mode = 'freeze';
@@ -121,7 +147,7 @@ export const INSTALL_DETERMINISM_SCRIPT = `
     performance.now = () => (mode === 'free' ? nativeNow() : virtual);
   } catch (e) { /* beberapa engine: biarkan native */ }
 
-  globalThis.__det = { pump, freeze, unfreeze, now: () => (mode === 'free' ? nativeNow() : virtual) };
+  globalThis.__det = { pump, pumpUntil, pumpUntilIdle, freeze, unfreeze, now: () => (mode === 'free' ? nativeNow() : virtual) };
 })();
 `;
 
@@ -130,6 +156,8 @@ export async function pumpFrames(page: Page, frames: number): Promise<void> {
     .evaluate((n) => (globalThis as unknown as { __det: { pump(f: number): void } }).__det.pump(n), frames)
     .catch(() => undefined);
 }
+
+
 
 export async function freezePage(page: Page): Promise<void> {
   await page
@@ -140,6 +168,22 @@ export async function freezePage(page: Page): Promise<void> {
 export async function unfreezePage(page: Page): Promise<void> {
   await page
     .evaluate(() => (globalThis as unknown as { __det: { unfreeze(): void } }).__det.unfreeze())
+    .catch(() => undefined);
+}
+
+/** Jadwal jam sintetis per stop — sama untuk lengan referensi dan band capture
+ *  (fase slideshow/timer situs = f(jam sintetis) → deterministik antar-lengan). */
+export const syntheticTargetMs = (progress: number): number => 3000 + Math.round(progress * 4000);
+
+export async function pumpUntilSynthetic(page: Page, targetMs: number): Promise<void> {
+  await page
+    .evaluate((t) => (globalThis as unknown as { __det: { pumpUntil(t: number): void } }).__det.pumpUntil(t), targetMs)
+    .catch(() => undefined);
+}
+
+export async function pumpUntilIdle(page: Page, maxFrames: number): Promise<void> {
+  await page
+    .evaluate((n) => (globalThis as unknown as { __det: { pumpUntilIdle(n: number): void } }).__det.pumpUntilIdle(n), maxFrames)
     .catch(() => undefined);
 }
 
