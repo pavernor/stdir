@@ -604,14 +604,9 @@ async function snapshotDynamicMedia(
           settled?.settledOffsets && settled.settledOffsets.length >= 2
         ) {
           const vframes: Array<{ progress: number; path: string; size: number }> = [];
-          const baseStat = await fs.stat(shotPath).catch(() => null);
-          if (baseStat && baseStat.size > 0) {
-            vframes.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
-          }
           const stopByKey = new Map(settled.settledOffsets.map((s) => [s.progress, s.offsetY]));
           for (const step of config.steps ?? []) {
-            if (step <= 0) continue;
-            const offsetPx = stopByKey.get(step);
+            const offsetPx = stopByKey.get(step) ?? 0;
             if (offsetPx === undefined) continue;
             const maxScroll = await page.evaluate(() =>
               Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
