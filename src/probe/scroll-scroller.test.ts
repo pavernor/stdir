@@ -284,7 +284,7 @@ try {
       wheelMovedPx: { window: 240, container: 0 }, windowMax: 3700, readySinceNavigationMs: 900,
     };
     try {
-      const frames = await captureSettledFrames(context, {
+      const { frames } = await captureSettledFrames(context, {
         url: fixture('scroll-smooth-proxy.html', '?lock=800'),
         steps: [1, 0],
         driver,
@@ -304,7 +304,7 @@ try {
       const top = await fse.readFile(path.join(dir, 'step_0.0.png'));
       const end = await fse.readFile(path.join(dir, 'step_1.0.png'));
       assert.ok((await similarity(top, end)) < 0.97, 'end frame is not the top frame');
-      const again = await captureSettledFrames(context, {
+      const { frames: again } = await captureSettledFrames(context, {
         url: fixture('scroll-smooth-proxy.html', '?lock=800'), steps: [1], driver, screenshotsDirAbs: dir, timeoutMs: 15000, similarity,
       });
       assert.equal(again[0]!.stable, true);
@@ -312,7 +312,7 @@ try {
       assert.ok((await similarity(end, end2)) >= 0.999, 'settled frame is reproducible across loads');
 
       // Lock outlasts the retry window → frame is reported NOT stable, with the reason.
-      const locked = await captureSettledFrames(context, {
+      const { frames: locked } = await captureSettledFrames(context, {
         url: fixture('scroll-smooth-proxy.html', '?lock=600000'), steps: [0.5], driver: { ...driver, readySinceNavigationMs: 0 },
         screenshotsDirAbs: dir, timeoutMs: 15000, similarity, stickDeadlineMs: 1500, stabilityDeadlineMs: 5000,
       });
@@ -329,7 +329,7 @@ try {
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
       try {
         const port = (server.address() as { port: number }).port;
-        const paused = await captureSettledFrames(context, {
+        const { frames: paused } = await captureSettledFrames(context, {
           url: `http://127.0.0.1:${port}/`, steps: [0, 0.5], driver, screenshotsDirAbs: dir, timeoutMs: 15000, similarity,
         });
         for (const frame of paused) {
@@ -342,7 +342,7 @@ try {
       }
 
       // Same status 200 but a DIFFERENT document than the one probed.
-      const other = await captureSettledFrames(context, {
+      const { frames: other } = await captureSettledFrames(context, {
         url: fixture('scroll-container.html'), steps: [0], driver, expect: { title: 'Fixture — transform-proxy smooth scroll with intro lock' },
         screenshotsDirAbs: dir, timeoutMs: 15000, similarity,
       });
