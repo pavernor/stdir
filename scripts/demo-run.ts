@@ -338,6 +338,14 @@ async function main(): Promise<void> {
     detail: `${layoutMeasured}/${trace.elements.length} trace elements measured (initial viewport only); elements below the fold are covered by visual stops only`,
   });
   const checks: DemoCheck[] = [...referenceChecks, ...layoutChecks, ...scrollOcclusionChecks, ...behaviorChecks, ...visualDiff.checks];
+  // R-B: state video diukur SEBELUM browser ditutup (kontrak decode offline).
+  const videoStates = await page.evaluate(() => Array.from(document.querySelectorAll('video')).map(video => ({
+    src: (video.currentSrc || video.getAttribute('src') || '').slice(0, 120),
+    readyState: video.readyState,
+    errorCode: video.error ? video.error.code : null,
+    poster: video.getAttribute('poster') || '',
+    unsupported: video.getAttribute('data-media-decode') === 'unsupported',
+  })));
   await browser.close();
   await fs.writeJson(path.join(proofDir, 'verify.json'), { url: BASE, metrics, consoleErrors: errors, screenshots: positions, visualMeanScore: visualDiff.report?.meanScore ?? null }, { spaces: 2 });
 
@@ -354,13 +362,7 @@ async function main(): Promise<void> {
   // dengan poster (abstain eksplisit, keluar dari denominator). Decode-fail
   // (src gagal dimuat/didakwa decodable) ≠ render-fail (milik visual-diff).
   {
-    const videos = await page.evaluate(() => Array.from(document.querySelectorAll('video')).map(video => ({
-      src: (video.currentSrc || video.getAttribute('src') || '').slice(0, 120),
-      readyState: video.readyState,
-      errorCode: video.error ? video.error.code : null,
-      poster: video.getAttribute('poster') || '',
-      unsupported: video.getAttribute('data-media-decode') === 'unsupported',
-    })));
+    const videos = videoStates;
     const decoded = videos.filter(video => video.readyState >= 2).length;
     const abstain = videos.filter(video => video.unsupported && video.readyState < 2);
     const decodeFail = videos.filter(video => !video.unsupported && video.readyState < 2);
