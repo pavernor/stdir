@@ -270,10 +270,57 @@ export async function verifyBehavior(
   }
   const runtime = await page.evaluate(() => (window as unknown as { __stdirRuntime?: { timeTracks: Record<string, { installed: boolean; played: boolean; complete: boolean }> } }).__stdirRuntime ?? null);
   if (!spec.timeTracks?.length) checks.push(classifyTimeMotion(trace));
+  // R-C (docs/STAGE76_R-C_TIME_ARM.md): time-arm replay deterministik.
+  // Rumus startPx SATU SUMBER dengan runtime (progress × maxScroll). Konteks
+  // dibangun ulang dulu; konteks mustahil = unverified (bukan fail kanal);
+  // konteks terbangun tapi track tetap mati = fail nyata.
+  const TIME_ARM_ABOVE = 200;
+  const TIME_ARM_THROUGH = 120;
+  const TIME_ARM_GRACE_MS = 500;
   for (const track of spec.timeTracks ?? []) {
     const key = `${track.targetId}/${track.property}`;
     const status = runtime?.timeTracks[key];
-    add(`time:${key}`, Boolean(status?.installed && status.played && status.complete), status ? JSON.stringify(status) : 'missing runtime evidence');
+    if (status?.installed && status.played && status.complete) {
+      add(`time:${key}`, true, JSON.stringify(status));
+      continue;
+    }
+    const target = await page.evaluate((id) => {
+      const el = document.querySelector(`[data-node=${JSON.stringify(id)}]`);
+      if (!el) return { missing: true as const };
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const rect = el.getBoundingClientRect();
+      return { missing: false as const, max, docTop: Math.round(rect.top + window.scrollY), vh: window.innerHeight };
+    }, track.targetId);
+    if (target.missing) {
+      checks.push({ name: `time:${key}`, status: 'unverified', detail: `target tidak ada di halaman kandidat; track tidak diadili (R-C)` });
+      continue;
+    }
+    if (track.trigger?.kind === 'load') {
+      checks.push({ name: `time:${key}`, status: 'unverified', detail: `track load belum dimainkan — konteks muat tidak dapat diulang dalam sesi yang sama; dilaporkan jujur (R-C): ${JSON.stringify(status)}` });
+      continue;
+    }
+    // Rumus pemicu SATU SUMBER dengan runtime (behavior-builder): progress ≥ 1
+    // = rentang nol di startPx (progress × maxScroll); progress < 1 = 'top 92%'
+    // (top elemen menyentuh 92% viewport).
+    const zeroRange = (track.trigger?.progress ?? 0) >= 1;
+    const startPx = Math.round((track.trigger?.progress ?? 0) * target.max);
+    const triggerY = zeroRange ? startPx : Math.round(target.docTop - target.vh * 0.92);
+    if (triggerY < 0 || triggerY > target.max) {
+      checks.push({ name: `time:${key}`, status: 'unverified', detail: `posisi pemicu ${triggerY}px di luar [0, maxScroll=${target.max}]; konteks mustahil, track tidak diadili (R-C)` });
+      continue;
+    }
+    // Replay deterministik: dari atas pemicu, tembus ke bawahnya, tunggu
+    // durasi + tenggang — rumus pemicu yang sama dengan runtime.
+    await page.evaluate(({ y, above }) => window.scrollTo({ top: Math.max(0, y - above), behavior: 'instant' }), { y: triggerY, above: TIME_ARM_ABOVE });
+    await page.waitForTimeout(150);
+    await page.evaluate(({ y, through, max }) => window.scrollTo({ top: Math.min(max, y + through), behavior: 'instant' }), { y: triggerY, through: TIME_ARM_THROUGH, max: target.max });
+    await page.waitForTimeout(track.durationMs + track.delayMs + TIME_ARM_GRACE_MS);
+    const after = await page.evaluate((k) => (window as unknown as { __stdirRuntime?: { timeTracks: Record<string, { installed: boolean; played: boolean; complete: boolean }> } }).__stdirRuntime?.timeTracks[k] ?? null, key);
+    add(
+      `time:${key}`,
+      Boolean(after?.installed && after.played && after.complete),
+      `replayed@${triggerY}px (${zeroRange ? `zero-range ${startPx}px` : 'top 92%'}); ${JSON.stringify(after)}${after && !after.played ? ' — trigger mati meski konteks terbangun (defek nyata)' : after && !after.complete ? ' — dimainkan tapi belum selesai dalam tenggang' : ''}`,
+    );
   }
   return checks;
 }

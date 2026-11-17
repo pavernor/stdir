@@ -164,4 +164,57 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
   }
 }
 
+// ── Time-arm replay (R-C) — e2e pada fixture runtime minimal ────────────────
+// Kontrak: konteks pemicu dibangun ulang dari spec (rumus sama dengan
+// runtime); konteks mustahil = unverified; konteks terbangun tapi mati = fail.
+{
+  const FIXTURE = `<!doctype html><html><body style="margin:0">
+<div style="height:2000px;background:#eee">spacer</div>
+<div data-node="tt1" style="opacity:0.2">timed1</div>
+<div data-node="tt2" style="opacity:0.2">timed2</div>
+<div style="height:800px"></div>
+<script>
+  window.__stdirRuntime = { timeTracks: {
+    'tt1/opacity': { installed: true, played: false, complete: false },
+    'tt2/opacity': { installed: true, played: false, complete: false },
+    'tt3/opacity': { installed: true, played: false, complete: false },
+  } };
+  addEventListener('scroll', () => {
+    const st = window.__stdirRuntime.timeTracks['tt1/opacity'];
+    const el = document.querySelector('[data-node="tt1"]');
+    if (!st.played && el.getBoundingClientRect().top < innerHeight * 0.92) {
+      st.played = true;
+      setTimeout(() => { st.complete = true; }, 300);
+    }
+  }, { passive: true });
+</script>
+</body></html>`;
+
+  const track = (targetId: string, kind: 'load' | 'scroll'): STDIRSpec['timeTracks'] extends Array<infer T> ? T : never => ({
+    targetId, property: 'opacity', from: 0, to: 1, durationMs: 300, delayMs: 0,
+    ...(kind === 'load' ? { trigger: { kind: 'load' as const } } : { trigger: { kind: 'scroll' as const, progress: 0.5 } }),
+  });
+  const specTime: STDIRSpec = {
+    timeTracks: [track('tt1', 'scroll'), track('tt2', 'scroll'), track('tt3', 'load'), track('tt4', 'scroll')],
+  } as STDIRSpec;
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.setContent(FIXTURE);
+    const checks = await verifyBehavior(page, specTime, makeTrace({}), null);
+    const time = Object.fromEntries(checks.filter(c => c.name.startsWith('time:')).map(c => [c.name, c]));
+    assert.equal(time['time:tt1/opacity'].status, 'pass', `replay memainkan track: ${time['time:tt1/opacity'].detail}`);
+    assert.ok(time['time:tt1/opacity'].detail.includes('replayed@'), 'bukti replay dalam detail');
+    assert.equal(time['time:tt2/opacity'].status, 'fail', 'konteks terbangun tapi trigger mati = fail nyata');
+    assert.ok(time['time:tt2/opacity'].detail.includes('trigger mati'), 'alasan nyata dalam detail');
+    assert.equal(time['time:tt3/opacity'].status, 'unverified', 'track load tidak termainkan = unverified (konteks muat)');
+    assert.equal(time['time:tt4/opacity'].status, 'unverified', 'target hilang = unverified');
+    console.log('  ✓ time-arm replay: pass via replay / fail nyata / unverified konteks-muat / unverified target-hilang');
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+}
+
 console.log('[test] All demo-contract tests passed successfully!\n');
