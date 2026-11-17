@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'fs-extra';
-import { BrowserContext,  chromium, type Browser, type Page  } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
 import { installSomOverlay } from './som-overlay.js';
 import {
@@ -30,7 +30,7 @@ import {
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
 import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { attachPinProgress } from './pin-progress.js';
-import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, VIDEO_FREEZE_SEC } from './determinism.js';
+import { INSTALL_DETERMINISM_SCRIPT, pumpFrames, freezePage } from './determinism.js';
 import type {
   BrowserPrunedElement,
   CompactElement,
@@ -315,12 +315,62 @@ async function captureFontDescriptors(
  * <img> statis; video tanpa poster mendapat thumbnail frame awal. Dilewati
  * bila elemen terlalu kecil / di luar viewport (fixed overlay dsb).
  */
+const VIDEO_FREEZE_SEC = 0.5;
 
+/**
+ * Bekukan semua video di halaman: pause + seek ke waktu tetap (0.5 dtk) dan
+ * tunggu event `seeked` (maks 1.5 dtk/video). Video autoplay-loop yang HIDUP
+ * membuat framenya tak deterministik antara lengan referensi dan tangkapan
+ * poster — dibekukan, keduanya melihat bingkai yang sama (dimensi waktu).
+ */
+async function freezeVideosOnPage(page: Page, seekSec: number): Promise<void> {
+  await page
+    .evaluate(async (seek: number) => {
+      // Stream HLS (Mux dsb.) memuat segmen progresif: seek bisa menunggu
+      // buffer, dan bingkai baru perlu readyState ≥ 2 sebelum dilukis.
+      const waitReady = async (v: HTMLVideoElement, level: number, deadlineMs: number) => {
+        const t0 = Date.now();
+        while (v.readyState < level && Date.now() - t0 < deadlineMs) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      };
+      const seekTo = (v: HTMLVideoElement, target: number) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          };
+          v.addEventListener('seeked', done, { once: true });
+          try {
+            v.currentTime = target;
+          } catch {
+            done();
+          }
+          setTimeout(done, 6000);
+        });
+      for (const v of Array.from(document.querySelectorAll('video'))) {
+        try {
+          v.pause();
+          await waitReady(v, 1, 4000);
+          if (v.readyState >= 1 && Math.abs(v.currentTime - seek) > 0.05) {
+            await seekTo(v, seek);
+            await waitReady(v, 2, 4000); // HAVE_CURRENT_DATA di posisi baru
+          }
+          v.pause();
+        } catch {
+          /* satu video gagal tidak boleh menggagalkan pembekuan */
+        }
+      }
+    }, seekSec)
+    .catch(() => undefined);
+}
 
 async function snapshotDynamicMedia(
   page: Page,
-  context: BrowserContext,
-  config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[]; url?: string; timeoutMs?: number },
+  config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[] },
   pruned: import('./types.js').BrowserPrunedElement[],
   owner: ScrollOwner = WINDOW_OWNER,
   settled?: { settledOffsets?: Array<{ progress: number; offsetY: number }> },
@@ -589,27 +639,58 @@ async function snapshotDynamicMedia(
         // poster atribut remote (image.mux.com) tidak dapat dirender offline
         // dan framenya tidak deterministik.
         item.poster = `assets/media/${name}`;
-        // Multi-phase band frames (videoFreeze + determinisme): band yang
-        // isinya berganti per scroll direkam per halaman SEGAR per stop
-        // referensi (jalur = lengan referensi; §12 piksel) → kandidat
-        // meng-crossfade antar frame deterministik.
+        // Multi-phase band frames (videoFreeze): video/hero-band yang isinya
+        // berganti per scroll (slideshow cuberto grid↔showreel) direkam
+        // sebagaimana tampilnya per stop referensi → kandidat meng-crossfade
+        // antar frame deterministik (runtime data-canvas-frame).
         if (
           config.denseScan &&
-          settled?.settledOffsets && settled.settledOffsets.length >= 2 &&
-          context
+          (config.steps?.length ?? 0) >= 2 &&
+          settled?.settledOffsets && settled.settledOffsets.length >= 2
         ) {
-          const bandFrames: Array<{ progress: number; path: string; size: number }> = await captureBandFrames(
-            context,
-            { url: config.url, timeoutMs: config.timeoutMs },
-            { kind: 'video', rect: (byId.get(target.id)?.rect ?? [0, 0, 0, 0]) as [number, number, number, number] },
-            settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY })),
-            mediaDir,
-            safeKey,
-            owner,
-            VIDEO_FREEZE_SEC,
-          );
-          if (bandFrames.length >= 2) {
-            item.canvasFrames = bandFrames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+          const vframes: Array<{ progress: number; path: string; size: number }> = [];
+          const baseStat = await fs.stat(shotPath).catch(() => null);
+          if (baseStat && baseStat.size > 0) {
+            vframes.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
+          }
+          const stopByKey = new Map(settled.settledOffsets.map((s) => [s.progress, s.offsetY]));
+          for (const step of config.steps ?? []) {
+            if (step <= 0) continue;
+            const offsetPx = stopByKey.get(step);
+            if (offsetPx === undefined) continue;
+            const maxScroll = await page.evaluate(() =>
+              Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+            );
+            await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
+            await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
+            await page.waitForTimeout(600);
+            const vBox = await page.evaluate((sel: string) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              if (!el) return null;
+              const b = el.getBoundingClientRect();
+              return { x: b.x, y: b.y, width: b.width, height: b.height };
+            }, selector);
+            if (!vBox || vBox.width < 40 || vBox.height < 40) continue;
+            const vClip = {
+              x: Math.max(0, Math.round(vBox.x)),
+              y: Math.max(0, Math.round(vBox.y)),
+              width: Math.min(viewport.width, Math.round(vBox.width)),
+              height: Math.min(viewport.height, Math.round(vBox.height)),
+            };
+            if (vClip.x + vClip.width > viewport.width || vClip.y + vClip.height > viewport.height) continue;
+            const stepName = `video-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
+            const stepPath = path.join(mediaDir, stepName);
+            await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true });
+            const st = await fs.stat(stepPath).catch(() => null);
+            if (st && st.size > 2_000) {
+              // Stop kanonik §12: piksel scroll aktual (bukan fraksi) —
+              // fraksi × maxScroll-runtime meleset saat dokumen bermutasi.
+              vframes.push({ progress: offsetPx, path: `assets/media/${stepName}`, size: st.size });
+            }
+          }
+          const vsizes = vframes.map((f) => f.size);
+          if (vframes.length >= 2 && Math.max(...vsizes) - Math.min(...vsizes) > 512) {
+            item.canvasFrames = vframes.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
           }
         }
       } else if (target.kind === 'canvas' || target.kind === 'svg') {
@@ -623,28 +704,113 @@ async function snapshotDynamicMedia(
           (target.kind === 'svg' ||
             (clip.width >= viewport.width * 0.5 && clip.height >= viewport.height * 0.5))
         ) {
-        // Multi-phase band frames (determinisme): chart svg scrollytelling
-        // direkam per halaman SEGAR per stop referensi (jalur = lengan
-        // referensi; morf d3 path-dependent) → frame per stop §12 piksel.
-        if (
-          config.denseScan &&
-          settled?.settledOffsets && settled.settledOffsets.length >= 2 &&
-          context
-        ) {
-          const bandFrames: Array<{ progress: number; path: string; size: number }> = await captureBandFrames(
-            context,
-            { url: config.url, timeoutMs: config.timeoutMs },
-            { kind: 'svg', rect: (byId.get(target.id)?.rect ?? [0, 0, 0, 0]) as [number, number, number, number] },
-            settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY })),
-            mediaDir,
-            safeKey,
-            owner,
-            VIDEO_FREEZE_SEC,
-          );
-          if (bandFrames.length >= 2) {
-            item.canvasFrames = bandFrames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+          // Stop svg = offset px lengan settle (actualY) — posisi fisik yang
+          // PERSIS sama dengan frame referensi; fraksi generik meleset ratusan
+          // px (pudding stop 0.25: referensi 8167px vs fraksi 8563px — batas
+          // chapter ada di dalam jendela itu).
+          const svgStops: Array<{ progress: number; offsetY: number | null }> =
+            settled?.settledOffsets && settled.settledOffsets.length > 0
+              ? settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY }))
+              : (config.steps ?? []).map((s) => ({ progress: s, offsetY: null }));
+          const frames: Array<{ progress: number; path: string; size: number }> = [];
+          const baseStat = await fs.stat(shotPath).catch(() => null);
+          if (baseStat && baseStat.size > 0) {
+            frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
           }
-        }
+          for (const stop of svgStops) {
+            // Scrub chart svg PATH-DEPENDENT dan ambang chapter terletak dalam
+            // ratusan px: frame wajib diambil di offset px yang PERSIS sama
+            // dengan stop lengan referensi (actualY sampel settle), lewat
+            // jalur yang sama (0 → stop tunggal).
+            const step = stop.offsetY !== null ? stop.offsetY : stop.progress;
+            if (stop.offsetY !== null) {
+              // Stop dicatat sebagai PIKSEL kanonik (§12) — bukan fraksi.
+              const maxScroll = await page.evaluate(() =>
+                Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+              );
+              await jumpToScrollProgress(page, 0, owner);
+              await page.waitForTimeout(400);
+              await jumpToScrollProgress(page, Math.min(1, stop.offsetY / maxScroll), owner);
+            } else {
+              if (step <= 0) continue;
+              await jumpToScrollProgress(page, 0, owner);
+              await page.waitForTimeout(400);
+              await jumpToScrollProgress(page, step, owner);
+            }
+            // Chart svg ter-lerp pada scroll halus internal situs: KOTAK
+            // stabil (sticky) sedangkan ISI masih bermorph — tunggu stabilitas
+            // PNG (byte-setara dua capture berturut, maks 8×450ms), persis
+            // kontrak settle lengan referensi.
+            if (target.kind === 'svg') {
+              let prev: Buffer | null = null;
+              for (let attempt = 0; attempt < 8; attempt += 1) {
+                await page.waitForTimeout(450);
+                const probePath = `${shotPath}.settle-probe.png`;
+                try {
+                  await page.screenshot({ path: probePath, clip });
+                  const cur = await fs.readFile(probePath).catch(() => null);
+                  if (prev && cur && prev.equals(cur)) {
+                    await fs.remove(probePath).catch(() => undefined);
+                    break;
+                  }
+                  prev = cur;
+                } catch {
+                  break;
+                }
+                await fs.remove(probePath).catch(() => undefined);
+              }
+            }
+            const stepBox = await page.evaluate((sel: string) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              if (!el) return null;
+              const b = el.getBoundingClientRect();
+              return { x: b.x, y: b.y, width: b.width, height: b.height };
+            }, selector);
+            if (!stepBox || stepBox.width < 40 || stepBox.height < 40) continue;
+            const stepClip = {
+              x: Math.max(0, Math.round(stepBox.x)),
+              y: Math.max(0, Math.round(stepBox.y)),
+              width: Math.min(viewport.width, Math.round(stepBox.width)),
+              height: Math.min(viewport.height, Math.round(stepBox.height)),
+            };
+            if (stepClip.x + stepClip.width > viewport.width || stepClip.y + stepClip.height > viewport.height) continue;
+            const stepName = `${target.kind}-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
+            const stepShotPath = path.join(mediaDir, stepName);
+            const stepDirectBytes = await tryWriteCanvasDataUrl(selector, stepShotPath);
+            if (stepDirectBytes < 10_000) {
+              await page.evaluate((sel: string) => {
+                const w = window as unknown as { __probeBg?: { html: string; body: string } };
+                w.__probeBg = { html: document.documentElement.style.background, body: document.body.style.background };
+                document.documentElement.style.visibility = 'hidden';
+                document.documentElement.style.background = 'transparent';
+                document.body.style.background = 'transparent';
+                const el = document.querySelector<HTMLElement>(sel);
+                if (el) el.style.visibility = 'visible';
+              }, selector);
+              await page.waitForTimeout(100);
+              await page.screenshot({ clip: stepClip, path: stepShotPath, omitBackground: true });
+              await page.evaluate((sel: string) => {
+                const w = window as unknown as { __probeBg?: { html: string; body: string } };
+                document.documentElement.style.visibility = '';
+                if (w.__probeBg) {
+                  document.documentElement.style.background = w.__probeBg.html;
+                  document.body.style.background = w.__probeBg.body;
+                  delete w.__probeBg;
+                }
+                const el = document.querySelector<HTMLElement>(sel);
+                if (el) el.style.visibility = '';
+              }, selector);
+            }
+            const st = await fs.stat(stepShotPath).catch(() => null);
+            if (st && st.size > 2_000) {
+              frames.push({ progress: step, path: `assets/media/${stepName}`, size: st.size });
+            }
+          }
+          // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll
+          const sizes = frames.map((f) => f.size);
+          if (frames.length >= 2 && Math.max(...sizes) - Math.min(...sizes) > 512) {
+            item.canvasFrames = frames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+          }
         }
       } else {
         item.shots = [...(item.shots ?? []), { x: target.x, y: target.y, w: target.w, h: target.h, path: `assets/media/${name}` }];
@@ -1839,7 +2005,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
 
     // Snapshot elemen dinamis (canvas + poster video) WAJIB sebelum compact
     // dibangun: toCompactElement membaca shot/poster dari item pruned.
-    await snapshotDynamicMedia(page, context, config, pruned, scrollOwner, {
+    await snapshotDynamicMedia(page, config, pruned, scrollOwner, {
       settledOffsets: visual.map((sample) => ({ progress: sample.progress, offsetY: sample.actualY })),
     }).catch(() => undefined);
 
