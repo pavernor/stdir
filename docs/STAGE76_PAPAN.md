@@ -139,7 +139,14 @@ nol delta ✅.
   3. `played:false` saat verify = UNVERIFIED eksplisit (bukan fail kanal)
      sampai kontrak pemuatan dipenuhi.
 
-### R-D (P1) — `reference: frames settled` (locomotive / lume / rive)
+### R-D (P1) — `reference: frames settled` (locomotive / lume / rive) — **TUTUP 2026-11-18**
+
+Kontrak: `docs/STAGE76_R-D_FRAMES_SETTLED.md`. Komit: `6096028`; bukti:
+`runs/stage76/{locomotive,lume-land}/{contract.rd1,rd2,settle-evidence}.json`.
+Kriteria: (1) kolom Unverified KOSONG — locomotive **pass 5/5 stable**,
+lume-land **vacuous jujur** (ambient terukur level 0,9884/amplitudo 0,0025
++ offset-adjusted 7770→7591), deterministik 2× ✅; (2) protokol beku + 4
+kasus unit test ✅; (3) timebox dipatuhi — lift tidak disentuh ✅.
 
 - **Definisi:** stop di mana referensi belum settled menjadi `vacuous` dan
   klaim fidelitas diblokir (`src/eval/visual-diff.ts` ~L371–395: dua kasus —
@@ -160,8 +167,8 @@ nol delta ✅.
 ### Urutan & aturan kerja papan
 
 1. R-A → R-B → R-C (P0, wajib sebelum apa pun di v2); R-D boleh paralel
-   setelah P0 mulai jalan. **R-A · R-B · R-C TUTUP 2026-11-18** — P0 tuntas;
-   berikutnya R-D, lalu gerbang v2 (§4).
+   setelah P0 mulai jalan. **R-A · R-B · R-C · R-D TUTUP 2026-11-18** —
+   seluruh papan residual tuntas; **gerbang v2 (§4) TERBUKA**.
 2. Satu residual = satu sesi bukti; commit per bukti (pola stage75:
    `stage76: bukti R-* — …`).
 3. Perubahan yang menyentuh perilaku pengukuran wajib kalibrasi-delta
@@ -212,6 +219,11 @@ kasus bukti cuberto scroll-jack: panggung tetap + replay fase.
 
 ## Log
 
+- 2026-11-18 — **R-D tutup — PAPAN RESIDUAL TUNTAS, GERBANG v2 TERBUKA**:
+  kolom Unverified kosong (locomotive pass 5/5; lume-land vacuous-ambient
+  jujur + offset-adjusted); kontrak settle (stable/ambient/unstable +
+  sticky-offset) siap dipakai ulang scene v2 sebagai dasar sertifikasi
+  visual. Sesi berikutnya: arsitektur fixed-stage/timeline (§4).
 - 2026-11-18 — **R-C tutup (P0 TUNTAS)**: time-arm replay deterministik;
   14 fail cuberto terurai jujur → kanal waktu 68/68 pass via replay
   (identik 2×), fail keseluruhan 16→2 (sisa visual pra-ada); kalibrasi

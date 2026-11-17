@@ -37,14 +37,29 @@ Check `reference: frames settled`:
   fidelitas tetap terblokir (semantik vacuous §0 demo-contract);
 - ada stop `unstable` tanpa kelas → **unverified** (perilaku lama).
 
-## 4. Kriteria tutup R-D (dari papan)
+## 4. Kriteria tutup R-D (dari papan) — HASIL
 
-1. Kolom Unverified kohor kohort75 **kosong** untuk kedua situs kasus —
-   locomotive & lume-land dilaporkan settled atau vacuous-ambient jujur.
-2. Protokol + ambang beku di dokumen ini; klasifikasi murni teruji unit.
-3. Timebox: kontrak + implementasi + re-probe 2 situs + QA — tanpa
-   perubahan arsitektur (fixed-stage = sesi terpisah, §4 papan).
+1. **Kolom Unverified kosong** ✅ (`runs/stage76/{locomotive,lume-land}/contract.rd{1,2}.json`,
+   deterministik 2×):
+
+   | Situs | `reference: frames settled` | unverified | Rincian |
+   |---|---|---|---|
+   | locomotive | **pass — 5/5 stable** (last=1,0 semua stop; kelas ambient tak diperlukan run ini) | **0** | 6 fail sisa = defek layout/occlusion/visual/pin (di luar R-D) |
+   | lume-land | **vacuous jujur** — stable 4/5; stop 0 `ambient` terukur (level 0,9884, amplitudo 0,0025); stop 1 **offset-adjusted** (7770→7591) stable di ujung dokumen aktual | **0** | klaim fidelitas tetap terblokir (semantik vacuous), alasan DECISIVE |
+
+2. **Protokol + ambang beku** ✅ — kelas & toleransi di §2; klasifikasi
+   murni teruji unit (4 kasus: offset-adjusted pass, ambient→vacuous,
+   vacuous memblokir fidelitas, jalur lama utuh) — komit `6096028`.
+3. **Timebox dipatuhi** ✅ — tanpa sentuhan arsitektur; lift tidak disentuh
+   (locomotive 0,25 masih ~0,24 = lantai noise, dilaporkan apa adanya).
+
+**Catatan jujur:** locomotive stop 0,5 (0,9588 di kohort lama) settle
+penuh pada re-probe ini — variasi antar-muat situs, bukan efek perbaikan
+protokol; klasifikasi ambient tetap terpasang untuk kasus berikutnya.
 
 ## Log
 
 - 2026-11-18 — Kelas & ambang dibekukan sebelum re-probe (pra-registrasi).
+- 2026-11-18 — Kriteria tutup terpenuhi: kolom Unverified kosong di kedua
+  situs kasus (locomotive pass 5/5; lume-land vacuous-ambient jujur +
+  offset-adjusted). Gerbang v2 (§4 papan) resmi TERBUKA.
