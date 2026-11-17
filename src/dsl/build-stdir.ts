@@ -3139,6 +3139,52 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     }
   }
 
+  // ── Scroll-jack: tinggi seksi = rentang terlihat terukurnya ────────────────
+  // Situs scroll-jacked memuai seksi-seksinya saat scroll (rentang scroll
+  // live >> jumlah tinggi seksi pada s=0). Tanpa koreksi, kedalaman scroll
+  // demo memetakan ke konten yang salah (cuberto stop 0,50: band hitam —
+  // celah antara seksi pada layout ringkas). Tinggi tiap seksi root =
+  // rentang scroll tempat kontennya terlihat (dari sampel settle
+  // per-stop: stop dengan elemennya di viewport 0–900) + viewport.
+  const settledSamplesJ = trace.metadata.settledGeometry ?? [];
+  const totalRange = trace.metadata.totalScrollHeight ?? 0;
+  const compactBottom = Math.max(
+    ...elements.map((el) => el.rect[1] + el.rect[3]),
+    0,
+  );
+  const jacked = totalRange - viewportHeight > compactBottom + 600 && settledSamplesJ.length >= 2;
+  if (jacked) {
+    for (const child of rootNode.children) {
+      const el = byId.get(child.id);
+      if (!el) continue;
+      const elIds = new Set([el.id]);
+      const collect = (e: CompactElement): void => {
+        for (const k of elements) {
+          if (k.p === e.id) {
+            elIds.add(k.id);
+            collect(k);
+          }
+        }
+      };
+      collect(el);
+      const visibleScrolls: number[] = [];
+      for (const sample of settledSamplesJ) {
+        const boxes = sample.boxes ?? {};
+        const inView = [...elIds].some((id) => {
+          const b = boxes[id];
+          return b && b.rendered[1] + b.rendered[3] > 0 && b.rendered[1] < viewportHeight;
+        });
+        if (inView) visibleScrolls.push(sample.scrollY);
+      }
+      if (visibleScrolls.length < 2) continue;
+      const span = Math.max(...visibleScrolls) - Math.min(...visibleScrolls) + viewportHeight;
+      const curH = Number.parseFloat((child.sizing?.minHeight ?? '0').replace('px', '')) || 0;
+      if (span > curH + 400) {
+        child.sizing = { ...(child.sizing ?? {}), minHeight: `${Math.round(span)}px` };
+      }
+    }
+  }
+
   const kinetics: STDIRScrollTimeline[] = [];
   const parentOf = new Map<string, string | undefined>();
   // hx kosong ({}) boleh ter-emit bridge bila semua seri tersaring — jangan
@@ -3513,6 +3559,61 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     inlineGlyphHosts: [...inlineGlyphHosts],
     synthesizedSegmentHosts: [...synthesizedSegmentHosts],
   };
+
+  // ── Trek doc-position dari sampel settle (scroll-jack) ────────────────────
+  // Situs scroll-jacked memuai seksi-seksinya saat scroll: posisi dok elemen
+  // di bawahnya bergeser turun progresif (cuberto: kartu 3925 → 16882).
+  // Sampel settle per-stop merekam posisi rendered (viewport) tiap elemen →
+  // posisi dok = scrollY + rendered.y. Elemen dengan drift >600px dari
+  // layout statisnya mendapat trek translateY dari sampel tersebut — replay
+  // mendorong elemen sesuai pertumbuhan layout live, paritas tiap stop.
+  const expandSamples = trace.metadata.settledGeometry ?? [];
+  const maxScrollLive = Math.max(
+    1,
+    (trace.metadata.totalScrollHeight ?? 0) - viewportHeight,
+  );
+  let expandTracks = 0;
+  if (expandSamples.length >= 3) {
+    const walkExpand = (node: STDIRNode): void => {
+      const el = byId.get(node.id);
+      if (el && !el.states.some((st) => st.t)) {
+        const perStop: Array<{ s: number; docY: number }> = [];
+        for (const sample of expandSamples) {
+          const b = (sample.boxes ?? {})[el.id];
+          if (b) perStop.push({ s: sample.progress, docY: sample.scrollY + b.rendered[1] });
+        }
+        perStop.sort((a, b) => a.s - b.s);
+        if (perStop.length >= 3) {
+          const staticTop = perStop[0]!.docY;
+          const drift = Math.max(...perStop.map((p) => Math.abs(p.docY - staticTop)));
+          if (drift > 600) {
+            const pivots = [{ s: 0, value: 0 }];
+            for (const point of perStop) {
+              pivots.push({ s: point.s, value: Math.round(point.docY - staticTop) });
+            }
+            kinetics.push({
+              id: `tl_${el.id}_expand`,
+              triggerId: el.id,
+              start: 'top top',
+              end: 'bottom bottom',
+              scrub: true,
+              tracks: [
+                {
+                  targetId: el.id,
+                  property: 'translateY',
+                  pivots: pivots.map((p) => ({ progress: p.s, value: p.value })),
+                },
+              ],
+            });
+            expandTracks += 1;
+          }
+        }
+      }
+      for (const child of node.children) walkExpand(child);
+    };
+    walkExpand(rootNode);
+  }
+
 
   return { spec, report };
 }

@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kampung Pelita — Peta Lorong &amp; Mural</title>
+<meta name="description" content="Peta interaktif kampung fiktif: jelajahi lorong-lorongnya, temukan muralnya, baca ceritanya. Karya orisinal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#131d1a;
+    --ink-2:#22332e;
+    --paper:#ddd5c1;
+    --paper-2:#cfc6ae;
+    --cream:#ede7d6;
+    --turmeric:#e7a63c;
+    --leaf:#6f8757;
+    --water:#64908c;
+    --line:rgba(19,29,26,.18);
+    --shadow:0 18px 40px rgba(19,29,26,.28);
+    --font-display:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;
+    --font-ui:"Instrument Sans",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;overflow:hidden;background:var(--ink);color:var(--ink);
+    font-family:var(--font-ui);font-size:16px;line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+  :focus-visible{outline:2px solid var(--turmeric);outline-offset:3px;border-radius:4px}
+
+  /* ── panggung peta ─────────────────────────────────────────── */
+  #stage{position:fixed;inset:0;background:var(--paper);touch-action:none;cursor:grab}
+  #stage.dragging{cursor:grabbing}
+  #map{display:block;width:100%;height:100%}
+  #map text{font-family:var(--font-ui);pointer-events:none}
+
+  /* ── pin (lapisan HTML di atas peta) ───────────────────────── */
+  .pin{
+    position:absolute;left:0;top:0;width:34px;height:44px;margin:-42px 0 0 -17px;
+    display:grid;justify-items:center;align-items:start;
+    transition:opacity .25s ease;z-index:3;
+  }
+  .pin::after{ /* tangkai */
+    content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+    width:2px;height:12px;background:var(--ink);
+  }
+  .pin .head{
+    width:30px;height:30px;border-radius:50%;
+    background:var(--turmeric);border:2px solid var(--ink);
+    display:grid;place-items:center;color:var(--ink);
+    box-shadow:0 3px 8px rgba(19,29,26,.35);
+    transition:transform .18s ease, background .18s ease;
+  }
+  .pin svg{width:15px;height:15px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .pin .tip{
+    position:absolute;left:50%;top:-10px;transform:translateX(-50%) translateY(4px);
+    background:var(--ink);color:var(--cream);font-size:12px;font-weight:500;
+    padding:4px 11px;border-radius:99px;white-space:nowrap;
+    opacity:0;pointer-events:none;transition:opacity .15s ease, transform .15s ease;
+  }
+  .pin:hover .tip,.pin:focus-visible .tip{opacity:1;transform:translateX(-50%) translateY(0)}
+  .pin:hover .head,.pin:focus-visible .head{transform:translateY(-3px) scale(1.12)}
+  .pin.open .head{background:var(--ink);color:var(--turmeric)}
+  .pin.open svg{stroke:var(--turmeric)}
+
+  /* ── krom atas ─────────────────────────────────────────────── */
+  #chrome{
+    position:fixed;top:0;left:0;right:0;z-index:5;
+    display:flex;align-items:flex-start;justify-content:space-between;
+    padding:18px 20px;pointer-events:none;
+  }
+  #chrome>*{pointer-events:auto}
+  #wordmark{line-height:1.1}
+  #wordmark h1{
+    margin:0;font-family:var(--font-display);font-weight:800;
+    font-size:21px;letter-spacing:-.01em;color:var(--ink);
+  }
+  #wordmark p{margin:3px 0 0;font-size:12.5px;color:rgba(19,29,26,.72);max-width:34ch}
+  #controls{display:flex;gap:8px}
+  .ctl{
+    display:grid;place-items:center;width:40px;height:40px;border-radius:50%;
+    background:rgba(221,213,193,.72);backdrop-filter:blur(6px);
+    border:1px solid var(--line);color:var(--ink);
+    transition:background .15s ease, transform .15s ease;
+  }
+  .ctl:hover{background:rgba(221,213,193,.95);transform:translateY(-1px)}
+  .ctl svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .ctl.text{width:auto;min-width:40px;padding:0 13px;font-weight:600;font-size:13px;letter-spacing:.04em}
+
+  /* ── petunjuk ──────────────────────────────────────────────── */
+  #hint{
+    position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:4;
+    background:var(--ink);color:var(--cream);font-size:13.5px;
+    padding:9px 16px;border-radius:99px;opacity:0;pointer-events:none;
+    transition:opacity .4s ease;white-space:nowrap;
+  }
+  #hint.show{opacity:.94}
+
+  /* ── filmstrip rute ────────────────────────────────────────── */
+  #strip{
+    position:fixed;left:0;right:0;bottom:0;z-index:5;
+    display:flex;gap:6px;align-items:center;
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    overflow-x:auto;scrollbar-width:none;
+    background:linear-gradient(to top, rgba(19,29,26,.14), rgba(19,29,26,0));
+  }
+  #strip::-webkit-scrollbar{display:none}
+  #strip .stop{
+    flex:none;display:flex;align-items:center;gap:8px;
+    padding:8px 14px;border-radius:99px;font-size:13px;font-weight:500;
+    background:rgba(237,231,214,.85);border:1px solid var(--line);color:var(--ink);
+    backdrop-filter:blur(5px);
+    transition:background .15s ease, border-color .15s ease;
+  }
+  #strip .stop:hover{background:#fff}
+  #strip .stop[aria-current="true"]{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+  #strip .swatch{width:9px;height:9px;border-radius:50%;background:var(--dot,var(--turmeric));flex:none}
+
+  /* ── kartu mural ───────────────────────────────────────────── */
+  #card{
+    position:fixed;top:0;right:0;bottom:0;z-index:6;width:min(380px,92vw);
+    background:var(--cream);box-shadow:var(--shadow);
+    transform:translateX(110%);transition:transform .45s cubic-bezier(.22,.9,.28,1);
+    display:flex;flex-direction:column;visibility:hidden;
+  }
+  #card.open{transform:none;visibility:visible}
+  .card-art{
+    height:150px;flex:none;display:grid;place-items:center;position:relative;
+    border-bottom:1px solid var(--line);
+  }
+  .card-art svg{width:58px;height:58px;stroke:var(--art-fg,var(--ink));fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+  #card .close{
+    position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;
+    display:grid;place-items:center;background:rgba(19,29,26,.1);color:inherit;
+  }
+  #card .close:hover{background:rgba(19,29,26,.2)}
+  #card .close svg{width:15px;height:15px;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+  .card-body{padding:22px 26px 26px;overflow-y:auto}
+  #card h2{
+    margin:0 0 14px;font-family:var(--font-display);font-weight:800;
+    font-size:27px;line-height:1.08;letter-spacing:-.015em;
+  }
+  .meta{margin:0 0 4px;font-size:13px}
+  .meta b{font-weight:600}
+  .meta .lbl{display:block;font-size:11px;color:rgba(19,29,26,.55);margin-top:9px}
+  #card .story{margin:16px 0 0;font-size:15px;line-height:1.65;color:rgba(19,29,26,.86)}
+
+  /* ── intro ─────────────────────────────────────────────────── */
+  #intro{
+    position:fixed;inset:0;z-index:10;background:var(--ink);color:var(--cream);
+    display:grid;place-items:center;text-align:center;
+    transition:transform .8s cubic-bezier(.7,0,.2,1), visibility .8s;
+  }
+  #intro.gone{transform:translateY(-100%);visibility:hidden}
+  .intro-inner{padding:24px;max-width:760px}
+  .intro-inner h2{
+    margin:0;font-family:var(--font-display);font-weight:800;
+    font-size:clamp(52px,10vw,124px);line-height:.96;letter-spacing:-.03em;
+  }
+  .stroke{display:block;width:min(46vw,340px);margin:10px auto 0}
+  .intro-inner .sub{
+    margin:22px auto 0;max-width:44ch;font-size:clamp(15px,2vw,17.5px);
+    line-height:1.6;color:rgba(237,231,214,.82);
+  }
+  .enter{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:34px}
+  .enter button{
+    padding:14px 26px;border-radius:99px;font-weight:600;font-size:15px;
+    transition:transform .15s ease, background .15s ease;
+  }
+  .enter .primary{background:var(--turmeric);color:var(--ink)}
+  .enter .primary:hover{transform:translateY(-2px);background:#f2b64f}
+  .enter .ghost{border:1px solid rgba(237,231,214,.35);color:var(--cream)}
+  .enter .ghost:hover{background:rgba(237,231,214,.1);transform:translateY(-2px)}
+  .intro-inner .note{margin:30px auto 0;max-width:52ch;font-size:12px;color:rgba(237,231,214,.5)}
+  #intro .ctl{position:absolute;top:18px;right:20px}
+
+  /* ── responsif & gerak ─────────────────────────────────────── */
+  @media (max-width:720px){
+    #wordmark h1{font-size:17px}
+    #wordmark p{display:none}
+    #card{
+      top:auto;left:0;right:0;width:100%;max-height:62vh;
+      transform:translateY(110%);border-radius:18px 18px 0 0;
+    }
+    #card.open{transform:none}
+    .card-art{height:96px}
+    #hint{bottom:76px;max-width:88vw;white-space:normal;text-align:center}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #card,#intro,.pin .head,.enter button,.ctl{transition:none}
+    .cloud{animation:none !important}
+  }
+  .cloud{animation:drift 90s linear infinite alternate}
+  .cloud.c2{animation-duration:130s;animation-direction:alternate-reverse}
+  @keyframes drift{from{transform:translateX(-60px)}to{transform:translateX(140px)}}
+</style>
+</head>
+<body>
+
+<!-- ══ PETA DUNIA (koordinat 2400×1500) ══════════════════════════ -->
+<div id="stage" aria-label="Peta Kampung Pelita">
+<svg id="map" aria-hidden="true">
+  <defs>
+    <symbol id="bird" overflow="visible"><path d="M0 0 Q4.5 -7 9 -1 Q13.5 -7 18 0"/></symbol>
+    <radialGradient id="moonGlow"><stop offset="0%" stop-color="#ede7d6" stop-opacity=".28"/><stop offset="100%" stop-color="#ede7d6" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="world">
+    <!-- kertas dasar -->
+    <rect x="-400" y="-400" width="3200" height="2300" fill="#ddd5c1"/>
+    <!-- siluet gunung (latar utara) -->
+    <path d="M-400 300 L100 150 L340 240 L640 90 L980 230 L1240 130 L1520 250 L1860 120 L2160 240 L2460 140 L2800 300 L2800 -400 L-400 -400 Z" fill="#a9b39c" opacity=".55"/>
+    <path d="M-400 220 L240 120 L560 200 L900 80 L1280 210 L1640 100 L2000 220 L2400 110 L2800 230 L2800 -400 L-400 -400 Z" fill="#94a291" opacity=".45"/>
+    <!-- lapangan tutul -->
+    <path d="M1610 610 Q1790 570 2020 600 Q2130 620 2120 760 Q2110 900 1960 945 Q1760 985 1650 930 Q1560 880 1570 750 Q1576 660 1610 610 Z" fill="#a3b079"/>
+    <path d="M1660 690 Q1840 660 2040 690" stroke="#8fa065" stroke-width="3" fill="none" opacity=".7"/>
+    <path d="M1650 800 Q1850 770 2050 800" stroke="#8fa065" stroke-width="3" fill="none" opacity=".7"/>
+    <!-- kali batas -->
+    <path d="M1010 -20 C1050 300 1250 520 1180 760 C1120 980 1330 1230 1510 1520" stroke="#64908c" stroke-width="84" fill="none" stroke-linecap="round"/>
+    <path d="M1010 -20 C1050 300 1250 520 1180 760 C1120 980 1330 1230 1510 1520" stroke="#7ba5a0" stroke-width="56" fill="none" stroke-linecap="round" opacity=".5"/>
+    <text x="940" y="430" font-size="26" font-style="italic" fill="#41605c" opacity=".85" transform="rotate(78 940 430)">kali batas</text>
+
+    <g id="streets"></g>
+    <g id="blocks"></g>
+    <g id="trees"></g>
+
+    <!-- rel lama -->
+    <g>
+      <path d="M1700 60 L2395 540" stroke="#8d8471" stroke-width="26" fill="none"/>
+      <path d="M1700 60 L2395 540" stroke="#4c463c" stroke-width="5" stroke-dasharray="22 24" fill="none"/>
+      <path d="M1700 60 L2395 540" stroke="#4c463c" stroke-width="3" fill="none" transform="translate(0,-7)"/>
+      <path d="M1700 60 L2395 540" stroke="#4c463c" stroke-width="3" fill="none" transform="translate(0,7)"/>
+      <text x="2035" y="235" font-size="24" font-style="italic" fill="#4c463c" opacity=".8" transform="rotate(34 2035 235)">rel lama</text>
+    </g>
+
+    <!-- jalan raya (di atas kali = jembatan tanah) -->
+    <g id="streets-top">
+      <path d="M80 1210 C500 1180 900 1120 1180 1000 C1400 910 1520 900 1700 880 C1920 856 2200 856 2360 840" stroke="#cbc2ac" stroke-width="56" fill="none" stroke-linecap="round"/>
+      <path d="M1180 1015 C1230 995 1285 972 1330 950" stroke="#ddd5c1" stroke-width="70" fill="none"/>
+      <path d="M1155 1030 L1205 1008 M1320 962 L1368 938" stroke="#4c463c" stroke-width="4" opacity=".6"/>
+    </g>
+
+    <text x="700" y="1258" font-size="24" fill="#4c463c" opacity=".65" transform="rotate(-6 700 1258)">jalan raya</text>
+
+    <g id="murals">
+      <!-- 1 · Burung Saribu -->
+      <g transform="translate(330,710)">
+        <rect width="200" height="140" fill="#31456b" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <g stroke="#ede7d6" stroke-width="3" fill="none">
+          <use href="#bird" x="24" y="34"/><use href="#bird" x="76" y="22"/><use href="#bird" x="130" y="36"/>
+          <use href="#bird" x="44" y="66"/><use href="#bird" x="100" y="56"/>
+        </g>
+        <g stroke="#e7a63c" stroke-width="3" fill="none">
+          <use href="#bird" x="12" y="96"/><use href="#bird" x="62" y="90"/><use href="#bird" x="118" y="84"/><use href="#bird" x="164" y="70"/>
+        </g>
+        <path d="M12 122 H188" stroke="#ede7d6" stroke-width="3" opacity=".5"/>
+      </g>
+      <!-- 2 · Penjaga Hujan -->
+      <g transform="translate(725,1085)">
+        <rect width="190" height="150" fill="#a34a2e" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <ellipse cx="95" cy="130" rx="58" ry="11" fill="#ede7d6" opacity=".25"/>
+        <path d="M95 118 L95 78" stroke="#1b2a28" stroke-width="4"/>
+        <path d="M50 66 A45 45 0 0 1 140 66 Z" fill="#ede7d6"/>
+        <path d="M50 66 L140 66 M95 22 L95 64 M72 30 L72 64 M118 30 L118 64" stroke="#1b2a28" stroke-width="2.5" fill="none"/>
+        <circle cx="95" cy="52" r="13" fill="#ede7d6"/>
+        <path d="M80 118 Q80 84 95 82 Q110 84 110 118 Z" fill="#e7a63c"/>
+        <g stroke="#ede7d6" stroke-width="2.5" opacity=".7">
+          <path d="M30 30 L24 44"/><path d="M158 24 L152 38"/><path d="M170 84 L164 98"/>
+        </g>
+      </g>
+      <!-- 3 · Kuda Lorong -->
+      <g transform="translate(1025,575)">
+        <rect width="210" height="130" fill="#c08a3e" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <path d="M40 118 Q46 66 84 46 Q108 34 122 12 L134 24 L158 30 Q170 34 168 48 Q150 54 142 52 Q150 84 132 118 Z" fill="#1b2a28"/>
+        <path d="M122 16 Q138 2 156 10 M130 26 Q148 14 164 22 M138 38 Q156 28 170 36" stroke="#e7a63c" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <circle cx="152" cy="42" r="3.5" fill="#ede7d6"/>
+      </g>
+      <!-- 4 · Kucing Bulan -->
+      <g transform="translate(1380,1100)">
+        <rect width="160" height="160" fill="#1e2b29" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <circle cx="104" cy="56" r="46" fill="url(#moonGlow)"/>
+        <circle cx="104" cy="56" r="32" fill="#ede7d6"/>
+        <circle cx="92" cy="48" r="5" fill="#cfc6ae"/><circle cx="112" cy="62" r="3.5" fill="#cfc6ae"/>
+        <path d="M18 132 H142" stroke="#ede7d6" stroke-width="3" opacity=".55"/>
+        <path d="M34 132 L38 108 L46 96 L42 86 L52 92 L62 86 L58 96 L68 100 L72 114 L74 132 Z" fill="#0f1513"/>
+        <path d="M72 122 Q96 118 88 98" stroke="#0f1513" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <circle cx="50" cy="98" r="1.6" fill="#e7a63c"/><circle cx="60" cy="98" r="1.6" fill="#e7a63c"/>
+      </g>
+      <!-- 5 · Pasar yang Pindah -->
+      <g transform="translate(1735,700)">
+        <rect width="230" height="120" fill="#e4dcc8" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <g stroke-width="0">
+          <path d="M18 52 L48 26 L78 52 Z" fill="#e7a63c"/>
+          <path d="M88 52 L118 26 L148 52 Z" fill="#31456b"/>
+          <path d="M158 52 L188 26 L218 52 Z" fill="#6f8757"/>
+        </g>
+        <path d="M14 58 H222" stroke="#1b2a28" stroke-width="4"/>
+        <path d="M30 58 V96 M115 58 V96 M200 58 V96" stroke="#1b2a28" stroke-width="4"/>
+        <circle cx="72" cy="86" r="10" fill="#c08a3e"/><circle cx="160" cy="88" r="8" fill="#a34a2e"/><circle cx="182" cy="86" r="9" fill="#c08a3e"/>
+      </g>
+      <!-- 6 · Wayang Truk -->
+      <g transform="translate(2050,360)">
+        <rect width="200" height="140" fill="#31456b" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <path d="M100 118 Q62 118 66 74 Q70 44 100 40 Q130 44 134 74 Q138 118 100 118 Z" fill="#ede7d6"/>
+        <circle cx="100" cy="30" r="13" fill="#ede7d6"/>
+        <path d="M100 18 Q88 -2 112 2 Q104 8 106 16 Z" fill="#e7a63c"/>
+        <path d="M68 66 Q46 60 40 42 M132 66 Q154 60 160 42" stroke="#ede7d6" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <circle cx="74" cy="126" r="9" fill="none" stroke="#e7a63c" stroke-width="4"/>
+        <circle cx="126" cy="126" r="9" fill="none" stroke="#e7a63c" stroke-width="4"/>
+      </g>
+      <!-- 7 · Lumbung Air -->
+      <g transform="translate(610,350)">
+        <rect width="180" height="140" fill="#5f7a4c" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <path d="M40 74 L90 34 L140 74 Z" fill="#1b2a28"/>
+        <rect x="52" y="74" width="76" height="46" fill="#ede7d6"/>
+        <rect x="80" y="88" width="20" height="32" fill="#1b2a28"/>
+        <path d="M90 8 Q80 20 90 27 Q100 20 90 8 Z" fill="#e7a63c"/>
+      </g>
+      <!-- 8 · Rel ke Selatan -->
+      <g transform="translate(2200,245)">
+        <rect width="240" height="110" fill="#22332e" stroke="rgba(19,29,26,.3)" stroke-width="3"/>
+        <path d="M14 44 H226 M14 66 H226" stroke="#ede7d6" stroke-width="3.5"/>
+        <g stroke="#ede7d6" stroke-width="3.5" opacity=".65">
+          <path d="M34 38 V72 M74 38 V72 M114 38 V72 M154 38 V72 M194 38 V72"/>
+        </g>
+        <circle cx="54" cy="88" r="7" fill="#e7a63c"/><circle cx="120" cy="88" r="7" fill="#a34a2e"/><circle cx="186" cy="88" r="7" fill="#31456b"/>
+      </g>
+    </g>
+
+    <g id="clouds" opacity=".8">
+      <g class="cloud" fill="#ede7d6">
+        <ellipse cx="520" cy="180" rx="120" ry="26" opacity=".5"/>
+        <ellipse cx="600" cy="160" rx="70" ry="20" opacity=".45"/>
+      </g>
+      <g class="cloud c2" fill="#ede7d6">
+        <ellipse cx="1850" cy="120" rx="150" ry="28" opacity=".45"/>
+        <ellipse cx="1950" cy="100" rx="80" ry="20" opacity=".4"/>
+      </g>
+    </g>
+  </g>
+</svg>
+<div id="pins"></div>
+</div>
+
+<!-- ══ KROM ══════════════════════════════════════════════════════ -->
+<header id="chrome">
+  <div id="wordmark">
+    <h1>Kampung Pelita</h1>
+    <p data-i18n="sub">Peta lorong &amp; mural — kampung fiktif</p>
+  </div>
+  <div id="controls">
+    <button class="ctl" id="btn-sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path class="snd-on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" style="display:none"/><path class="snd-off" d="M17 9l5 6M22 9l-5 6"/></svg>
+      <span class="sr" hidden>Suara</span>
+    </button>
+    <button class="ctl text" id="btn-lang" aria-label="Ganti bahasa">EN</button>
+    <button class="ctl" id="btn-reset">
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
+    </button>
+  </div>
+</header>
+
+<div id="hint" role="status"></div>
+<nav id="strip" data-i18n-attr="stripLabel" aria-label="Rute mural"></nav>
+
+<!-- ══ KARTU MURAL ═══════════════════════════════════════════════ -->
+<aside id="card" aria-hidden="true">
+  <div class="card-art" id="card-art">
+    <svg viewBox="0 0 24 24" id="card-glyph"><path d="M4 9v6h4l5 4V5L8 9H4Z"/></svg>
+    <button class="close" id="card-close" aria-label="Tutup">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="card-body">
+    <h2 id="card-title"></h2>
+    <p class="meta"><span class="lbl" data-i18n="paintedBy">Lukisan oleh</span><b id="card-artist"></b></p>
+    <p class="meta"><span class="lbl" data-i18n="location">Lokasi</span><b id="card-loc"></b></p>
+    <p class="story" id="card-story"></p>
+  </div>
+</aside>
+
+<!-- ══ INTRO ═════════════════════════════════════════════════════ -->
+<div id="intro">
+  <button class="ctl text" id="btn-lang-intro" aria-label="Ganti bahasa">EN</button>
+  <div class="intro-inner">
+    <h2>Kampung<br>Pelita</h2>
+    <svg class="stroke" viewBox="0 0 340 14" aria-hidden="true">
+      <path d="M4 9 C60 3 120 12 176 7 C232 2 288 11 336 6" stroke="#e7a63c" stroke-width="6" fill="none" stroke-linecap="round"/>
+    </svg>
+    <p class="sub" data-i18n="introSub">Sebuah kampung fiktif yang dilukis ulang setiap kali hujan lewat. Jelajahi lorongnya, temukan delapan muralnya, dengar kampungnya bernapas.</p>
+    <div class="enter">
+      <button class="primary" id="enter-sound" data-i18n="enterSound">Masuk dengan suara</button>
+      <button class="ghost" id="enter-silent" data-i18n="enterSilent">Masuk dalam diam</button>
+    </div>
+    <p class="note" data-i18n="note">Kampung fiktif. Karya orisinal — pola interaksi terinspirasi peta eksplorasi web, tanpa afiliasi dengan situs mana pun.</p>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ───────────────────────────── data ───────────────────────────── */
+const I18N = {
+  id:{sub:'Peta lorong & mural — kampung fiktif',introSub:'Sebuah kampung fiktif yang dilukis ulang setiap kali hujan lewat. Jelajahi lorongnya, temukan delapan muralnya, dengar kampungnya bernapas.',
+    enterSound:'Masuk dengan suara',enterSilent:'Masuk dalam diam',
+    note:'Kampung fiktif. Karya orisinal — pola interaksi terinspirasi peta eksplorasi web, tanpa afiliasi dengan situs mana pun.',
+    hintDrag:'Klik & seret untuk menjelajah',hintZoom:'Scroll atau cubit untuk zoom',hintPin:'Klik pin untuk membaca ceritanya',
+    soundOnLabel:'Matikan suara',paintedBy:'Lukisan oleh',location:'Lokasi',close:'Tutup',stripLabel:'Rute mural',langNext:'Ganti bahasa'},
+  en:{sub:'Alley & mural map — a fictional village',introSub:'A fictional village, repainted every time the rain passes. Wander its alleys, find its eight murals, hear it breathe.',
+    enterSound:'Enter with sound',enterSilent:'Enter in silence',
+    note:'A fictional village. Original work — interaction patterns inspired by explorable map sites, affiliated with none.',
+    hintDrag:'Click & drag to explore',hintZoom:'Scroll or pinch to zoom',hintPin:'Click a pin to read its story',
+    soundOnLabel:'Mute sound',paintedBy:'Painted by',location:'Location',close:'Close',stripLabel:'Mural route',langNext:'Switch language'},
+};
+const MURALS = [
+  {id:'burung',x:430,y:780,bg:'#31456b',fg:'#ede7d6',
+   title:{id:'Burung Saribu',en:'A Thousand Birds'},artist:'Dwi Lestari',
+   loc:{id:'Lorong Turi',en:'Turi Alley'},
+   story:{id:'Seribu burung terbang dari dinding rumah tukang kandang yang melepas burung-burung tangkapannya setiap Jumat pagi. Warga bilang, yang lukis bukan burungnya — tapi kebiasaan itu.',
+          en:'A thousand birds fly off the wall of a bird-keeper who released his caged birds every Friday morning. Locals say the mural is not of the birds, but of the habit itself.'},
+   glyph:'M3 12 Q7.5 5 12 10.5 Q16.5 5 21 12'},
+  {id:'penjaga',x:820,y:1160,bg:'#a34a2e',fg:'#ede7d6',
+   title:{id:'Penjaga Hujan',en:'Keeper of Rain'},artist:'Bagas Adi',
+   loc:{id:'Lorong Kemuning',en:'Kemuning Alley'},
+   story:{id:'Ia mengangkat payung bolong di ujung lorong supaya genangan tak pernah sampai ke warung Ibu Sum. Sejak dicat, kampung percaya hujan selalu berhenti di payungnya.',
+          en:'He holds a broken umbrella at the alley mouth so the puddles never reach Mrs. Sum’s food stall. Since it was painted, the village believes rain always stops at his umbrella.'},
+   glyph:'M4 13 A8 8 0 0 1 20 13 Z M12 13 V19 M12 19 H15'},
+  {id:'kuda',x:1130,y:640,bg:'#c08a3e',fg:'#1b2a28',
+   title:{id:'Kuda Lorong',en:'Horse of the Alley'},artist:'Anak Pertapan',
+   loc:{id:'Lorong Pertapan',en:'Pertapan Alley'},
+   story:{id:'Kuda gerobak terakhir yang mengenal tikungan pulang lebih hafal daripada kusirnya. Dicat anak-anak lorong setahun setelah kuda itu dijual, dari ingatan yang sengaja tidak dilupakan.',
+          en:'The last cart horse, who knew the corner home better than its driver. Painted by the alley kids a year after the horse was sold, from a memory they refused to lose.'},
+   glyph:'M6 19 Q7 11 12 8 L14 5 L16 7 L19 8 Q20.5 9 20 11 L16 12 L17 19 Z'},
+  {id:'kucing',x:1460,y:1180,bg:'#1e2b29',fg:'#ede7d6',
+   title:{id:'Kucing Bulan',en:'Moon Cat'},artist:'Sari Wulandari',
+   loc:{id:'Atap Genteng',en:'Tiled Rooftops'},
+   story:{id:'Muncul hanya saat bulan sekecil kuku, duduk di tembok dekat lampu jalan yang sudah mati tiga tahun. Lukisannya persis di tempat lampu itu — supaya ada yang bersinar.',
+          en:'It appears only when the moon is fingernail-thin, sitting on the wall by a streetlight dead for three years. The mural sits exactly where the light was — so something still shines.'},
+   glyph:'M12 4 A7 7 0 1 0 12 18 A7 7 0 0 0 12 4 Z M9 11 h.1 M15 11 h.1 M8 4 l2 3 M16 4 l-2 3'},
+  {id:'pasar',x:1850,y:760,bg:'#e4dcc8',fg:'#1b2a28',
+   title:{id:'Pasar yang Pindah',en:'The Market That Moved'},artist:'Kelompok Srikandi',
+   loc:{id:'Lapangan Tutul',en:'Tutul Field'},
+   story:{id:'Barisan lapak dilukis dari ingatan setelah pasar pindah ke tepi jalan raya. Tiap ibu menambahkan satu keranjang; keranjang ke-11 tak pernah dijelaskan siapa pun.',
+          en:'Stall rows painted from memory after the market moved to the highway. Each woman added one basket; nobody has ever explained the eleventh.'},
+   glyph:'M4 12 L12 5 L20 12 Z M6 12 V19 M18 12 V19 M12 12 V19'},
+  {id:'wayang',x:2150,y:430,bg:'#31456b',fg:'#ede7d6',
+   title:{id:'Wayang Truk',en:'Truck Wayang'},artist:'Bang Rojali',
+   loc:{id:'Depo Bawah Rel',en:'Depo Under the Rails'},
+   story:{id:'Dulu pendekar wayang dilukis Bang Rojali di bodi truk. Sekarang truknya pensiun; para pendekarnya pindah ke dinding depo, tetap memakai roda.',
+          en:'Roja li used to paint wayang heroes on truck bodies. The trucks are retired now; the heroes moved to the depo wall, still wearing their wheels.'},
+   glyph:'M12 3 L17 9 L14 9 L17 15 L12 12 L7 15 L10 9 L7 9 Z'},
+  {id:'lumbung',x:700,y:420,bg:'#5f7a4c',fg:'#ede7d6',
+   title:{id:'Lumbung Air',en:'Water Barn'},artist:'Sanggar Malam',
+   loc:{id:'Tepi Kali',en:'Riverbank'},
+   story:{id:'Dilukis tahun sumur-sumurnya berubah asin: lumbung yang isinya bukan padi melainkan hujan. Sampai sekarang, tak ada yang berani mengisinya.',
+          en:'Painted the year the wells turned salty: a barn storing not rice but rain. To this day, no one dares to fill it.'},
+   glyph:'M12 3 Q8 9 12 12 Q16 9 12 3 Z M5 14 H19 V20 H5 Z'},
+  {id:'rel',x:2320,y:300,bg:'#22332e',fg:'#ede7d6',
+   title:{id:'Rel ke Selatan',en:'Track South'},artist:'Anak Pinggir Rel',
+   loc:{id:'Rel Lama',en:'The Old Track'},
+   story:{id:'Setiap bantaha dilukis nama kota — urut dari kota tempat kakak-kakak mereka pergi mencari kerja. Relnya tak pernah lagi dipakai; nama-namanya tetap berangkat.',
+          en:'Each railroad tie carries a town name, in the order their older siblings left for work. The track is long abandoned; the names still depart.'},
+   glyph:'M4 9 H20 M4 15 H20 M8 6 V18 M16 6 V18'},
+];
+const HOUSE_WASHES = ['#d0c6ac','#c7bda3','#bdb398','#d6cdb4'];
+
+/* ───────────────────────── util & rng ────────────────────────── */
+const $ = (s)=>document.querySelector(s);
+const NS = 'http://www.w3.org/2000/svg';
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rng = mulberry32(20261002);
+const el = (name,attrs)=>{const n=document.createElementNS(NS,name);for(const k in attrs)n.setAttribute(k,attrs[k]);return n};
+
+/* ─────────────────── generator kampung (deterministik) ───────── */
+const WORLD_W = 2400, WORLD_H = 1500;
+const STREETS = [
+  {d:'M700 1140 C620 1020 480 900 420 800', w:26},                    // lorong turi
+  {d:'M1130 1005 C1120 860 1140 720 1140 640', w:26},                 // lorong pertapan
+  {d:'M820 1150 C830 1240 900 1300 1000 1290 C1100 1280 1120 1220 1115 1180', w:24}, // kemuning
+  {d:'M1460 1180 C1460 1060 1420 980 1400 905', w:22},                // gang genteng
+  {d:'M1700 880 C1720 820 1800 780 1900 760', w:30},                  // jalan lapangan
+  {d:'M2000 860 C2050 700 2100 560 2150 440', w:26},                  // jalan depo
+  {d:'M620 430 C640 560 660 660 700 760', w:22},                      // jalan tepi
+  {d:'M420 800 C560 760 720 760 900 790 C1010 810 1090 830 1140 800', w:22}, // penghubung turi-pertapan
+  {d:'M1140 640 C1240 560 1360 520 1500 520 C1620 520 1700 560 1760 620', w:22}, // jalan utara
+];
+const CLUSTERS = [
+  [250,520,560,1000],[560,150,930,430],[880,180,1400,560],[1240,1020,1560,1330],
+  [1620,340,1960,560],[1720,980,2150,1330],[2240,700,2400,1330],[60,180,420,440],
+  [80,1250,700,1440],[1620,580,1560,930],
+];
+const RIVER = {d:'M1010 -20 C1050 300 1250 520 1180 760 C1120 980 1330 1230 1510 1520'};
+const RAIL = {x1:1700,y1:60,x2:2395,y2:540};
+
+function distToSeg(px,py,x1,y1,x2,y2){
+  const dx=x2-x1, dy=y2-y1, L=dx*dx+dy*dy;
+  let t = L? ((px-x1)*dx+(py-y1)*dy)/L : 0; t=Math.max(0,Math.min(1,t));
+  const cx=x1+t*dx, cy=y1+t*dy; return Math.hypot(px-cx,py-cy);
+}
+function nearPath(px,py,d,width){ // sampling kasar path C
+  const tmp=el('path',{d}); const len=tmp.getTotalLength();
+  for(let i=0;i<=40;i++){const p=tmp.getPointAtLength(len*i/40);if(distToSeg(px,py,p.x,p.y,p.x+.01,p.y+.01)<width+34)return true}
+  return false;
+}
+function nearRail(px,py){return distToSeg(px,py,RAIL.x1,RAIL.y1,RAIL.x2,RAIL.y2)<56}
+function nearRiver(px,py){return nearPath(px,py,RIVER.d,46)}
+function nearMural(px,py){return MURALS.some(m=>Math.hypot(px-m.x,py-m.y)<170)}
+
+function buildVillage(){
+  const streets=$('#streets');
+  for(const s of STREETS) streets.appendChild(el('path',{d:s.d,stroke:'#cbc2ac','stroke-width':s.w,fill:'none','stroke-linecap':'round'}));
+  const blocks=$('#blocks');
+  let placed=0, guard=0;
+  while(placed<130 && guard<4000){
+    guard++;
+    const c=CLUSTERS[Math.floor(rng()*CLUSTERS.length)];
+    const w=40+rng()*60, h=30+rng()*44;
+    const x=c[0]+rng()*(c[2]-c[0]-w), y=c[1]+rng()*(c[3]-c[1]-h);
+    const cx=x+w/2, cy=y+h/2;
+    if(nearRiver(cx,cy)||nearRail(cx,cy)||nearMural(cx,cy))continue;
+    let hit=false;
+    for(const s of STREETS){ if(nearPath(cx,cy,s.d,s.w/2)){hit=true;break} }
+    if(hit)continue;
+    if(nearPath(cx,cy,'M80 1210 C500 1180 900 1120 1180 1000 C1400 910 1520 900 1700 880 C1920 856 2200 856 2360 840',34))continue;
+    const rot=(rng()-.5)*10;
+    const g=el('g',{transform:`translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${rot.toFixed(1)} ${w/2} ${h/2})`});
+    g.appendChild(el('rect',{width:w.toFixed(1),height:h.toFixed(1),rx:2,fill:HOUSE_WASHES[Math.floor(rng()*HOUSE_WASHES.length)],stroke:'rgba(19,29,26,.14)','stroke-width':1}));
+    g.appendChild(el('rect',{width:w.toFixed(1),height:'7',rx:2,fill:'rgba(19,29,26,.16)'}));
+    blocks.appendChild(g); placed++;
+  }
+  // bayangan tanah di bawah tiap dinding mural (tembok berdiri sendiri)
+  for(const g of document.querySelectorAll('#murals > g')){
+    const wall=g.querySelector('rect');
+    if(!wall)continue;
+    const w=+wall.getAttribute('width'), h=+wall.getAttribute('height');
+    g.insertBefore(el('ellipse',{cx:w/2,cy:h+7,rx:(w*0.56).toFixed(0),ry:9,fill:'rgba(19,29,26,.12)'}),wall);
+  }
+  const trees=$('#trees');
+  const SPOTS=[[980,220],[1060,520],[1120,860],[1260,1080],[1420,1330],[1600,560],[2140,600],[2260,560],[170,480],[120,1160],[760,120],[1900,600],[2020,980],[1580,1400],[300,1160],[2340,660]];
+  for(const [tx,ty] of SPOTS){
+    for(let i=0;i<3;i++){
+      const x=tx+(rng()-.5)*70, y=ty+(rng()-.5)*50;
+      const g=el('g',{transform:`translate(${x.toFixed(1)},${y.toFixed(1)})`});
+      g.appendChild(el('rect',{x:-2,y:6,width:4,height:12,fill:'rgba(19,29,26,.4)'}));
+      g.appendChild(el('circle',{r:(10+rng()*9).toFixed(1),fill:i%2?'#7a8c5e':'#66794f',opacity:.92}));
+      trees.appendChild(g);
+    }
+  }
+}
+
+/* ────────────────────────── mesin tampilan ───────────────────── */
+const stage=$('#stage'), world=$('#world'), mapEl=$('#map');
+let vw=innerWidth, vh=innerHeight;
+let view={x:0,y:0,k:1}, fitK=1;
+const MARGIN=90;
+function computeFit(){
+  vw=innerWidth; vh=innerHeight;
+  fitK=Math.max((vw-MARGIN*2)/WORLD_W,(vh-MARGIN*2)/WORLD_H);
+  fitK=Math.min(fitK,0.75);
+}
+function clampView(){
+  view.k=Math.max(fitK,Math.min(4,view.k));
+  const wW=WORLD_W*view.k, wH=WORLD_H*view.k;
+  view.x = wW<=vw ? (vw-wW)/2 : Math.min(0,Math.max(vw-wW,view.x));
+  view.y = wH<=vh ? (vh-wH)/2 : Math.min(0,Math.max(vh-wH,view.y));
+}
+function apply(){
+  clampView();
+  world.setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.k})`);
+  for(const p of pinEls){
+    const sx=view.x+view.k*p.m.x, sy=view.y+view.k*p.m.y;
+    p.e.style.transform=`translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0)`;
+    const off = sx<-80||sx>vw+80||sy<-80||sy>vh+80;
+    p.e.style.opacity=off?'0':'';
+    p.e.style.pointerEvents=off?'none':'';
+  }
+}
+function zoomAt(cx,cy,f){
+  const k2=Math.max(fitK,Math.min(4,view.k*f));
+  view.x=cx-(cx-view.x)*k2/view.k; view.y=cy-(cy-view.y)*k2/view.k; view.k=k2; apply();
+}
+let rafId=null;
+function flyTo(px,py,k){
+  const targetK=Math.max(fitK,Math.min(4,k));
+  const cardW = vw>720?380:0, sheetH = vw>720?0:Math.min(vh*.62,420);
+  const tx = cardW? (vw-cardW)/2 - targetK*px : vw/2 - targetK*px;
+  const ty = sheetH? (vh-sheetH)/2 - targetK*py : vh/2 - targetK*py;
+  const s={...view}, d={x:tx-s.x,y:ty-s.y,k:targetK-s.k};
+  cancelAnimationFrame(rafId);
+  if(RM){view={x:tx,y:ty,k:targetK};apply();return}
+  const t0=performance.now(),DUR=850;
+  const ease=t=>1-Math.pow(1-t,3);
+  (function step(now){
+    const t=Math.min(1,(now-t0)/DUR), e=ease(t);
+    view={x:s.x+d.x*e, y:s.y+d.y*e, k:s.k+d.k*e}; apply();
+    if(t<1) rafId=requestAnimationFrame(step);
+  })(t0);
+}
+function resetView(){flyTo(WORLD_W/2,WORLD_H/2,fitK)}
+
+/* ─────────────────────────── interaksi ───────────────────────── */
+let pointers=new Map(), lastPan=null, pinchD=0, velocity={x:0,y:0};
+stage.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.pin'))return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  stage.setPointerCapture(e.pointerId);
+  cancelAnimationFrame(rafId); velocity={x:0,y:0};
+  if(pointers.size===1){lastPan={x:e.clientX,y:e.clientY};stage.classList.add('dragging');markHint('drag')}
+  if(pointers.size===2){const p=[...pointers.values()];pinchD=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)}
+});
+stage.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1&&lastPan){
+    const dx=e.clientX-lastPan.x, dy=e.clientY-lastPan.y;
+    view.x+=dx; view.y+=dy; velocity={x:dx,y:dy}; lastPan={x:e.clientX,y:e.clientY}; apply();
+  }else if(pointers.size===2){
+    const p=[...pointers.values()]; const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+    if(pinchD>0) zoomAt((p[0].x+p[1].x)/2,(p[0].y+p[1].y)/2,d/pinchD);
+    pinchD=d; markHint('zoom');
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if(pointers.size<2)pinchD=0;
+  if(pointers.size===0){
+    stage.classList.remove('dragging'); lastPan=null;
+    if(!RM&&(Math.abs(velocity.x)>1||Math.abs(velocity.y)>1)){
+      (function glide(){
+        velocity.x*=.92; velocity.y*=.92;
+        view.x+=velocity.x; view.y+=velocity.y; apply();
+        if(Math.abs(velocity.x)>.4||Math.abs(velocity.y)>.4) rafId=requestAnimationFrame(glide);
+      })();
+    }
+  }
+}
+stage.addEventListener('pointerup',endPointer);
+stage.addEventListener('pointercancel',endPointer);
+stage.addEventListener('wheel',e=>{
+  e.preventDefault(); markHint('zoom');
+  zoomAt(e.clientX,e.clientY,Math.pow(1.0016,-e.deltaY));
+},{passive:false});
+stage.addEventListener('dblclick',e=>{if(!e.target.closest('.pin'))zoomAt(e.clientX,e.clientY,1.7)});
+addEventListener('resize',()=>{computeFit();apply()});
+
+/* ─────────────────────────── pin & kartu ─────────────────────── */
+const pinsWrap=$('#pins'), card=$('#card');
+let pinEls=[], openId=null;
+function glyphSVG(g){return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${g}"/></svg>`}
+function buildPins(){
+  pinsWrap.innerHTML=''; pinEls=[];
+  for(const m of MURALS){
+    const b=document.createElement('button');
+    b.className='pin';
+    b.setAttribute('aria-label',`${m.title[lang]} — ${m.loc[lang]}`);
+    b.innerHTML=`<span class="head">${glyphSVG(m.glyph)}</span><span class="tip">${m.title[lang]}</span>`;
+    b.addEventListener('click',ev=>{ev.stopPropagation();openMural(m.id);markHint('pin')});
+    pinsWrap.appendChild(b);
+    pinEls.push({e:b,m});
+  }
+}
+function openMural(id){
+  const m=MURALS.find(x=>x.id===id); if(!m)return;
+  openId=id;
+  for(const p of pinEls)p.e.classList.toggle('open',p.m.id===id);
+  $('#card-art').style.background=m.bg;
+  $('#card-art').style.setProperty('--art-fg',m.fg);
+  $('#card-glyph').innerHTML=`<path d="${m.glyph}"/>`;
+  $('#card-title').textContent=m.title[lang];
+  $('#card-artist').textContent=m.artist;
+  $('#card-loc').textContent=m.loc[lang];
+  $('#card-story').textContent=m.story[lang];
+  card.classList.add('open'); card.setAttribute('aria-hidden','false');
+  flyTo(m.x,m.y,2.1);
+  const stop=$('#strip').children[MURALS.indexOf(m)];
+  if(stop)for(const s of $('#strip').children)s.setAttribute('aria-current','false');
+  if(stop)stop.setAttribute('aria-current','true');
+}
+function closeCard(){
+  openId=null; card.classList.remove('open'); card.setAttribute('aria-hidden','true');
+  for(const p of pinEls)p.e.classList.remove('open');
+  for(const s of $('#strip').children)s.setAttribute('aria-current','false');
+}
+$('#card-close').addEventListener('click',closeCard);
+addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()});
+stage.addEventListener('pointerdown',e=>{if(!e.target.closest('.pin')&&openId)closeCard()});
+
+/* ─────────────────────────── filmstrip ───────────────────────── */
+function buildStrip(){
+  const strip=$('#strip'); strip.innerHTML='';
+  MURALS.forEach(m=>{
+    const b=document.createElement('button');
+    b.className='stop'; b.style.setProperty('--dot',m.bg==='#e4dcc8'?'#c08a3e':m.bg);
+    b.innerHTML=`<span class="swatch"></span>${m.title[lang]}`;
+    b.addEventListener('click',()=>openMural(m.id));
+    strip.appendChild(b);
+  });
+}
+
+/* ─────────────────────────── bahasa ──────────────────────────── */
+let lang='id';
+function setLang(l){
+  lang=l; document.documentElement.lang=l;
+  for(const n of document.querySelectorAll('[data-i18n]'))n.textContent=I18N[l][n.dataset.i18n];
+  $('#btn-lang').textContent=l==='id'?'EN':'ID';
+  $('#btn-lang-intro').textContent=l==='id'?'EN':'ID';
+  $('#btn-lang').setAttribute('aria-label',I18N[l].langNext);
+  $('#btn-lang-intro').setAttribute('aria-label',I18N[l].langNext);
+  $('#btn-sound').setAttribute('aria-label',I18N[l].soundOnLabel);
+  $('#card-close').setAttribute('aria-label',I18N[l].close);
+  buildPins(); buildStrip(); apply();
+  if(openId)openMural(openId);
+}
+$('#btn-lang').addEventListener('click',()=>setLang(lang==='id'?'en':'id'));
+$('#btn-lang-intro').addEventListener('click',()=>setLang(lang==='id'?'en':'id'));
+
+/* ─────────────────────────── petunjuk ────────────────────────── */
+const seenHints=new Set(); let hintTimer=null;
+function markHint(kind){
+  const key={drag:'hintDrag',zoom:'hintZoom',pin:'hintPin'}[kind];
+  if(seenHints.has(kind))return; seenHints.add(kind);
+  const h=$('#hint'); h.textContent=I18N[lang][key]; h.classList.add('show');
+  clearTimeout(hintTimer); hintTimer=setTimeout(()=>h.classList.remove('show'),2600);
+}
+
+/* ─────────────────────────── audio ───────────────────────────── */
+let audio=null, soundOn=false;
+function makeAudio(){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const master=ctx.createGain(); master.gain.value=0; master.connect(ctx.destination);
+  // angin: derau terfilter + LFO
+  const len=ctx.sampleRate*2, buf=ctx.createBuffer(1,len,ctx.sampleRate), ch=buf.getChannelData(0);
+  for(let i=0;i<len;i++)ch[i]=Math.random()*2-1;
+  const noise=ctx.createBufferSource(); noise.buffer=buf; noise.loop=true;
+  const lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=340; lp.Q.value=.6;
+  const windGain=ctx.createGain(); windGain.gain.value=.05;
+  const lfo=ctx.createOscillator(); lfo.frequency.value=.07;
+  const lfoGain=ctx.createGain(); lfoGain.gain.value=.028;
+  lfo.connect(lfoGain); lfoGain.connect(windGain.gain);
+  noise.connect(lp); lp.connect(windGain); windGain.connect(master);
+  // ruang: delay umpan-balik ringan
+  const delay=ctx.createDelay(1); delay.delayTime.value=.42;
+  const fb=ctx.createGain(); fb.gain.value=.34;
+  const wet=ctx.createGain(); wet.gain.value=.22;
+  delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
+  noise.start(); lfo.start();
+  const NOTES=[196,233.1,261.6,311.1,349.2];
+  function pluck(){
+    const f=NOTES[Math.floor(Math.random()*NOTES.length)]*(Math.random()<.3?2:1);
+    const t=ctx.currentTime;
+    for(const det of [0,4]){
+      const o=ctx.createOscillator(); o.type='sine'; o.frequency.value=f; o.detune.value=det;
+      const g=ctx.createGain();
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.11,t+.012);
+      g.gain.exponentialRampToValueAtTime(.0004,t+2.8);
+      o.connect(g); g.connect(master); g.connect(delay);
+      o.start(t); o.stop(t+3);
+    }
+    sndTimer=setTimeout(pluck,4500+Math.random()*8000);
+  }
+  let sndTimer=setTimeout(pluck,1200);
+  return {ctx,master};
+}
+function setSound(on){
+  soundOn=on;
+  if(on&&!audio)audio=makeAudio();
+  if(!audio)return;
+  audio.ctx.resume();
+  const t=audio.ctx.currentTime;
+  audio.master.gain.cancelScheduledValues(t);
+  audio.master.gain.linearRampToValueAtTime(on?.5:0,t+.9);
+  $('#btn-sound').setAttribute('aria-pressed',String(on));
+  $('#btn-sound .snd-on').style.display=on?'':'none';
+  $('#btn-sound .snd-off').style.display=on?'none':'';
+}
+$('#btn-sound').addEventListener('click',()=>setSound(!soundOn));
+
+/* ─────────────────────────── intro ───────────────────────────── */
+function enter(withSound){
+  $('#intro').classList.add('gone');
+  computeFit();
+  if(withSound)setSound(true);
+  if(!RM){
+    view={x:0,y:0,k:fitK*1.14}; apply();
+    // momen pembuka: zum perlahan ke posisi fit
+    const tk=fitK, sx=view.x,sy=view.y,sk=view.k, t0=performance.now(),DUR=1400;
+    // pusat zum = tengah layar
+    const cx=vw/2, cy=vh/2;
+    const fx=cx-(cx-sx)*tk/sk, fy=cy-(cy-sy)*tk/sk;
+    const ease=t=>1-Math.pow(1-t,3);
+    (function step(now){
+      const t=Math.min(1,(now-t0)/DUR),e=ease(t);
+      view={x:sx+(fx-sx)*e,y:sy+(fy-sy)*e,k:sk+(tk-sk)*e};apply();
+      if(t<1)requestAnimationFrame(step);
+    })(t0);
+  }else{view={x:0,y:0,k:fitK};apply()}
+  setTimeout(()=>{markHint('drag')},1500);
+  setTimeout(()=>{markHint('zoom')},5200);
+  setTimeout(()=>{markHint('pin')},9000);
+}
+$('#enter-sound').addEventListener('click',()=>enter(true));
+$('#enter-silent').addEventListener('click',()=>enter(false));
+$('#btn-reset').addEventListener('click',resetView);
+
+/* ─────────────────────────── mulai ───────────────────────────── */
+buildVillage();
+computeFit();
+setLang('id');
+view={x:(vw-WORLD_W*fitK)/2,y:(vh-WORLD_H*fitK)/2,k:fitK};
+apply();
+</script>
+</body>
+</html>
