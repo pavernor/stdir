@@ -188,21 +188,22 @@ export interface GateMeasurement { scrollY: number; anchorFrac: number; scopeRat
 
 export async function measureGate(page: Page, scopeSelector: string, controlSelector: string): Promise<GateMeasurement | null> {
   return page.evaluate(({ scopeSelector, controlSelector }) => {
-    const boxRatio = (el: Element): number => {
-      const rect = el.getBoundingClientRect();
-      if (rect.height <= 0) return 1;
-      const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
-      return visible / rect.height;
-    };
     const control = document.querySelector(controlSelector);
     if (!control) return null;
     const rect = control.getBoundingClientRect();
+    const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+    const controlRatio = rect.height <= 0 ? 1 : visible / rect.height;
     const scope = document.querySelector(scopeSelector);
+    let scopeRatio = 1;
+    if (scope) {
+      const srect = scope.getBoundingClientRect();
+      scopeRatio = srect.height <= 0 ? 1 : Math.max(0, Math.min(srect.bottom, window.innerHeight) - Math.max(srect.top, 0)) / srect.height;
+    }
     return {
       scrollY: Math.round(window.scrollY),
       anchorFrac: window.innerHeight > 0 ? (rect.top + rect.height / 2) / window.innerHeight : 0.5,
-      scopeRatio: scope ? boxRatio(scope) : 1,
-      controlRatio: boxRatio(control),
+      scopeRatio,
+      controlRatio,
     };
   }, { scopeSelector, controlSelector }) as Promise<GateMeasurement | null>;
 }

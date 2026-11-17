@@ -87,28 +87,29 @@ export async function verifyBehavior(
         const rect = el.getBoundingClientRect();
         const frac = (rect.top + rect.height / 2) / vh;
         const max = Math.max(0, document.documentElement.scrollHeight - vh);
-        const target = Math.max(0, Math.min(max, Math.round(window.scrollY + (anchorFrac - frac) * vh)));
+        const target = Math.max(0, Math.min(max, Math.round(window.scrollY + (frac - anchorFrac) * vh)));
         window.scrollTo({ top: target, behavior: 'instant' });
         return { frac, target };
       }, { sel: controlSel, anchorFrac: gate.anchorFrac });
       if (!probe) return { ok: false, why: 'kontrol tidak ada di halaman kandidat' };
       await settleScroll();
       const final = await page.evaluate(({ sel, scopeSel }) => {
-        const ratio = (el: Element): number => {
-          const rect = el.getBoundingClientRect();
-          if (rect.height <= 0) return 1;
-          const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
-          return visible / rect.height;
-        };
         const el = document.querySelector(sel);
         const scope = document.querySelector(scopeSel);
         if (!el) return null;
         const vh = window.innerHeight || 1;
         const rect = el.getBoundingClientRect();
+        const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+        const controlRatio = rect.height <= 0 ? 1 : visible / rect.height;
+        let scopeRatio = 1;
+        if (scope) {
+          const srect = scope.getBoundingClientRect();
+          scopeRatio = srect.height <= 0 ? 1 : Math.max(0, Math.min(srect.bottom, window.innerHeight) - Math.max(srect.top, 0)) / srect.height;
+        }
         return {
           frac: (rect.top + rect.height / 2) / vh,
-          controlRatio: ratio(el),
-          scopeRatio: scope ? ratio(scope) : 1,
+          controlRatio,
+          scopeRatio,
         };
       }, { sel: controlSel, scopeSel: scopeSelector });
       if (!final) return { ok: false, why: 'kontrol hilang setelah gulir gate' };

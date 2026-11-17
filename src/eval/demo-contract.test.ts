@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { classifyTimeMotion } from './demo-contract.js';
+import { chromium } from 'playwright';
+import { classifyTimeMotion, verifyBehavior } from './demo-contract.js';
 import type { ProbeOutput } from '../probe/types.js';
+import type { STDIRSpec } from '../dsl/types.js';
+import type { InteractionRecording } from '../probe/behavior-types.js';
 
 console.log('[test] Starting demo-contract.test.ts...');
 
@@ -68,6 +71,97 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
   assert.equal(check.status, 'not-applicable');
   assert.ok(check.detail.includes('2 completed load run'));
   console.log('  ✓ fallback run evidence (completedLoadRuns/runs) works');
+}
+
+// ── Gate replay (R-A) — e2e pada fixture runtime minimal ────────────────────
+// Kontrak: gate terukur dibangun ulang sebelum mengadili; gate tak terpenuhi
+// = UNVERIFIED (bukan fail); jalur legacy (tanpa gate) tidak berubah.
+{
+  const FIXTURE = `<!doctype html><html><body style="margin:0">
+<div style="height:1200px;background:#eee">spacer</div>
+<div data-node="scope1" data-behavior-state="s0" style="padding:16px">
+  <button data-node="ctl1">toggle</button>
+  <div data-node="tgt1" style="opacity:1">panel</div>
+</div>
+<div style="height:1200px"></div>
+<script>
+  document.querySelector('[data-node="ctl1"]').addEventListener('click', () => {
+    const scope = document.querySelector('[data-node="scope1"]');
+    const next = scope.getAttribute('data-behavior-state') === 's0' ? 's1' : 's0';
+    scope.setAttribute('data-behavior-state', next);
+    document.querySelector('[data-node="tgt1"]').style.opacity = next === 's1' ? '0.4' : '1';
+  });
+</script>
+</body></html>`;
+
+  const V = (opacity: string) => ({ style: { opacity }, attributes: {} });
+  const GATE = { scrollY: 810, anchorFrac: 0.47, scopeRatio: 1, controlRatio: 1 };
+  const framesOf = (a: string, b: string) => [{ t: 0, values: { tgt1: V(a) } }, { t: 120, values: { tgt1: V(b) } }];
+
+  const gated: InteractionRecording = {
+    id: 'g1', scopeId: 'scope1', initial: 's0',
+    initialGate: { ...GATE },
+    states: { s0: { tgt1: V('1') }, s1: { tgt1: V('0.4') } },
+    transitions: [
+      { controlId: 'ctl1', from: 's0', to: 's1', frames: framesOf('1', '0.4'), gate: { ...GATE } },
+      { controlId: 'ctl1', from: 's1', to: 's0', frames: framesOf('0.4', '1'), gate: { ...GATE } },
+    ],
+  };
+  const legacy: InteractionRecording = {
+    id: 'g3', scopeId: 'scope1', initial: 's0',
+    states: { s0: { tgt1: V('1') }, s1: { tgt1: V('0.4') } },
+    transitions: [
+      { controlId: 'ctl1', from: 's0', to: 's1', frames: framesOf('1', '0.4') },
+      { controlId: 'ctl1', from: 's1', to: 's0', frames: framesOf('0.4', '1') },
+    ],
+  };
+
+  const interactionChecks = (checks: Array<{ name: string; status: string; detail: string }>) =>
+    checks.filter(check => check.name.startsWith('interaction:'));
+
+  const browser = await chromium.launch({ headless: true });
+  const run = async (spec: STDIRSpec) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.setContent(FIXTURE);
+    const checks = await verifyBehavior(page, spec, makeTrace({}), null);
+    await page.close();
+    return checks;
+  };
+
+  try {
+    // Gate terpenuhi → pass dengan bukti gate; replay 2× fresh-load deterministik.
+    const specGated = { interactions: [gated] } as STDIRSpec;
+    const runA = interactionChecks(await run(specGated));
+    const runB = interactionChecks(await run(specGated));
+    assert.equal(runA.length, 3, `initial + 2 edge = 3 check (dapat ${runA.length})`);
+    assert.ok(runA.every(check => check.status === 'pass'), `semua pass: ${JSON.stringify(runA)}`);
+    assert.ok(runA.find(check => check.name.endsWith(':initial'))!.detail.includes('gate ok'), 'initial membawa bukti gate');
+    assert.ok(runA.filter(check => /:\d+$/.test(check.name)).every(check => check.detail.includes('gate anchored')), 'edge ter-gate mengaku anchored');
+    assert.deepEqual(runA.map(check => [check.name, check.status]), runB.map(check => [check.name, check.status]), 'replay 2× fresh-load deterministik');
+    console.log('  ✓ gated graph: gate re-established, pass 2× deterministik');
+
+    // Gate tak terpenuhi (kontrol hilang) → UNVERIFIED, bukan fail.
+    const ghost: InteractionRecording = {
+      ...gated,
+      id: 'g2',
+      transitions: [{ ...gated.transitions[0]!, controlId: 'ctlGhost' }],
+    };
+    const runC = interactionChecks(await run({ interactions: [ghost] } as STDIRSpec));
+    assert.ok(runC.length >= 1, 'check tetap dipancarkan');
+    assert.ok(runC.every(check => check.status === 'unverified'), `gate gagal → unverified: ${JSON.stringify(runC)}`);
+    assert.ok(runC.some(check => check.detail.includes('gate initial tidak terpenuhi') && check.detail.includes('ctlGhost') === false), 'alasan gate terukur');
+    assert.ok(!runC.some(check => check.status === 'fail'), 'evaluator tidak dusta: gate gagal bukan fail interaksi');
+    console.log('  ✓ gate tidak terpenuhi → unverified dengan alasan terukur (bukan fail)');
+
+    // Legacy (tanpa gate) → jalur lama persis; tanpa klaim anchored.
+    const runD = interactionChecks(await run({ interactions: [legacy] } as STDIRSpec));
+    assert.equal(runD.length, 3);
+    assert.ok(runD.every(check => check.status === 'pass'), `legacy tetap pass: ${JSON.stringify(runD)}`);
+    assert.ok(runD.every(check => !check.detail.includes('gate')), 'legacy tidak mengaku gate');
+    console.log('  ✓ legacy graph (tanpa gate): perilaku lama identik (aditif)');
+  } finally {
+    await browser.close();
+  }
 }
 
 console.log('[test] All demo-contract tests passed successfully!\n');
