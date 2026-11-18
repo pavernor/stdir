@@ -45,7 +45,21 @@ lapisan DOM (teks sejarah JP, penanda era). Scene berubah per scroll —
 4. **Bukti**: replay 2× fresh-load → pass di semua anchor + deterministik;
    abstain jujur bila arming/aset di luar jangkauan.
 
-## 4. Di luar cakupan sesi (dideklarasikan)
+## 5. Status sesi (checkpoint 2026-11-18, jujur)
+
+1. ✅ Referensi 5 anchor ter-capture ter-clip + census (bervariasi bermakna
+   per stop: 87,7 → 46,3 → 45,3 → 31,2 → 50,9).
+2. ✅ **Emblem scroll-0 teridentifikasi**: `models/honda/a.glb` = badge
+   lonjong "HONDA" 1948 (`identify/contact_sheet.png`); 7 model lain =
+   emblem era berikutnya, pada posisi dunia berbeda.
+3. ✅ Eksekutor IR-parametrik (`?ir=` + `?model=`) — satu eksekutor,
+   banyak IR/panggung; 8 model honda termuat + terrender di R3F.
+4. ⬜ **Belum**: pose anchor di-fit (`scene-ir-honda.json` memuat tebakan
+   awal + catatan), paritas struktural 2×, klaim "kontrak lolos" honda —
+   langkah pertama sesi berikutnya (pola terbukti di zacamil: fit 4
+   putaran + proof 2×).
+
+## 6. Batas jujur (dideklarasikan di §4, tetap berlaku)
 
 - Lapisan DOM teks sejarah/era (wilayah compiler DOM yang sudah ada).
 - Speed-lines partikel: dicoba sebagai backdrop dideklarasikan; bila
