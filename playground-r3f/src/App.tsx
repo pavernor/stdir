@@ -1,32 +1,32 @@
 /**
- * Fase 4.6 living proof (review item 4): an actual `.glb` captured by the probe
- * sniffer from an Awwwards page (creche-the-tank.com -> assets/models/octopus.glb)
- * rendered live with @react-three/fiber, rotated by GSAP ScrollTrigger progress.
+ * STAGE78/79 living proof: an IR-driven WebGL executor. The Scene IR (fetched
+ * per `?ir=` query, default `scene-ir.json`) DECLARES the stage model, drivers,
+ * camera, background, lights and anchors — the executor invents no motion of
+ * its own.
  *
- * The probe-side capture is the claim under test: the ST pipeline sniffs 3D
- * assets off the wire, and the same React runtime the compiler targets can host
- * them. This page is deliberately a playground, not a generated page - it proves
- * the asset bridge, not the layout synthesis.
+ *   drivers.scroll != none → scroll-driven: STAGE78 rotation anchors (s, tau).
+ *   drivers.scroll == none → clock-driven fixed stage: camera pose from IR
+ *   (`camera.position/target/fov`), glb animation clips played as ambient
+ *   motion when present, census compared against `ambientBand` by the harness.
  */
-import { Suspense, useEffect, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Center, useGLTF } from '@react-three/drei';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import * as THREE from 'three';
 import type { Group } from 'three';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/octopus.glb`.replace('//', '/');
-
-/** STAGE78 (docs/STAGE78_SCENE_IR.md): fungsi keadaan panggung DEKLARATIF —
- *  eksekutor tidak mengarang gerak di luar IR. Anchor diinterpolasi linear
- *  per progres scroll s; τ dibawa penuh oleh IR (trek jam-driven menyusul). */
 interface SceneIR {
   version: string;
   stage: { id: string; kind: string; model: string };
-  drivers?: Record<string, string>;
-  anchors: Array<{ s: number; tau: number; state: { rotationY: number; rotationX: number; posY: number } }>;
+  drivers?: { scroll?: string; clock?: string; arming?: string };
+  camera?: { position: [number, number, number]; target?: [number, number, number]; fov?: number };
+  background?: string;
+  lights?: { ambient?: number; key?: number; fill?: number };
+  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; posY?: number } }>;
 }
 
 declare global {
@@ -41,33 +41,50 @@ declare global {
   }
 }
 
+const irUrl = () => new URLSearchParams(window.location.search).get('ir') ?? 'scene-ir.json';
+const assetUrl = (relative: string) => `${import.meta.env.BASE_URL}${relative}`.replace('//', '/');
+
 function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: number; rotationX: number; posY: number } {
-  if (anchors.length === 0) return { rotationY: 0, rotationX: 0, posY: 0 };
-  if (s <= anchors[0]!.s) return anchors[0]!.state;
-  const last = anchors[anchors.length - 1]!;
-  if (s >= last.s) return last.state;
-  for (let index = 0; index + 1 < anchors.length; index += 1) {
-    const low = anchors[index]!;
-    const high = anchors[index + 1]!;
+  const empty = { rotationY: 0, rotationX: 0, posY: 0 };
+  if (anchors.length === 0) return empty;
+  const withS = anchors.filter((anchor) => typeof anchor.s === 'number') as Array<{ s: number; state: Required<Pick<SceneIR['anchors'][number]['state'], 'rotationY'>> & Partial<SceneIR['anchors'][number]['state']> }>;
+  if (withS.length === 0) return empty;
+  const first = withS[0]!;
+  const last = withS[withS.length - 1]!;
+  if (s <= first.s) return { rotationY: first.state.rotationY ?? 0, rotationX: first.state.rotationX ?? 0, posY: first.state.posY ?? 0 };
+  if (s >= last.s) return { rotationY: last.state.rotationY ?? 0, rotationX: last.state.rotationX ?? 0, posY: last.state.posY ?? 0 };
+  for (let index = 0; index + 1 < withS.length; index += 1) {
+    const low = withS[index]!;
+    const high = withS[index + 1]!;
     if (s >= low.s && s <= high.s) {
       const t = high.s === low.s ? 0 : (s - low.s) / (high.s - low.s);
-      return {
-        rotationY: low.state.rotationY + (high.state.rotationY - low.state.rotationY) * t,
-        rotationX: low.state.rotationX + (high.state.rotationX - low.state.rotationX) * t,
-        posY: low.state.posY + (high.state.posY - low.state.posY) * t,
-      };
+      const lerp = (a?: number, b?: number) => (a ?? 0) + ((b ?? 0) - (a ?? 0)) * t;
+      return { rotationY: lerp(low.state.rotationY, high.state.rotationY), rotationX: lerp(low.state.rotationX, high.state.rotationX), posY: lerp(low.state.posY, high.state.posY) };
     }
   }
-  return last.state;
+  return { rotationY: last.state.rotationY ?? 0, rotationX: last.state.rotationX ?? 0, posY: last.state.posY ?? 0 };
 }
 
-function Octopus() {
-  const { scene } = useGLTF(MODEL_URL);
+function GLTFScene({ ir }: { ir: SceneIR }) {
+  const modelUrl = assetUrl(ir.stage.model);
+  const gltf = useGLTF(modelUrl);
   const group = useRef<Group>(null);
   const progress = useRef(0);
-  const sceneIR = useRef<SceneIR | null>(null);
+  const mixer = useMemo(() => {
+    const animations = (gltf as unknown as { animations?: THREE.AnimationClip[] }).animations ?? [];
+    return animations.length > 0 ? new THREE.AnimationMixer(gltf.scene) : null;
+  }, [gltf]);
+  const scrollDriven = (ir.drivers?.scroll ?? 'document') !== 'none';
+  const { camera } = useThree();
 
   useEffect(() => {
+    if (!ir.camera) return;
+    camera.position.set(...ir.camera.position);
+    if (ir.camera.target) camera.lookAt(...ir.camera.target);
+  }, [ir, camera]);
+
+  useEffect(() => {
+    if (!scrollDriven) return;
     const trigger = ScrollTrigger.create({
       trigger: document.documentElement,
       start: 'top top',
@@ -78,90 +95,107 @@ function Octopus() {
         if (window.__proof) window.__proof.progress = self.progress;
       },
     });
-    // Kontrak pergi dengan halaman: IR di-fetch, bukan tertanam.
-    fetch(`${import.meta.env.BASE_URL}scene-ir.json`.replace('//', '/'))
-      .then((response) => response.json())
-      .then((ir: SceneIR) => { sceneIR.current = ir; window.__SCENE_IR__ = ir; })
-      .catch(() => { sceneIR.current = null; });
+    return () => {
+      trigger.kill();
+    };
+  }, [scrollDriven]);
+
+  useEffect(() => {
     let triangles = 0;
-    scene.traverse((object) => {
+    gltf.scene.traverse((object) => {
       const geometry = (object as { geometry?: { index?: { count: number } | null; attributes?: { position?: { count: number } } } }).geometry;
       if (!geometry) return;
       triangles += geometry.index ? geometry.index.count / 3 : (geometry.attributes?.position?.count ?? 0) / 3;
     });
     window.__proof = { loaded: true, rotationY: 0, progress: 0, triangles: Math.round(triangles) };
     return () => {
-      trigger.kill();
+      mixer?.stopAllAction();
     };
-  }, [scene]);
+  }, [gltf, mixer]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    mixer?.update(delta);
     if (!group.current) return;
-    // Fungsi keadaan dari IR (interpolasi antar-anchor); tanpa IR = jadwal
-    // bawaan yang setara (koreografi lama), tetap deklaratif per anchor.
-    const ir = sceneIR.current;
-    const anchors: SceneIR['anchors'] = ir?.anchors ?? [
-      { s: 0, tau: 0, state: { rotationY: 0, rotationX: 0, posY: 0 } },
-      { s: 0.5, tau: 0, state: { rotationY: Math.PI, rotationX: 0.25, posY: 0.35 } },
-      { s: 1, tau: 0, state: { rotationY: Math.PI * 2, rotationX: 0, posY: 0 } },
-    ];
-    const s = progress.current;
-    const state = sampleState(anchors, s);
-    group.current.rotation.y = state.rotationY;
-    group.current.rotation.x = state.rotationX;
-    group.current.position.y = state.posY;
+    if (scrollDriven) {
+      const state = sampleState(ir.anchors, progress.current);
+      group.current.rotation.y = state.rotationY;
+      group.current.rotation.x = state.rotationX;
+      group.current.position.y = state.posY;
+    }
     if (window.__proof) window.__proof.rotationY = group.current.rotation.y;
   });
 
   return (
     <group ref={group}>
       <Center>
-        <primitive object={scene} scale={2.1} />
+        <primitive object={gltf.scene} scale={scrollDriven ? 2.1 : 1} />
       </Center>
     </group>
   );
 }
 
 export default function App() {
+  const [ir, setIr] = useState<SceneIR | null>(null);
+  const [irError, setIrError] = useState(false);
+
+  useEffect(() => {
+    fetch(assetUrl(irUrl()))
+      .then((response) => {
+        if (!response.ok) throw new Error(`IR ${response.status}`);
+        return response.json();
+      })
+      .then((loaded: SceneIR) => {
+        setIr(loaded);
+        window.__SCENE_IR__ = loaded;
+      })
+      .catch(() => setIrError(true));
+  }, []);
+
+  if (!ir) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', fontFamily: 'monospace', color: '#555' }}>
+        {irError ? 'scene IR unavailable — executor abstains (STAGE77/78)' : 'loading scene IR…'}
+      </div>
+    );
+  }
+
+  const scrollDriven = (ir.drivers?.scroll ?? 'document') !== 'none';
+  const lights = ir.lights ?? { ambient: 0.9, key: 1.6, fill: 0.5 };
+
   return (
     <div className="page">
       <Canvas
-        camera={{ position: [0, 0, 6.5], fov: 42 }}
+        camera={{ position: ir.camera?.position ?? [0, 0, 6.5], fov: ir.camera?.fov ?? 42 }}
         style={{ position: 'fixed', inset: 0, zIndex: 0 }}
         dpr={[1, 2]}
         gl={{ preserveDrawingBuffer: true }}
       >
-        <color attach="background" args={['#05070c']} />
-        <ambientLight intensity={0.9} />
-        <directionalLight position={[4, 7, 5]} intensity={1.6} />
-        <directionalLight position={[-5, -3, -4]} intensity={0.5} />
+        <color attach="background" args={[ir.background ?? '#05070c']} />
+        <ambientLight intensity={lights.ambient} />
+        <directionalLight position={[4, 7, 5]} intensity={lights.key} />
+        <directionalLight position={[-5, -3, -4]} intensity={lights.fill} />
         <Suspense fallback={null}>
-          <Octopus />
+          <GLTFScene ir={ir} />
         </Suspense>
       </Canvas>
 
-      <main style={{ position: 'relative', zIndex: 1 }}>
-        <section className="panel">
-          <p className="kicker">Probe asset sniffer · captured .glb</p>
-          <h1>octopus.glb — live in React Three Fiber</h1>
-          <p className="copy">
-            Captured from creche-the-tank.com during the Fase 4.6 cohort re-probe
-            (assets/models/octopus.glb, 1.8 MB) and rendered here with the same
-            React runtime the ST-DIR compiler targets.
-          </p>
-          <p className="hint">Scroll ↓ — GSAP ScrollTrigger drives the rotation</p>
-        </section>
-        <section className="panel">
-          <h2>Kinetics bridge</h2>
-          <p className="copy">Rotation Y = scroll progress × 2π, updated per frame from the ScrollTrigger callback.</p>
-        </section>
-        <section className="panel">
-          <h2>End of the track</h2>
-          <p className="copy">If you can see the octopus turned, the probe→React 3D bridge is alive.</p>
-        </section>
-      </main>
+      {scrollDriven && (
+        <main style={{ position: 'relative', zIndex: 1 }}>
+          <section className="panel">
+            <p className="kicker">Probe asset sniffer · captured .glb</p>
+            <h1>{ir.stage.model} — live in React Three Fiber</h1>
+            <p className="copy">
+              Captured during the cohort re-probe and rendered here with the same
+              React runtime the ST-DIR compiler targets, driven by the scene IR.
+            </p>
+            <p className="hint">Scroll ↓ — GSAP ScrollTrigger drives the rotation</p>
+          </section>
+          <section className="panel">
+            <h2>Kinetics bridge</h2>
+            <p className="copy">Rotation = scroll progress, from the scene IR anchors (STAGE78).</p>
+          </section>
+        </main>
+      )}
     </div>
   );
 }
-
-useGLTF.preload(MODEL_URL);

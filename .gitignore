@@ -53,6 +53,8 @@ runs/vai-track/hold/
 !/runs/stage76/
 !/runs/stage76-baseline/
 !/runs/scene-ir/
+!/runs/stage79-zacamil/
+/runs/stage79-zacamil/samples/
 # R-D higienis push: raw trace >100MiB difilter dari riwayat (2026-11-18) —
 # salinan lokal di luar git; jangan commit ulang.
 /runs/demo/ref-two26/trace.json
