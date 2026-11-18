@@ -65,8 +65,8 @@ function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: numbe
   return { rotationY: last.state.rotationY ?? 0, rotationX: last.state.rotationX ?? 0, posY: last.state.posY ?? 0 };
 }
 
-function GLTFScene({ ir }: { ir: SceneIR }) {
-  const modelUrl = assetUrl(ir.stage.model);
+function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string | null }) {
+  const modelUrl = assetUrl(modelOverride ?? ir.stage.model);
   const gltf = useGLTF(modelUrl);
   const group = useRef<Group>(null);
   const progress = useRef(0);
@@ -175,7 +175,7 @@ export default function App() {
         <directionalLight position={[4, 7, 5]} intensity={lights.key} />
         <directionalLight position={[-5, -3, -4]} intensity={lights.fill} />
         <Suspense fallback={null}>
-          <GLTFScene ir={ir} />
+          <GLTFScene ir={ir} modelOverride={new URLSearchParams(window.location.search).get('model')} />
         </Suspense>
       </Canvas>
 
