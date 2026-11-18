@@ -60,7 +60,8 @@ Determinisme: seluruh anchor di-replay 2× fresh-load → hasil identik.
 
 1. **Referensi terinstrumentasi** ✅ — `runs/stage79-zacamil/timeline.json`
    (partial jujur: watchdog 300 dtk memotong sampling; 19 sampel sensus
-   lengkap) + `reference/{tau0,mid,end}.png`.
+   lengkap) + `reference/tau0.png` (anchor mid/end **tidak terbentuk** —
+   sampling partial; dinyatakan jujur, bukan dianggap ada).
 2. **IR derivation + fit terprovenance** ✅ — `scene-ir-zacamil.json`
    (scene-ir/0.1: camera pose, background, lights, `ambientBand`);
    fit 4 putaran tercatat: **lum 173,7 → 154,7 → 142,3 → 132,2 → 126,85**
