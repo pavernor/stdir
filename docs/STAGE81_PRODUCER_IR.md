@@ -1,0 +1,58 @@
+# STAGE81 — Produsen IR otomatis di bawah kontrak beku 0.1
+
+**Status:** ratifikasi 2026-11-19 (b): generalisasi produsen, bukan deepen
+zacamil/honda. **Tujuan:** jalur produksi minimal — `capture → scene-ir/0.1
+valid (validator) → eksekutor → parity 2×` — dengan **≤1 putaran fit manual**
+(ideal 0; bila perlu = residual produsen yang DIREKAM, bukan "sukses sesi").
+**Kasus terkunci:** creche-the-tank (`crechetank.com`, hidup 200, docH 3600,
+11 model tertangkap). Cartier ditolak (docH 900 — kelas zacamil); honda-
+emotion survey hanya bila creche mati/tak terinstrumentasi.
+
+## 1. Fakta dasar (trace era lama `runs/bench2/creche-the-tank/`)
+
+docH 3600 (4 viewport — scroll-driven), 11 model glb, **canvasFrames: 0** dan
+`settledGeometry: 0` (trace pra-kanal band) → **wajib re-probe
+terinstrumentasi** dengan probe saat ini (canvas snapshot per stop + census).
+
+## 2. Aturan produsen (BEKU sebelum coding)
+
+1. **Capture**: probe scroll-driven — stop `[0, ⅓, ⅔, 1]` (4 ≥ 3), canvas
+   screenshot ter-clip per stop (referensi) + census (helper idle, pola
+   anti-hang STAGE79) + inventaris model dari sniffer.
+2. **Derivasi IR** (otomatis, tanpa edit tangan material):
+   - `drivers.scroll = "document"` (docH > viewport terukur);
+   - `stage.model` + `modelsInventory` = dari sniffer;
+   - **assignment model↔anchor** berdasarkan kecocokan census antara
+     thumbnail model (render otomatis per model) dan census anchor —
+     ambigu = abstain eksplisit di IR (`assignment: "ambiguous"`), BUKAN
+     tebakan;
+   - `camera` = auto-framing dari bbox model (parse GLB JSON-chunk:
+     accessor min/max POSITION) — deterministik, tanpa fit;
+   - state rotasi: **hanya bila ada bukti** (canvas band menunjukkan
+     perubahan pose antar stop); tanpa bukti → eksekutor = kamera statis
+     per anchor + ambient (clip glb bila terembed, terbaca dari JSON-chunk)
+     — gerak yang dikarang = pelanggaran kontrak deklaratif.
+3. **Validator**: IR hasil produksi lulus `validate-scene-ir.mjs` tanpa
+   error; diff fit tangan (bila ada) ≤ 2 field dan DIREKAM di `fit.provenance`.
+4. **Parity 2×** di ≥3 anchor dengan registry toleransi 0.1 (§3 SCENE_IR).
+5. **Abstain jujur**: canvas/arming/model di luar jangkauan → `unverified`
+   dengan alasan — tidak "diselesaikan" dengan pose tebakan diam-diam.
+
+## 3. Kriteria lolos sesi (dari ratifikasi, dibekukan)
+
+1. IR lulus validator tanpa edit tangan material (atau diff ≤ 2 field
+   tercatat).
+2. Parity 2× di ≥3 anchor, registry toleransi 0.1.
+3. Residual produsen (bila ada) DIREKAM sebagai residual — bukan dihitung
+   sukses.
+4. Honda 0,75/1,0 = lampiran opsional di luar gerbang STAGE81.
+
+## 4. Di luar cakupan (tetap)
+
+Bump 0.2 · piksel-exact · kamera asli situs · cuberto visual 0,00/0,25 ·
+ROUTES zacamil.
+
+## Log
+
+- 2026-11-19 — Kontrak dibekukan sebelum coding (ratifikasi (b): produsen
+  IR otomatis; kasus creche-the-tank).
