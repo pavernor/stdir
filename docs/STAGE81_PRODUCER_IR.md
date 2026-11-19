@@ -75,6 +75,20 @@ ROUTES zacamil.
   terinstrumentasi" = **TRUE terukur** → sesi berikutnya: survey
   honda-emotion / kandidat ketiga lain; kasus creche disimpan sebagai
   batas terdokumentasi (artefak probe lengkap di `runs/stage81-creche/`).
+- 2026-11-19 — **Gerbang survey kandidat ketiga + cabang GPU satu-shot:
+  keduanya negatif terukur** (`gate_survey.json`, `gpu/`). honda-armed
+  PASS (kasus yang sudah tersertifikasi di STAGE80); emotion-agency
+  unreachable (goto 30 dtk); cartier-choeur hidup tapi **tanpa canvas**
+  (maxScroll 1, 4 census null — kelas zacamil); creche di Xvfb +
+  `--use-gl=desktop` headed: **loader tetap tidak selesai ≤120 dtk** —
+  penghalang BUKAN artefak SwiftShader/headless. Kesimpulan jujur:
+  **STAGE81 terblokir batas lingkungan capture** (produsen IR butuh
+  lingkungan ber-GPU nyata atau kandidat yang loader-nya tuntas di
+  headless) — residual produsen direkam, klaim parity untuk kasus baru
+  TIDAK dibuka. Sesi berikutnya: (i) mesin ber-GPU nyata untuk creche,
+  (ii) kandidat baru yang lolos gerbang survey, atau (iii) honda-armed
+  sebagai kasus arming/clock penuh di bawah 0.1 (bukti capture sudah
+  ada).
 - 2026-11-19 — **Iterasi-1 capture: BLOKIR terukur** — situs memakai
   virtual scroller (`maxScroll=1`; window.scrollTo tak berdaya; 4 anchor
   identik lum≈203; 12 glb terinventarisasi ✓). Trace bench2 lama (docH
