@@ -63,3 +63,22 @@ ROUTES zacamil.
   berikutnya: capture memakai mesin scroll-owner probe
   (`calibrateScrollDriver`/lenis-driver) — bukan scrollTo mentah. Status
   capture = partial jujur; kriteria lolos §3 belum teruji.
+- 2026-11-19 — **Iterasi-2 + diagnosis loader: crechetank TIDAK
+  TERINSTRUMENTASI di headless software-GL (batas terukur)**. Fakta
+  beruntun: (1) trusted wheel 30 dtk/23 percobaan = 0 px (calibrate
+  static-fallback); (2) tanpa instance lenis global; (3) situs terjebak
+  di **loader air** (`div.loader` aria-hidden=false selamanya; gelombang
+  berosilasi sinusoidal waterY 18,7–30 tanpa penyelesaian ≤75 dtk —
+  `dive/loader_75s.png`); klik "scroll to dive" terhalang overlay loader.
+  Dugaan teknis: loader menunggu shader/aset yang tidak kunjung selesai
+  di SwiftShader. Kondisi ratifikasi "bila creche tidak
+  terinstrumentasi" = **TRUE terukur** → sesi berikutnya: survey
+  honda-emotion / kandidat ketiga lain; kasus creche disimpan sebagai
+  batas terdokumentasi (artefak probe lengkap di `runs/stage81-creche/`).
+- 2026-11-19 — **Iterasi-1 capture: BLOKIR terukur** — situs memakai
+  virtual scroller (`maxScroll=1`; window.scrollTo tak berdaya; 4 anchor
+  identik lum≈203; 12 glb terinventarisasi ✓). Trace bench2 lama (docH
+  3600) membuktikan driver virtual dapat menggerakkan halaman ini. Langkah
+  berikutnya: capture memakai mesin scroll-owner probe
+  (`calibrateScrollDriver`/lenis-driver) — bukan scrollTo mentah. Status
+  capture = partial jujur; kriteria lolos §3 belum teruji.
