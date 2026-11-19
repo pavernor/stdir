@@ -26,7 +26,7 @@ interface SceneIR {
   camera?: { position: [number, number, number]; target?: [number, number, number]; fov?: number };
   background?: string;
   lights?: { ambient?: number; key?: number; fill?: number };
-  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; posY?: number } }>;
+  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; posY?: number }; background?: string }>;
 }
 
 declare global {
@@ -44,25 +44,29 @@ declare global {
 const irUrl = () => new URLSearchParams(window.location.search).get('ir') ?? 'scene-ir.json';
 const assetUrl = (relative: string) => `${import.meta.env.BASE_URL}${relative}`.replace('//', '/');
 
-function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: number; rotationX: number; posY: number } {
-  const empty = { rotationY: 0, rotationX: 0, posY: 0 };
-  if (anchors.length === 0) return empty;
-  const withS = anchors.filter((anchor) => typeof anchor.s === 'number') as Array<{ s: number; state: Required<Pick<SceneIR['anchors'][number]['state'], 'rotationY'>> & Partial<SceneIR['anchors'][number]['state']> }>;
-  if (withS.length === 0) return empty;
-  const first = withS[0]!;
-  const last = withS[withS.length - 1]!;
-  if (s <= first.s) return { rotationY: first.state.rotationY ?? 0, rotationX: first.state.rotationX ?? 0, posY: first.state.posY ?? 0 };
-  if (s >= last.s) return { rotationY: last.state.rotationY ?? 0, rotationX: last.state.rotationX ?? 0, posY: last.state.posY ?? 0 };
-  for (let index = 0; index + 1 < withS.length; index += 1) {
-    const low = withS[index]!;
-    const high = withS[index + 1]!;
-    if (s >= low.s && s <= high.s) {
-      const t = high.s === low.s ? 0 : (s - low.s) / (high.s - low.s);
+function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: number; rotationX: number; posY: number; background?: string } {
+  if (anchors.length === 0) return { rotationY: 0, rotationX: 0, posY: 0 };
+  if (s <= anchors[0]!.s!) return { rotationY: anchors[0]!.state?.rotationY ?? 0, rotationX: anchors[0]!.state?.rotationX ?? 0, posY: anchors[0]!.state?.posY ?? 0, background: anchors[0]!.background };
+  const last = anchors[anchors.length - 1]!;
+  if (s >= last.s!) return { rotationY: last.state?.rotationY ?? 0, rotationX: last.state?.rotationX ?? 0, posY: last.state?.posY ?? 0, background: last.background };
+  for (let index = 0; index + 1 < anchors.length; index += 1) {
+    const low = anchors[index]!;
+    const high = anchors[index + 1]!;
+    if (s >= low.s! && s <= high.s!) {
+      const t = high.s! === low.s! ? 0 : (s - low.s!) / (high.s! - low.s!);
       const lerp = (a?: number, b?: number) => (a ?? 0) + ((b ?? 0) - (a ?? 0)) * t;
-      return { rotationY: lerp(low.state.rotationY, high.state.rotationY), rotationX: lerp(low.state.rotationX, high.state.rotationX), posY: lerp(low.state.posY, high.state.posY) };
+      // Background DISKRIT: nearest-anchor (semantik fase — situs menukar
+      // panggung per fase, bukan blend). Rotasi/posY tetap interpolasi.
+      const background = (s - low.s!) <= (high.s! - s) ? low.background : high.background;
+      return {
+        rotationY: lerp(low.state?.rotationY, high.state?.rotationY),
+        rotationX: lerp(low.state?.rotationX, high.state?.rotationX),
+        posY: lerp(low.state?.posY, high.state?.posY),
+        background,
+      };
     }
   }
-  return { rotationY: last.state.rotationY ?? 0, rotationX: last.state.rotationX ?? 0, posY: last.state.posY ?? 0 };
+  return { rotationY: last.state?.rotationY ?? 0, rotationX: last.state?.rotationX ?? 0, posY: last.state?.posY ?? 0, background: last.background };
 }
 
 function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string | null }) {
@@ -75,7 +79,7 @@ function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string |
     return animations.length > 0 ? new THREE.AnimationMixer(gltf.scene) : null;
   }, [gltf]);
   const scrollDriven = (ir.drivers?.scroll ?? 'document') !== 'none';
-  const { camera } = useThree();
+  const { camera, scene } = useThree();
 
   useEffect(() => {
     if (!ir.camera) return;
@@ -116,11 +120,16 @@ function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string |
   useFrame((_, delta) => {
     mixer?.update(delta);
     if (!group.current) return;
+    const state = sampleState(ir.anchors, progress.current);
     if (scrollDriven) {
-      const state = sampleState(ir.anchors, progress.current);
       group.current.rotation.y = state.rotationY;
       group.current.rotation.x = state.rotationX;
       group.current.position.y = state.posY;
+    }
+    // Latar per-anchor (bagian fungsi keadaan — panggung berubah per fase).
+    if (state.background) {
+      if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color(state.background);
+      else scene.background.set(state.background);
     }
     if (window.__proof) window.__proof.rotationY = group.current.rotation.y;
   });
