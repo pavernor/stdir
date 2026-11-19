@@ -1,11 +1,50 @@
 {
-  "version": "scene-ir/0",
-  "stage": { "id": "scene-root", "kind": "webgl", "model": "models/octopus.glb" },
-  "drivers": { "scroll": "document", "clock": "synthetic-reserved" },
+  "version": "scene-ir/0.1",
+  "stage": {
+    "id": "scene-root",
+    "kind": "webgl",
+    "model": "models/octopus.glb"
+  },
+  "drivers": {
+    "scroll": "document",
+    "clock": "synthetic-reserved"
+  },
   "anchors": [
-    { "s": 0.0, "tau": 0, "state": { "rotationY": 0.0, "rotationX": 0.0, "posY": 0.0 } },
-    { "s": 0.5, "tau": 0, "state": { "rotationY": 3.14159, "rotationX": 0.25, "posY": 0.35 } },
-    { "s": 0.75, "tau": 0, "state": { "rotationY": 4.9, "rotationX": 0.1768, "posY": 0.2475 } },
-    { "s": 1.0, "tau": 0, "state": { "rotationY": 6.28318, "rotationX": 0.0, "posY": 0.0 } }
+    {
+      "s": 0.0,
+      "tau": 0,
+      "state": {
+        "rotationY": 0.0,
+        "rotationX": 0.0,
+        "posY": 0.0
+      }
+    },
+    {
+      "s": 0.5,
+      "tau": 0,
+      "state": {
+        "rotationY": 3.14159,
+        "rotationX": 0.25,
+        "posY": 0.35
+      }
+    },
+    {
+      "s": 0.75,
+      "tau": 0,
+      "state": {
+        "rotationY": 4.9,
+        "rotationX": 0.1768,
+        "posY": 0.2475
+      }
+    },
+    {
+      "s": 1.0,
+      "tau": 0,
+      "state": {
+        "rotationY": 6.28318,
+        "rotationX": 0.0,
+        "posY": 0.0
+      }
+    }
   ]
 }
