@@ -56,3 +56,10 @@ ROUTES zacamil.
 
 - 2026-11-19 — Kontrak dibekukan sebelum coding (ratifikasi (b): produsen
   IR otomatis; kasus creche-the-tank).
+- 2026-11-19 — **Iterasi-1 capture: BLOKIR terukur** — situs memakai
+  virtual scroller (`maxScroll=1`; window.scrollTo tak berdaya; 4 anchor
+  identik lum≈203; 12 glb terinventarisasi ✓). Trace bench2 lama (docH
+  3600) membuktikan driver virtual dapat menggerakkan halaman ini. Langkah
+  berikutnya: capture memakai mesin scroll-owner probe
+  (`calibrateScrollDriver`/lenis-driver) — bukan scrollTo mentah. Status
+  capture = partial jujur; kriteria lolos §3 belum teruji.
