@@ -42,13 +42,9 @@ const census = (page) => page.evaluate(() => {
 });
 
 const CANDIDATES = [
-  { name: 'honda-wingmark-armed', url: 'https://global.honda/jp/wingmark/', driver: 'scroll', arm: async (page) => {
-    const btn = page.locator('button, a', { hasText: 'Discover' }).first();
-    if (await btn.count().catch(() => 0)) { await btn.click({ timeout: 5000 }); return 'Discover'; }
-    return 'tanpa arming';
-  } },
-  { name: 'emotion-agency', url: 'https://www.emotionagency.com/', driver: 'scroll', arm: null },
-  { name: 'cartier-choeur', url: 'https://www.cartier.com/en-fr/lechoeurdespierres', driver: 'scroll', arm: null },
+  { name: 'charmling', url: 'https://charmling.app', driver: 'scroll', arm: null },
+  { name: 'door-dennis', url: 'https://www.doordennis.nl', driver: 'scroll', arm: null },
+  { name: 'ascension-pegassi', url: 'https://ascension.pegassi.be/', driver: 'scroll', arm: null },
 ];
 
 async function survey(browser, candidate) {
@@ -91,7 +87,7 @@ async function main() {
     console.log(`[gate] ${r.name}: ${r.gate} | frames=${r.frames} spreadLum=${r.spreadLuminance} | ${JSON.stringify(r.anchors.map((a) => a.census?.luminance))}`);
   }
   await browser.close();
-  await fs.writeJson('runs/stage81-creche/gate_survey.json', results, { spaces: 2 });
+  await fs.writeJson('runs/stage81-creche/gate_survey2.json', results, { spaces: 2 });
   const passing = results.filter((r) => r.gate === 'PASS');
   console.log(`[gate] LOLOLS: ${passing.map((r) => r.name).join(', ') || 'TIDAK ADA'}`);
   process.exit(0);
