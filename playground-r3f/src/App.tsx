@@ -154,6 +154,7 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
   const textures = useRef(new Map<string, THREE.Texture>());
   const material = useRef<THREE.MeshBasicMaterial>(null);
   const [ready, setReady] = useState(frames.length === 0);
+  const { gl } = useThree();
 
   useEffect(() => {
     if (frames.length === 0) return;
@@ -173,6 +174,19 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
       }, undefined, () => { pending -= 1; });
     }
   }, [frames]);
+
+  // __R3F_DEBUG: dump state renderer + tekstur untuk diagnosa render STAGE81.
+  useEffect(() => {
+    if (!ready) return;
+    const first = frames.length ? textures.current.get(frames[0]!.url) : null;
+    window.__R3F_DEBUG = {
+      outputColorSpace: gl.outputColorSpace,
+      toneMapping: gl.toneMapping,
+      colorManagementEnabled: THREE.ColorManagement.enabled,
+      framesLoaded: textures.current.size,
+      firstTexture: first ? { colorSpace: first.colorSpace, flipY: first.flipY, format: first.format, mipmaps: first.generateMipmaps } : null,
+    };
+  }, [ready, gl, frames]);
 
   useFrame(() => {
     if (!material.current || !ready) return;

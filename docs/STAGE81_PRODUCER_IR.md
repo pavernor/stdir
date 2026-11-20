@@ -167,3 +167,13 @@ creche sebelum residual render tertutup atau dinyatakan batas terukur.
   halaman eksekutor — bukti, bukan tebakan. Alternatif cepat: uji
   `texture.colorSpace = LinearSRGBColorSpace` (tanpa dekode GPU) di proof
   harness — satu flag, hasil langsung terlihat.
+- 2026-11-20 — **Dump state renderer R3F (checkpoint konteks)**: state
+  IDENTIK dengan raw-V1 hijau — `outputColorSpace: 'srgb'`,
+  `colorManagementEnabled: true`, 4 tekstur termuat (`colorSpace: 'srgb'`,
+  `flipY: true`, format RGBA, mipmaps on) — namun canvas tetap **6,55
+  konstan**. Kesimpulan terukur: **bukan flag renderer/tekstur** — akar di
+  jalur ScreenQuad itu sendiri (drei ScreenQuad = triangle NDC melalui
+  kamera scene R3F) atau interplay R3F lain. Sesi berikutnya: repro
+  minimal — raw-three fullscreen plane DI DALAM R3F Canvas (bukan
+  ScreenQuad) vs drei ScreenQuad, satu canvas yang sama — yang gelap =
+  akar terkonfirmasi.
