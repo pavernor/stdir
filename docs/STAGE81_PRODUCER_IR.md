@@ -157,3 +157,13 @@ ketemu):
 
 Larangan tetap: longgarkan ambang · ganti kasus · bump 0.2 · kembali ke
 creche sebelum residual render tertutup atau dinyatakan batas terukur.
+- 2026-11-20 — **Diagnosa render lanjutan (checkpoint konteks)**: bukti
+  piksel canvas band = area gelap **(0,0,0) murni**, lum kandidat 6,55
+  konstan keempat anchor vs frame file 13,36–25,38 (rasio ×0,26 ≈ tanda
+  **dekode sRGB ganda**: 0,44 → linear 0,16 → linear lagi ≈ 0,023).
+  `toneMapped=false` dan `texture.colorSpace=SRGB` sudah dicoba — tanpa
+  efek. Langkah pertama sesi berikutnya: dump `renderer.outputColorSpace`,
+  `THREE.ColorManagement.enabled`, dan state tekstur via R3F internals di
+  halaman eksekutor — bukti, bukan tebakan. Alternatif cepat: uji
+  `texture.colorSpace = LinearSRGBColorSpace` (tanpa dekode GPU) di proof
+  harness — satu flag, hasil langsung terlihat.
