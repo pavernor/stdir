@@ -11,7 +11,7 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Center, useGLTF } from '@react-three/drei';
+import { Center, ScreenQuad, useGLTF } from '@react-three/drei';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import * as THREE from 'three';
@@ -26,7 +26,7 @@ interface SceneIR {
   camera?: { position: [number, number, number]; target?: [number, number, number]; fov?: number };
   background?: string;
   lights?: { ambient?: number; key?: number; fill?: number };
-  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; posY?: number }; background?: string }>;
+  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; posY?: number }; background?: string; frame?: string }>;
 }
 
 declare global {
@@ -143,6 +143,61 @@ function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string |
   );
 }
 
+/** STAGE77/80 pattern (scene-ir/0.1 anchors.frame): fullscreen captured-frame
+ *  hard-swap at the nearest anchor — the executor shows the CAPTURED scene
+ *  frame declared by the IR, no invented motion. */
+function FrameSwapLayer({ ir }: { ir: SceneIR }) {
+  const frames = useMemo(
+    () => ir.anchors.filter((a) => a.frame).map((a) => ({ s: a.s ?? a.tau ?? 0, url: assetUrl(a.frame!) })),
+    [ir],
+  );
+  const textures = useRef(new Map<string, THREE.Texture>());
+  const material = useRef<THREE.MeshBasicMaterial>(null);
+  const [ready, setReady] = useState(frames.length === 0);
+
+  useEffect(() => {
+    if (frames.length === 0) return;
+    const loader = new THREE.TextureLoader();
+    let pending = frames.length;
+    for (const frame of frames) {
+      loader.load(frame.url, (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        textures.current.set(frame.url, texture);
+        pending -= 1;
+        if (pending === 0) {
+          setReady(true);
+          window.__proof = window.__proof ?? { loaded: false, rotationY: 0, progress: 0, triangles: 0 };
+          window.__proof.loaded = true;
+          window.__proof.frameDriven = true;
+        }
+      }, undefined, () => { pending -= 1; });
+    }
+  }, [frames]);
+
+  useFrame(() => {
+    if (!material.current || !ready) return;
+    const s = window.__proof?.progress ?? 0;
+    let nearest = frames[0]!;
+    let best = Infinity;
+    for (const frame of frames) {
+      const d = Math.abs(frame.s - s);
+      if (d < best) { best = d; nearest = frame; }
+    }
+    const texture = textures.current.get(nearest.url);
+    if (texture && material.current.map !== texture) {
+      material.current.map = texture;
+      material.current.needsUpdate = true;
+    }
+  });
+
+  if (!ready) return null;
+  return (
+    <ScreenQuad>
+      <meshBasicMaterial ref={material} />
+    </ScreenQuad>
+  );
+}
+
 export default function App() {
   const [ir, setIr] = useState<SceneIR | null>(null);
   const [irError, setIrError] = useState(false);
@@ -183,9 +238,13 @@ export default function App() {
         <ambientLight intensity={lights.ambient} />
         <directionalLight position={[4, 7, 5]} intensity={lights.key} />
         <directionalLight position={[-5, -3, -4]} intensity={lights.fill} />
-        <Suspense fallback={null}>
-          <GLTFScene ir={ir} modelOverride={new URLSearchParams(window.location.search).get('model')} />
-        </Suspense>
+        {ir.anchors.some((a) => a.frame) ? (
+          <FrameSwapLayer ir={ir} />
+        ) : (
+          <Suspense fallback={null}>
+            <GLTFScene ir={ir} modelOverride={new URLSearchParams(window.location.search).get('model')} />
+          </Suspense>
+        )}
       </Canvas>
 
       {scrollDriven && (
