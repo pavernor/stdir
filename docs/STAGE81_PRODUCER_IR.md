@@ -52,7 +52,41 @@ terinstrumentasi** dengan probe saat ini (canvas snapshot per stop + census).
    sukses.
 4. Honda 0,75/1,0 = lampiran opsional di luar gerbang STAGE81.
 
-## 4. Di luar cakupan (tetap)
+## 4. Hasil eksekusi doordennis (2026-11-20, jujur)
+
+Rantai beku dijalankan penuh pada kasus baru pertama:
+
+1. ✅ Capture: 9 sampel sensus rapat (**maxScroll 6969 — scroll asli**),
+   variasi nyata (lum 161,9–213,35); 3 anchor terpilih bermakna
+   (s=0 / 0,5 / 1); 1 model glb (`model.glb`, identik dengan capture
+   bench2).
+2. ✅ Producer otomatis: IR `scene-ir/0.1` valid **tanpa edit tangan**
+   (`validate-scene-ir.mjs` 3/3 anchor); kamera auto-framing dari bbox
+   GLB (78×38×12, jarak 109,24).
+3. ✅ Eksekutor: scene render + replay 3 anchor ×2 fresh-load,
+   deterministik.
+4. ⚠️ **Parity: komposisi pass penuh (ratio 1,0; centroid Δ≤0,0004);
+   luminans s=0 pass setelah 1 putaran fit (2 field cahaya tercatat —
+   `fit.provenance`), s=0,5/1,0 fail** — scene doordennis **ber-animasi
+   scroll** (lum referensi 193→213→162 per stop) sementara kandidat
+   statis (192–194). **Residual produsen DIREKAM**: butuh kanal
+   canvasFrames/pose schedule pada capture (re-probe dengan kanal band)
+   — bukan penyetelan ambang, bukan ganti kasus.
+
+**Kriteria lolos §3 (parity 2× di ≥3 anchor bermakna) = BELUM terpenuhi
+untuk doordennis** — direkam sebagai residual produsen. Honda tetap
+satu-satunya scene tersertifikasi penuh; rantai mekanis (capture → IR
+valid → eksekutor → pengukuran parity) terbukti jalan end-to-end.
+
+## 5. Batas jujur (dideklarasikan di §2, tetap berlaku)
+
+- Paritas struktural ≠ piksel-exact: menjamin komposisi/pose kamera pada
+  kelas yang sama, bukan render identik.
+- Hero DOM situs (tipografi landing) di luar cakupan eksekutor scene.
+- Referensi bergantung pada muatan situs hidup; variasi load dilaporkan
+  (pola R-D: stabil atau vacuous jujur dengan alasan).
+
+## 6. Di luar cakupan (tetap)
 
 Bump 0.2 · piksel-exact · kamera asli situs · cuberto visual 0,00/0,25 ·
 ROUTES zacamil.
