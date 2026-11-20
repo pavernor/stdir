@@ -137,13 +137,26 @@ ROUTES zacamil.
   **Batas yang terukur = penolakan llvmpipe/Xvfb** — hipotesis "loader
   selesai di GPU nyata" tetap TERBUKA dan sah (belum teruji).
 
-## Status (papan): STAGE81 ditahan di batas capture; dibuka lagi hanya
-dengan GPU nyata untuk creche, atau kandidat baru yang lolos gerbang
-headless (`stage81-gate-survey.mjs` + 3–5 URL scroll-driven tambahan).
-Urutan sesi berikutnya: (1) mesin ber-GPU nyata → creche; (2) tanpa GPU →
-perluas kandidat via gerbang; (3) honda-armed = lampiran, BUKAN penutup
-STAGE81. Jangan: longgarkan scene-ir/0.1 · buka cuberto visual · hitung
-honda-armed sebagai "STAGE81 PASS".
+## Status (papan): producer band doordennis jalan; STAGE81 masih ditahan di
+**residual eksekutor FrameSwapLayer (canvas gelap konstan 6,55 vs referensi
+13–25)** — sesi berikutnya = **diagnosa render, urutan ketat**, bukan survey
+baru.
+
+### Urutan diagnosa render (BEKU — jalankan berurutan, hentikan saat akar
+ketemu):
+1. **Buktikan tekstur hidup di GPU**: dump satu `anchor_0x.png` sebagai
+   `<img>` biasa / `Texture` plain TANPA ScreenQuad shader — terang = file
+   OK (masalah di shader/quad); gelap = path/load salah.
+2. **Isolasi ScreenQuad**: bandingkan `meshBasicMaterial.map` fullscreen
+   vs shader custom — periksa colorSpace (sRGB), flipY, premultiplied
+   alpha.
+3. **Timing**: pastikan swap frame terjadi SEBELUM screenshot proof
+   (await texture `image.complete` / `onLoad` + 1 rAF).
+4. Ulang `stage81-doordennis-band-proof.mjs` — lolos = lum kandidat
+   **mengikuti referensi per stop** (bukan 6,55 datar).
+
+Larangan tetap: longgarkan ambang · ganti kasus · bump 0.2 · kembali ke
+creche sebelum residual render tertutup atau dinyatakan batas terukur.
 - 2026-11-19 — **Iterasi-1 capture: BLOKIR terukur** — situs memakai
   virtual scroller (`maxScroll=1`; window.scrollTo tak berdaya; 4 anchor
   identik lum≈203; 12 glb terinventarisasi ✓). Trace bench2 lama (docH
