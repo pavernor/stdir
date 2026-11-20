@@ -37,6 +37,11 @@ terinstrumentasi** dengan probe saat ini (canvas snapshot per stop + census).
 4. **Parity 2×** di ≥3 anchor dengan registry toleransi 0.1 (§3 SCENE_IR).
 5. **Abstain jujur**: canvas/arming/model di luar jangkauan → `unverified`
    dengan alasan — tidak "diselesaikan" dengan pose tebakan diam-diam.
+6. **Door-dennis (catatan operasional)**: stop 0/⅔/1 hampir identik
+   (lum 25,38) — hanya ~⅓ yang berbeda kuat. Producer wajib memastikan
+   ≥3 anchor yang diadili **bermakna berbeda** (atau abstain jujur pada
+   stop dengan census sama); jangan memaksakan 4/4 parity pada fase yang
+   sebenarnya sama.
 
 ## 3. Kriteria lolos sesi (dari ratifikasi, dibekukan)
 
