@@ -193,7 +193,8 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
   if (!ready) return null;
   return (
     <ScreenQuad>
-      <meshBasicMaterial ref={material} />
+      {/* toneMapped=false: frame capture sudah display-ready sRGB — tone mapping ACES menggelapkannya (25 -> ~6,5) */}
+      <meshBasicMaterial ref={material} toneMapped={false} />
     </ScreenQuad>
   );
 }
