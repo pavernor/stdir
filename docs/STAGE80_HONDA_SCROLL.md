@@ -35,10 +35,12 @@ lapisan DOM (teks sejarah JP, penanda era). Scene berubah per scroll —
 1. **Referensi**: anchor scroll `[0, 0.25, 0.5, 0.75, 1.0]` → screenshot
    TER-CLIP ke bbox canvas (layer WebGL saja — lapisan DOM teks di luar
    eksekutor scene, dideklarasikan) + census per anchor, fresh-load.
-2. **IR `scene-ir/0.2`** (`scene-ir-honda.json`): `drivers.scroll =
+2. **IR `scene-ir/0.1`** (`scene-ir-honda.json`): `drivers.scroll =
    "document"`; stage model = emblem glb teridentifikasi; anchors (s, state)
    dengan pose kamera/model di-fit terhadap referensi (putaran terbatas,
-   provenance dicatat); backdrop dideklarasikan di IR.
+   provenance dicatat); backdrop dideklarasikan di IR. (Per-aturan versi
+   SCENE_IR_SCHEMA §4: background per-anchor = field opsional kompatibel →
+   tetap 0.1, tervalidasi 3/3.)
 3. **Paritas struktural** (ambang sama dengan STAGE79 §3 — tidak diubah):
    ratio ±0,05, luminans ±8, centroid ±0,08, settle census ganda. `τ` pasif
    (0) tetap direkam di setiap anchor (bentuk kontrak dipertahankan).

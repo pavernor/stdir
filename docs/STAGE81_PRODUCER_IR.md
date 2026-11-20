@@ -95,6 +95,19 @@ ROUTES zacamil.
 
 - 2026-11-19 — Kontrak dibekukan sebelum coding (ratifikasi (b): produsen
   IR otomatis; kasus creche-the-tank).
+- 2026-11-20 — **Eksekusi doordennis (jujur)**: rantai beku jalan
+  end-to-end (capture 9 sampel scroll asli → IR valid tanpa edit →
+  validator → eksekutor → parity ×2 deterministik); komposisi pass penuh,
+  luminans s=0 pass setelah 1 putaran fit, **s=0,5/1,0 fail = residual
+  produsen DIREKAM** (scene ber-animasi scroll; butuh kanal
+  canvasFrames/pose schedule pada capture).
+- 2026-11-20 — **Rencana sesi berikutnya (ratifikasi): (1) re-probe
+  doordennis dengan kanal band/canvasFrames → jadwal pose/frame per stop;
+  (2) producer membaca schedule → state per-anchor terbukti; (3) validator
+  → eksekutor → parity 2× (komposisi + luminans); (4) toleransi/creche/
+  cuberto tidak disentuh.** Versi: field opsional kompatibel → tetap
+  `scene-ir/0.1`; perubahan semantik keadaan/eksekutor → `0.2` + bukti
+  ulang tiga IR lama — tidak ada edit diam-diam.
 - 2026-11-19 — **Iterasi-1 capture: BLOKIR terukur** — situs memakai
   virtual scroller (`maxScroll=1`; window.scrollTo tak berdaya; 4 anchor
   identik lum≈203; 12 glb terinventarisasi ✓). Trace bench2 lama (docH
