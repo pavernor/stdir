@@ -49,25 +49,38 @@ const census = (page) => page.evaluate(() => {
   };
 });
 
-const censusImage = async (helper, url) => {
-  const dataUrl = `data:image/png;base64,${(await fs.readFile(url)).toString('base64')}`;
-  return helper.evaluate(async (src) => {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const copy = document.createElement('canvas');
-    copy.width = img.naturalWidth;
-    copy.height = img.naturalHeight;
-    const ctx = copy.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    const { data } = ctx.getImageData(0, 0, copy.width, copy.height);
-    let nonBg = 0, total = 0, lum = 0;
-    for (let index = 0; index < data.length; index += 4 * 13) {
-      total += 1;
-      lum += (data[index] + data[index + 1] + data[index + 2]) / 3;
-    }
-    return { luminance: Number((lum / Math.max(1, total)).toFixed(2)) };
-  }, dataUrl);
+const censusImage = async (helper, file) => {
+  const b64 = (await fs.readFile(file)).toString('base64');
+  return Promise.race([
+    helper.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const copy = document.createElement('canvas');
+      copy.width = img.naturalWidth;
+      copy.height = img.naturalHeight;
+      const ctx = copy.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, copy.width, copy.height);
+      let nonBg = 0, total = 0, lum = 0, sumX = 0, sumY = 0;
+      const cols = copy.width;
+      for (let index = 0; index < data.length; index += 4 * 13) {
+        const px = index / 4;
+        const x = px % cols, y = Math.floor(px / cols);
+        total += 1;
+        const r = data[index], g = data[index + 1], b = data[index + 2];
+        if (r + g + b > 24) { nonBg += 1; sumX += x; sumY += y; }
+        lum += (r + g + b) / 3;
+      }
+      return {
+        ratio: Number((nonBg / Math.max(1, total)).toFixed(4)),
+        luminance: Number((lum / Math.max(1, total)).toFixed(2)),
+        centroidX: nonBg ? Number((sumX / nonBg / cols).toFixed(4)) : null,
+        centroidY: nonBg ? Number((sumY / nonBg / copy.height).toFixed(4)) : null,
+      };
+    }, `data:image/png;base64,${b64}`),
+    new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+  ]);
 };
 
 const settle = (page) => page.evaluate(() => new Promise((resolve) => {
@@ -85,42 +98,44 @@ async function runOnce(browser, ir, runIndex) {
     .catch(() => false);
   const anchors = [];
   if (!loaded) {
+    await helper.close();
     await page.close();
     return { run: runIndex, status: 'unverified', why: 'IR/FrameSwapLayer tidak termuat', anchors: [] };
   }
   const max = await page.evaluate(() => Math.max(1, document.documentElement.scrollHeight - window.innerHeight));
-  const censusImage = async (file) => {
-    const b64 = (await fs.readFile(file)).toString('base64');
-    return Promise.race([
-      helper.evaluate(async (src) => {
-        const img = new Image();
-        img.src = src;
-        await img.decode();
-        const copy = document.createElement('canvas');
-        copy.width = img.naturalWidth;
-        copy.height = img.naturalHeight;
-        const ctx = copy.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        const { data } = ctx.getImageData(0, 0, copy.width, copy.height);
-        let lum = 0, total = 0;
-        for (let index = 0; index < data.length; index += 4 * 13) { total += 1; lum += (data[index] + data[index + 1] + data[index + 2]) / 3; }
-        return { luminance: Number((lum / Math.max(1, total)).toFixed(2)) };
-      }, `data:image/png;base64,${b64}`),
-      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
-    ]);
-  };
   for (const anchor of ir.anchors) {
     await page.evaluate(({ f, max }) => window.scrollTo(0, Math.round(max * f)), { f: anchor.s, max });
     await settle(page);
     await page.waitForTimeout(500);
     const measured = await census(page);
+    const activeFrame = await page.evaluate(() => window.__proof?.activeFrame ?? null);
     const frameFile = path.join(PLAYGROUND, 'public', anchor.frame);
-    const refLum = await censusImage(frameFile).catch(() => null);
-    const dLum = measured && refLum ? Math.abs(measured.luminance - refLum.luminance) : null;
-    const pass = Boolean(measured && refLum && dLum !== null && dLum <= TOL.luminance);
-    anchors.push({ s: anchor.s, status: pass ? 'pass' : measured ? 'fail' : 'unverified', measured, refLuminance: refLum?.luminance ?? null, dLuminance: dLum });
+    const ref = await censusImage(helper, frameFile).catch(() => null);
+    if (!measured || !ref) {
+      anchors.push({ s: anchor.s, status: 'unverified', activeFrame, measured, reference: ref });
+      continue;
+    }
+    const deltas = {
+      ratio: Number(Math.abs(measured.ratio - ref.ratio).toFixed(4)),
+      luminance: Number(Math.abs(measured.luminance - ref.luminance).toFixed(2)),
+      centroidX: measured.centroidX !== null && ref.centroidX !== null ? Number(Math.abs(measured.centroidX - ref.centroidX).toFixed(4)) : null,
+      centroidY: measured.centroidY !== null && ref.centroidY !== null ? Number(Math.abs(measured.centroidY - ref.centroidY).toFixed(4)) : null,
+    };
+    const pass = deltas.ratio <= TOL.ratio
+      && deltas.luminance <= TOL.luminance
+      && (deltas.centroidX ?? 0) <= TOL.centroid
+      && (deltas.centroidY ?? 0) <= TOL.centroid;
+    anchors.push({
+      s: anchor.s,
+      status: pass ? 'pass' : 'fail',
+      activeFrame,
+      measured,
+      reference: ref,
+      deltas,
+    });
   }
   await page.screenshot({ path: path.join(OUT, `band_executor_run${runIndex}.png`), timeout: 15000 });
+  await helper.close();
   await page.close();
   return { run: runIndex, anchors, status: anchors.every((a) => a.status === 'pass') ? 'pass' : 'fail' };
 }

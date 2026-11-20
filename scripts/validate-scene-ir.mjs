@@ -8,7 +8,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const errorsOf = (ir) => {
+const errorsOf = (ir, baseDir) => {
   const errors = [];
   if (ir.version !== 'scene-ir/0.1') errors.push(`version harus "scene-ir/0.1" (dapat ${JSON.stringify(ir.version)})`);
   if (!ir.stage || typeof ir.stage.id !== 'string' || ir.stage.kind !== 'webgl' || typeof ir.stage.model !== 'string') {
@@ -37,6 +37,13 @@ const errorsOf = (ir) => {
       if (state[key] !== undefined && typeof state[key] !== 'number') errors.push(`anchors[${index}].state.${key} harus number`);
     }
     if (anchor.background !== undefined && !HEX.test(anchor.background)) errors.push(`anchors[${index}].background harus #rrggbb`);
+    if (anchor.frame !== undefined) {
+      if (typeof anchor.frame !== 'string' || !anchor.frame.endsWith('.png')) errors.push(`anchors[${index}].frame harus string path .png`);
+      else if (baseDir) {
+        const framePath = path.resolve(baseDir, anchor.frame);
+        if (!fs.existsSync(framePath)) errors.push(`anchors[${index}].frame file tidak ada: ${anchor.frame}`);
+      }
+    }
   });
   if (!scrollDriven) {
     const cam = ir.camera;
@@ -69,7 +76,7 @@ const targets = args.length > 0 ? args : [
 let failed = 0;
 for (const target of targets) {
   const ir = await fs.readJson(target);
-  const errors = errorsOf(ir);
+  const errors = errorsOf(ir, path.dirname(target));
   const modelPath = path.resolve(path.dirname(target), ir.stage?.model ?? '');
   const modelExists = await fs.pathExists(modelPath);
   if (!modelExists) errors.push(`stage.model tidak ditemukan di disk: ${ir.stage?.model}`);

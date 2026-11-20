@@ -137,26 +137,17 @@ ROUTES zacamil.
   **Batas yang terukur = penolakan llvmpipe/Xvfb** — hipotesis "loader
   selesai di GPU nyata" tetap TERBUKA dan sah (belum teruji).
 
-## Status (papan): producer band doordennis jalan; STAGE81 masih ditahan di
-**residual eksekutor FrameSwapLayer (canvas gelap konstan 6,55 vs referensi
-13–25)** — sesi berikutnya = **diagnosa render, urutan ketat**, bukan survey
-baru.
+## Status (papan): **residual render `FrameSwapLayer` (6,55) TERTUTUP** — `doordennis-band` PASS 4/4 ×2 deterministik (4 kanal penuh) + regresi 3 IR tersertifikasi PASS ×2; menunggu ratifikasi putusan §3 (catatan jujur §2.6 & versi `0.1`/`0.2` direkam).
 
-### Urutan diagnosa render (BEKU — jalankan berurutan, hentikan saat akar
-ketemu):
-1. **Buktikan tekstur hidup di GPU**: dump satu `anchor_0x.png` sebagai
-   `<img>` biasa / `Texture` plain TANPA ScreenQuad shader — terang = file
-   OK (masalah di shader/quad); gelap = path/load salah.
-2. **Isolasi ScreenQuad**: bandingkan `meshBasicMaterial.map` fullscreen
-   vs shader custom — periksa colorSpace (sRGB), flipY, premultiplied
-   alpha.
-3. **Timing**: pastikan swap frame terjadi SEBELUM screenshot proof
-   (await texture `image.complete` / `onLoad` + 1 rAF).
-4. Ulang `stage81-doordennis-band-proof.mjs` — lolos = lum kandidat
-   **mengikuti referensi per stop** (bukan 6,55 datar).
+### Urutan diagnosa render (SELESAI — akar terkonfirmasi dari kode + bukti piksel):
+1. **Buktikan tekstur hidup di GPU**: selesai (`decode2d = 25,38`, raw-three V1 hijau).
+2. **Isolasi ScreenQuad**: selesai — akar ganda ditemukan langsung di kode (`playground-r3f/src/App.tsx` + `@react-three/drei/core/ScreenQuad.js`):
+   - `ScreenQuad` hanya memasang atribut `position` NDC (`[-1,-1], [3,-1], [-1,3]`) **tanpa atribut `uv`**; dipasangkan dengan `<meshBasicMaterial>` menyebabkan seluruh segitiga menyampel `uv=(0,0)` (`0,0,0` transparan) sekaligus terproyeksi kamera perspektif `[0,0,5]` (menutup 34,53% layar di kanan-atas, menyisakan 65,47% latar `#0a0a0a` → `0,6547 × 10 = 6,55` tepat).
+   - `FrameSwapLayer` tidak memasang listener/update scroll (`ScrollTrigger` hanya hidup di `GLTFScene`), sehingga `window.__proof.progress` selalu `0` dan frame tidak pernah bertukar antar-anchor.
+3. **Perbaikan + verifikasi**: `FrameSwapLayer` diganti ke clip-space `<shaderMaterial>` di dalam `<ScreenQuad>` (`vUv = position.xy * 0.5 + 0.5`, `#include <colorspace_fragment>`, `toneMapped={false}`), inisialisasi tekstur awal `anchor_00`, dan pembacaan progres scroll langsung di `useFrame`. Bug sintaks `await` di `scripts/validate-scene-ir.mjs` diperbaiki (`fs.existsSync` + `baseDir`).
+4. **Ulang `stage81-doordennis-band-proof.mjs` (diperketat ke 4 kanal penuh §3: `ratio ±0,05`, `lum ±8`, `centroid ±0,08`)**: **PASS 4/4 ×2 deterministik** (`Δratio ≤ 0,0009`, `Δlum ≤ 0,06`, `ΔcentroidX ≤ 0,0005`, `ΔcentroidY ≤ 0,0001`).
 
-Larangan tetap: longgarkan ambang · ganti kasus · bump 0.2 · kembali ke
-creche sebelum residual render tertutup atau dinyatakan batas terukur.
+Larangan tetap: longgarkan ambang · ganti kasus · bump 0.2 sepihak · klaim §3 tanpa mencatat residual §2.6 & aturan versi.
 - 2026-11-20 — **Diagnosa render lanjutan (checkpoint konteks)**: bukti
   piksel canvas band = area gelap **(0,0,0) murni**, lum kandidat 6,55
   konstan keempat anchor vs frame file 13,36–25,38 (rasio ×0,26 ≈ tanda
@@ -177,3 +168,37 @@ creche sebelum residual render tertutup atau dinyatakan batas terukur.
   minimal — raw-three fullscreen plane DI DALAM R3F Canvas (bukan
   ScreenQuad) vs drei ScreenQuad, satu canvas yang sama — yang gelap =
   akar terkonfirmasi.
+- 2026-11-20 — **Penutupan residual render `FrameSwapLayer` + bukti 4-kanal
+  + regresi 3 IR lama (jujur)**:
+  1. ✅ **Akar terkonfirmasi & diperbaiki** tanpa menyentuh toleransi:
+     `<ScreenQuad>` drei tanpa atribut `uv` + proyeksi kamera perspektif
+     pada `<meshBasicMaterial>` (= 34,53% segitiga hitam + 65,47% `#0a0a0a`
+     = `6,55` eksak) & absennya update `window.__proof.progress` di
+     `FrameSwapLayer` diganti ke clip-space `<shaderMaterial>` + baca scroll
+     langsung di `useFrame`; bug sintaks `validate-scene-ir.mjs` dibereskan.
+  2. ✅ **Validator**: `node scripts/validate-scene-ir.mjs` (3 IR lama +
+     `scene-ir-doordennis-band.json`) = **4/4 ✓** (0 putaran fit manual).
+  3. ✅ **Band proof 4-kanal (`runs/stage81-doordennis/band-proof.json`)**:
+     **4/4 anchor PASS ×2 fresh-load, `deterministic=true`, `allPass=true`**
+     (`s=0`: lum `25,42` vs `25,38`, `ratio 0,1495` vs `0,1489`; `s=0,25`:
+     `25,23` vs `25,17`, `ratio 0,1510` vs `0,1501`; `s=0,5`: `13,41` vs
+     `13,36`, `ratio 0,0943` vs `0,0934`; `s=0,75`: `25,42` vs `25,38`,
+     `ratio 0,1495` vs `0,1489`; maks `Δratio=0,0009`, `Δlum=0,06`,
+     `Δcentroid=0,0005`).
+  4. ✅ **Regresi 3 IR tersertifikasi pasca-edit eksekutor**:
+     `octopus` (`runs/scene-ir/proof.json` 4/4 ×2 ✓), `zacamil`
+     (`runs/stage79-zacamil/proof.json` ×2 ✓), `honda`
+     (`runs/stage80-honda/proof.json` ×2 ✓) — seluruhnya `deterministic=true`,
+     `allPass=true`.
+  5. ⚠️ **Catatan jujur untuk putusan §3 (tidak disembunyikan)**:
+     - **§2.6 (distinctiveness fase)**: meski keempat PNG ber-hash unik dan
+       `activeFrame` berpindah di tiap stop, secara census `s=0` dan `s=0,75`
+       hampir identik (`lum 25,38`, `ratio 0,1489`), `s=0,25` berbeda ringan
+       (`25,17`), dan hanya `s=0,5` berbeda kuat (`13,36`). Syarat ketat
+       "≥3 anchor bermakna berbeda secara census" masih menjadi residual
+       sampling/pose producer (bukan kegagalan eksekutor).
+     - **Aturan versi (`SCENE_IR_SCHEMA.md` §4)**: `anchors[].frame`
+       menambah cabang eksekutor `FrameSwapLayer` (3 IR lama sudah dibuktikan
+       ulang ×2 hijau tanpa perubahan semantik). Tetap dicatat sebagai
+       kandidat `0.1` sampai ada ratifikasi apakah ekstensi opsional ini
+       dikunci di `0.1` atau dinaikkan ke `scene-ir/0.2`.

@@ -36,8 +36,11 @@ declare global {
       rotationY: number;
       progress: number;
       triangles: number;
+      frameDriven?: boolean;
+      activeFrame?: string;
     };
     __SCENE_IR__?: SceneIR;
+    __R3F_DEBUG?: Record<string, unknown>;
   }
 }
 
@@ -143,6 +146,24 @@ function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string |
   );
 }
 
+const FRAME_SWAP_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const FRAME_SWAP_FRAG = /* glsl */ `
+uniform sampler2D uMap;
+varying vec2 vUv;
+void main() {
+  vec4 texel = texture2D(uMap, vUv);
+  gl_FragColor = vec4(texel.rgb, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
 /** STAGE77/80 pattern (scene-ir/0.1 anchors.frame): fullscreen captured-frame
  *  hard-swap at the nearest anchor — the executor shows the CAPTURED scene
  *  frame declared by the IR, no invented motion. */
@@ -151,8 +172,10 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
     () => ir.anchors.filter((a) => a.frame).map((a) => ({ s: a.s ?? a.tau ?? 0, url: assetUrl(a.frame!) })),
     [ir],
   );
+  const scrollDriven = (ir.drivers?.scroll ?? 'document') !== 'none';
   const textures = useRef(new Map<string, THREE.Texture>());
-  const material = useRef<THREE.MeshBasicMaterial>(null);
+  const material = useRef<THREE.ShaderMaterial>(null);
+  const uniforms = useMemo(() => ({ uMap: { value: null as THREE.Texture | null } }), []);
   const [ready, setReady] = useState(frames.length === 0);
   const { gl } = useThree();
 
@@ -166,14 +189,17 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
         textures.current.set(frame.url, texture);
         pending -= 1;
         if (pending === 0) {
+          const initial = textures.current.get(frames[0]!.url) ?? null;
+          uniforms.uMap.value = initial;
           setReady(true);
           window.__proof = window.__proof ?? { loaded: false, rotationY: 0, progress: 0, triangles: 0 };
           window.__proof.loaded = true;
           window.__proof.frameDriven = true;
+          window.__proof.activeFrame = frames[0]?.url;
         }
       }, undefined, () => { pending -= 1; });
     }
-  }, [frames]);
+  }, [frames, uniforms]);
 
   // __R3F_DEBUG: dump state renderer + tekstur untuk diagnosa render STAGE81.
   useEffect(() => {
@@ -189,8 +215,10 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
   }, [ready, gl, frames]);
 
   useFrame(() => {
-    if (!material.current || !ready) return;
-    const s = window.__proof?.progress ?? 0;
+    if (!material.current || !ready || frames.length === 0) return;
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const s = scrollDriven ? Math.min(1, Math.max(0, window.scrollY / max)) : (window.__proof?.progress ?? 0);
+    if (window.__proof) window.__proof.progress = s;
     let nearest = frames[0]!;
     let best = Infinity;
     for (const frame of frames) {
@@ -198,17 +226,26 @@ function FrameSwapLayer({ ir }: { ir: SceneIR }) {
       if (d < best) { best = d; nearest = frame; }
     }
     const texture = textures.current.get(nearest.url);
-    if (texture && material.current.map !== texture) {
-      material.current.map = texture;
-      material.current.needsUpdate = true;
+    if (texture && material.current.uniforms.uMap!.value !== texture) {
+      material.current.uniforms.uMap!.value = texture;
+      if (window.__proof) window.__proof.activeFrame = nearest.url;
     }
   });
 
   if (!ready) return null;
   return (
     <ScreenQuad>
-      {/* toneMapped=false: frame capture sudah display-ready sRGB — tone mapping ACES menggelapkannya (25 -> ~6,5) */}
-      <meshBasicMaterial ref={material} toneMapped={false} />
+      {/* Clip-space ShaderMaterial: ScreenQuad hanya memiliki atribut position NDC tanpa UV;
+          shader membangun UV penuh [0,1] bebas kamera dan output langsung ke outputColorSpace tanpa tone mapping. */}
+      <shaderMaterial
+        ref={material}
+        vertexShader={FRAME_SWAP_VERT}
+        fragmentShader={FRAME_SWAP_FRAG}
+        uniforms={uniforms}
+        depthTest={false}
+        depthWrite={false}
+        toneMapped={false}
+      />
     </ScreenQuad>
   );
 }
