@@ -33,7 +33,7 @@ const errorsOf = (ir, baseDir) => {
     }
     if (typeof anchor.tau !== 'number') errors.push(`anchors[${index}].tau wajib number`);
     const state = anchor.state ?? {};
-    for (const key of ['rotationY', 'rotationX', 'posY']) {
+    for (const key of ['rotationY', 'rotationX', 'rotationZ', 'posY']) {
       if (state[key] !== undefined && typeof state[key] !== 'number') errors.push(`anchors[${index}].state.${key} harus number`);
     }
     if (anchor.background !== undefined && !HEX.test(anchor.background)) errors.push(`anchors[${index}].background harus #rrggbb`);

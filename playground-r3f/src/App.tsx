@@ -26,7 +26,7 @@ interface SceneIR {
   camera?: { position: [number, number, number]; target?: [number, number, number]; fov?: number };
   background?: string;
   lights?: { ambient?: number; key?: number; fill?: number };
-  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; posY?: number }; background?: string; frame?: string }>;
+  anchors: Array<{ s?: number; tau?: number; state?: { rotationY?: number; rotationX?: number; rotationZ?: number; posY?: number }; background?: string; frame?: string }>;
 }
 
 declare global {
@@ -34,6 +34,8 @@ declare global {
     __proof?: {
       loaded: boolean;
       rotationY: number;
+      rotationX?: number;
+      rotationZ?: number;
       progress: number;
       triangles: number;
       frameDriven?: boolean;
@@ -47,11 +49,11 @@ declare global {
 const irUrl = () => new URLSearchParams(window.location.search).get('ir') ?? 'scene-ir.json';
 const assetUrl = (relative: string) => `${import.meta.env.BASE_URL}${relative}`.replace('//', '/');
 
-function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: number; rotationX: number; posY: number; background?: string } {
-  if (anchors.length === 0) return { rotationY: 0, rotationX: 0, posY: 0 };
-  if (s <= anchors[0]!.s!) return { rotationY: anchors[0]!.state?.rotationY ?? 0, rotationX: anchors[0]!.state?.rotationX ?? 0, posY: anchors[0]!.state?.posY ?? 0, background: anchors[0]!.background };
+function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: number; rotationX: number; rotationZ: number; posY: number; background?: string } {
+  if (anchors.length === 0) return { rotationY: 0, rotationX: 0, rotationZ: 0, posY: 0 };
+  if (s <= anchors[0]!.s!) return { rotationY: anchors[0]!.state?.rotationY ?? 0, rotationX: anchors[0]!.state?.rotationX ?? 0, rotationZ: anchors[0]!.state?.rotationZ ?? 0, posY: anchors[0]!.state?.posY ?? 0, background: anchors[0]!.background };
   const last = anchors[anchors.length - 1]!;
-  if (s >= last.s!) return { rotationY: last.state?.rotationY ?? 0, rotationX: last.state?.rotationX ?? 0, posY: last.state?.posY ?? 0, background: last.background };
+  if (s >= last.s!) return { rotationY: last.state?.rotationY ?? 0, rotationX: last.state?.rotationX ?? 0, rotationZ: last.state?.rotationZ ?? 0, posY: last.state?.posY ?? 0, background: last.background };
   for (let index = 0; index + 1 < anchors.length; index += 1) {
     const low = anchors[index]!;
     const high = anchors[index + 1]!;
@@ -64,12 +66,13 @@ function sampleState(anchors: SceneIR['anchors'], s: number): { rotationY: numbe
       return {
         rotationY: lerp(low.state?.rotationY, high.state?.rotationY),
         rotationX: lerp(low.state?.rotationX, high.state?.rotationX),
+        rotationZ: lerp(low.state?.rotationZ, high.state?.rotationZ),
         posY: lerp(low.state?.posY, high.state?.posY),
         background,
       };
     }
   }
-  return { rotationY: last.state?.rotationY ?? 0, rotationX: last.state?.rotationX ?? 0, posY: last.state?.posY ?? 0, background: last.background };
+  return { rotationY: last.state?.rotationY ?? 0, rotationX: last.state?.rotationX ?? 0, rotationZ: last.state?.rotationZ ?? 0, posY: last.state?.posY ?? 0, background: last.background };
 }
 
 function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string | null }) {
@@ -127,6 +130,7 @@ function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string |
     if (scrollDriven) {
       group.current.rotation.y = state.rotationY;
       group.current.rotation.x = state.rotationX;
+      group.current.rotation.z = state.rotationZ;
       group.current.position.y = state.posY;
     }
     // Latar per-anchor (bagian fungsi keadaan — panggung berubah per fase).
@@ -134,7 +138,11 @@ function GLTFScene({ ir, modelOverride }: { ir: SceneIR; modelOverride: string |
       if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color(state.background);
       else scene.background.set(state.background);
     }
-    if (window.__proof) window.__proof.rotationY = group.current.rotation.y;
+    if (window.__proof) {
+      window.__proof.rotationY = group.current.rotation.y;
+      window.__proof.rotationX = group.current.rotation.x;
+      window.__proof.rotationZ = group.current.rotation.z;
+    }
   });
 
   return (
