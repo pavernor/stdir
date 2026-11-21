@@ -304,20 +304,38 @@ export async function produceSceneIR(options: ProduceSceneIROptions): Promise<Pr
   let fallbackReason: string | undefined;
 
   if (mode === '3d' || mode === 'auto') {
-    const solved = await extract3DPoseFromFrames({
-      modelAbsPath: primaryModelAbs,
-      frames: copiedFrames,
-      threeDir: options.threeDir,
-      viewport,
-    });
-    if (solved.minIoU >= minIoUGate) {
-      resolvedMode = '3d-mesh';
-      poseReport = solved;
-    } else if (mode === '3d') {
-      throw new Error(`Producer 3D abstain: minIoU=${solved.minIoU} < ${minIoUGate}`);
+    // Gerbang separabilitas siluet (STAGE85): ekstraktor siluet biner (r+g+b>24)
+    // hanya bermakna bila frame referensi memiliki latar gelap/transparan yang
+    // terseparasi. Frame berlatar opak penuh (maxRatio >= 0,85, mis. latar merah
+    // penuh atau video fullscreen) akan menghasilkan IoU semu (=1,0) hanya dengan
+    // mendekatkan kamera — wajib ditolak / fallback jujur ke kanal band.
+    const maxRefRatio = Number(Math.max(...selection.chosen.map((c) => c.census.ratio)).toFixed(4));
+    if (maxRefRatio >= 0.85) {
+      const reason = `referensi berlatar opak penuh (maxRatio=${maxRefRatio} >= 0,85 — siluet tidak terseparasi dari latar) → fallback jujur ke kanal band`;
+      if (mode === '3d') throw new Error(`Producer 3D abstain: ${reason}`);
+      fallbackReason = reason;
     } else {
-      fallbackReason = `ekstraksi pose 3D di bawah gerbang (minIoU=${solved.minIoU} < ${minIoUGate}) → fallback jujur ke kanal band`;
-      poseReport = solved;
+      try {
+        const solved = await extract3DPoseFromFrames({
+          modelAbsPath: primaryModelAbs,
+          frames: copiedFrames,
+          threeDir: options.threeDir,
+          viewport,
+        });
+        if (solved.minIoU >= minIoUGate) {
+          resolvedMode = '3d-mesh';
+          poseReport = solved;
+        } else if (mode === '3d') {
+          throw new Error(`Producer 3D abstain: minIoU=${solved.minIoU} < ${minIoUGate}`);
+        } else {
+          fallbackReason = `ekstraksi pose 3D di bawah gerbang (minIoU=${solved.minIoU} < ${minIoUGate}) → fallback jujur ke kanal band`;
+          poseReport = solved;
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message.split('\n')[0] : String(error);
+        if (mode === '3d') throw error;
+        fallbackReason = `ekstraksi pose 3D tidak dapat dimuat (${msg}) → fallback jujur ke kanal band`;
+      }
     }
   }
 

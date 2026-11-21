@@ -119,6 +119,7 @@ console.log('[test] Starting src/scene/scene.test.ts...');
   assert.ok(out3d.sceneStageSource?.includes('data-scene-canvas="true"'), 'SceneStage 3D menerbitkan <canvas> live');
   assert.ok(out3d.sceneStageSource?.includes('sampleSceneState'), 'SceneStage 3D menyertakan interpolator deklaratif');
   assert.ok(out3d.sceneStageSource?.includes('__SCENE_IR__'), 'SceneStage 3D mengekspor kontrak __SCENE_IR__');
+  assert.ok(out3d.sceneStageSource?.includes('clockDriven'), 'SceneStage 3D menghormati kontrak drivers.clock (tidak memutar animasi saat unused)');
 
   // Mode band (SCENE_IR STAGE81/84 — zero Three.js import)
   const irBand: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-doordennis-band.json'));
