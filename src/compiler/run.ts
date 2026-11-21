@@ -13,6 +13,7 @@ interface CliOptions {
   spec?: string;
   out?: string;
   sceneIr?: string;
+  publicDir?: string;
 }
 
 const program = new Command()
@@ -21,6 +22,7 @@ const program = new Command()
   .option('--spec <path>', 'ST-DIR v2 spec JSON (stdir.json)')
   .option('--out <dir>', 'output directory for the generated component', 'src/generated/page')
   .option('--scene-ir <path>', 'optional Scene IR (scene-ir/0.1) to bind and bundle into assets/scene/')
+  .option('--public-dir <dir>', 'optional Vite public directory to also mirror assets/scene/ for serving')
   .option('--no-fonts', 'skip font scaffolding (captured @font-face + metric fallback)');
 
 program.parse(process.argv);
@@ -57,27 +59,33 @@ async function main(): Promise<void> {
   const kineticsPath = path.join(outDir, 'kinetics.json');
   await fs.writeFile(kineticsPath, result.kineticsJson, 'utf8');
 
-  // STAGE83: bundel self-contained aset Scene IR (scene-ir.json + .glb + frames/*.png)
+  // STAGE83/84: tulis SceneStage.tsx + bundel self-contained aset Scene IR
   let sceneAssetsCopied = 0;
   let sceneMode: '3d-mesh' | 'band' | undefined;
   if (spec.scene) {
     sceneMode = isBandModeSceneIR(spec.scene) ? 'band' : '3d-mesh';
-    const sceneOutDir = path.join(outDir, 'assets', 'scene');
-    await fs.ensureDir(sceneOutDir);
-    await fs.writeJson(path.join(sceneOutDir, 'scene-ir.json'), spec.scene, { spaces: 2 });
+    if (result.sceneStageSource) {
+      await fs.writeFile(path.join(outDir, 'SceneStage.tsx'), result.sceneStageSource, 'utf8');
+    }
+    const targetRoots = [path.join(outDir, 'assets', 'scene')];
+    if (options.publicDir) targetRoots.push(path.join(path.resolve(options.publicDir), 'assets', 'scene'));
     const baseDir = sceneIrSourceDir ?? path.dirname(path.resolve(options.spec));
     const toCopy = new Set<string>([spec.scene.stage.model]);
     for (const inv of spec.scene.modelsInventory ?? []) toCopy.add(inv);
     for (const anchor of spec.scene.anchors) {
       if (anchor.frame) toCopy.add(anchor.frame);
     }
-    for (const rel of toCopy) {
-      const src = path.resolve(baseDir, rel);
-      if (await fs.pathExists(src)) {
-        const dst = path.join(sceneOutDir, rel);
-        await fs.ensureDir(path.dirname(dst));
-        await fs.copyFile(src, dst);
-        sceneAssetsCopied += 1;
+    for (const sceneOutDir of targetRoots) {
+      await fs.ensureDir(sceneOutDir);
+      await fs.writeJson(path.join(sceneOutDir, 'scene-ir.json'), spec.scene, { spaces: 2 });
+      for (const rel of toCopy) {
+        const src = path.resolve(baseDir, rel);
+        if (await fs.pathExists(src)) {
+          const dst = path.join(sceneOutDir, rel);
+          await fs.ensureDir(path.dirname(dst));
+          await fs.copyFile(src, dst);
+          if (sceneOutDir === targetRoots[0]) sceneAssetsCopied += 1;
+        }
       }
     }
   }

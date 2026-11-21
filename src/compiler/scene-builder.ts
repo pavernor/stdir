@@ -3,32 +3,53 @@ import { isBandModeSceneIR } from '../scene/validate.js';
 
 export interface SceneStageLowering {
   mode: '3d-mesh' | 'band';
-  helperSource: string;
-  effectLines: string[];
-  disposeLine: string;
-  jsxBlock: string;
+  importLine: string;
+  jsxTag: string;
+  componentSource: string;
 }
 
 /**
- * Menurunkan `spec.scene` (`scene-ir/0.1`) menjadi panggung deklaratif di
- * `GeneratedPage.tsx` (STAGE83). Tidak dipanggil bila `spec.scene` absen —
- * menjamin nol delta pada seluruh halaman v1 DOM.
+ * Menerbitkan komponen React self-contained `SceneStage.tsx` di samping
+ * `GeneratedPage.tsx` (STAGE84):
+ * - Mode `3d-mesh`: vanilla `three` + `GLTFLoader` (tanpa ketergantungan R3F/drei),
+ *   centering `Box3` setara `<Center precise>`, `SRGBColorSpace`,
+ *   `ACESFilmicToneMapping`, `preserveDrawingBuffer: true`, lampu & kamera dari IR,
+ *   serta interpolasi deklaratif `sampleSceneState(s)` tersinkron scroll dokumen.
+ * - Mode `band`: hard-swap `<img>` per anchor terdekat tanpa import `three`.
  */
-export function buildSceneStageModule(scene: SceneIR, assetPrefix = './assets/scene'): SceneStageLowering {
+export function emitSceneStageComponent(scene: SceneIR, assetPrefix = './assets/scene'): string {
   const band = isBandModeSceneIR(scene);
   const mode: '3d-mesh' | 'band' = band ? 'band' : '3d-mesh';
-  const irJson = JSON.stringify(scene);
+  const irJson = JSON.stringify(scene, null, 2);
+  const cleanPrefix = assetPrefix.replace(/\/+$/, '');
+  const irHref = `${cleanPrefix}/scene-ir.json`;
+  const modelHref = `${cleanPrefix}/${scene.stage.model.replace(/^\/+/, '')}`;
+  const bg = scene.background ?? '#000000';
 
-  const helperSource = [
+  const samplerBlock = [
+    'type SceneAnchor = {',
+    '  s?: number;',
+    '  tau: number;',
+    '  state?: { rotationX?: number; rotationY?: number; rotationZ?: number; posY?: number };',
+    '  background?: string;',
+    '  frame?: string;',
+    '};',
     '',
     `const SCENE_IR = ${irJson} as const;`,
-    'function sampleSceneState(s: number) {',
-    '  const anchors = SCENE_IR.anchors as ReadonlyArray<{ s?: number; state?: { rotationY?: number; rotationX?: number; rotationZ?: number; posY?: number }; background?: string; frame?: string }>;',
-    '  if (anchors.length === 0) return { rotationX: 0, rotationY: 0, rotationZ: 0, posY: 0, frame: undefined as string | undefined, background: undefined as string | undefined };',
+    '',
+    'export function sampleSceneState(s: number) {',
+    '  const anchors = SCENE_IR.anchors as ReadonlyArray<SceneAnchor>;',
+    '  if (anchors.length === 0) {',
+    '    return { rotationX: 0, rotationY: 0, rotationZ: 0, posY: 0, frame: undefined as string | undefined, background: undefined as string | undefined };',
+    '  }',
     '  const first = anchors[0]!;',
     '  const last = anchors[anchors.length - 1]!;',
-    '  if (s <= (first.s ?? 0)) return { rotationX: first.state?.rotationX ?? 0, rotationY: first.state?.rotationY ?? 0, rotationZ: first.state?.rotationZ ?? 0, posY: first.state?.posY ?? 0, frame: first.frame, background: first.background };',
-    '  if (s >= (last.s ?? 1)) return { rotationX: last.state?.rotationX ?? 0, rotationY: last.state?.rotationY ?? 0, rotationZ: last.state?.rotationZ ?? 0, posY: last.state?.posY ?? 0, frame: last.frame, background: last.background };',
+    '  if (s <= (first.s ?? 0)) {',
+    '    return { rotationX: first.state?.rotationX ?? 0, rotationY: first.state?.rotationY ?? 0, rotationZ: first.state?.rotationZ ?? 0, posY: first.state?.posY ?? 0, frame: first.frame, background: first.background };',
+    '  }',
+    '  if (s >= (last.s ?? 1)) {',
+    '    return { rotationX: last.state?.rotationX ?? 0, rotationY: last.state?.rotationY ?? 0, rotationZ: last.state?.rotationZ ?? 0, posY: last.state?.posY ?? 0, frame: last.frame, background: last.background };',
+    '  }',
     '  for (let i = 0; i + 1 < anchors.length; i += 1) {',
     '    const low = anchors[i]!;',
     '    const high = anchors[i + 1]!;',
@@ -52,54 +73,218 @@ export function buildSceneStageModule(scene: SceneIR, assetPrefix = './assets/sc
     '}',
   ].join('\n');
 
-  const effectLines = [
-    '    let disposeSceneStage = () => {};',
-    '    {',
-    '      (window as any).__SCENE_IR__ = SCENE_IR;',
-    '      const stageHost = scopeRef.current?.querySelector<HTMLElement>("[data-scene-stage=\\"true\\"]");',
-    '      const syncSceneStage = () => {',
-    '        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);',
-    '        const s = Math.min(1, Math.max(0, window.scrollY / maxScroll));',
-    '        const st = sampleSceneState(s);',
-    '        (window as any).__proof = { ...((window as any).__proof ?? {}), loaded: true, progress: s, rotationX: st.rotationX, rotationY: st.rotationY, rotationZ: st.rotationZ, activeFrame: st.frame, sceneMode: ' + JSON.stringify(mode) + ' };',
-    '        if (stageHost) {',
-    '          stageHost.dataset.sceneProgress = s.toFixed(4);',
-    '          stageHost.dataset.sceneRotation = `${st.rotationX.toFixed(4)},${st.rotationY.toFixed(4)},${st.rotationZ.toFixed(4)}`;',
-    '          const imgs = Array.from(stageHost.querySelectorAll<HTMLImageElement>("img[data-scene-frame]"));',
-    '          if (imgs.length > 0 && st.frame) {',
-    '            imgs.forEach((img) => { img.style.opacity = img.dataset.sceneFrame === st.frame ? "1" : "0"; });',
-    '          }',
-    '        }',
-    '      };',
-    '      syncSceneStage();',
-    '      window.addEventListener("scroll", syncSceneStage, { passive: true });',
-    '      disposeSceneStage = () => window.removeEventListener("scroll", syncSceneStage);',
-    '    }',
-  ];
-
-  const bg = scene.background ?? '#000000';
-  const modelHref = `${assetPrefix}/${scene.stage.model}`.replace(/\/+/g, '/');
-  const irHref = `${assetPrefix}/scene-ir.json`.replace(/\/+/g, '/');
-
-  let innerJsx = '';
   if (band) {
     const frames = scene.anchors
       .filter((a) => typeof a.frame === 'string')
       .map((a, idx) => {
-        const src = `${assetPrefix}/${a.frame!}`.replace(/\/+/g, '/');
-        return `        <img data-scene-frame=${JSON.stringify(a.frame!)} src=${JSON.stringify(src)} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ opacity: ${idx === 0 ? 1 : 0} }} />`;
+        const src = `${cleanPrefix}/${a.frame!.replace(/^\/+/, '')}`;
+        return `      <img data-scene-frame=${JSON.stringify(a.frame!)} src=${JSON.stringify(src)} alt="" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ opacity: ${idx === 0 ? 1 : 0} }} />`;
       })
       .join('\n');
-    innerJsx = `\n${frames}\n      `;
+
+    return [
+      '/* Generated by OpenCode ST-DIR compiler (STAGE84 SceneStage — band mode). */',
+      'import { useEffect, useRef } from "react";',
+      '',
+      samplerBlock,
+      '',
+      'export default function SceneStage() {',
+      '  const hostRef = useRef<HTMLDivElement | null>(null);',
+      '',
+      '  useEffect(() => {',
+      '    (window as any).__SCENE_IR__ = SCENE_IR;',
+      '    const sync = () => {',
+      '      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);',
+      '      const s = Math.min(1, Math.max(0, window.scrollY / maxScroll));',
+      '      const st = sampleSceneState(s);',
+      '      (window as any).__proof = { ...((window as any).__proof ?? {}), loaded: true, frameDriven: true, sceneMode: "band", progress: s, activeFrame: st.frame };',
+      '      const host = hostRef.current;',
+      '      if (host && st.frame) {',
+      '        host.dataset.sceneProgress = s.toFixed(4);',
+      '        const imgs = Array.from(host.querySelectorAll<HTMLImageElement>("img[data-scene-frame]"));',
+      '        imgs.forEach((img) => { img.style.opacity = img.dataset.sceneFrame === st.frame ? "1" : "0"; });',
+      '      }',
+      '    };',
+      '    sync();',
+      '    window.addEventListener("scroll", sync, { passive: true });',
+      '    return () => window.removeEventListener("scroll", sync);',
+      '  }, []);',
+      '',
+      '  return (',
+      `    <div ref={hostRef} data-scene-stage="true" data-scene-mode=${JSON.stringify(mode)} data-scene-ir=${JSON.stringify(irHref)} data-scene-model=${JSON.stringify(modelHref)} style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none", backgroundColor: ${JSON.stringify(bg)} }}>`,
+      frames,
+      '    </div>',
+      '  );',
+      '}',
+      '',
+    ].join('\n');
   }
 
-  const jsxBlock = `      <div data-scene-stage="true" data-scene-mode=${JSON.stringify(mode)} data-scene-ir=${JSON.stringify(irHref)} data-scene-model=${JSON.stringify(modelHref)} className="fixed inset-0 z-0 pointer-events-none" style={{ backgroundColor: ${JSON.stringify(bg)} }}>${innerJsx}</div>`;
+  return [
+    '/* Generated by OpenCode ST-DIR compiler (STAGE84 SceneStage — live WebGL 3D mode). */',
+    'import { useEffect, useRef } from "react";',
+    'import * as THREE from "three";',
+    'import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";',
+    '',
+    samplerBlock,
+    '',
+    'export default function SceneStage() {',
+    '  const hostRef = useRef<HTMLDivElement | null>(null);',
+    '  const canvasRef = useRef<HTMLCanvasElement | null>(null);',
+    '',
+    '  useEffect(() => {',
+    '    const canvas = canvasRef.current;',
+    '    if (!canvas) return;',
+    '    (window as any).__SCENE_IR__ = SCENE_IR;',
+    '',
+    '    const scrollDriven = ((SCENE_IR.drivers as { scroll?: string })?.scroll ?? "document") !== "none";',
+    '    const camCfg = (SCENE_IR as { camera?: { position: readonly number[]; target?: readonly number[]; fov?: number } }).camera;',
+    '    const lightsCfg = (SCENE_IR as { lights?: { ambient?: number; key?: number; fill?: number } }).lights ?? { ambient: 0.9, key: 1.6, fill: 0.5 };',
+    '',
+    '    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });',
+    '    renderer.outputColorSpace = THREE.SRGBColorSpace;',
+    '    renderer.toneMapping = THREE.ACESFilmicToneMapping;',
+    '    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));',
+    '    renderer.setSize(window.innerWidth, window.innerHeight, false);',
+    '',
+    '    const scene = new THREE.Scene();',
+    `    scene.background = new THREE.Color(${JSON.stringify(bg)});`,
+    '',
+    '    const camera = new THREE.PerspectiveCamera(camCfg?.fov ?? 40, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 4000);',
+    '    const pos = camCfg?.position ?? [0, 0, 6.5];',
+    '    camera.position.set(pos[0] ?? 0, pos[1] ?? 0, pos[2] ?? 6.5);',
+    '    const tgt = camCfg?.target ?? [0, 0, 0];',
+    '    camera.lookAt(tgt[0] ?? 0, tgt[1] ?? 0, tgt[2] ?? 0);',
+    '',
+    '    const amb = new THREE.AmbientLight(0xffffff, lightsCfg.ambient ?? 0.9);',
+    '    const key = new THREE.DirectionalLight(0xffffff, lightsCfg.key ?? 1.6);',
+    '    key.position.set(4, 7, 5);',
+    '    const fill = new THREE.DirectionalLight(0xffffff, lightsCfg.fill ?? 0.5);',
+    '    fill.position.set(-5, -3, -4);',
+    '    scene.add(amb, key, fill);',
+    '',
+    '    const rootGroup = new THREE.Group();',
+    '    scene.add(rootGroup);',
+    '',
+    '    let disposed = false;',
+    '    let mixer: THREE.AnimationMixer | null = null;',
+    '    let rafId = 0;',
+    '    let lastTime = performance.now();',
+    '',
+    '    const applyScrollAndRender = () => {',
+    '      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);',
+    '      const s = scrollDriven ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;',
+    '      const st = sampleSceneState(s);',
+    '      if (scrollDriven) {',
+    '        rootGroup.rotation.set(st.rotationX, st.rotationY, st.rotationZ, "XYZ");',
+    '        rootGroup.position.y = st.posY;',
+    '      }',
+    '      if (st.background) {',
+    '        if (scene.background instanceof THREE.Color) scene.background.set(st.background);',
+    '        else scene.background = new THREE.Color(st.background);',
+    '      }',
+    '      if ((window as any).__proof) {',
+    '        (window as any).__proof.progress = s;',
+    '        (window as any).__proof.rotationX = rootGroup.rotation.x;',
+    '        (window as any).__proof.rotationY = rootGroup.rotation.y;',
+    '        (window as any).__proof.rotationZ = rootGroup.rotation.z;',
+    '      }',
+    '      if (hostRef.current) {',
+    '        hostRef.current.dataset.sceneProgress = s.toFixed(4);',
+    '        hostRef.current.dataset.sceneRotation = `${rootGroup.rotation.x.toFixed(4)},${rootGroup.rotation.y.toFixed(4)},${rootGroup.rotation.z.toFixed(4)}`;',
+    '      }',
+    '      renderer.render(scene, camera);',
+    '    };',
+    '',
+    '    const onResize = () => {',
+    '      camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);',
+    '      camera.updateProjectionMatrix();',
+    '      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));',
+    '      renderer.setSize(window.innerWidth, window.innerHeight, false);',
+    '      applyScrollAndRender();',
+    '    };',
+    '    window.addEventListener("resize", onResize);',
+    '    window.addEventListener("scroll", applyScrollAndRender, { passive: true });',
+    '',
+    '    const loader = new GLTFLoader();',
+    `    loader.load(${JSON.stringify(modelHref)}, (gltf) => {`,
+    '      if (disposed) return;',
+    '      const outer = new THREE.Group();',
+    '      const inner = new THREE.Group();',
+    '      gltf.scene.scale.setScalar(scrollDriven ? 2.1 : 1);',
+    '      inner.add(gltf.scene);',
+    '      outer.add(inner);',
+    '      outer.updateMatrixWorld(true);',
+    '      const box3 = new THREE.Box3().setFromObject(inner, true);',
+    '      const center = new THREE.Vector3();',
+    '      box3.getCenter(center);',
+    '      outer.position.set(-center.x, -center.y, -center.z);',
+    '      rootGroup.add(outer);',
+    '',
+    '      let triangles = 0;',
+    '      gltf.scene.traverse((obj: THREE.Object3D) => {',
+    '        const mesh = obj as THREE.Mesh;',
+    '        const geom = mesh.geometry;',
+    '        if (!geom) return;',
+    '        triangles += geom.index ? geom.index.count / 3 : (geom.attributes.position?.count ?? 0) / 3;',
+    '      });',
+    '      if (gltf.animations && gltf.animations.length > 0) {',
+    '        mixer = new THREE.AnimationMixer(gltf.scene);',
+    '        gltf.animations.forEach((clip) => mixer!.clipAction(clip).play());',
+    '      }',
+    '      (window as any).__proof = {',
+    '        loaded: true,',
+    '        frameDriven: false,',
+    '        sceneMode: "3d-mesh",',
+    '        progress: 0,',
+    '        rotationX: 0,',
+    '        rotationY: 0,',
+    '        rotationZ: 0,',
+    '        triangles: Math.round(triangles),',
+    '      };',
+    '      applyScrollAndRender();',
+    '    });',
+    '',
+    '    const tick = (now: number) => {',
+    '      if (disposed) return;',
+    '      const delta = (now - lastTime) / 1000;',
+    '      lastTime = now;',
+    '      if (mixer) mixer.update(delta);',
+    '      applyScrollAndRender();',
+    '      rafId = requestAnimationFrame(tick);',
+    '    };',
+    '    rafId = requestAnimationFrame(tick);',
+    '',
+    '    return () => {',
+    '      disposed = true;',
+    '      cancelAnimationFrame(rafId);',
+    '      window.removeEventListener("resize", onResize);',
+    '      window.removeEventListener("scroll", applyScrollAndRender);',
+    '      mixer?.stopAllAction();',
+    '      renderer.dispose();',
+    '    };',
+    '  }, []);',
+    '',
+    '  return (',
+    `    <div ref={hostRef} data-scene-stage="true" data-scene-mode=${JSON.stringify(mode)} data-scene-ir=${JSON.stringify(irHref)} data-scene-model=${JSON.stringify(modelHref)} style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }}>`,
+    '      <canvas ref={canvasRef} data-scene-canvas="true" style={{ width: "100%", height: "100%", display: "block" }} />',
+    '    </div>',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+}
 
+/**
+ * Menurunkan integrasi `spec.scene` untuk `GeneratedPage.tsx` (STAGE84).
+ * Tidak dipanggil bila `spec.scene` absen → menjamin nol delta pada v1 DOM.
+ */
+export function buildSceneStageModule(scene: SceneIR, assetPrefix = './assets/scene'): SceneStageLowering {
+  const band = isBandModeSceneIR(scene);
   return {
-    mode,
-    helperSource,
-    effectLines,
-    disposeLine: '      disposeSceneStage();',
-    jsxBlock,
+    mode: band ? 'band' : '3d-mesh',
+    importLine: 'import SceneStage from "./SceneStage";',
+    jsxTag: '      <SceneStage />',
+    componentSource: emitSceneStageComponent(scene, assetPrefix),
   };
 }

@@ -103,29 +103,32 @@ console.log('[test] Starting src/scene/scene.test.ts...');
 
   // V1 DOM tanpa spec.scene tidak mengandung scene stage sama sekali
   const v1 = compileReact(baseSpec);
-  assert.ok(!v1.source.includes('data-scene-stage'), 'v1 DOM tanpa spec.scene wajib bebas kode scene');
-  assert.ok(!v1.source.includes('__SCENE_IR__'), 'v1 DOM tanpa spec.scene tidak menyentuh __SCENE_IR__');
+  assert.ok(!v1.source.includes('SceneStage'), 'v1 DOM tanpa spec.scene wajib bebas import SceneStage');
+  assert.equal(v1.sceneStageSource, undefined, 'v1 DOM tanpa spec.scene tidak menerbitkan SceneStage.tsx');
 
-  // Mode 3D mesh (SCENE_IR STAGE82)
+  // Mode 3D mesh (SCENE_IR STAGE82/84 — vanilla Three.js live WebGL canvas)
   const ir3d: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-doordennis-3d.json'));
   assert.equal(isBandModeSceneIR(ir3d), false);
   const spec3d: STDIRSpec = { ...baseSpec, scene: ir3d };
   assert.equal(validateSTDIR(spec3d).valid, true, 'STDIRSpec ber-scene 3D valid');
   const out3d = compileReact(spec3d);
-  assert.ok(out3d.source.includes('data-scene-stage="true"'), 'emits scene stage host');
-  assert.ok(out3d.source.includes('data-scene-mode="3d-mesh"'), 'mode 3d-mesh terdeteksi');
-  assert.ok(out3d.source.includes('sampleSceneState'), 'emits declarative interpolator');
-  assert.ok(out3d.source.includes('__SCENE_IR__'), 'exposes __SCENE_IR__ contract');
-  assert.ok(!out3d.source.includes('data-scene-frame='), 'mode 3d-mesh tidak merender img frame-swap');
+  assert.ok(out3d.source.includes('import SceneStage from "./SceneStage"'), 'GeneratedPage mengimpor SceneStage');
+  assert.ok(out3d.source.includes('<SceneStage />'), 'GeneratedPage me-mount <SceneStage /> di luar scale transform');
+  assert.ok(out3d.source.includes('bg-transparent'), 'root wrapper transparan agar kanvas WebGL terlihat di bawah DOM');
+  assert.ok(out3d.sceneStageSource?.includes('GLTFLoader'), 'SceneStage 3D memuat GLTFLoader');
+  assert.ok(out3d.sceneStageSource?.includes('data-scene-canvas="true"'), 'SceneStage 3D menerbitkan <canvas> live');
+  assert.ok(out3d.sceneStageSource?.includes('sampleSceneState'), 'SceneStage 3D menyertakan interpolator deklaratif');
+  assert.ok(out3d.sceneStageSource?.includes('__SCENE_IR__'), 'SceneStage 3D mengekspor kontrak __SCENE_IR__');
 
-  // Mode band (SCENE_IR STAGE81)
+  // Mode band (SCENE_IR STAGE81/84 — zero Three.js import)
   const irBand: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-doordennis-band.json'));
   assert.equal(isBandModeSceneIR(irBand), true);
   const specBand: STDIRSpec = { ...baseSpec, scene: irBand };
   assert.equal(validateSTDIR(specBand).valid, true, 'STDIRSpec ber-scene band valid');
   const outBand = compileReact(specBand);
-  assert.ok(outBand.source.includes('data-scene-mode="band"'), 'mode band terdeteksi');
-  assert.ok(outBand.source.includes('data-scene-frame="frames/doordennis/anchor_00.png"'), 'emits band frame layers');
+  assert.ok(outBand.sceneStageSource?.includes('data-scene-mode="band"'), 'SceneStage mode band terdeteksi');
+  assert.ok(outBand.sceneStageSource?.includes('data-scene-frame="frames/doordennis/anchor_00.png"'), 'emits band frame layers');
+  assert.ok(!outBand.sceneStageSource?.includes('GLTFLoader'), 'mode band bebas ketergantungan Three.js');
 
   // Spec dengan scene invalid wajib ditolak validateSTDIR & compileReact
   const badSpec = { ...baseSpec, scene: { version: 'wrong' } as unknown as SceneIR };
