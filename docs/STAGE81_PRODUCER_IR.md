@@ -137,7 +137,7 @@ ROUTES zacamil.
   **Batas yang terukur = penolakan llvmpipe/Xvfb** — hipotesis "loader
   selesai di GPU nyata" tetap TERBUKA dan sah (belum teruji).
 
-## Status (papan): **residual render `FrameSwapLayer` (6,55) TERTUTUP** — `doordennis-band` PASS 4/4 ×2 deterministik (4 kanal penuh) + regresi 3 IR tersertifikasi PASS ×2; menunggu ratifikasi putusan §3 (catatan jujur §2.6 & versi `0.1`/`0.2` direkam).
+## Status (papan): **STAGE81 TUTUP (§3 TERPENUHI, 2026-11-21)** — `doordennis-band` (capture rapat 17 stop → producer otomatis 0 fit + seleksi census-distinct §2.6 → 4 anchor bermakna berbeda, `minPairwiseNormDist=0,526`, 13 stop se-fase/duplikat abstain jujur → validator 4/4 ✓ → `FrameSwapLayer` → band-proof 4-kanal penuh PASS 4/4 ×2 deterministik) + regresi 3 IR lama PASS ×2 + `anchors[].frame` tercatat aditif di `SCENE_IR_SCHEMA.md`.
 
 ### Urutan diagnosa render (SELESAI — akar terkonfirmasi dari kode + bukti piksel):
 1. **Buktikan tekstur hidup di GPU**: selesai (`decode2d = 25,38`, raw-three V1 hijau).
@@ -145,9 +145,17 @@ ROUTES zacamil.
    - `ScreenQuad` hanya memasang atribut `position` NDC (`[-1,-1], [3,-1], [-1,3]`) **tanpa atribut `uv`**; dipasangkan dengan `<meshBasicMaterial>` menyebabkan seluruh segitiga menyampel `uv=(0,0)` (`0,0,0` transparan) sekaligus terproyeksi kamera perspektif `[0,0,5]` (menutup 34,53% layar di kanan-atas, menyisakan 65,47% latar `#0a0a0a` → `0,6547 × 10 = 6,55` tepat).
    - `FrameSwapLayer` tidak memasang listener/update scroll (`ScrollTrigger` hanya hidup di `GLTFScene`), sehingga `window.__proof.progress` selalu `0` dan frame tidak pernah bertukar antar-anchor.
 3. **Perbaikan + verifikasi**: `FrameSwapLayer` diganti ke clip-space `<shaderMaterial>` di dalam `<ScreenQuad>` (`vUv = position.xy * 0.5 + 0.5`, `#include <colorspace_fragment>`, `toneMapped={false}`), inisialisasi tekstur awal `anchor_00`, dan pembacaan progres scroll langsung di `useFrame`. Bug sintaks `await` di `scripts/validate-scene-ir.mjs` diperbaiki (`fs.existsSync` + `baseDir`).
-4. **Ulang `stage81-doordennis-band-proof.mjs` (diperketat ke 4 kanal penuh §3: `ratio ±0,05`, `lum ±8`, `centroid ±0,08`)**: **PASS 4/4 ×2 deterministik** (`Δratio ≤ 0,0009`, `Δlum ≤ 0,06`, `ΔcentroidX ≤ 0,0005`, `ΔcentroidY ≤ 0,0001`).
+4. **Penutupan celah §2.6 (capture rapat + seleksi census-distinct)**: capture 17 stop (`scripts/stage81-capture-doordennis-band.mjs` → `runs/stage81-doordennis/probe-band-dense/trace.json`) menangkap busur rotasi `#backgroundSequenceCanvas` (`s ∈ [0,25, 0,625]`); producer (`scripts/stage81-producer-doordennis2.mjs`) menerapkan seleksi *greedy farthest-point* berbasis jarak census ternormalisasi terhadap toleransi §3 (`minDistinctNorm = 0,50`) → memilih **4 anchor benar-benar berbeda fase** (`s = 0 / 0,3125 / 0,375 / 0,5`, `minPairwiseNormDist = 0,526`) dan meng-abstain 13 stop se-fase/duplikat secara jujur.
+5. **Ulang `stage81-doordennis-band-proof.mjs` (4 kanal penuh §3: `ratio ±0,05`, `lum ±8`, `centroid ±0,08`)**: **PASS 4/4 ×2 deterministik** (`Δratio ≤ 0,0008`, `Δlum ≤ 0,06`, `ΔcentroidX ≤ 0,0006`, `ΔcentroidY ≤ 0,0002`, 0 putaran fit manual).
 
-Larangan tetap: longgarkan ambang · ganti kasus · bump 0.2 sepihak · klaim §3 tanpa mencatat residual §2.6 & aturan versi.
+### Ringkasan Kriteria Lolos §3 (FINAL)
+1. ✅ **IR lulus validator tanpa edit tangan material**: `scene-ir-doordennis-band.json` terbit otomatis dari `stage81-producer-doordennis2.mjs` (**0 putaran fit manual**, 0 edit tangan) dan lulus `validate-scene-ir.mjs` bersama 3 IR lama (4/4 ✓).
+2. ✅ **Parity 2× di ≥3 anchor bermakna berbeda, toleransi 0.1**: 4 anchor census-distinct (`s = 0 / 0,3125 / 0,375 / 0,5`, `minPairwiseNormDist = 0,526`), seluruh 4 kanal (`ratio`, `luminance`, `centroidX`, `centroidY`) PASS ×2 fresh-load, `deterministic = true`, `allPass = true` (`runs/stage81-doordennis/band-proof.json`).
+3. ✅ **Residual & batas jujur DIREKAM**:
+   - `creche-the-tank`: batas terukur lingkungan software-GL/llvmpipe (loader tidak selesai ≤120 dtk; hipotesis GPU nyata tetap terbuka).
+   - `doordennis` jalur mesh 3D statis (`scene-ir-doordennis.json`): residual produsen terdokumentasi — ekstraksi sudut `rotationY` 3D nyata dari `canvasFrames` terhadap `model.glb` diangkat menjadi kandidat **STAGE82** (bukan diklaim selesai lewat band 2D).
+   - Ekstensi `anchors[].frame`: dicatat sebagai tambahan opsional aditif `scene-ir/0.1` di `docs/SCENE_IR_SCHEMA.md` dengan bukti ulang ×2 hijau pada 3 IR 3D lama (`octopus`, `zacamil`, `honda`); pemisahan formal `stage.kind` ditunda ke `scene-ir/0.2`.
+4. ✅ **Honda 0,75/1,0**: tetap lampiran opsional di luar gerbang STAGE81; 3 anchor tersertifikasi honda lulus regresi ×2 identik bit-per-bit (`fbe90a2`).
 - 2026-11-20 — **Diagnosa render lanjutan (checkpoint konteks)**: bukti
   piksel canvas band = area gelap **(0,0,0) murni**, lum kandidat 6,55
   konstan keempat anchor vs frame file 13,36–25,38 (rasio ×0,26 ≈ tanda
@@ -202,3 +210,20 @@ Larangan tetap: longgarkan ambang · ganti kasus · bump 0.2 sepihak · klaim §
        ulang ×2 hijau tanpa perubahan semantik). Tetap dicatat sebagai
        kandidat `0.1` sampai ada ratifikasi apakah ekstensi opsional ini
        dikunci di `0.1` atau dinaikkan ke `scene-ir/0.2`.
+- 2026-11-21 — **STAGE81 TUTUP (§3 TERPENUHI)**:
+  1. ✅ Capture rapat 17 stop (`scripts/stage81-capture-doordennis-band.mjs`
+     → `runs/stage81-doordennis/probe-band-dense/trace.json`) menangkap busur
+     rotasi `#backgroundSequenceCanvas` (`s ∈ [0,25, 0,625]`).
+  2. ✅ Producer census-distinct (`scripts/stage81-producer-doordennis2.mjs`,
+     `greedy-farthest-census`, `minDistinctNorm=0,50`) otomatis memilih **4
+     anchor bermakna berbeda** (`s = 0 / 0,3125 / 0,375 / 0,5`;
+     `minPairwiseNormDist=0,526`), meng-abstain jujur 13 stop se-fase/duplikat
+     (§2.6 tertutup penuh; **0 putaran fit manual**).
+  3. ✅ Validator 4/4 ✓ (`validate-scene-ir.mjs`) + band-proof 4-kanal penuh
+     **PASS 4/4 ×2 fresh-load deterministik** (`Δratio ≤ 0,0008`, `Δlum ≤ 0,06`,
+     `ΔcentroidX ≤ 0,0006`, `ΔcentroidY ≤ 0,0002`).
+  4. ✅ `docs/SCENE_IR_SCHEMA.md` dimutakhirkan: `anchors[].frame` tercatat
+     resmi sebagai tambahan opsional aditif `scene-ir/0.1` (3 IR 3D lama
+     sudah terverifikasi regresi ×2 hijau di `fbe90a2`; pemisahan formal
+     `stage.kind` ditunda ke `0.2`). Residual mesh 3D `doordennis` & batas
+     software-GL `creche-the-tank` tetap terdokumentasi jujur untuk STAGE82.

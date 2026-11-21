@@ -31,10 +31,11 @@
     {
       "s": number,                     //   wajib utk scroll-driver (px fraksi 0–1)
       "tau": number,                   //   wajib (ms jam sintetis; 0 bila pasif)
-      "state": {                       //   wajib
+      "state": {                       //   wajib utk mode mesh 3D (opsional bila `frame` dipakai)
         "rotationY": n, "rotationX": n, "posY": n
       },
-      "background": "#rrggbb"          //   opsional, DISKRIT per-anchor
+      "background": "#rrggbb",         //   opsional, DISKRIT per-anchor
+      "frame": "frames/.../a.png"      //   opsional, DISKRIT per-anchor (kanal stage-band STAGE77/81)
     }                                  //   (semantik nearest-anchor — beku)
   ],
   "ambientBand": {                     // opsional (scene ambient; pola R-D)
@@ -64,26 +65,36 @@
 | honda-wing-mark (scroll) | ratio ±0,05 · luminans ±8 · centroid ±0,08 · census vs situs hidup | `runs/stage80-honda/proof.json` — pass ×2 deterministik |
 | zacamil (clock, ambient) | census di dalam `ambientBand` | `runs/stage79-zacamil/proof.json` — pass ×2 deterministik |
 | octopus (scroll, sintetis) | parity keadaan ±0,05 rad + jekat diskriminatif | `runs/scene-ir/proof.json` — pass ×2 deterministik |
+| doordennis (scroll, kanal band) | ratio ±0,05 · luminans ±8 · centroid ±0,08 · 4 anchor census-distinct vs frame capture | `runs/stage81-doordennis/band-proof.json` — pass ×2 deterministik |
 
 ## 3. Eksemplar yang membuktikan skema
 
 | IR | Panggung | Driver | Status |
 |---|---|---|---|
-| `scene-ir.json` | octopus.glb (sintetis) | scroll | certified (STAGE78) |
-| `scene-ir-zacamil.json` | zacamil.glb (coloniazacamil, clock+arming) | clock | certified (STAGE79) |
-| `scene-ir-honda.json` | a.glb — emblem 1948 (honda scroll hybrid) | scroll | certified (STAGE80) |
+| `scene-ir.json` | octopus.glb (sintetis) | scroll | certified (STAGE78, regresi ×2 ✓) |
+| `scene-ir-zacamil.json` | zacamil.glb (coloniazacamil, clock+arming) | clock | certified (STAGE79, regresi ×2 ✓) |
+| `scene-ir-honda.json` | a.glb — emblem 1948 (honda scroll hybrid) | scroll | certified (STAGE80, regresi ×2 ✓) |
+| `scene-ir-doordennis-band.json` | `backgroundSequenceCanvas` band + `model.glb` (doordennis, producer otomatis 0 fit) | scroll | certified (STAGE81, 4 anchor census-distinct ×2 ✓) |
 
 Validasi mesin: `node scripts/validate-scene-ir.mjs` (mengecek ketiganya
-+ kandidat baru terhadap aturan §1).
++ kandidat baru terhadap aturan §1, termasuk keberadaan berkas `anchors[].frame`).
 
 ## 4. Aturan versi
 
-- Field opsional baru yang tidak mengubah keputusan eksekutor = tambahan
-  aman di 0.1 (catat di tabel ini).
-- Field yang mengubah gerak/kamera/semantik background = `scene-ir/0.2`
-  + kontrak baru + bukti ulang (pola STAGE77→80).
+- Field opsional baru yang mempertahankan kompatibilitas mundur terhadap IR
+  tersertifikasi = tambahan aditif di `0.1` (dicatat di dokumen ini +
+  bukti ulang 3 IR lama ×2 hijau): `anchors[].background` (STAGE80) dan
+  `anchors[].frame` (STAGE81 — mode stage-band `FrameSwapLayer`, nol delta
+  pada `octopus`/`zacamil`/`honda`).
+- Pemisahan formal `stage.kind` (band vs mesh) atau perubahan semantik
+  gerak/kamera/background = `scene-ir/0.2` + kontrak baru + bukti ulang
+  (pola STAGE77→80).
 
 ## Log
 
 - 2026-11-19 — Skema dibekukan dari tiga IR yang sudah tersertifikasi
   (bukan dirancang maju); validator mesin mengikat dokumen ini.
+- 2026-11-21 — `anchors[].frame` (ekstensi opsional aditif `0.1` untuk
+  kanal stage-band STAGE77/81) dicatat resmi bersama bukti ulang ×2 hijau
+  pada ketiga IR 3D lama (`fbe90a2`) + bukti 4-kanal ×2 pada
+  `scene-ir-doordennis-band.json` (4 anchor census-distinct, 0 fit).
