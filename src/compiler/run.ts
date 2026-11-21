@@ -5,11 +5,14 @@ import fs from 'fs-extra';
 import { Command } from 'commander';
 import { compileReact } from './react-generator.js';
 import { buildFontScaffold } from './font-scaffold.js';
+import { isBandModeSceneIR, validateSceneIR } from '../scene/validate.js';
+import type { SceneIR } from '../scene/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
 
 interface CliOptions {
   spec?: string;
   out?: string;
+  sceneIr?: string;
 }
 
 const program = new Command()
@@ -17,6 +20,7 @@ const program = new Command()
   .description('Lower an ST-DIR v2 spec into a React 19 + Tailwind + GSAP ScrollTrigger component')
   .option('--spec <path>', 'ST-DIR v2 spec JSON (stdir.json)')
   .option('--out <dir>', 'output directory for the generated component', 'src/generated/page')
+  .option('--scene-ir <path>', 'optional Scene IR (scene-ir/0.1) to bind and bundle into assets/scene/')
   .option('--no-fonts', 'skip font scaffolding (captured @font-face + metric fallback)');
 
 program.parse(process.argv);
@@ -29,6 +33,20 @@ async function main(): Promise<void> {
   }
 
   const spec: STDIRSpec = await fs.readJson(options.spec);
+  let sceneIrSourceDir: string | null = null;
+  let sceneIrRaw: string | null = null;
+  if (options.sceneIr) {
+    const absScene = path.resolve(options.sceneIr);
+    sceneIrSourceDir = path.dirname(absScene);
+    sceneIrRaw = await fs.readFile(absScene, 'utf8');
+    const loadedScene = JSON.parse(sceneIrRaw) as SceneIR;
+    const check = validateSceneIR(loadedScene, sceneIrSourceDir);
+    if (!check.valid) {
+      throw new Error(`Invalid Scene IR (${options.sceneIr}): ${check.errors.join('; ')}`);
+    }
+    spec.scene = loadedScene;
+  }
+
   const result = compileReact(spec);
 
   const outDir = options.out ?? 'src/generated/page';
@@ -38,10 +56,37 @@ async function main(): Promise<void> {
   // C5: payload motion terpisah dari komponen
   const kineticsPath = path.join(outDir, 'kinetics.json');
   await fs.writeFile(kineticsPath, result.kineticsJson, 'utf8');
+
+  // STAGE83: bundel self-contained aset Scene IR (scene-ir.json + .glb + frames/*.png)
+  let sceneAssetsCopied = 0;
+  let sceneMode: '3d-mesh' | 'band' | undefined;
+  if (spec.scene) {
+    sceneMode = isBandModeSceneIR(spec.scene) ? 'band' : '3d-mesh';
+    const sceneOutDir = path.join(outDir, 'assets', 'scene');
+    await fs.ensureDir(sceneOutDir);
+    await fs.writeJson(path.join(sceneOutDir, 'scene-ir.json'), spec.scene, { spaces: 2 });
+    const baseDir = sceneIrSourceDir ?? path.dirname(path.resolve(options.spec));
+    const toCopy = new Set<string>([spec.scene.stage.model]);
+    for (const inv of spec.scene.modelsInventory ?? []) toCopy.add(inv);
+    for (const anchor of spec.scene.anchors) {
+      if (anchor.frame) toCopy.add(anchor.frame);
+    }
+    for (const rel of toCopy) {
+      const src = path.resolve(baseDir, rel);
+      if (await fs.pathExists(src)) {
+        const dst = path.join(sceneOutDir, rel);
+        await fs.ensureDir(path.dirname(dst));
+        await fs.copyFile(src, dst);
+        sceneAssetsCopied += 1;
+      }
+    }
+  }
+
   const sha256 = (content: string) => createHash('sha256').update(content).digest('hex');
   await fs.writeJson(path.join(outDir, 'artifact.json'), {
     kind: 'generated-pipeline', specSha256: sha256(await fs.readFile(options.spec, 'utf8')),
     componentSha256: sha256(result.source), kineticsSha256: sha256(result.kineticsJson),
+    ...(spec.scene ? { sceneMode, sceneIrSha256: sha256(sceneIrRaw ?? JSON.stringify(spec.scene)) } : {}),
   }, { spaces: 2 });
 
   // Fase 4.5 Tahap 2: the generated artifact is self-contained - captured web
@@ -91,6 +136,9 @@ async function main(): Promise<void> {
   console.log(`[lower] spec    : ${options.spec}`);
   console.log(`[lower] wrote   : ${componentPath}`);
   console.log(`[lower] media   : ${mediaCount} localized asset(s) copied`);
+  if (spec.scene) {
+    console.log(`[lower] scene   : mode=${sceneMode} anchors=${spec.scene.anchors.length} assets=${sceneAssetsCopied} → assets/scene/`);
+  }
   console.log(`[lower] motion  : ${kineticsPath} (${(result.kineticsJson.length / 1e6).toFixed(1)} MB)`);
   console.log(
     `[lower] tree    : nodes=${result.nodeCount} wrappers=${result.wrapperCount} timelines=${result.timelineCount} tracks=${result.trackCount}`,

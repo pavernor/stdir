@@ -1,5 +1,6 @@
 import type { STDIRPivot, STDIRSpec, STDIRTrack } from './types.js';
 import { BEHAVIOR_ATTRIBUTES, BEHAVIOR_STYLES, type BehaviorValue } from '../probe/behavior-types.js';
+import { validateSceneIR } from '../scene/validate.js';
 
 export interface ValidationResult {
   valid: boolean;
@@ -180,6 +181,11 @@ export function validateSTDIR(spec: unknown): ValidationResult {
         });
       });
     }
+  }
+
+  if (candidate.scene !== undefined) {
+    const sceneValidation = validateSceneIR(candidate.scene);
+    for (const err of sceneValidation.errors) errors.push(`scene: ${err}`);
   }
 
   return { valid: errors.length === 0, errors, warnings };

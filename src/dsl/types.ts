@@ -1,4 +1,5 @@
 import type { InteractionRecording } from '../probe/behavior-types.js';
+import type { SceneIR } from '../scene/types.js';
 
 export type STDIRElementRole = 'section' | 'grid' | 'hero' | 'card' | 'text' | 'media' | 'button';
 export type STDIRNodeKind = 'container' | 'leaf';
@@ -322,5 +323,7 @@ export interface STDIRSpec {
   /** Trek tween waktu (time-sampling arm, Fase 4.7) — opsional. */
   timeTracks?: STDIRTimeTrack[];
   interactions?: InteractionRecording[];
+  /** Scene IR `scene-ir/0.1` opsional (STAGE83 — integrasi panggung WebGL/band). */
+  scene?: SceneIR;
   metadata?: STDIRSpecMetadata;
 }
