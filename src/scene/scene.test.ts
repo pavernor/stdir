@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { isBandModeSceneIR, validateSceneIR } from './validate.js';
 import { censusDistance, selectDistinctAnchors } from './producer.js';
+import { glbUsesDraco, resolveLocalDracoDecoderDir } from './draco.js';
 import { compileReact } from '../compiler/react-generator.js';
 import { validateSTDIR } from '../dsl/validate.js';
 import type { CanvasFrameCandidate, SceneIR } from './types.js';
@@ -136,6 +137,66 @@ console.log('[test] Starting src/scene/scene.test.ts...');
   assert.equal(validateSTDIR(badSpec).valid, false, 'validateSTDIR menolak scene invalid');
   assert.throws(() => compileReact(badSpec), /Invalid ST-DIR/, 'compileReact menolak scene invalid');
   console.log('  ✓ Test 4: integrasi compiler nol-delta v1 + lowering valid 3d-mesh & band + guard invalid');
+
+  // 5. STAGE92: Deteksi GLB Draco (KHR_draco_mesh_compression), decoder lokal offline,
+  //    nol-delta non-Draco, dan lowering DRACOLoader offline untuk stage.draco=true
+  {
+    const nonDracoModel = path.resolve('playground-r3f/public', ir3d.stage.model);
+    assert.equal(glbUsesDraco(nonDracoModel), false, 'model uncompressed terdeteksi non-Draco');
+    assert.equal(glbUsesDraco(Buffer.from('not a glb')), false, 'buffer non-GLB aman mengembalikan false');
+
+    // Bangun GLB sintetis dengan KHR_draco_mesh_compression di JSON chunk 0
+    const jsonBytes = Buffer.from(
+      JSON.stringify({
+        asset: { version: '2.0' },
+        extensionsUsed: ['KHR_draco_mesh_compression'],
+        extensionsRequired: ['KHR_draco_mesh_compression'],
+      }),
+      'utf8',
+    );
+    const padLen = (4 - (jsonBytes.length % 4)) % 4;
+    const paddedJson = Buffer.concat([jsonBytes, Buffer.alloc(padLen, 0x20)]);
+    const glbBuf = Buffer.alloc(20 + paddedJson.length);
+    glbBuf.writeUInt32LE(0x46546c67, 0); // 'glTF'
+    glbBuf.writeUInt32LE(2, 4);
+    glbBuf.writeUInt32LE(glbBuf.length, 8);
+    glbBuf.writeUInt32LE(paddedJson.length, 12);
+    glbBuf.writeUInt32LE(0x4e4f534a, 16); // 'JSON'
+    paddedJson.copy(glbBuf, 20);
+    assert.equal(glbUsesDraco(glbBuf), true, 'GLB ber-KHR_draco_mesh_compression terdeteksi Draco');
+
+    const locoRing = path.resolve('runs/cohort75/locomotive/assets/models/33b115d8b7f5_ring.compressed.glb');
+    const locoXavier = path.resolve('runs/cohort75/locomotive/assets/models/976d3c3b0c80_xavier-rigged.compressed.glb');
+    if (await fs.pathExists(locoRing)) {
+      assert.equal(glbUsesDraco(locoRing), true, 'locomotive ring.compressed.glb terdeteksi Draco');
+    }
+    if (await fs.pathExists(locoXavier)) {
+      assert.equal(glbUsesDraco(locoXavier), true, 'locomotive xavier-rigged.compressed.glb terdeteksi Draco');
+    }
+
+    assert.ok(resolveLocalDracoDecoderDir(), 'local offline Draco decoder dir tersedia di three');
+
+    // Non-Draco SceneStage wajib nol-delta (tanpa import DRACOLoader)
+    assert.ok(!out3d.sceneStageSource?.includes('DRACOLoader'), 'non-Draco 3D SceneStage nol-delta tanpa DRACOLoader');
+
+    // Draco SceneStage wajib memasang DRACOLoader ke path lokal ./assets/scene/draco/ (tanpa CDN)
+    const irDraco: SceneIR = {
+      ...ir3d,
+      stage: { ...ir3d.stage, draco: true },
+    };
+    assert.equal(validateSceneIR(irDraco, path.resolve('playground-r3f/public')).valid, true);
+    const outDraco = compileReact({ ...baseSpec, scene: irDraco });
+    assert.ok(outDraco.sceneStageSource?.includes('DRACOLoader'), 'Draco SceneStage mengimpor DRACOLoader');
+    assert.ok(outDraco.sceneStageSource?.includes('./assets/scene/draco/'), 'Draco SceneStage memakai decoder lokal offline');
+    assert.ok(!outDraco.sceneStageSource?.includes('gstatic.com'), 'Draco SceneStage bebas CDN eksternal');
+    assert.ok(outDraco.sceneStageSource?.includes('dracoLoader.dispose()'), 'Draco SceneStage melepas worker saat unmount');
+    assert.ok(outDraco.sceneStageSource?.includes('data-scene-draco="true"'), 'Draco SceneStage menandai atribut data-scene-draco');
+
+    // Validator menolak stage.draco non-boolean
+    const badDraco = { ...ir3d, stage: { ...ir3d.stage, draco: 'yes' } } as unknown as SceneIR;
+    assert.equal(validateSceneIR(badDraco).valid, false, 'validator menolak stage.draco non-boolean');
+    console.log('  ✓ Test 5: STAGE92 deteksi Draco GLB + decoder offline + nol-delta non-Draco + DRACOLoader lowering');
+  }
 }
 
 console.log('[test] All src/scene/scene.test.ts tests passed successfully!');

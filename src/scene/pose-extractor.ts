@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { chromium } from 'playwright';
 import type { FrameCensus, PoseExtractionResult } from './types.js';
+import { resolveLocalThreeDir } from './draco.js';
 
 export interface PoseExtractionInputFrame {
   s: number;
@@ -25,6 +26,7 @@ const MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.glb': 'model/gltf-binary',
+  '.wasm': 'application/wasm',
 };
 
 function startAssetServer(
@@ -77,10 +79,10 @@ function startAssetServer(
  * phase-unwrapping, dan kalibrasi cahaya 1D otomatis — 0 putaran fit manual.
  */
 export async function extract3DPoseFromFrames(options: PoseExtractionOptions): Promise<PoseExtractionResult> {
-  const threeDir = options.threeDir ?? path.resolve('playground-r3f/node_modules/three');
+  const threeDir = resolveLocalThreeDir(options.threeDir);
   const viewport = options.viewport ?? [960, 600];
-  if (!(await fs.pathExists(path.join(threeDir, 'build/three.module.js')))) {
-    throw new Error(`Three.js lokal tidak ditemukan di ${threeDir}`);
+  if (!threeDir) {
+    throw new Error(`Three.js lokal tidak ditemukan di ${options.threeDir ?? 'playground-r3f/node_modules/three'}`);
   }
   if (options.frames.length < 3) {
     throw new Error(`Ekstraksi pose multi-view membutuhkan >=3 frame (dapat ${options.frames.length})`);
@@ -107,6 +109,8 @@ export async function extract3DPoseFromFrames(options: PoseExtractionOptions): P
       new Function('args', `return (async ({ ew, eh, frames }) => {
       const THREE = await import('three');
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
+      const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
 
       const SW = 168;
       const SH = 150;
@@ -167,7 +171,11 @@ export async function extract3DPoseFromFrames(options: PoseExtractionOptions): P
       for (const f of frames) refs.push({ ...f, ...(await loadRef(f.url)) });
 
       const loader = new GLTFLoader();
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('/three/examples/jsm/libs/draco/gltf/');
+      loader.setDRACOLoader(dracoLoader);
       const gltf = await loader.loadAsync('/model.glb');
+      dracoLoader.dispose();
       const rootGroup = new THREE.Group();
       const outer = new THREE.Group();
       const inner = new THREE.Group();
@@ -184,6 +192,14 @@ export async function extract3DPoseFromFrames(options: PoseExtractionOptions): P
       box3.getSize(size);
       outer.position.set(-center.x, -center.y, -center.z);
       const maxDim = Math.max(size.x, size.y, size.z);
+      let hasMetallicPbr = false;
+      gltf.scene.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && typeof m.metalness === 'number' && m.metalness >= 0.4) hasMetallicPbr = true;
+        }
+      });
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color('#000000');
@@ -198,6 +214,7 @@ export async function extract3DPoseFromFrames(options: PoseExtractionOptions): P
       const DEG = Math.PI / 180;
       const ref0 = refs[0];
       const refAspect = (ref0.census.width || 672) / (ref0.census.height || 600);
+      const nearPlane = Math.max(0.01, Math.min(0.1, maxDim * 0.01));
 
       const canvasS = document.createElement('canvas');
       canvasS.width = SW;
@@ -206,7 +223,14 @@ export async function extract3DPoseFromFrames(options: PoseExtractionOptions): P
       rendererS.outputColorSpace = THREE.SRGBColorSpace;
       rendererS.toneMapping = THREE.ACESFilmicToneMapping;
       rendererS.setSize(SW, SH, false);
-      const camS = new THREE.PerspectiveCamera(FOV, refAspect, 0.1, 4000);
+      let envS = null;
+      if (hasMetallicPbr) {
+        const pmremS = new THREE.PMREMGenerator(rendererS);
+        envS = pmremS.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environment = envS;
+        pmremS.dispose();
+      }
+      const camS = new THREE.PerspectiveCamera(FOV, refAspect, nearPlane, 4000);
       const glS = rendererS.getContext();
       const pixS = new Uint8Array(SW * SH * 4);
 
@@ -401,7 +425,13 @@ export async function extract3DPoseFromFrames(options: PoseExtractionOptions): P
       rendererE.outputColorSpace = THREE.SRGBColorSpace;
       rendererE.toneMapping = THREE.ACESFilmicToneMapping;
       rendererE.setSize(ew, eh, false);
-      const camE = new THREE.PerspectiveCamera(FOV, ew / eh, 0.1, 4000);
+      if (hasMetallicPbr) {
+        if (envS) { envS.dispose(); envS = null; }
+        const pmremE = new THREE.PMREMGenerator(rendererE);
+        scene.environment = pmremE.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmremE.dispose();
+      }
+      const camE = new THREE.PerspectiveCamera(FOV, ew / eh, nearPlane, 4000);
       const copy2d = document.createElement('canvas');
       copy2d.width = ew;
       copy2d.height = eh;

@@ -33,10 +33,15 @@ export function validateSceneIR(ir: unknown, baseDir?: string): SceneIRValidatio
     typeof candidate.stage.model !== 'string'
   ) {
     errors.push('stage: {id, kind:"webgl", model} wajib');
-  } else if (baseDir) {
-    const modelPath = path.resolve(baseDir, candidate.stage.model);
-    if (!fs.existsSync(modelPath)) {
-      errors.push(`stage.model tidak ditemukan di disk: ${candidate.stage.model}`);
+  } else {
+    if (candidate.stage.draco !== undefined && typeof candidate.stage.draco !== 'boolean') {
+      errors.push(`stage.draco harus boolean (dapat ${JSON.stringify(candidate.stage.draco)})`);
+    }
+    if (baseDir) {
+      const modelPath = path.resolve(baseDir, candidate.stage.model);
+      if (!fs.existsSync(modelPath)) {
+        errors.push(`stage.model tidak ditemukan di disk: ${candidate.stage.model}`);
+      }
     }
   }
 

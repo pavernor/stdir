@@ -7,6 +7,7 @@ import { compileReact } from './react-generator.js';
 import { buildFontScaffold } from './font-scaffold.js';
 import { bundleLocalizedMedia } from './media-bundle.js';
 import { isBandModeSceneIR, validateSceneIR } from '../scene/validate.js';
+import { copyLocalDracoDecoders, glbUsesDraco } from '../scene/draco.js';
 import type { SceneIR } from '../scene/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
 
@@ -48,6 +49,10 @@ async function main(): Promise<void> {
     if (!check.valid) {
       throw new Error(`Invalid Scene IR (${options.sceneIr}): ${check.errors.join('; ')}`);
     }
+    if (loadedScene.stage.draco === undefined) {
+      const modelAbs = path.resolve(sceneIrSourceDir, loadedScene.stage.model);
+      if (glbUsesDraco(modelAbs)) loadedScene.stage.draco = true;
+    }
     spec.scene = loadedScene;
   }
 
@@ -88,6 +93,12 @@ async function main(): Promise<void> {
           await fs.copyFile(src, dst);
           if (sceneOutDir === targetRoots[0]) sceneAssetsCopied += 1;
         }
+      }
+      if (sceneMode === '3d-mesh' && spec.scene.stage.draco) {
+        const copiedDraco = await copyLocalDracoDecoders(path.join(sceneOutDir, 'draco'), {
+          sourceDracoDir: path.join(baseDir, 'draco'),
+        });
+        if (sceneOutDir === targetRoots[0]) sceneAssetsCopied += copiedDraco.length;
       }
     }
   }

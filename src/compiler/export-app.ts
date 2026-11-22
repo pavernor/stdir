@@ -27,6 +27,7 @@ import { buildFontScaffold } from './font-scaffold.js';
 import { bundleLocalizedMedia } from './media-bundle.js';
 import { produceSceneIR } from '../scene/producer.js';
 import { isBandModeSceneIR, validateSceneIR } from '../scene/validate.js';
+import { copyLocalDracoDecoders, glbUsesDraco, resolveLocalThreeDir } from '../scene/draco.js';
 import type { SceneIR } from '../scene/types.js';
 
 interface ExportOptions {
@@ -277,6 +278,10 @@ async function main(): Promise<void> {
     const loadedScene = (await fs.readJson(absScene)) as SceneIR;
     const check = validateSceneIR(loadedScene, sceneSourceDir);
     if (!check.valid) throw new Error(`Invalid Scene IR: ${check.errors.join('; ')}`);
+    if (loadedScene.stage.draco === undefined) {
+      const modelAbs = path.resolve(sceneSourceDir, loadedScene.stage.model);
+      if (glbUsesDraco(modelAbs)) loadedScene.stage.draco = true;
+    }
     spec.scene = loadedScene;
     sceneMode = isBandModeSceneIR(loadedScene) ? 'band' : '3d-mesh';
     sceneFallbackReason = typeof loadedScene.reference?.fallbackReason === 'string'
@@ -319,6 +324,12 @@ async function main(): Promise<void> {
         sceneAssetsCopied += 1;
       }
     }
+    if (sceneMode === '3d-mesh' && spec.scene.stage.draco) {
+      const copiedDraco = await copyLocalDracoDecoders(path.join(scenePublicDir, 'draco'), {
+        sourceDracoDir: path.join(sceneSourceDir, 'draco'),
+      });
+      sceneAssetsCopied += copiedDraco.length;
+    }
   }
 
   // Full 5-channel localized media bundle into public/assets/media/
@@ -349,7 +360,7 @@ async function main(): Promise<void> {
   }
 
   const needsThree = sceneMode === '3d-mesh';
-  const r3fThree = path.resolve('playground-r3f/node_modules/three');
+  const r3fThree = resolveLocalThreeDir() ?? path.resolve('playground-r3f/node_modules/three');
   const hasLocalThree = await fs.pathExists(r3fThree);
 
   await fs.writeJson(

@@ -11,6 +11,7 @@ import type {
 } from './types.js';
 import { validateSceneIR } from './validate.js';
 import { extract3DPoseFromFrames } from './pose-extractor.js';
+import { copyLocalDracoDecoders, glbUsesDraco } from './draco.js';
 
 export const SCENE_TOLERANCES = { ratio: 0.05, luminance: 8, centroid: 0.08 } as const;
 
@@ -280,6 +281,7 @@ export async function produceSceneIR(options: ProduceSceneIROptions): Promise<Pr
   }
   const primaryModelAbs = path.join(modelsOutDir, path.basename(models[0]!));
   const primaryModelRel = copiedModels[0]!;
+  const usesDraco = glbUsesDraco(primaryModelAbs);
 
   const copiedFrames: Array<{ s: number; tau: number; frameRel: string; absPath: string }> = [];
   for (const [idx, item] of selection.chosen.entries()) {
@@ -339,10 +341,21 @@ export async function produceSceneIR(options: ProduceSceneIROptions): Promise<Pr
     }
   }
 
+  if (resolvedMode === '3d-mesh' && usesDraco) {
+    await copyLocalDracoDecoders(path.join(outDir, 'draco'), { threeDir: options.threeDir });
+  }
+
+  const stageMeta = {
+    id: 'scene-root',
+    kind: 'webgl' as const,
+    model: primaryModelRel,
+    ...(usesDraco ? { draco: true } : {}),
+  };
+
   const ir: SceneIR = resolvedMode === '3d-mesh' && poseReport
     ? {
       version: 'scene-ir/0.1',
-      stage: { id: 'scene-root', kind: 'webgl', model: primaryModelRel },
+      stage: stageMeta,
       drivers: { scroll: maxScroll > 1 ? 'document' : 'none', clock: 'unused', arming: 'none' },
       camera: { position: [0, 0, poseReport.distExec], target: [0, 0, 0], fov: poseReport.fov },
       background: '#000000',
@@ -388,7 +401,7 @@ export async function produceSceneIR(options: ProduceSceneIROptions): Promise<Pr
     }
     : {
       version: 'scene-ir/0.1',
-      stage: { id: 'scene-root', kind: 'webgl', model: primaryModelRel },
+      stage: stageMeta,
       drivers: { scroll: maxScroll > 1 ? 'document' : 'none', clock: 'unused', arming: 'none' },
       camera: { position: [0, 0, 5], target: [0, 0, 0], fov: 40 },
       background: '#0a0a0a',

@@ -44,6 +44,7 @@ export interface SceneIR {
     id: string;
     kind: 'webgl';
     model: string;
+    draco?: boolean;
   };
   drivers: {
     scroll: 'document' | 'none';
