@@ -107,6 +107,22 @@ async function main(): Promise<void> {
   const kineticsSrc = path.join(generatedDir, 'kinetics.json');
   const kineticsDst = path.join(playground, 'src', 'kinetics.json');
   await fs.copy(kineticsSrc, kineticsDst);
+  // STAGE84/87: salin SceneStage.tsx + assets/scene/ + alias three bila artefak membawa scene hybrid.
+  const sceneStageSrc = path.join(generatedDir, 'SceneStage.tsx');
+  if (await fs.pathExists(sceneStageSrc)) {
+    await fs.copy(sceneStageSrc, path.join(playground, 'src', 'SceneStage.tsx'));
+    const sceneAssetsSrc = path.join(generatedDir, 'assets', 'scene');
+    if (await fs.pathExists(sceneAssetsSrc)) {
+      await fs.copy(sceneAssetsSrc, path.join(playground, 'public', 'assets', 'scene'));
+    }
+    const r3fThree = path.resolve('playground-r3f/node_modules/three');
+    if (await fs.pathExists(r3fThree)) {
+      await fs.writeFile(
+        path.join(playground, 'vite.config.ts'),
+        `import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nimport tailwindcss from '@tailwindcss/vite';\nexport default defineConfig({ plugins: [react(), tailwindcss()], resolve: { alias: { three: ${JSON.stringify(r3fThree)} } }, server: { fs: { allow: [${JSON.stringify(process.cwd())}] } } });\n`,
+      );
+    }
+  }
   // Aset tertangkap (media/models/fonts) → public/assets: URL
   // `/assets/media/…` hasil canonicalization harus resolve offline; tanpa ini
   // gambar jatuh ke SPA-fallback (text/html) dan tampak rusak.

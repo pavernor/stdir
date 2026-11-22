@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { coalesceTextStacks, compileReact } from './react-generator.js';
+import { collectLocalizedMediaRefs } from './media-bundle.js';
 import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 
 console.log('[test] Starting react-generator.test.ts...');
@@ -1070,6 +1071,52 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   const slotLine = slotOut.split('\n').find((l) => l.includes('data-node="bar__slot"')) ?? '';
   assert.ok(heroLine.includes('["--stdir-m-order" as any]: 0') && slotLine.includes('["--stdir-m-order" as any]: 1'), 'hero sorts before sticky __slot wrapper in mobile reading order');
   console.log('  ✓ Test 23: STAGE86 responsive mobile reflow (<768px), matchMedia, reading-order, sticky-slot, font floor & opt-out verified');
+}
+
+// ── Test 24 (STAGE87): 5-channel localized media collector ────────────────────
+{
+  const root: STDIRNode = {
+    id: 'root',
+    tag: 'main',
+    kind: 'container',
+    role: 'section',
+    children: [
+      { id: 'img1', tag: 'img', kind: 'leaf', role: 'media', visual: { src: '/assets/media/a.webp' }, children: [] },
+      { id: 'vid1', tag: 'video', kind: 'leaf', role: 'media', visual: { src: '/assets/media/v.mp4', poster: '/assets/media/p.png' }, children: [] },
+      {
+        id: 'cf1',
+        tag: 'canvas',
+        kind: 'leaf',
+        role: 'media',
+        visual: { canvasFrames: [{ progress: 0, src: '/assets/media/f0.png' }, { progress: 1, src: '/assets/media/f1.png' }] },
+        children: [],
+      },
+      {
+        id: 'svg1',
+        tag: 'svg',
+        kind: 'leaf',
+        role: 'media',
+        visual: { svgInline: '<svg><image href="/assets/media/mask.jpg" /><image xlink:href="/assets/media/mask2.jpg" /></svg>' },
+        children: [],
+      },
+      {
+        id: 'bg1',
+        tag: 'div',
+        kind: 'leaf',
+        role: 'card',
+        visual: { backgroundImage: "linear-gradient(black, transparent), url('/assets/media/hero-bg.jpg')" },
+        children: [],
+      },
+    ],
+  };
+  const { urls, channels } = collectLocalizedMediaRefs(root);
+  assert.equal(urls.size, 8, 'all 8 unique localized media assets across 5 channels collected');
+  assert.equal(channels.src, 2);
+  assert.equal(channels.poster, 1);
+  assert.equal(channels.canvasFrames, 2);
+  assert.equal(channels.svgInline, 2);
+  assert.equal(channels.backgroundImage, 1);
+  console.log('  ✓ Test 24: STAGE87 5-channel media collector captures src, poster, canvasFrames, svgInline, backgroundImage');
 }
 
 console.log('[test] All react-generator tests passed successfully!');

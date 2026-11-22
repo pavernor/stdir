@@ -2455,15 +2455,40 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (element.style?.btds) visual.borderTopStyle = element.style.btds;
       if (element.style?.brds) visual.borderRightStyle = element.style.brds;
       if (element.style?.bbds) visual.borderBottomStyle = element.style.bbds;
-      // background-image terukur: gradient apa adanya; url() absolut dipetakan
-      // ke aset tertangkap (/assets/media/…) agar foto hero ikut terekonstruksi
-      // tanpa bergantung pada situs sumber.
+      // buang descriptor srcset ("... 525w"); url absolut dipetakan ke aset
+      // tertangkap (/assets/media/…) bila ada — foto ikut terekonstruksi offline.
+      const localizeMediaUrl = (raw: string): string => {
+        const url = raw.trim().split(/\s+/)[0]!;
+        if (url.startsWith('data:')) return url;
+        if (url.startsWith('assets/')) return `/${url}`;
+        let resolved: string;
+        try { resolved = new URL(url, trace.metadata.url).href; } catch { return url; }
+        const exact = capturedMedia.get(url) ?? capturedMedia.get(url.split('?')[0] ?? url);
+        const byOrigin =
+          !exact && siteOrigin && url.startsWith('/')
+            ? capturedMedia.get(siteOrigin + url) ??
+              capturedMedia.get((siteOrigin + url).split('?')[0] ?? '')
+            : undefined;
+        const base = capturedMedia.get(resolved) ?? exact ?? byOrigin;
+        if (base) return `/assets/media/${base}`;
+        // URL mutlak / data-URI lolos apa adanya.
+        if (/^https?:/i.test(resolved)) return resolved;
+        // Root-relative WAJIB diabsolutkan ke origin situs target: jika tidak,
+        // ia di-resolve ke server demo dan 404 (SPA-fallback text/html).
+        if (url.startsWith('/')) return siteOrigin ? `${siteOrigin}${url}` : url;
+        // Path aset relatif hasil snapshot (assets/media/….png).
+        if (url.startsWith('assets/')) return `/${url}`;
+        return '';
+      };
+      // background-image terukur: gradient apa adanya; url() absolut/relatif
+      // dipetakan lewat localizeMediaUrl ke /assets/media/… agar foto CSS
+      // ikut terekonstruksi offline tanpa bergantung situs sumber.
       if (element.style?.bgi) {
         visual.backgroundImage = element.style.bgi.replace(
           /url\((["']?)([^"')]+)\1\)/g,
           (match: string, _quote: string, url: string) => {
-            const local = capturedMedia.get(url) ?? capturedMedia.get(url.split('?')[0] ?? url);
-            return local ? `url('/assets/media/${local}')` : match;
+            const localized = localizeMediaUrl(url);
+            return localized && localized !== url ? `url('${localized}')` : match;
           },
         );
       }
@@ -2523,31 +2548,6 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (counterHiddenIds.has(element.id)) {
         visual.opacity = 0;
       }
-      // buang descriptor srcset ("... 525w"); url absolut dipetakan ke aset
-      // tertangkap (/assets/media/…) bila ada — foto ikut terekonstruksi offline.
-      const localizeMediaUrl = (raw: string): string => {
-        const url = raw.trim().split(/\s+/)[0]!;
-        if (url.startsWith('data:')) return url;
-        if (url.startsWith('assets/')) return `/${url}`;
-        let resolved: string;
-        try { resolved = new URL(url, trace.metadata.url).href; } catch { return url; }
-        const exact = capturedMedia.get(url) ?? capturedMedia.get(url.split('?')[0] ?? url);
-        const byOrigin =
-          !exact && siteOrigin && url.startsWith('/')
-            ? capturedMedia.get(siteOrigin + url) ??
-              capturedMedia.get((siteOrigin + url).split('?')[0] ?? '')
-            : undefined;
-        const base = capturedMedia.get(resolved) ?? exact ?? byOrigin;
-        if (base) return `/assets/media/${base}`;
-        // URL mutlak / data-URI lolos apa adanya.
-        if (/^https?:/i.test(resolved)) return resolved;
-        // Root-relative WAJIB diabsolutkan ke origin situs target: jika tidak,
-        // ia di-resolve ke server demo dan 404 (SPA-fallback text/html).
-        if (url.startsWith('/')) return siteOrigin ? `${siteOrigin}${url}` : url;
-        // Path aset relatif hasil snapshot (assets/media/….png).
-        if (url.startsWith('assets/')) return `/${url}`;
-        return '';
-      };
       // Snapshot canvas & svg-raster (konten dinamis JS/chart d3): dirender
       // sebagai <img>/latar statis dari snapshot terukur, atau multi-phase
       // crossfade bila kontennya berubah melintasi scroll (`canvasFrames`).

@@ -5,6 +5,7 @@ import fs from 'fs-extra';
 import { Command } from 'commander';
 import { compileReact } from './react-generator.js';
 import { buildFontScaffold } from './font-scaffold.js';
+import { bundleLocalizedMedia } from './media-bundle.js';
 import { isBandModeSceneIR, validateSceneIR } from '../scene/validate.js';
 import type { SceneIR } from '../scene/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
@@ -91,10 +92,21 @@ async function main(): Promise<void> {
     }
   }
 
+  // Aset media ter-lokalisasi (/assets/media/… dari seluruh 5 kanal: src,
+  // poster, canvasFrames, svgInline, backgroundImage) disalin ke outDir dan
+  // dimirror ke --public-dir bila tersedia agar benar-benar self-contained offline.
+  const mediaAudit = await bundleLocalizedMedia({
+    root: spec.root,
+    sourceRoot: path.dirname(path.resolve(options.spec)),
+    targetRoots: [outDir, ...(options.publicDir ? [path.resolve(options.publicDir)] : [])],
+  });
+
   const sha256 = (content: string) => createHash('sha256').update(content).digest('hex');
   await fs.writeJson(path.join(outDir, 'artifact.json'), {
     kind: 'generated-pipeline', specSha256: sha256(await fs.readFile(options.spec, 'utf8')),
     componentSha256: sha256(result.source), kineticsSha256: sha256(result.kineticsJson),
+    responsive: options.responsive,
+    mediaAudit,
     ...(spec.scene ? { sceneMode, sceneIrSha256: sha256(sceneIrRaw ?? JSON.stringify(spec.scene)) } : {}),
   }, { spaces: 2 });
 
@@ -114,37 +126,13 @@ async function main(): Promise<void> {
     }
   }
 
-  // Aset media ter-lokalisasi (/assets/media/… dari snapshot canvas/poster
-  // atau manifest) disalin ke komponen agar self-contained offline.
-  let mediaCount = 0;
-  {
-    const slugDir = path.dirname(path.resolve(options.spec));
-    const seen = new Set<string>();
-    const collect = (node: { visual?: { src?: string; poster?: string }; children?: unknown[] }): void => {
-      for (const key of ['src', 'poster'] as const) {
-        const value = node.visual?.[key];
-        if (typeof value === 'string' && value.startsWith('/assets/media/')) seen.add(value);
-      }
-      for (const child of (node.children ?? []) as Array<{ visual?: { src?: string; poster?: string }; children?: unknown[] }>) {
-        collect(child);
-      }
-    };
-    collect(spec.root as { visual?: { src?: string; poster?: string }; children?: unknown[] });
-    for (const url of seen) {
-      const relative = url.replace(/^\//, '');
-      const source = path.join(slugDir, relative);
-      if (await fs.pathExists(source)) {
-        const target = path.join(outDir, relative);
-        await fs.ensureDir(path.dirname(target));
-        await fs.copyFile(source, target);
-        mediaCount += 1;
-      }
-    }
-  }
-
   console.log(`[lower] spec    : ${options.spec}`);
   console.log(`[lower] wrote   : ${componentPath}`);
-  console.log(`[lower] media   : ${mediaCount} localized asset(s) copied`);
+  console.log(
+    `[lower] media   : ${mediaAudit.copied}/${mediaAudit.referenced} localized asset(s) copied` +
+      (mediaAudit.missing.length > 0 ? ` (MISSING: ${mediaAudit.missing.length})` : '') +
+      ` [src=${mediaAudit.channels.src} poster=${mediaAudit.channels.poster} frames=${mediaAudit.channels.canvasFrames} svg=${mediaAudit.channels.svgInline} bg=${mediaAudit.channels.backgroundImage}]`,
+  );
   if (spec.scene) {
     console.log(`[lower] scene   : mode=${sceneMode} anchors=${spec.scene.anchors.length} assets=${sceneAssetsCopied} → assets/scene/`);
   }
