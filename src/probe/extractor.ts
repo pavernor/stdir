@@ -1464,6 +1464,16 @@ export function toCompactElement(
   const persp = (item.styles.perspective ?? '').trim();
   if (persp && persp !== 'none') style.persp = persp;
   if (item.styles.transformStyle === 'preserve-3d') style.tstyle = 'preserve-3d';
+  const bsh = (item.styles.boxShadow ?? '').trim();
+  if (bsh && bsh !== 'none') style.bsh = bsh.slice(0, 240);
+  const tsh = (item.styles.textShadow ?? '').trim();
+  if (tsh && tsh !== 'none') style.tsh = tsh.slice(0, 240);
+  if (item.tagName === 'img' || item.tagName === 'video' || item.tagName === 'picture' || item.tagName === 'canvas') {
+    const ofit = (item.styles.objectFit ?? '').trim();
+    if (ofit === 'cover' || ofit === 'contain' || ofit === 'none' || ofit === 'scale-down') style.of = ofit;
+    const opos = (item.styles.objectPosition ?? '').trim();
+    if (opos && opos !== '50% 50%') style.op = opos.slice(0, 64);
+  }
 
   const compact: CompactElement = {
     id: item.id,
@@ -1509,6 +1519,7 @@ export function toCompactElement(
   if (item.domDepth > 0) compact.d = item.domDepth;
   if (item.cb) compact.cb = item.cb;
   if (item.sc) compact.sc = item.sc;
+  if (item.scrollOffset) compact.scrollOffset = item.scrollOffset;
   // Tahap 6.1: mode render kanonik vs legacy diamati dari marker DOM —
   // kandidat kanonik membawa data-media-host/poster/content/fallback.
   if (item.mediaFlags?.host) compact.mh = 1;

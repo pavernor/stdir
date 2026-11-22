@@ -317,6 +317,10 @@ export function installDomPruner(): void {
     pointerEvents: cs.pointerEvents || 'auto',
     perspective: cs.perspective || 'none',
     transformStyle: cs.transformStyle || 'flat',
+    ...(cs.boxShadow && cs.boxShadow !== 'none' ? { boxShadow: cs.boxShadow } : {}),
+    ...(cs.textShadow && cs.textShadow !== 'none' ? { textShadow: cs.textShadow } : {}),
+    ...(cs.objectFit && cs.objectFit !== 'fill' ? { objectFit: cs.objectFit } : {}),
+    ...(cs.objectPosition && cs.objectPosition !== '50% 50%' ? { objectPosition: cs.objectPosition } : {}),
   });
 
   const isRenderable = (
@@ -543,7 +547,17 @@ export function installDomPruner(): void {
     const tag = el.tagName.toLowerCase();
     const structural =
       tag === 'section' || tag === 'main' || tag === 'article' || tag === 'header' || tag === 'footer' ? 30 : 0;
-    return ROLE_SCORE[role] + Math.min(30, areaRatio * 150) + hint + landmark + display + structural;
+    // Active scrollports (overflow auto|scroll with overflow extent) are structural
+    // mechanisms (sticky sidebars, horizontal shelves) and should outrank generic cards.
+    let scrollportBonus = 0;
+    try {
+      const scs = cs ?? getComputedStyle(el);
+      if (/\b(auto|scroll|overlay)\b/i.test(`${scs.overflowX} ${scs.overflowY}`) &&
+        (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2)) {
+        scrollportBonus = 25;
+      }
+    } catch { /* ignore */ }
+    return ROLE_SCORE[role] + Math.min(30, areaRatio * 150) + hint + landmark + display + structural + scrollportBonus;
   };
 
   // Kontrak id v3 adalah q-path ("q0.1.0.0.1.0.1.0", sufiks tabrakan "#1",
@@ -882,13 +896,19 @@ export function installDomPruner(): void {
         // custom element <global-navigation> membungkus <header> fixed di
         // mistral.ai) → traversal lama berhenti dan SELURUH mekanisme nav
         // hilang dari trace.
+        // STAGE90: single-axis collapsed wrappers (e.g. <header style="width:100%;height:0">
+        // wrapping fixed/absolute top chrome) must also be traversed unless they hard-clip
+        // along the collapsed axis.
+        const collapsedBoth = r.width <= 1 && r.height <= 1;
+        const collapsedSingleAxisUnclipped =
+          (r.width <= 1 && !clipsAxis(cs.overflowX)) ||
+          (r.height <= 1 && !clipsAxis(cs.overflowY));
         const collapsedWrapper =
           cs.display !== 'none' &&
           cs.visibility !== 'hidden' &&
           cs.contentVisibility !== 'hidden' &&
           kids.length > 0 &&
-          r.width <= 1 &&
-          r.height <= 1;
+          (collapsedBoth || collapsedSingleAxisUnclipped);
         const wrapsWebglOrMedia =
           !isExplicit &&
           cs.display !== 'none' &&
@@ -952,6 +972,7 @@ export function installDomPruner(): void {
           r.height >= 24 &&
           ((bflt && bflt !== 'none') ||
             (cs.filter && cs.filter !== 'none') ||
+            (cs.boxShadow && cs.boxShadow !== 'none') ||
             (cs.mixBlendMode && cs.mixBlendMode !== 'normal') ||
             (cs.perspective && cs.perspective !== 'none') ||
             cs.transformStyle === 'preserve-3d');
@@ -1104,13 +1125,22 @@ export function installDomPruner(): void {
           )
           .slice(0, 16);
       })();
-      // Landmark header (logo svg + CTA): mekanisme tetap setiap halaman.
+      // STAGE90: top-chrome landmark reservation (header/nav logo + links + CTA)
+      // prioritized right after position-locked elements so heavy footers/cards
+      // cannot evict primary navigation under tight element budgets.
       const headerLandmarks = byIndex
-        .filter((entry) => entry.candidate.el.closest('header, [role="banner"]') !== null)
+        .filter((entry) => {
+          try {
+            return entry.candidate.el.closest('header, nav, [role="banner"], [role="navigation"]') !== null;
+          } catch {
+            return false;
+          }
+        })
         .sort((a, b) =>
-          (b.candidate.data.rect.width * b.candidate.data.rect.height) - (a.candidate.data.rect.width * a.candidate.data.rect.height),
+          (a.candidate.data.rect.y - b.candidate.data.rect.y) ||
+          (b.candidate.score - a.candidate.score),
         )
-        .slice(0, 4);
+        .slice(0, 16);
       // Fase 4.7: reservasi posisi-terkunci lebih dulu — mekanisme dulu,
       // konten kemudian (paralel dengan reservasi heading/editorial).
       const lockedReserved = byIndex.filter((entry) => lockedEls.has(entry.candidate.el)).slice(0, 16);
@@ -1150,7 +1180,7 @@ export function installDomPruner(): void {
         (c.el.contains(a.el) && c.data.rect.width * c.data.rect.height <= window.innerWidth * window.innerHeight * 0.04)));
       const reserved: (typeof byIndex)[number][] = [];
       const reservedIdx = new Set<number>();
-      for (const entry of [...lockedReserved, ...footerMedia, ...footerCopy, ...actionIcons, ...headings, ...displayText, ...inlineParts, ...actionParts, ...solidBgCarriers, ...bgCarriers, ...paintedDecor, ...headerLandmarks, ...editorialFloor]) {
+      for (const entry of [...lockedReserved, ...headerLandmarks, ...footerMedia, ...footerCopy, ...actionIcons, ...headings, ...displayText, ...inlineParts, ...actionParts, ...solidBgCarriers, ...bgCarriers, ...paintedDecor, ...editorialFloor]) {
         if (reserved.length >= wanted) break;
         if (!reservedIdx.has(entry.index)) {
           reservedIdx.add(entry.index);
@@ -1280,6 +1310,17 @@ export function installDomPruner(): void {
       const parentRef = ancestor ? idByElement.get(ancestor) ?? null : null;
       const el = candidate.el;
       const { cb, sc } = resolveContainingBlockAndScrollport(el, candidate.data.styles.position);
+      const scrollOffset = (() => {
+        try {
+          const ecs = getComputedStyle(el);
+          if (!isScrollportElement(el, ecs)) return undefined;
+          const sl = Math.round(el.scrollLeft);
+          const st = Math.round(el.scrollTop);
+          return sl > 0 || st > 0 ? ([sl, st] as [number, number]) : undefined;
+        } catch {
+          return undefined;
+        }
+      })();
       const inline: NonNullable<BrowserPrunedElement['inline']> = [];
       if (directText(el) && elementChildren(el).length && elementChildren(el).every(k => PHRASING_TAGS.has(k.tagName.toLowerCase()))) {
         let complete = true;
@@ -1303,6 +1344,7 @@ export function installDomPruner(): void {
         parentRef,
         ...(cb ? { cb } : {}),
         ...(sc ? { sc } : {}),
+        ...(scrollOffset ? { scrollOffset } : {}),
         ...(inline.length ? { inline } : {}),
       };
     });

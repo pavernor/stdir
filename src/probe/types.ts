@@ -101,6 +101,14 @@ export interface ComputedStyles {
   perspective?: string;
   /** Computed CSS transform-style ('flat' | 'preserve-3d'). */
   transformStyle?: string;
+  /** STAGE90: computed box-shadow ('none' when unset). */
+  boxShadow?: string;
+  /** STAGE90: computed text-shadow ('none' when unset). */
+  textShadow?: string;
+  /** STAGE90: computed object-fit on media tags ('fill' when default). */
+  objectFit?: string;
+  /** STAGE90: computed object-position on media tags ('50% 50%' when default). */
+  objectPosition?: string;
 }
 
 export interface ScrollState {
@@ -285,6 +293,12 @@ export interface CompactStyle {
   tfc?: 'transparent';
   /** object-fit kanonik pemutar media (omitted when default 'fill'). */
   of?: 'cover' | 'contain' | 'none' | 'scale-down';
+  /** STAGE90: object-position pada media (omitted when default '50% 50%'). */
+  op?: string;
+  /** STAGE90: computed box-shadow (omitted when 'none'). */
+  bsh?: string;
+  /** STAGE90: computed text-shadow (omitted when 'none'). */
+  tsh?: string;
   /**
    * Kontrak pengukuran A (docs/MEASUREMENT_CONTRACT.md): computed `position`
    * non-static pertama yang teramati sensor ('static' difilter sebagai noise
@@ -380,6 +394,8 @@ export interface CompactElement {
   cb?: string;
   /** Kontrak A: leluhur scrollport terdekat (q-path) — konteks sticky/absolute-dalam-scroller. */
   sc?: string;
+  /** STAGE90: non-zero initial [scrollLeft, scrollTop] on an internal scrollport element. */
+  scrollOffset?: [number, number];
   /** Kontrak A §10/§12 — semantik temporal bukti anchoring (frame jangkar). */
   pvc?: Array<[number, number, number, number]>;
   pfc?: Array<[number, number]>;
@@ -815,6 +831,8 @@ export interface BrowserPrunedElement {
   cb?: string;
   /** STAGE88: id scrollport terdekat (atau `pruned:<tag>` bila leluhur terprune). */
   sc?: string;
+  /** STAGE90: non-zero initial [scrollLeft, scrollTop] when element itself is a scrollport. */
+  scrollOffset?: [number, number];
   /** Rect teks langsung (per text-node) untuk elemen campuran teks+anak inline. */
   runs?: Array<{ x: number; y: number; w: number; h: number; t: string }>;
   /** URL media ter-resolve (img.currentSrc / video.currentSrc) — dipakai AST. */

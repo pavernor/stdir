@@ -1175,4 +1175,71 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 25: STAGE89 scroll-threshold timeTracks bind end=startPx across all progress stops');
 }
 
+// ── Test 26: STAGE90 paint channels (boxShadow, textShadow, objectPosition) lower cleanly ──
+{
+  const paintSpec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#111111', accent: '#111111' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 48] },
+      scaleRange: 3,
+    },
+    root: {
+      id: 'root',
+      tag: 'main',
+      kind: 'container',
+      role: 'section',
+      sizing: { width: '1440px', minHeight: '900px' },
+      children: [
+        {
+          id: 'elevated_nav',
+          tag: 'nav',
+          kind: 'container',
+          role: 'section',
+          layout: { position: 'sticky', inset: 'left-[0px] top-[0px]' },
+          sizing: { width: '1440px', minHeight: '64px' },
+          visual: { background: '#ffffff', boxShadow: 'rgba(0, 0, 0, 0.08) 0px 4px 16px 0px' },
+          children: [],
+        },
+        {
+          id: 'hero_title',
+          tag: 'h1',
+          kind: 'leaf',
+          role: 'text',
+          content: 'Shadowed Display',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[120px]' },
+          sizing: { width: '500px', minHeight: '64px' },
+          visual: { color: '#ffffff', textShadow: 'rgba(0, 0, 0, 0.4) 0px 2px 12px' },
+          children: [],
+        },
+        {
+          id: 'portrait_img',
+          tag: 'img',
+          kind: 'leaf',
+          role: 'media',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[240px]' },
+          sizing: { width: '400px', minHeight: '300px' },
+          visual: { src: '/assets/media/portrait.png', objectFit: 'cover', objectPosition: '50% 18%' },
+          children: [],
+        },
+      ],
+    },
+    kinetics: [],
+    metadata: {
+      url: 'https://example.test/stage90-paint',
+      title: 'Stage90 Paint Channels',
+      viewport: [1440, 900],
+      totalScrollHeight: 900,
+      renderingParadigm: 'dom',
+      sampledAt: '2026-11-22T00:00:00Z',
+      generatedBy: 'deterministic',
+    },
+  };
+  const out = compileReact(paintSpec);
+  assert.ok(out.source.includes('boxShadow: "rgba(0, 0, 0, 0.08) 0px 4px 16px 0px"'), 'boxShadow emitted on elevated nav');
+  assert.ok(out.source.includes('textShadow: "rgba(0, 0, 0, 0.4) 0px 2px 12px"'), 'textShadow emitted on hero title');
+  assert.ok(out.source.includes('object-cover') && out.source.includes('objectPosition: "50% 18%"'), 'objectFit + objectPosition emitted on img');
+  console.log('  ✓ Test 26: STAGE90 boxShadow, textShadow, and objectPosition paint channels emitted cleanly');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

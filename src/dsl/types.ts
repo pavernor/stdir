@@ -198,6 +198,12 @@ export interface STDIRVisual {
   inlineEmbed?: boolean;
   /** object-fit kanonik pemutar media (kontrak Atomic Compound Media). */
   objectFit?: 'cover' | 'contain' | 'none' | 'scale-down';
+  /** STAGE90: object-position terukur pada media (mis. '50% 18%'). */
+  objectPosition?: string;
+  /** STAGE90: CSS box-shadow terukur (elevasi kartu/navbar). */
+  boxShadow?: string;
+  /** STAGE90: CSS text-shadow terukur. */
+  textShadow?: string;
   /** Host media kanonik: satu kotak media = satu simpul (Tahap 3). */
   mediaHost?: boolean;
   /** Lifecycle paint host (Tahap 4). */

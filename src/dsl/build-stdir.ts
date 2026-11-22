@@ -2712,6 +2712,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // Efek komposit terukur (glassmorphism backdrop-filter, blur filter, blend-mode, pointer-events, 3D):
       if (element.style?.flt) visual.filter = element.style.flt;
       if (element.style?.bflt) visual.backdropFilter = element.style.bflt;
+      if (element.style?.bsh) visual.boxShadow = element.style.bsh;
+      if (element.style?.tsh) visual.textShadow = element.style.tsh;
       if (element.style?.mbm) visual.mixBlendMode = element.style.mbm;
       if (element.style?.pe === 'none' || isBackgroundFixedCanvasEl(element)) visual.pointerEvents = 'none';
       if (element.style?.persp) visual.perspective = element.style.persp;
@@ -2868,6 +2870,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       }
       if (element.link) visual.link = element.link;
       if (element.style?.of) visual.objectFit = element.style.of;
+      if (element.style?.op) visual.objectPosition = element.style.op;
       if (element.poster) {
         const localizedPoster = localizeMediaUrl(element.poster);
         if (localizedPoster) visual.poster = localizedPoster;

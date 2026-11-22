@@ -451,6 +451,15 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
       inlineStyle.push(`backdropFilter: ${JSON.stringify(node.visual.backdropFilter)}`);
       inlineStyle.push(`WebkitBackdropFilter: ${JSON.stringify(node.visual.backdropFilter)}`);
     }
+    if (node.visual?.boxShadow) {
+      inlineStyle.push(`boxShadow: ${JSON.stringify(node.visual.boxShadow)}`);
+    }
+    if (node.visual?.textShadow) {
+      inlineStyle.push(`textShadow: ${JSON.stringify(node.visual.textShadow)}`);
+    }
+    if (node.visual?.objectPosition && (tag === 'img' || tag === 'video')) {
+      inlineStyle.push(`objectPosition: ${JSON.stringify(node.visual.objectPosition)}`);
+    }
     if (node.visual?.mixBlendMode) {
       inlineStyle.push(`mixBlendMode: ${JSON.stringify(node.visual.mixBlendMode)} as any`);
     }
@@ -617,9 +626,14 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
       const measuredInset = canonicalLifecycle!.readyRule === 'preserve-measured-inset';
       const [dx, dy, dw, dh] = canonicalPhases!.readiness.contentInset;
       const layerClass = measuredInset ? 'absolute' : 'absolute inset-0 w-full h-full';
-      const layerStyle = measuredInset && (dx !== 0 || dy !== 0 || dw !== 0 || dh !== 0)
-        ? ` style={{ left: "${dx}px", top: "${dy}px", width: "calc(100% + ${dw}px)", height: "calc(100% + ${dh}px)" }}`
-        : '';
+      const layerStyleEntries: string[] = [];
+      if (measuredInset && (dx !== 0 || dy !== 0 || dw !== 0 || dh !== 0)) {
+        layerStyleEntries.push(`left: "${dx}px", top: "${dy}px", width: "calc(100% + ${dw}px)", height: "calc(100% + ${dh}px)"`);
+      }
+      if (node.visual?.objectPosition) {
+        layerStyleEntries.push(`objectPosition: ${JSON.stringify(node.visual.objectPosition)}`);
+      }
+      const layerStyle = layerStyleEntries.length > 0 ? ` style={{ ${layerStyleEntries.join(', ')} }}` : '';
       const fitClass = node.visual?.objectFit ? ` object-${node.visual.objectFit}` : ' object-cover';
       const fallbackLayer = canonicalLifecycle!.fallbackColor
         ? `${innerPad}<div data-media-fallback="true" className="absolute inset-0 pointer-events-none" style={{ backgroundColor: ${JSON.stringify(canonicalLifecycle!.fallbackColor)} }}></div>`
