@@ -707,7 +707,7 @@ export interface TraceMetadata {
    * referensi dan poster kandidat menampilkan bingkai waktu yang sama.
    * Konsumen (builder) wajib merender poster beku, bukan video hidup.
    */
-  videoFreeze?: { seekSec: number };
+  videoFreeze?: { seekSec: number; synchronized?: boolean };
   /** Bound saat SCAN; `scrollBounds` = bound per frame (sejajar scrollSteps) untuk trace P4. */
   maxScrollAtScan?: number | null;
   scrollBounds?: number[];

@@ -39,6 +39,8 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   let timerSeq = 1;
   let rafQ = [];
   const timers = new Map();
+  let pausedAnims = [];
+  let pausedSvgs = [];
 
   const nativePerf = performance.now.bind(performance);
   const nativeNow = () => nativePerf();
@@ -100,8 +102,37 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   const freeze = () => {
     virtual = nativeNow();
     mode = 'freeze';
+    // STAGE94: freeze CSS @keyframes / Web Animations & SVG SMIL alongside rAF/timers
+    // so looping decorative hero graphics (e.g. CSS/SVG flame loops) settle cleanly
+    // at syntheticTargetMs instead of failing 0.995 frame stability.
+    try {
+      if (typeof document !== 'undefined' && typeof document.getAnimations === 'function') {
+        for (const anim of document.getAnimations({ subtree: true })) {
+          if (anim.playState === 'running') {
+            try { anim.pause(); pausedAnims.push(anim); } catch (e) { /* skip */ }
+          }
+        }
+      }
+    } catch (e) { /* skip */ }
+    try {
+      if (typeof document !== 'undefined') {
+        for (const svg of document.querySelectorAll('svg')) {
+          if (typeof svg.pauseAnimations === 'function') {
+            try { svg.pauseAnimations(); pausedSvgs.push(svg); } catch (e) { /* skip */ }
+          }
+        }
+      }
+    } catch (e) { /* skip */ }
   };
   const unfreeze = () => {
+    for (const anim of pausedAnims) {
+      try { anim.play(); } catch (e) { /* skip */ }
+    }
+    pausedAnims = [];
+    for (const svg of pausedSvgs) {
+      try { svg.unpauseAnimations(); } catch (e) { /* skip */ }
+    }
+    pausedSvgs = [];
     virtual = nativeNow();
     mode = 'free';
   };

@@ -12,7 +12,7 @@ import type {
   SettledGeometrySample,
 } from './types.js';
 import { jumpToScrollProgress, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
-import { freezePage, pumpUntilSynthetic, syntheticTargetMs } from './determinism.js';
+import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 
 export interface ScrollSample {
@@ -872,6 +872,20 @@ export async function captureSettledGeometry(
   options: SettledGeometryOptions,
 ): Promise<SettledGeometrySample[]> {
   await page.evaluate('globalThis.__name ||= (f) => f').catch(() => undefined);
+  // STAGE94: reset inner scrollable containers before starting settled-geometry pass
+  // so leftover scrollTop from prior dense sweeps does not skew s=0 measurements.
+  await page.evaluate(() => {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+      if (el === document.documentElement || el === document.body) continue;
+      if (el.scrollTop !== 0 || el.scrollLeft !== 0) {
+        const cs = getComputedStyle(el);
+        if (/(auto|scroll|overlay)/.test(`${cs.overflowY} ${cs.overflowX}`)) {
+          el.scrollTop = 0;
+          el.scrollLeft = 0;
+        }
+      }
+    }
+  }).catch(() => undefined);
   const steps = [...options.steps].sort((a, b) => a - b);
   const samples: SettledGeometrySample[] = [];
   for (const progress of steps) {
@@ -1012,13 +1026,58 @@ export async function captureSettledFrames(
           );
         const stickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
         let target = 0;
-        for (;;) {
-          for (const waypoint of [0.35, 0.7]) {
+        // STAGE94: on tall pages (> 3 viewports to target), step progressively in
+        // <= 2.5×vh increments (up to 12 waypoints) so IntersectionObserver /
+        // scrollama / lazy chart steps hydrate cleanly on the clean-load arm.
+        const initialSpan = await page
+          .evaluate(
+            ({ sel, p }) => {
+              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+              const max = el
+                ? Math.max(0, el.scrollHeight - el.clientHeight)
+                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+              const vh = el ? el.clientHeight : window.innerHeight;
+              return { targetDist: max * p, vh: Math.max(300, vh) };
+            },
+            { sel: selector, p: progress },
+          )
+          .catch(() => ({ targetDist: 0, vh: 900 }));
+        const waypoints =
+          initialSpan.targetDist > initialSpan.vh * 3
+            ? (() => {
+                const nSteps = Math.min(12, Math.max(3, Math.ceil(initialSpan.targetDist / (initialSpan.vh * 2.5))));
+                return Array.from({ length: nSteps - 1 }, (_, i) => (i + 1) / nSteps);
+              })()
+            : [0.35, 0.7];
+        const waypointWaitMs = waypoints.length > 2 ? 180 : 300;
+
+        for (let attempt = 0; ; attempt += 1) {
+          const hopList = attempt === 0 ? waypoints : [0.35, 0.7];
+          for (const waypoint of hopList) {
             await jumpTo(progress * waypoint);
-            await page.waitForTimeout(300);
+            await page.waitForTimeout(attempt === 0 ? waypointWaitMs : 300);
           }
           target = (await jump()).target;
           await page.waitForTimeout(500);
+          // Read-only check: if progressive hydration grew scrollHeight, realign once and wait again.
+          if (attempt === 0 && waypoints.length > 2) {
+            const hydratedTarget = await page
+              .evaluate(
+                ({ sel, p }) => {
+                  const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+                  const max = el
+                    ? Math.max(0, el.scrollHeight - el.clientHeight)
+                    : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                  return Math.round(max * p);
+                },
+                { sel: selector, p: progress },
+              )
+              .catch(() => target);
+            if (Math.abs(hydratedTarget - target) > 20) {
+              target = (await jump()).target;
+              await page.waitForTimeout(500);
+            }
+          }
           offsetY = await read();
           if (target < 0 || Math.abs(offsetY - target) <= 4 || Date.now() > stickDeadline) break;
         }
@@ -1046,6 +1105,10 @@ export async function captureSettledFrames(
       // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
       // keadaan halaman yang identik (kontrak videoFreeze + determinisme).
       await pumpUntilSynthetic(page, syntheticTargetMs(progress));
+      // STAGE94: re-freeze videos AFTER scroll + synthetic pump so autoplay or
+      // scroll-triggered video playbacks are locked to the exact same VIDEO_FREEZE_SEC
+      // as snapshotDynamicMedia before freezing the page.
+      await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
       await freezePage(page);
 
       // Region ambient yang diketahui: <video> di fold awal terus berputar

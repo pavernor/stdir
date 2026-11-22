@@ -322,7 +322,14 @@ async function main(): Promise<void> {
   const settledSamplesForMask = (trace.metadata.settledGeometry ?? [])
     .slice()
     .sort((a, b) => a.progress - b.progress);
-  const videoIds = new Set(trace.elements.filter(el => el.tag === 'video').map(el => el.id));
+  const videoFreezeSynced = trace.metadata.videoFreeze?.synchronized === true;
+  const videoEls = trace.elements.filter(el => el.tag === 'video');
+  const videoIds = new Set(
+    videoEls
+      .filter((el) => !(videoFreezeSynced && (el.canvasFrames?.length ?? 0) >= 2))
+      .map((el) => el.id),
+  );
+  const viewportArea = Math.max(1, viewport.width * viewport.height);
   const ambientMaskFor = (progress: number): Array<[number, number, number, number]> => {
     if (settledSamplesForMask.length === 0 || videoIds.size === 0) return [];
     const sample = settledSamplesForMask
@@ -332,6 +339,13 @@ async function main(): Promise<void> {
     for (const id of videoIds) {
       const box = sample.boxes[id];
       if (box && box.rendered[2] > 0 && box.rendered[3] > 0) {
+        const rx = Math.max(0, box.rendered[0]);
+        const ry = Math.max(0, box.rendered[1]);
+        const rw = Math.max(0, Math.min(viewport.width, box.rendered[0] + box.rendered[2]) - rx);
+        const rh = Math.max(0, Math.min(viewport.height, box.rendered[1] + box.rendered[3]) - ry);
+        // STAGE94: when videoFreeze is synchronized across arms, never black out
+        // >= 90% of the viewport (which destroys all foreground text & forces VACUOUS).
+        if (videoFreezeSynced && rw * rh >= viewportArea * 0.9) continue;
         rects.push([box.rendered[0], box.rendered[1], box.rendered[2], box.rendered[3]]);
       }
     }

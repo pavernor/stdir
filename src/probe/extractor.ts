@@ -613,7 +613,9 @@ async function snapshotDynamicMedia(
             );
             await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
             await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
-            await page.waitForTimeout(600);
+            await page.waitForTimeout(450);
+            await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
+            await page.waitForTimeout(150);
             const vBox = await page.evaluate((sel: string) => {
               const el = document.querySelector<HTMLElement>(sel);
               if (!el) return null;
@@ -1718,9 +1720,48 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
 
     // Multi-scroll pre-sweep: bangkitkan konten dinamis berbasis ScrollTrigger/ScrambleText
     // serta proxy DOM WebGL sebelum pemangkasan di s=0 dijalankan.
+    // STAGE94: snapshot inner overflow scrollports BEFORE pre-sweep and restore
+    // them afterward so scroll-spy sidebars (e.g. howvideo elem_50) do not retain
+    // leftover pre-sweep scrollTop at s=0 while deliberately pre-scrolled elements keep theirs.
+    if (config.denseScan) {
+      await page.evaluate(() => {
+        const saved = new Map<HTMLElement, [number, number]>();
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+          if (el === document.documentElement || el === document.body) continue;
+          const cs = getComputedStyle(el);
+          if (/(auto|scroll|overlay)/.test(`${cs.overflowY} ${cs.overflowX}`)) {
+            saved.set(el, [el.scrollLeft, el.scrollTop]);
+          }
+        }
+        (window as unknown as { __probePreSweepScrolls?: Map<HTMLElement, [number, number]> }).__probePreSweepScrolls = saved;
+      }).catch(() => undefined);
+    }
     const preSweep = config.denseScan
       ? await preSweepScrollDom(page, undefined, scrollOwner).catch(() => ({ preserveSelectors: [] as string[], revealedTextBySelector: {} as Record<string, string>, scrollDriver: scrollOwner.driver }))
       : { preserveSelectors: [] as string[], revealedTextBySelector: {} as Record<string, string> };
+    if (config.denseScan) {
+      await page.evaluate(() => {
+        const w = window as unknown as { __probePreSweepScrolls?: Map<HTMLElement, [number, number]> };
+        const saved = w.__probePreSweepScrolls;
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+          if (el === document.documentElement || el === document.body) continue;
+          if (el.scrollTop !== 0 || el.scrollLeft !== 0) {
+            const orig = saved?.get(el);
+            if (orig) {
+              el.scrollLeft = orig[0];
+              el.scrollTop = orig[1];
+            } else {
+              const cs = getComputedStyle(el);
+              if (/(auto|scroll|overlay)/.test(`${cs.overflowY} ${cs.overflowX}`)) {
+                el.scrollLeft = 0;
+                el.scrollTop = 0;
+              }
+            }
+          }
+        }
+        delete w.__probePreSweepScrolls;
+      }).catch(() => undefined);
+    }
     const webglReport = await extractWebglAndBundleIntelligence(page, config.outDir, renderingParadigm).catch(() => null);
 
     await page.evaluate(installDomPruner);
@@ -2140,7 +2181,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         .finally(async () => {
           await metricsPage.close().catch(() => undefined);
         });
-      output.metadata.videoFreeze = { seekSec: VIDEO_FREEZE_SEC };
+      output.metadata.videoFreeze = { seekSec: VIDEO_FREEZE_SEC, synchronized: true };
       output.metadata.referenceFrames =        settledResult?.frames ??
         visual.map((sample) => ({
           progress: sample.progress,
