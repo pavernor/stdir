@@ -74,6 +74,49 @@ const waitServer = async (url: string): Promise<void> => {
   throw new Error(`Preview server timeout at ${url}`);
 };
 
+const DEAD_UPSTREAM_RE = /\bHTTP\s+(403|404|410|451)\b/i;
+const TRANSPARENT_SVG_PLACEHOLDER =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E";
+
+async function sanitizeDeadUpstreamMedia(
+  spec: STDIRSpec,
+  slugDir: string,
+): Promise<Array<{ nodeId: string; field: 'src' | 'poster'; url: string; reason: string }>> {
+  const coveragePath = path.join(slugDir, 'assets', 'coverage.json');
+  if (!(await fs.pathExists(coveragePath))) return [];
+  let unresolved: Array<{ url?: string; reason?: string }> = [];
+  try {
+    const cov = (await fs.readJson(coveragePath)) as { unresolved?: Array<{ url?: string; reason?: string }> };
+    unresolved = Array.isArray(cov.unresolved) ? cov.unresolved : [];
+  } catch {
+    return [];
+  }
+  const deadReasons = new Map<string, string>();
+  for (const item of unresolved) {
+    if (item.url && item.reason && DEAD_UPSTREAM_RE.test(item.reason)) {
+      deadReasons.set(item.url, item.reason);
+    }
+  }
+  if (deadReasons.size === 0) return [];
+
+  const sanitized: Array<{ nodeId: string; field: 'src' | 'poster'; url: string; reason: string }> = [];
+  const walk = (node: STDIRSpec['root']): void => {
+    if (node.visual?.src && deadReasons.has(node.visual.src)) {
+      const url = node.visual.src;
+      sanitized.push({ nodeId: node.id, field: 'src', url, reason: deadReasons.get(url)! });
+      node.visual.src = TRANSPARENT_SVG_PLACEHOLDER;
+    }
+    if (node.visual?.poster && deadReasons.has(node.visual.poster)) {
+      const url = node.visual.poster;
+      sanitized.push({ nodeId: node.id, field: 'poster', url, reason: deadReasons.get(url)! });
+      node.visual.poster = TRANSPARENT_SVG_PLACEHOLDER;
+    }
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(spec.root);
+  return sanitized;
+}
+
 function traceHasSceneAssets(tracePath: string, trace: ProbeOutput): boolean {
   const maxFrames = Math.max(0, ...(trace.elements ?? []).map((e) => e.canvasFrames?.length ?? 0));
   if (maxFrames < 3) return false;
@@ -148,16 +191,31 @@ async function verifyOfflineApp(options: {
             .map((el) => {
               const r = el.getBoundingClientRect();
               const cs = getComputedStyle(el);
-              return { x: r.x, w: r.width, h: r.height, vis: cs.display !== 'none' && cs.visibility !== 'hidden' && Number.parseFloat(cs.opacity) > 0.01 && r.width >= 4 && r.height >= 4 };
+              const textLen = (el.innerText ?? '').trim().length;
+              const fontPx = Number.parseFloat(cs.fontSize);
+              return {
+                x: r.x,
+                w: r.width,
+                h: r.height,
+                textLen,
+                fontPx: Number.isFinite(fontPx) ? fontPx : 0,
+                vis: cs.display !== 'none' && cs.visibility !== 'hidden' && Number.parseFloat(cs.opacity) > 0.01 && r.width >= 4 && r.height >= 4,
+              };
             })
             .filter((n) => n.vis);
           const spill = visible.filter((n) => n.x + n.w > vw + 2 || n.x < -2).length;
+          const fontSizes = visible.filter((n) => n.textLen > 0 && n.fontPx > 0).map((n) => n.fontPx).sort((a, b) => a - b);
+          const medianFontPx = fontSizes.length === 0 ? null : Number(fontSizes[Math.floor(fontSizes.length / 2)]!.toFixed(1));
+          const rootEl = document.querySelector<HTMLElement>('[data-stdir-root="true"]');
           return {
+            viewportMode: rootEl?.dataset.stdirViewportMode ?? null,
+            rootTransform: rootEl ? getComputedStyle(rootEl).transform : null,
             domNodes: document.querySelectorAll('[data-node]').length,
             imagesTotal: document.images.length,
             brokenImages,
             scrollWidth: document.documentElement.scrollWidth,
             spillRate: visible.length === 0 ? 0 : Math.round((spill / visible.length) * 10000) / 10000,
+            medianFontPx,
             sceneProof: (window as unknown as { __proof?: Record<string, unknown> }).__proof ?? null,
           };
         }, vp.width);
@@ -166,8 +224,14 @@ async function verifyOfflineApp(options: {
       };
 
       const desktop = await checkViewport(options.desktopViewport);
+      const tablet768 = options.desktopViewport.width > 768
+        ? await checkViewport({ width: 768, height: 1024 })
+        : null;
+      const tablet1024 = options.desktopViewport.width >= 1280
+        ? await checkViewport({ width: 1024, height: 768 })
+        : null;
       const mobile390 = await checkViewport({ width: 390, height: 844 });
-      return { desktop, mobile390 };
+      return { desktop, tablet768, tablet1024, mobile390 };
     };
 
     const run1 = await runOnce();
@@ -176,19 +240,29 @@ async function verifyOfflineApp(options: {
       dBroken: r.desktop.brokenImages.length,
       dBad: r.desktop.badResponses.length,
       dNodes: r.desktop.domNodes,
+      t768Spill: r.tablet768?.spillRate ?? null,
+      t768ScrollW: r.tablet768?.scrollWidth ?? null,
+      t1024Spill: r.tablet1024?.spillRate ?? null,
+      t1024ScrollW: r.tablet1024?.scrollWidth ?? null,
       mSpill: r.mobile390.spillRate,
       mScrollW: r.mobile390.scrollWidth,
     });
     const deterministic = sig(run1) === sig(run2);
+    const checkFlow = (r: typeof run1.mobile390 | null, maxScrollW: number) =>
+      !r || (
+        r.brokenImages.length === 0
+        && r.badResponses.length === 0
+        && r.consoleErrors.length === 0
+        && r.scrollWidth <= maxScrollW
+        && r.spillRate < 0.05
+      );
     const ok = deterministic
       && run1.desktop.brokenImages.length === 0
       && run1.desktop.badResponses.length === 0
       && run1.desktop.consoleErrors.length === 0
-      && run1.mobile390.brokenImages.length === 0
-      && run1.mobile390.badResponses.length === 0
-      && run1.mobile390.consoleErrors.length === 0
-      && run1.mobile390.scrollWidth <= 392
-      && run1.mobile390.spillRate < 0.05;
+      && checkFlow(run1.tablet768, 770)
+      && checkFlow(run1.tablet1024, 1026)
+      && checkFlow(run1.mobile390, 392);
 
     return { ok, deterministic, run1, run2 };
   } finally {
@@ -298,6 +372,10 @@ async function main(): Promise<void> {
       sceneFallbackReason = produced.fallbackReason;
     }
   }
+
+  // Sanitize provably dead upstream external media (HTTP 403/404/410/451 recorded
+  // in assets/coverage.json) for standalone offline export, reporting them transparently.
+  const deadUpstreamMedia = await sanitizeDeadUpstreamMedia(spec, slugDir);
 
   // Compile React + Kinetics + optional SceneStage
   const compiled = compileReact(spec, { responsive: opts.responsive });
@@ -477,6 +555,7 @@ async function main(): Promise<void> {
       ? { mode: sceneMode, anchors: spec.scene.anchors.length, assetsCopied: sceneAssetsCopied, fallbackReason: sceneFallbackReason ?? null }
       : null,
     mediaAudit,
+    deadUpstreamMedia,
     fonts: { captured: fontResult.fontCount, fallbacks: fontResult.fallbackCount, families: fontResult.families },
     hashes: {
       componentSha256: sha256(compiled.source),
@@ -493,10 +572,14 @@ async function main(): Promise<void> {
   console.log(`[export] scene   : ${sceneMode ? `${sceneMode} (assets=${sceneAssetsCopied}${sceneFallbackReason ? `, fallback=${sceneFallbackReason}` : ''})` : 'none'}`);
   console.log(`[export] mobile  : responsive=${opts.responsive}`);
   if (offlineVerification) {
+    const t768 = offlineVerification.run1.tablet768;
+    const t1024 = offlineVerification.run1.tablet1024;
     console.log(
       `[export] offline : ok=${offlineVerification.ok} det=${offlineVerification.deterministic} ` +
       `desktop(broken=${offlineVerification.run1.desktop.brokenImages.length}, badHttp=${offlineVerification.run1.desktop.badResponses.length}, err=${offlineVerification.run1.desktop.consoleErrors.length}) ` +
-      `mobile390(spill=${(offlineVerification.run1.mobile390.spillRate * 100).toFixed(1)}%, scrollW=${offlineVerification.run1.mobile390.scrollWidth})`,
+      (t768 ? `tablet768(spill=${(t768.spillRate * 100).toFixed(1)}%, scrollW=${t768.scrollWidth}, fs=${t768.medianFontPx}px) ` : '') +
+      (t1024 ? `tablet1024(spill=${(t1024.spillRate * 100).toFixed(1)}%, scrollW=${t1024.scrollWidth}, fs=${t1024.medianFontPx}px) ` : '') +
+      `mobile390(spill=${(offlineVerification.run1.mobile390.spillRate * 100).toFixed(1)}%, scrollW=${offlineVerification.run1.mobile390.scrollWidth}, fs=${offlineVerification.run1.mobile390.medianFontPx}px)`,
     );
     if (!offlineVerification.ok) process.exitCode = 1;
   }

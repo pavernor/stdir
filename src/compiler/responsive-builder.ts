@@ -1,6 +1,21 @@
 import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 
 export const MOBILE_BREAKPOINT_PX = 768;
+export const DESKTOP_BREAKPOINT_PX = 1280;
+
+/**
+ * Compute the effective desktop breakpoint for a spec:
+ * - Standard desktop specs (>= 1280px, e.g. 1440px/1920px) enter tablet fluid
+ *   reflow across [768px, 1279px] and exact 0px-drift desktop mode at >= 1280px.
+ * - Narrow desktop specs (e.g. 960px WebGL fixtures) enter desktop mode at their
+ *   own design width (>= 960px) so desktop coordinates never shift.
+ */
+export function computeDesktopBreakpointPx(designWidth?: number): number {
+  if (typeof designWidth === 'number' && Number.isFinite(designWidth) && designWidth > 0 && designWidth < DESKTOP_BREAKPOINT_PX) {
+    return Math.max(MOBILE_BREAKPOINT_PX, Math.floor(designWidth));
+  }
+  return DESKTOP_BREAKPOINT_PX;
+}
 
 /**
  * Parse measured px value from sizing strings like "922px" or "125.5px".
@@ -144,12 +159,19 @@ export function measuredAspectRatio(node: STDIRNode): string | null {
 }
 
 /**
- * Scoped responsive stylesheet active strictly below MOBILE_BREAKPOINT_PX (767px).
- * Zero rules match at desktop viewports (>= 768px), guaranteeing zero desktop delta.
+ * Scoped responsive stylesheet covering:
+ * - Mobile (`<= 767px`): 1-column reading-order reflow with 13px font floor.
+ * - Tablet (`768px .. desktopBreakpointPx - 1`, e.g. `768px..1279px` for 1440px):
+ *   fluid 1:1 layout without `scale(0.53)` shrinking, wrapped flex containers,
+ *   and >= 14px body readability.
+ * Zero rules match at `>= desktopBreakpointPx`, guaranteeing exact 0px desktop drift.
  */
-export function buildResponsiveStylesheet(breakpointPx = MOBILE_BREAKPOINT_PX): string {
+export function buildResponsiveStylesheet(
+  breakpointPx = MOBILE_BREAKPOINT_PX,
+  desktopBreakpointPx = DESKTOP_BREAKPOINT_PX,
+): string {
   const maxWidth = breakpointPx - 1;
-  return [
+  const mobileBlock = [
     `@media (max-width: ${maxWidth}px) {`,
     '  html, body {',
     '    height: auto !important;',
@@ -271,5 +293,136 @@ export function buildResponsiveStylesheet(breakpointPx = MOBILE_BREAKPOINT_PX): 
     '    transform: none !important;',
     '  }',
     '}',
-  ].join('\n');
+  ];
+
+  if (desktopBreakpointPx <= breakpointPx) {
+    return mobileBlock.join('\n');
+  }
+
+  const tabletMax = desktopBreakpointPx - 1;
+  const tabletBlock = [
+    `@media (min-width: ${breakpointPx}px) and (max-width: ${tabletMax}px) {`,
+    '  html, body {',
+    '    height: auto !important;',
+    '    overflow-x: clip !important;',
+    '  }',
+    '  [data-stdir-root="true"] {',
+    '    width: 100% !important;',
+    '    max-width: 100% !important;',
+    '    min-height: 100dvh !important;',
+    '    height: auto !important;',
+    '    transform: none !important;',
+    '    padding: 28px 32px !important;',
+    '    box-sizing: border-box !important;',
+    '    display: flex !important;',
+    '    flex-direction: column !important;',
+    '    align-items: stretch !important;',
+    '    gap: 16px !important;',
+    '    overflow-x: clip !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-stdir-spacer="true"] {',
+    '    display: none !important;',
+    '  }',
+    '  :where([data-stdir-root="true"] [data-node]:not([data-inline-embed="true"]):not([data-media-poster="true"]):not([data-media-content="true"]):not([data-media-fallback="true"]):not([data-canvas-frame])) {',
+    '    position: static !important;',
+    '    inset: auto !important;',
+    '    top: auto !important;',
+    '    right: auto !important;',
+    '    bottom: auto !important;',
+    '    left: auto !important;',
+    '    max-width: 100% !important;',
+    '    min-width: 0 !important;',
+    '    height: auto !important;',
+    '    min-height: 0 !important;',
+    '    margin-top: 0 !important;',
+    '    margin-bottom: 0 !important;',
+    '    margin-left: 0 !important;',
+    '    margin-right: 0 !important;',
+    '    transform: none !important;',
+    '    box-sizing: border-box !important;',
+    '    white-space: normal !important;',
+    '    overflow-wrap: anywhere !important;',
+    '    word-break: break-word !important;',
+    '    order: var(--stdir-m-order, 0) !important;',
+    '  }',
+    '  :where([data-stdir-root="true"] [data-node]:not([data-inline-embed="true"]):not([data-stdir-icon="true"]):not([data-media-poster="true"]):not([data-media-content="true"]):not([data-media-fallback="true"]):not([data-canvas-frame]):not(img):not(video):not(svg):not(button):not(a):not(span)) {',
+    '    width: 100% !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-node][data-stdir-container="true"] {',
+    '    display: flex !important;',
+    '    flex-wrap: wrap !important;',
+    '    align-items: flex-start !important;',
+    '    gap: 14px 18px !important;',
+    '    width: 100% !important;',
+    '    padding-left: 0 !important;',
+    '    padding-right: 0 !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-node][data-stdir-wrap="true"] {',
+    '    position: static !important;',
+    '    display: block !important;',
+    '    width: 100% !important;',
+    '    max-width: 100% !important;',
+    '    transform: none !important;',
+    '    order: var(--stdir-m-order, 0) !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-media-host="true"],',
+    '  [data-stdir-root="true"] [data-canvas-frames="true"] {',
+    '    position: relative !important;',
+    '    display: block !important;',
+    '    width: 100% !important;',
+    '    max-width: 100% !important;',
+    '    height: auto !important;',
+    '    aspect-ratio: var(--stdir-ar, 16 / 9) !important;',
+    '    overflow: hidden !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-media-host="true"] > [data-media-poster="true"],',
+    '  [data-stdir-root="true"] [data-media-host="true"] > [data-media-content="true"],',
+    '  [data-stdir-root="true"] [data-media-host="true"] > [data-media-fallback="true"],',
+    '  [data-stdir-root="true"] [data-canvas-frames="true"] > img[data-canvas-frame] {',
+    '    position: absolute !important;',
+    '    inset: 0 !important;',
+    '    width: 100% !important;',
+    '    height: 100% !important;',
+    '    max-width: 100% !important;',
+    '  }',
+    '  [data-stdir-root="true"] img[data-node]:not([data-inline-embed="true"]):not([data-media-poster="true"]),',
+    '  [data-stdir-root="true"] video[data-node]:not([data-media-content="true"]),',
+    '  [data-stdir-root="true"] svg[data-node]:not([data-inline-embed="true"]) {',
+    '    max-width: 100% !important;',
+    '    height: auto !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-stdir-media-fluid="true"] {',
+    '    width: 100% !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-stdir-scroll-hidden="true"] {',
+    '    opacity: 1 !important;',
+    '  }',
+    '  [data-stdir-root="true"] h1[data-node] {',
+    '    font-size: clamp(30px, 4.8vw, 48px) !important;',
+    '    line-height: 1.12 !important;',
+    '  }',
+    '  [data-stdir-root="true"] h2[data-node] {',
+    '    font-size: clamp(24px, 3.6vw, 36px) !important;',
+    '    line-height: 1.18 !important;',
+    '  }',
+    '  [data-stdir-root="true"] h3[data-node],',
+    '  [data-stdir-root="true"] h4[data-node] {',
+    '    font-size: clamp(18px, 2.6vw, 26px) !important;',
+    '    line-height: 1.24 !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-stdir-display="true"] {',
+    '    font-size: clamp(28px, 4.5vw, 46px) !important;',
+    '    line-height: 1.15 !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-stdir-m-fs="true"] {',
+    '    font-size: max(14px, var(--stdir-m-fs)) !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-inline-embed="true"] {',
+    '    max-width: 100% !important;',
+    '    transform: none !important;',
+    '  }',
+    '}',
+  ];
+
+  return [...mobileBlock, ...tabletBlock].join('\n');
 }

@@ -7,6 +7,7 @@ import { buildSceneStageModule } from './scene-builder.js';
 import {
   buildResponsiveStylesheet,
   collectScrollRevealHiddenIds,
+  computeDesktopBreakpointPx,
   computeMobileFontPx,
   computeMobileOrderMap,
   isLargeDisplayTypography,
@@ -788,8 +789,9 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     ? joinClasses(rootClasses(spec.theme).map((c) => (c.startsWith('bg-[') ? 'bg-transparent' : c)).concat('z-[1]'))
     : joinClasses(rootClasses(spec.theme));
 
+  const desktopBreakpointPx = computeDesktopBreakpointPx(spec.metadata?.viewport?.[0]);
   const responsiveCssBlock = responsive
-    ? `const RESPONSIVE_CSS = ${JSON.stringify(buildResponsiveStylesheet(MOBILE_BREAKPOINT_PX))};`
+    ? `const RESPONSIVE_CSS = ${JSON.stringify(buildResponsiveStylesheet(MOBILE_BREAKPOINT_PX, desktopBreakpointPx))};`
     : '';
   const scopeRootAttr = responsive ? ' data-stdir-root="true"' : '';
   const styleTagLine = responsive ? '      <style data-stdir-responsive="true">{RESPONSIVE_CSS}</style>' : '';
@@ -810,7 +812,7 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     ...(responsive
       ? [
         '    const mm = gsap.matchMedia();',
-        `    mm.add("(min-width: ${MOBILE_BREAKPOINT_PX}px)", () => {`,
+        `    mm.add("(min-width: ${desktopBreakpointPx}px)", () => {`,
         '      applyKinetics(scopeRef.current, KINETICS);',
         '    });',
         '    const motionContext = gsap.context(() => {',
@@ -970,6 +972,18 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
         '        scope.dataset.stdirViewportMode = "mobile";',
         '        return;',
         '      }',
+        ...(desktopBreakpointPx > MOBILE_BREAKPOINT_PX
+          ? [
+            `      if (window.innerWidth < ${desktopBreakpointPx}) {`,
+            '        scope.style.transform = "";',
+            '        scope.style.transformOrigin = "";',
+            '        scope.style.width = "";',
+            '        document.body.style.height = "";',
+            '        scope.dataset.stdirViewportMode = "tablet";',
+            '        return;',
+            '      }',
+          ]
+          : []),
         '      scope.dataset.stdirViewportMode = "desktop";',
       ]
       : []),

@@ -1242,4 +1242,72 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 26: STAGE90 boxShadow, textShadow, and objectPosition paint channels emitted cleanly');
 }
 
+// ── Test 27: STAGE93 fluid tablet breakpoint (768px..1279px) + 0px desktop drift ─
+{
+  const baseSpec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#111111', accent: '#111111' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 48] },
+      scaleRange: 3,
+    },
+    root: {
+      id: 'root',
+      tag: 'main',
+      kind: 'container',
+      role: 'section',
+      sizing: { width: '1440px', minHeight: '900px' },
+      children: [
+        {
+          id: 'hero',
+          tag: 'h1',
+          kind: 'leaf',
+          role: 'text',
+          content: 'Tablet Fluid Heading',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[80px]' },
+          sizing: { width: '600px', minHeight: '64px' },
+          children: [],
+        },
+      ],
+    },
+    kinetics: [],
+    metadata: {
+      url: 'https://example.test/stage93-tablet',
+      title: 'Stage93 Tablet',
+      viewport: [1440, 900],
+      totalScrollHeight: 900,
+      renderingParadigm: 'dom',
+      sampledAt: '2026-11-22T00:00:00Z',
+      generatedBy: 'deterministic',
+    },
+  };
+
+  const out1440 = compileReact(baseSpec).source;
+  assert.ok(out1440.includes('@media (max-width: 767px)'), 'mobile breakpoint preserved');
+  assert.ok(out1440.includes('@media (min-width: 768px) and (max-width: 1279px)'), 'tablet breakpoint emitted for 1440px spec');
+  assert.ok(out1440.includes('mm.add("(min-width: 1280px)"'), 'desktop kinetics gated at >= 1280px');
+  assert.ok(out1440.includes('scope.dataset.stdirViewportMode = "tablet"'), 'tablet viewport mode tagged at runtime');
+  assert.ok(out1440.includes('max(14px, var(--stdir-m-fs))'), 'tablet enforces >= 14px body readability floor');
+
+  // Narrow desktop spec (960px) caps tablet upper bound at 959px so 960px desktop has 0px drift
+  const out960 = compileReact({
+    ...baseSpec,
+    metadata: { ...baseSpec.metadata!, viewport: [960, 600] },
+  }).source;
+  assert.ok(out960.includes('@media (min-width: 768px) and (max-width: 959px)'), '960px spec caps tablet at 959px');
+  assert.ok(out960.includes('mm.add("(min-width: 960px)"'), '960px spec keeps desktop kinetics at >= 960px');
+
+  // Very narrow spec (768px) omits tablet range cleanly
+  const out768 = compileReact({
+    ...baseSpec,
+    metadata: { ...baseSpec.metadata!, viewport: [768, 600] },
+  }).source;
+  assert.ok(!out768.includes('@media (min-width: 768px)'), '768px spec omits empty tablet block');
+
+  // Opt-out omits both mobile & tablet rules
+  const optOut = compileReact(baseSpec, { responsive: false }).source;
+  assert.ok(!optOut.includes('RESPONSIVE_CSS') && !optOut.includes('stdirViewportMode'), 'responsive:false omits mobile & tablet rules');
+  console.log('  ✓ Test 27: STAGE93 fluid tablet breakpoint (768px..1279px), narrow-desktop cap & 0px desktop drift verified');
+}
+
 console.log('[test] All react-generator tests passed successfully!');
