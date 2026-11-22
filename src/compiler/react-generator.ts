@@ -4,7 +4,22 @@ import { isVoidTag, mapLayout, mapSizing, mapTypography, mapVisual, resolveTag, 
 import { buildKineticsModule } from './gsap-builder.js';
 import { buildBehaviorModule } from './behavior-builder.js';
 import { buildSceneStageModule } from './scene-builder.js';
+import {
+  buildResponsiveStylesheet,
+  collectScrollRevealHiddenIds,
+  computeMobileFontPx,
+  computeMobileOrderMap,
+  isLargeDisplayTypography,
+  measuredAspectRatio,
+  MOBILE_BREAKPOINT_PX,
+  parsePx,
+} from './responsive-builder.js';
 import { validateSTDIR } from '../dsl/validate.js';
+
+export interface CompileOptions {
+  /** Emit scoped mobile reflow (< 768px) + gsap.matchMedia() (default: true). */
+  responsive?: boolean;
+}
 
 export interface CompileResult {
   source: string;
@@ -224,7 +239,8 @@ export function collapsePlayerShadow(node: STDIRNode): STDIRNode {
   return { ...node, children: kept };
 }
 
-export function compileReact(spec: STDIRSpec): CompileResult {
+export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): CompileResult {
+  const responsive = options.responsive ?? true;
   const validation = validateSTDIR(spec);
   if (!validation.valid) throw new Error(`Invalid ST-DIR: ${validation.errors.join('; ')}`);
   const kinetics = buildKineticsModule(spec);
@@ -234,9 +250,10 @@ export function compileReact(spec: STDIRSpec): CompileResult {
   const measured = spec.metadata?.layoutMode === 'measured';
   const root = measured ? collapsePlayerShadow(spec.root) : coalesceTextStacks(collapsePlayerShadow(spec.root));
   const wrapIds = kinetics.wrapIds;
+  const scrollRevealHiddenIds = responsive ? collectScrollRevealHiddenIds(spec) : new Set<string>();
   let wrapperCount = 0;
 
-  const renderNode = (node: STDIRNode, depth: number): string => {
+  const renderNode = (node: STDIRNode, depth: number, mobileOrder?: number): string => {
     const pad = '  '.repeat(depth + 2);
     const innerPad = '  '.repeat(depth + 3);
     const tag = resolveTag(node);
@@ -277,7 +294,31 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       ...(measured && node.sizing?.width ? ['max-w-none'] : []),
     ]);
     const classAttr = classes.length > 0 ? ` className="${classes}"` : '';
-    const dataAttr = ` data-node="${node.id}"`;
+    const isWrapped = wrapIds.has(node.id);
+    const hasCanvasFrames = Boolean(node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2);
+    const nonInlineChildren = node.children.filter((child) => !child.visual?.inlineEmbed);
+    const measuredW = parsePx(node.sizing?.width);
+    const isSmallMediaIcon = (tag === 'img' || Boolean(node.visual?.svgInline)) && measuredW !== null && measuredW <= 120;
+    const isFluidMedia = !node.visual?.inlineEmbed && (tag === 'img' || tag === 'video') && (measuredW === null || measuredW > 120);
+    const mobileFontPx = responsive && !['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
+      ? computeMobileFontPx(node)
+      : null;
+    const responsiveAttrs = responsive
+      ? [
+          node.visual?.inlineEmbed ? ' data-inline-embed="true"' : '',
+          nonInlineChildren.length > 0 && !isLayeredCanonicalHost && !hasCanvasFrames && !node.visual?.inlineEmbed
+            ? ' data-stdir-container="true"'
+            : '',
+          isSmallMediaIcon ? ' data-stdir-icon="true"' : '',
+          isFluidMedia ? ' data-stdir-media-fluid="true"' : '',
+          !['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag) && isLargeDisplayTypography(node)
+            ? ' data-stdir-display="true"'
+            : '',
+          mobileFontPx !== null ? ' data-stdir-m-fs="true"' : '',
+          scrollRevealHiddenIds.has(node.id) ? ' data-stdir-scroll-hidden="true"' : '',
+        ].join('')
+      : '';
+    const dataAttr = ` data-node="${node.id}"${responsiveAttrs}`;
     // Anchor terukur: rekonstruksi menautkan ke halaman asli (href dari trace,
     // bukan placeholder). Hanya untuk tag yang benar-benar <a>.
     const linkAttr = (node.tag ?? '').toLowerCase() === 'a' && node.visual?.link
@@ -499,15 +540,26 @@ export function compileReact(spec: STDIRSpec): CompileResult {
         }
       }
     }
+    if (responsive && (isLayeredCanonicalHost || hasCanvasFrames)) {
+      const ar = measuredAspectRatio(node);
+      if (ar) inlineStyle.push(`["--stdir-ar" as any]: ${JSON.stringify(ar)}`);
+    }
+    if (responsive && mobileFontPx !== null) {
+      inlineStyle.push(`["--stdir-m-fs" as any]: "${mobileFontPx}px"`);
+    }
+    if (responsive && mobileOrder !== undefined && !isWrapped) {
+      inlineStyle.push(`["--stdir-m-order" as any]: ${mobileOrder}`);
+    }
     const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>
       `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${linkAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
     const scrollSpacer = node.sizing?.scrollExtent
-      ? `${innerPad}<div aria-hidden="true" className="absolute left-0 top-0 pointer-events-none" style={{ width: ${JSON.stringify(node.sizing.scrollExtent)}, height: "1px", visibility: "hidden" }}></div>`
+      ? `${innerPad}<div aria-hidden="true"${responsive ? ' data-stdir-spacer="true"' : ''} className="absolute left-0 top-0 pointer-events-none" style={{ width: ${JSON.stringify(node.sizing.scrollExtent)}, height: "1px", visibility: "hidden" }}></div>`
       : '';
+    const childOrderMap = responsive ? computeMobileOrderMap(nonInlineChildren) : new Map<string, number>();
     const childrenJsx = [
-      node.children.filter((child) => !child.visual?.inlineEmbed).map((child) => renderNode(child, depth + 1)).join('\n'),
+      nonInlineChildren.map((child) => renderNode(child, depth + 1, childOrderMap.get(child.id))).join('\n'),
       scrollSpacer,
     ].filter(Boolean).join('\n');
     const altAttr = ` alt=${jsxAttr(node.content ?? '')}`;
@@ -694,13 +746,18 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       if (node.visual?.pointerEvents) {
         wrapStyles.push(`pointerEvents: ${JSON.stringify(node.visual.pointerEvents)}`);
       }
+      if (responsive && mobileOrder !== undefined) {
+        wrapStyles.push(`["--stdir-m-order" as any]: ${mobileOrder}`);
+      }
       const wrapStyleAttr = wrapStyles.length > 0 ? ` style={{ ${wrapStyles.join(', ')} }}` : '';
-      return `${pad}<div data-node="${node.id}__wrap"${mediaLayerAttr} className="${wrapClass}"${wrapStyleAttr}>\n${element}\n${pad}</div>`;
+      const wrapResponsiveAttr = responsive ? ' data-stdir-wrap="true"' : '';
+      return `${pad}<div data-node="${node.id}__wrap"${wrapResponsiveAttr}${mediaLayerAttr} className="${wrapClass}"${wrapStyleAttr}>\n${element}\n${pad}</div>`;
     }
     return element;
   };
 
-  const rootChildren = root.children.map((child) => renderNode(child, 1)).join('\n');
+  const rootOrderMap = responsive ? computeMobileOrderMap(root.children) : new Map<string, number>();
+  const rootChildren = root.children.map((child) => renderNode(child, 1, rootOrderMap.get(child.id))).join('\n');
 
   const docHeight = spec.metadata?.totalScrollHeight;
   const bodyFamily = spec.theme.typography.bodyFamily;
@@ -717,6 +774,12 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     ? joinClasses(rootClasses(spec.theme).map((c) => (c.startsWith('bg-[') ? 'bg-transparent' : c)).concat('z-[1]'))
     : joinClasses(rootClasses(spec.theme));
 
+  const responsiveCssBlock = responsive
+    ? `const RESPONSIVE_CSS = ${JSON.stringify(buildResponsiveStylesheet(MOBILE_BREAKPOINT_PX))};`
+    : '';
+  const scopeRootAttr = responsive ? ' data-stdir-root="true"' : '';
+  const styleTagLine = responsive ? '      <style data-stdir-responsive="true">{RESPONSIVE_CSS}</style>' : '';
+
   const source = [
     '/* Generated by the OpenCode ST-DIR lowering compiler. Do not edit by hand. */',
     'import { useEffect, useLayoutEffect, useRef } from "react";',
@@ -730,10 +793,22 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     '  useLayoutEffect(() => {',
     '    let disposeBehavior = () => {};',
     '    let disposeCanvasFrames = () => {};',
-    '    const motionContext = gsap.context(() => {',
-    '      applyKinetics(scopeRef.current, KINETICS);',
-    '      disposeBehavior = applyRecordedBehavior(scopeRef.current);',
-    '    }, scopeRef);',
+    ...(responsive
+      ? [
+        '    const mm = gsap.matchMedia();',
+        `    mm.add("(min-width: ${MOBILE_BREAKPOINT_PX}px)", () => {`,
+        '      applyKinetics(scopeRef.current, KINETICS);',
+        '    });',
+        '    const motionContext = gsap.context(() => {',
+        '      disposeBehavior = applyRecordedBehavior(scopeRef.current);',
+        '    }, scopeRef);',
+      ]
+      : [
+        '    const motionContext = gsap.context(() => {',
+        '      applyKinetics(scopeRef.current, KINETICS);',
+        '      disposeBehavior = applyRecordedBehavior(scopeRef.current);',
+        '    }, scopeRef);',
+      ]),
     '',
     '    // Multi-phase canvas crossfade across document scroll',
     '    const canvasHosts = scopeRef.current?.querySelectorAll<HTMLElement>("[data-canvas-frames=\\"true\\"]");',
@@ -851,6 +926,7 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     '    return () => {',
     '      disposeCanvasFrames();',
     '      disposeBehavior();',
+    ...(responsive ? ['      mm.revert();'] : []),
     '      motionContext.revert();',
     '      hlsInstances.forEach((hls) => {',
     '        try { hls.destroy(); } catch {}',
@@ -862,11 +938,27 @@ export function compileReact(spec: STDIRSpec): CompileResult {
     '  // (mis. 1911px). Pada jendela lebih sempit elemen absolut tergeser keluar',
     '  // layar (logo x=-41 pada 1536px) — skalakan kanvas proporsional dan jaga',
     '  // tinggi dokumen agar scrub ScrollTrigger tetap proporsional.',
+    ...(responsive
+      ? [`  // Di bawah ${MOBILE_BREAKPOINT_PX}px, reflow CSS mobile aktif pada skala 1:1 (tanpa scale(0.2x)).`]
+      : []),
     '  useEffect(() => {',
     '    const DESIGN_W = ' + JSON.stringify(spec.metadata?.viewport?.[0] ?? 1911) + ';',
     '    const fit = () => {',
     '      const scope = scopeRef.current;',
     '      if (!scope) return;',
+    ...(responsive
+      ? [
+        `      if (window.innerWidth < ${MOBILE_BREAKPOINT_PX}) {`,
+        '        scope.style.transform = "";',
+        '        scope.style.transformOrigin = "";',
+        '        scope.style.width = "";',
+        '        document.body.style.height = "";',
+        '        scope.dataset.stdirViewportMode = "mobile";',
+        '        return;',
+        '      }',
+        '      scope.dataset.stdirViewportMode = "desktop";',
+      ]
+      : []),
     '      const s = Math.min(1, window.innerWidth / DESIGN_W);',
     '      if (s < 1) {',
     '        scope.style.transform = `scale(${s})`;',
@@ -891,18 +983,21 @@ export function compileReact(spec: STDIRSpec): CompileResult {
       ? [
         '    <>',
         sceneStage.jsxTag,
-        `      <div ref={scopeRef} className=${JSON.stringify(scopeClasses)}${scopeStyleAttr}>`,
+        `      <div ref={scopeRef}${scopeRootAttr} className=${JSON.stringify(scopeClasses)}${scopeStyleAttr}>`,
+        ...(styleTagLine ? [`  ${styleTagLine}`] : []),
         rootChildren,
         '      </div>',
         '    </>',
       ]
       : [
-        `    <div ref={scopeRef} className=${JSON.stringify(scopeClasses)}${scopeStyleAttr}>`,
+        `    <div ref={scopeRef}${scopeRootAttr} className=${JSON.stringify(scopeClasses)}${scopeStyleAttr}>`,
+        ...(styleTagLine ? [styleTagLine] : []),
         rootChildren,
         '    </div>',
       ]),
     '  );',
     '}',
+    ...(responsive ? ['', responsiveCssBlock] : []),
     '',
   ].join('\n');
 

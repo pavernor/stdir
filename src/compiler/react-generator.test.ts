@@ -990,4 +990,86 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 22: R-B — mp4 lokal tanpa runtime eksternal; HLS tanpa remux = unsupported + poster');
 }
 
+// ── Test 23 (STAGE86): Responsive mobile reflow (<768px) + gsap.matchMedia + opt-out ─
+{
+  const bottomFirst: STDIRNode = {
+    id: 'elem_b',
+    tag: 'div',
+    kind: 'leaf',
+    role: 'text',
+    layout: { position: 'absolute', inset: 'top-[400px] left-[20px]' },
+    sizing: { width: '900px' },
+    typography: { fluidClamp: 'clamp(64px,5vw,96px)' },
+    visual: { opacity: 0 },
+    content: 'Big Display Headline',
+    children: [],
+  };
+  const topSecond: STDIRNode = {
+    id: 'elem_a',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    layout: { position: 'absolute', inset: 'top-[40px] left-[20px]' },
+    sizing: { width: '24px', minHeight: '24px' },
+    visual: { src: '/assets/media/logo.svg' },
+    children: [],
+  };
+  const heroPhoto: STDIRNode = {
+    id: 'elem_photo',
+    tag: 'img',
+    kind: 'leaf',
+    role: 'media',
+    layout: { position: 'absolute', inset: 'top-[120px] left-[400px]' },
+    sizing: { width: '800px', minHeight: '450px' },
+    visual: { src: '/assets/media/hero.webp' },
+    children: [],
+  };
+  const spec: STDIRSpec = {
+    version: '2.0',
+    metadata: { layoutMode: 'measured', viewport: [1440, 900], totalScrollHeight: 2400 },
+    theme: { colors: { ground: '#0a0a0a', ink: '#f0f0f0', accent: '#38bdf8' }, typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 96] }, scaleRange: 6 },
+    root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [bottomFirst, topSecond, heroPhoto] },
+    kinetics: [{
+      id: 'tl-reveal',
+      triggerId: 'elem_b',
+      start: 'top top',
+      end: 'bottom bottom',
+      tracks: [{ targetId: 'elem_b', property: 'opacity', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: 1 }] }],
+      scrub: true,
+    }],
+  };
+
+  const resp = compileReact(spec).source;
+  assert.ok(resp.includes('data-stdir-root="true"'), 'responsive mode marks scope root');
+  assert.ok(resp.includes('@media (max-width: 767px)'), 'responsive stylesheet scoped strictly to < 768px');
+  assert.ok(resp.includes('gsap.matchMedia()'), 'desktop ScrollTrigger kinetics gated by gsap.matchMedia');
+  assert.ok(resp.includes('data-stdir-display="true"'), 'large non-heading display typography capped on mobile');
+  assert.ok(resp.includes('data-stdir-scroll-hidden="true"'), 'scroll-reveal opacity-0 target revealed when mobile disables desktop kinetics');
+  assert.ok(resp.includes('data-stdir-icon="true"'), 'small icon <=120px marked to avoid full-width stretching');
+  assert.ok(resp.includes('data-stdir-media-fluid="true"'), 'large photo >120px marked for fluid width');
+  assert.ok(resp.includes('["--stdir-m-order" as any]: 0'), 'reading-order CSS custom property emitted when visual order differs from DOM');
+
+  const optOut = compileReact(spec, { responsive: false }).source;
+  assert.ok(!optOut.includes('RESPONSIVE_CSS'), 'responsive:false omits mobile stylesheet');
+  assert.ok(!optOut.includes('gsap.matchMedia()'), 'responsive:false preserves legacy gsap.context path');
+
+  // Sticky slot wrapper (`__slot` at top-0 with child offsetY: 1297px) must sort AFTER hero
+  const slotHero: STDIRNode = { id: 'hero', tag: 'h1', kind: 'leaf', role: 'text', layout: { position: 'absolute', inset: 'top-[190px] left-[0px]' }, content: 'Hero', children: [] };
+  const slotWrap: STDIRNode = {
+    id: 'bar__slot', tag: 'div', kind: 'container', role: 'section',
+    layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' },
+    children: [{ id: 'bar', tag: 'div', kind: 'leaf', role: 'section', layout: { position: 'sticky', inset: 'top-[0px] left-[0px]' }, sizing: { offsetY: '1297px' }, content: 'Bar', children: [] }],
+  };
+  const pillNode: STDIRNode = { id: 'pill', tag: 'span', kind: 'leaf', role: 'text', typography: { fluidClamp: 'clamp(10px,0.8vw,12px)' }, content: 'TS', children: [] };
+  const slotSpec: STDIRSpec = { ...spec, kinetics: [], root: { id: 'root', tag: 'main', kind: 'container', role: 'section', children: [slotWrap, slotHero, pillNode] } };
+  const slotOut = compileReact(slotSpec).source;
+  assert.ok(slotOut.includes('margin-top: 0 !important;'), 'mobile reflow clears desktop sticky offsetY margins');
+  assert.ok(slotOut.includes(':where([data-stdir-root='), 'base mobile reset uses :where() so [data-canvas-frames]/[data-media-host] position:relative always wins specificity');
+  assert.ok(slotOut.includes('["--stdir-m-fs" as any]: "13px"'), 'tiny 12px pill lifted to readable 13px mobile floor');
+  const heroLine = slotOut.split('\n').find((l) => l.includes('data-node="hero"')) ?? '';
+  const slotLine = slotOut.split('\n').find((l) => l.includes('data-node="bar__slot"')) ?? '';
+  assert.ok(heroLine.includes('["--stdir-m-order" as any]: 0') && slotLine.includes('["--stdir-m-order" as any]: 1'), 'hero sorts before sticky __slot wrapper in mobile reading order');
+  console.log('  ✓ Test 23: STAGE86 responsive mobile reflow (<768px), matchMedia, reading-order, sticky-slot, font floor & opt-out verified');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

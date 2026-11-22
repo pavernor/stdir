@@ -23,10 +23,11 @@ const program = new Command()
   .option('--out <dir>', 'output directory for the generated component', 'src/generated/page')
   .option('--scene-ir <path>', 'optional Scene IR (scene-ir/0.1) to bind and bundle into assets/scene/')
   .option('--public-dir <dir>', 'optional Vite public directory to also mirror assets/scene/ for serving')
+  .option('--no-responsive', 'disable mobile responsive reflow (<768px) and emit desktop-only layout')
   .option('--no-fonts', 'skip font scaffolding (captured @font-face + metric fallback)');
 
 program.parse(process.argv);
-const options = program.opts<CliOptions & { fonts: boolean }>();
+const options = program.opts<CliOptions & { fonts: boolean; responsive: boolean }>();
 
 async function main(): Promise<void> {
   if (!options.spec) {
@@ -49,7 +50,7 @@ async function main(): Promise<void> {
     spec.scene = loadedScene;
   }
 
-  const result = compileReact(spec);
+  const result = compileReact(spec, { responsive: options.responsive });
 
   const outDir = options.out ?? 'src/generated/page';
   await fs.ensureDir(outDir);
