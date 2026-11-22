@@ -2141,4 +2141,54 @@ function walk(node: STDIRNode): STDIRNode[] {
   }
 }
 
+// ── Test 47: STAGE96 SVG data-URI injects missing width/height independently without XML duplicate attr ─
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const trace: ProbeOutput = {
+    metadata: {
+      url: 'https://example.test/svg-attrs',
+      slug: 'svg-attrs',
+      title: 'SVG Attribute Uniqueness',
+      viewport: [1440, 900],
+      totalScrollHeight: 900,
+      scrollSteps: [0, 1],
+      sampledAt: '2026-11-22T00:00:00Z',
+      elementCount: 3,
+      rawDomNodeCount: 3,
+      domTokensEstimate: 50,
+      estimatedTokens: 100,
+      renderingParadigm: 'dom',
+      dominantFontFamily: 'Inter',
+      denseScanCount: 0,
+      keyframeCoverage: 1,
+      consentDismissed: null,
+      userAgent: 'test',
+    },
+    elements: [
+      { id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 900], style: { bg: '#08090a', c: '#ffffff', fs: 16 }, states: [{ s: 0, y: 0, v: 1 }] },
+      { id: 'elem_1', tag: 'svg', role: 'media', p: 'elem_0', rect: [40, 20, 88, 22], svg: '<svg height="22" viewBox="0 0 400 100"><path d="M0 0h10v10z"/></svg>', style: {}, states: [{ s: 0, y: 20, v: 1 }] },
+      { id: 'elem_2', tag: 'svg', role: 'media', p: 'elem_0', rect: [160, 20, 44, 18], svg: '<svg width="44" viewBox="0 0 44 18"><rect width="44" height="18"/></svg>', style: {}, states: [{ s: 0, y: 20, v: 1 }] },
+    ],
+    legend: '',
+    screenshots: [],
+  };
+  const { spec } = buildSTDIR(trace);
+  const svg1 = decodeURIComponent(String(findById(spec.root, 'elem_1')?.visual?.src ?? '').replace(/^data:image\/svg\+xml,/, ''));
+  const svg2 = decodeURIComponent(String(findById(spec.root, 'elem_2')?.visual?.src ?? '').replace(/^data:image\/svg\+xml,/, ''));
+  const head1 = svg1.split('>', 1)[0] ?? '';
+  const head2 = svg2.split('>', 1)[0] ?? '';
+  assert.equal((head1.match(/\bwidth\s*=/g) ?? []).length, 1, 'height-only SVG gets exactly one width attribute');
+  assert.equal((head1.match(/\bheight\s*=/g) ?? []).length, 1, 'height-only SVG never duplicates existing height attribute');
+  assert.equal((head2.match(/\bwidth\s*=/g) ?? []).length, 1, 'width-only SVG never duplicates existing width attribute');
+  assert.equal((head2.match(/\bheight\s*=/g) ?? []).length, 1, 'width-only SVG gets exactly one height attribute');
+  console.log('  ✓ Test 47: STAGE96 SVG data-URI injects width/height independently without XML duplicate attributes');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

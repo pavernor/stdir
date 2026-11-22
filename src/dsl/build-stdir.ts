@@ -2932,9 +2932,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           if (/xlink:/.test(body) && !/xmlns:xlink=/.test(body)) {
             body = body.replace('<svg', '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
           }
-          if (!/\sxmlns=/.test(head)) body = body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-          if (!/\swidth=/.test(head)) {
-            body = body.replace('<svg', `<svg width="${Math.round(element.rect[2] * 100) / 100}" height="${Math.round(element.rect[3] * 100) / 100}"`);
+          if (!/\sxmlns\s*=/.test(head)) body = body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+          if (!/\swidth\s*=/.test(head)) {
+            body = body.replace('<svg', `<svg width="${Math.round(element.rect[2] * 100) / 100}"`);
+          }
+          if (!/\sheight\s*=/.test(head)) {
+            body = body.replace('<svg', `<svg height="${Math.round(element.rect[3] * 100) / 100}"`);
           }
           visual.src = 'data:image/svg+xml,' + encodeURIComponent(body);
         }

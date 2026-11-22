@@ -506,7 +506,21 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
         stats.navfail += 1;
         continue;
       }
-      const burst = await readClickBurst(page);
+      let burst: Awaited<ReturnType<typeof readClickBurst>>;
+      try {
+        burst = await readClickBurst(page);
+      } catch {
+        // Click either navigated, detached the node, or was intercepted before
+        // the capture listener fired; skip this candidate honestly instead of aborting the probe.
+        if (page.url() !== url) {
+          await options.reset();
+          current = 's0';
+        } else {
+          current = '';
+        }
+        stats.navfail += 1;
+        continue;
+      }
       if (page.url() !== url) { await options.reset(); current = 's0'; stats.mismatch += 1; continue; }
       const baseY = burst.scrollY[0] ?? 0;
       if (Math.max(...burst.scrollY.map(y => Math.abs(y - baseY)), 0) > 3) { await options.reset(); current = 's0'; stats.drift += 1; continue; }

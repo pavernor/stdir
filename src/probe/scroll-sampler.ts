@@ -1009,6 +1009,60 @@ async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<voi
   }
 }
 
+/**
+ * STAGE96: wait for lazy-loaded viewport images (`loading="lazy"`, Next.js `<Image>`,
+ * IntersectionObserver reveals) to finish fetching and decoding after scrolling to a
+ * stop on a clean load, before freezing rAF/timers. Returns in ~1ms when already loaded.
+ */
+async function waitForViewportImages(page: Page, maxWaitMs = 5000): Promise<void> {
+  const deadline = Date.now() + maxWaitMs;
+  let waited = false;
+  while (Date.now() < deadline) {
+    const pending = await page
+      .evaluate(() => {
+        const vw = window.innerWidth || 1;
+        const vh = window.innerHeight || 1;
+        let count = 0;
+        for (const img of Array.from(document.images)) {
+          const src = img.currentSrc || img.getAttribute('src') || img.getAttribute('srcset') || '';
+          if (!src) continue;
+          const r = img.getBoundingClientRect();
+          if (r.width < 8 || r.height < 8) continue;
+          if (r.bottom < -200 || r.top > vh + 200 || r.right < -200 || r.left > vw + 200) continue;
+          if (!img.complete) count += 1;
+        }
+        return count;
+      })
+      .catch(() => 0);
+    if (pending === 0) break;
+    waited = true;
+    await page.waitForTimeout(250);
+  }
+  if (waited) {
+    await page
+      .evaluate(async () => {
+        const vh = window.innerHeight || 1;
+        const vw = window.innerWidth || 1;
+        const visible = Array.from(document.images).filter((img) => {
+          const r = img.getBoundingClientRect();
+          return (
+            r.width >= 8 &&
+            r.height >= 8 &&
+            r.bottom >= 0 &&
+            r.top <= vh &&
+            r.right >= 0 &&
+            r.left <= vw &&
+            img.complete &&
+            img.naturalWidth > 0
+          );
+        });
+        await Promise.allSettled(visible.map((img) => img.decode().catch(() => undefined)));
+      })
+      .catch(() => undefined);
+    await page.waitForTimeout(450);
+  }
+}
+
 export async function captureSettledFrames(
   context: BrowserContext,
   options: SettledFrameOptions,
@@ -1175,6 +1229,7 @@ export async function captureSettledFrames(
       // slideshow/timer situs = f(jam sintetis) — sama di kedua lengan) lalu
       // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
       // keadaan halaman yang identik (kontrak videoFreeze + determinisme).
+      await waitForViewportImages(page, 5000);
       await waitForSplashPreloader(page, 4000);
       await pumpUntilSynthetic(page, syntheticTargetMs(progress));
       // STAGE94: re-freeze videos AFTER scroll + synthetic pump so autoplay or
