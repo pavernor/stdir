@@ -941,6 +941,74 @@ export async function captureSettledGeometry(
   return samples;
 }
 
+/**
+ * STAGE95: wait for fullscreen fixed splash/preloader overlays (common on Awwwards /
+ * GSAP studio sites) to finish animating out before scrolling or freezing rAF/timers.
+ * Returns immediately (~1ms) on pages without an opaque fullscreen fixed overlay.
+ */
+async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<void> {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    const hasSplash = await page
+      .evaluate(() => {
+        const vw = window.innerWidth || 1;
+        const vh = window.innerHeight || 1;
+        const scrollH = Math.max(
+          document.documentElement?.scrollHeight ?? 0,
+          document.body?.scrollHeight ?? 0,
+        );
+        // Only guard scrollable documents; single-screen fullscreen apps have no scroll range.
+        if (scrollH <= vh * 1.2) return false;
+        const parseAlpha = (bg: string): number => {
+          if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return 0;
+          const m = /rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)/i.exec(bg);
+          return m ? Number.parseFloat(m[1]!) : 1;
+        };
+        const coversViewport = (r: DOMRect): boolean =>
+          r.width >= vw * 0.9 &&
+          r.height >= vh * 0.9 &&
+          r.left < vw * 0.1 &&
+          r.right > vw * 0.9 &&
+          r.top < vh * 0.1 &&
+          r.bottom > vh * 0.9;
+        const isOpaqueSurface = (el: Element, cs: CSSStyleDeclaration): boolean => {
+          if (parseAlpha(cs.backgroundColor) >= 0.85) return true;
+          if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
+          for (const child of Array.from(el.querySelectorAll<HTMLElement>('*'))) {
+            const ccs = getComputedStyle(child);
+            if (ccs.display === 'none' || ccs.visibility === 'hidden') continue;
+            const cop = Number.parseFloat(ccs.opacity || '1');
+            if (!Number.isFinite(cop) || cop <= 0.05) continue;
+            if (parseAlpha(ccs.backgroundColor) < 0.85 && (!ccs.backgroundImage || ccs.backgroundImage === 'none')) continue;
+            if (coversViewport(child.getBoundingClientRect())) return true;
+          }
+          return false;
+        };
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+          const tag = el.tagName;
+          if (tag === 'HTML' || tag === 'BODY' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'MAIN') continue;
+          const cs = getComputedStyle(el);
+          if (cs.position !== 'fixed') continue;
+          if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+          const opacity = Number.parseFloat(cs.opacity || '1');
+          if (!Number.isFinite(opacity) || opacity <= 0.05) continue;
+          const zi = Number.parseInt(cs.zIndex || '0', 10);
+          if (!Number.isFinite(zi) || zi < 50) continue;
+          if (!coversViewport(el.getBoundingClientRect())) continue;
+          // Exclude consent dialogs / navigation overlays containing multiple interactive controls.
+          const interactive = el.querySelectorAll('a[href], button, input, select, textarea').length;
+          if (interactive >= 3) continue;
+          if (!isOpaqueSurface(el, cs)) continue;
+          return true;
+        }
+        return false;
+      })
+      .catch(() => false);
+    if (!hasSplash) return;
+    await page.waitForTimeout(250);
+  }
+}
+
 export async function captureSettledFrames(
   context: BrowserContext,
   options: SettledFrameOptions,
@@ -971,6 +1039,9 @@ export async function captureSettledFrames(
           .catch(() => undefined);
       }
       await page.waitForTimeout(Math.max(0, readyAfterNav + 1000 - (Date.now() - navStart)));
+      // STAGE95: wait for fullscreen fixed splash/preloader overlays to clear
+      // before scrolling (releases scroll-lock and prevents freezing splash screens).
+      await waitForSplashPreloader(page, 6000);
 
       const selector = options.driver?.driver === 'container' ? options.driver.selector : null;
       if (options.expect) {
@@ -1104,6 +1175,7 @@ export async function captureSettledFrames(
       // slideshow/timer situs = f(jam sintetis) — sama di kedua lengan) lalu
       // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
       // keadaan halaman yang identik (kontrak videoFreeze + determinisme).
+      await waitForSplashPreloader(page, 4000);
       await pumpUntilSynthetic(page, syntheticTargetMs(progress));
       // STAGE94: re-freeze videos AFTER scroll + synthetic pump so autoplay or
       // scroll-triggered video playbacks are locked to the exact same VIDEO_FREEZE_SEC
@@ -1259,7 +1331,7 @@ export async function captureSettledFrames(
     if (zero.boxSample) boxSamples.push(zero.boxSample);
   }
 
-  const concurrency = Math.max(1, Math.min(options.parallel ?? rest.length, rest.length || 1));
+  const concurrency = Math.max(1, Math.min(options.parallel ?? 2, rest.length || 1));
   for (let index = 0; index < rest.length; index += concurrency) {
     const batch = rest.slice(index, index + concurrency);
     const captured = await Promise.all(batch.map((progress) => captureOne(progress, threshold)));

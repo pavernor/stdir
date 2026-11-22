@@ -1334,12 +1334,63 @@ export function installDomPruner(): void {
         }
         if (!complete) inline.length = 0;
       }
+      // STAGE95: if a kept container (e.g. <li>) has no direct text node of its
+      // own and none of its descendants survived pruning, yet it carries the text
+      // of a pruned inner child (e.g. <li><a style="font-size:26px">...</a></li>),
+      // inherit computed typography from that visible text-owning descendant so the
+      // rendered font size matches the live page instead of the unstyled wrapper.
+      let effectiveStyles =
+        inheritedZIndex !== candidate.data.styles.zIndex || inheritedPosition !== candidate.data.styles.position
+          ? { ...candidate.data.styles, zIndex: inheritedZIndex, position: inheritedPosition }
+          : candidate.data.styles;
+      if (candidate.data.text && !directText(el)) {
+        let hasKeptTextDescendant = false;
+        const descendants = Array.from(el.querySelectorAll('*'));
+        for (const desc of descendants) {
+          const descIdx = idByElement.get(desc);
+          if (descIdx !== undefined) {
+            const keptDesc = merged.find((k) => k.el === desc);
+            if (keptDesc && keptDesc.data.text && keptDesc.data.text.trim().length > 0) {
+              hasKeptTextDescendant = true;
+              break;
+            }
+          }
+        }
+        if (!hasKeptTextDescendant) {
+          const hostText = candidate.data.text.trim();
+          const minLen = Math.max(2, Math.floor(hostText.length * 0.8));
+          let ownerDesc: Element | null = null;
+          for (const desc of descendants) {
+            const dt = textOf(desc).trim();
+            if (dt.length >= minLen && (dt === hostText || hostText.includes(dt))) {
+              ownerDesc = desc;
+              if (directText(desc)) break;
+            }
+          }
+          if (ownerDesc) {
+            try {
+              const dcs = getComputedStyle(ownerDesc);
+              const descFs = Number.parseFloat(dcs.fontSize);
+              const hostFs = Number.parseFloat(effectiveStyles.fontSize);
+              if (Number.isFinite(descFs) && Number.isFinite(hostFs) && Math.abs(descFs - hostFs) >= 1) {
+                const ds = computeStyles(dcs);
+                effectiveStyles = {
+                  ...effectiveStyles,
+                  fontSize: ds.fontSize,
+                  fontWeight: ds.fontWeight,
+                  lineHeight: ds.lineHeight,
+                  letterSpacing: ds.letterSpacing,
+                  fontFamily: ds.fontFamily,
+                  color: ds.color,
+                };
+              }
+            } catch { /* skip */ }
+          }
+        }
+      }
       return {
         ...candidate.data,
-        styles:
-          inheritedZIndex !== candidate.data.styles.zIndex || inheritedPosition !== candidate.data.styles.position
-            ? { ...candidate.data.styles, zIndex: inheritedZIndex, position: inheritedPosition }
-            : candidate.data.styles,
+        styles: effectiveStyles,
         id: ids[index] ?? `elem_${index}`,
         parentRef,
         ...(cb ? { cb } : {}),

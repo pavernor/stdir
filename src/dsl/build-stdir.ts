@@ -432,12 +432,19 @@ export function loadCapturedFamilies(slugDir?: string): string[] {
 }
 
 /**
- * Pure-Node PNG pixel check for cleared WebGL drawing buffers (`preserveDrawingBuffer: false`).
- * Returns true iff the file is an uncompressed/standard 8-bit PNG whose pixels are 100% solid
- * opaque black (`R=0, G=0, B=0`, and `A >= 250` when alpha is present). Transparent cleared
- * buffers and any image with even a single non-black pixel return false immediately.
+ * Pure-Node PNG pixel check for cleared / alpha-lost WebGL drawing buffers
+ * (`preserveDrawingBuffer: false` or `alpha: false` WebGL backing store over a light page).
+ *
+ * By default returns true iff 100% of pixels are solid opaque black (`R=G=B=0`, `A >= 250`).
+ * When `allowAlphaLostBlackCanvas: true` (light ground + `<canvas>` with no CSS background),
+ * also returns true if an RGBA PNG has lost alpha transparency (`transpRatio < 0.02`),
+ * all 4 corners are opaque pure-black (`R,G,B <= 4, A >= 245`), and at least 80% of all
+ * pixels are opaque pure-black (classic WebGL black clear-buffer artifact painted over white).
  */
-export function isClearedOpaqueBlackPng(absPath: string): boolean {
+export function isClearedOpaqueBlackPng(
+  absPath: string,
+  options?: { allowAlphaLostBlackCanvas?: boolean },
+): boolean {
   try {
     if (!existsSync(absPath)) return false;
     const buf = readFileSync(absPath);
@@ -485,6 +492,13 @@ export function isClearedOpaqueBlackPng(absPath: string): boolean {
     const stride = rowBytes + 1;
     if (raw.length < height * stride) return false;
 
+    const checkAlphaLost = Boolean(options?.allowAlphaLostBlackCanvas && (colorType === 6 || colorType === 2));
+    let allPureBlack = true;
+    let opaqueBlackPixels = 0;
+    let transparentPixels = 0;
+    let cornersOpaqueBlack = true;
+    const totalPixels = width * height;
+
     let prev = new Uint8Array(rowBytes);
     let curr = new Uint8Array(rowBytes);
     const paeth = (a: number, b: number, c: number): number => {
@@ -511,13 +525,46 @@ export function isClearedOpaqueBlackPng(absPath: string): boolean {
         else if (filter !== 0) return false;
         curr[i] = recon;
       }
+      const isCornerRow = y === 0 || y === height - 1;
       if (colorType === 2) {
         for (let i = 0; i < rowBytes; i += 3) {
-          if (curr[i] !== 0 || curr[i + 1] !== 0 || curr[i + 2] !== 0) return false;
+          const r = curr[i]!;
+          const g = curr[i + 1]!;
+          const b = curr[i + 2]!;
+          if (r !== 0 || g !== 0 || b !== 0) {
+            allPureBlack = false;
+            if (!checkAlphaLost) return false;
+          }
+          if (checkAlphaLost) {
+            const nearBlack = r <= 4 && g <= 4 && b <= 4;
+            if (nearBlack) opaqueBlackPixels += 1;
+            if (isCornerRow && (i === 0 || i === rowBytes - 3) && !nearBlack) {
+              cornersOpaqueBlack = false;
+            }
+          }
         }
       } else if (colorType === 6) {
         for (let i = 0; i < rowBytes; i += 4) {
-          if (curr[i] !== 0 || curr[i + 1] !== 0 || curr[i + 2] !== 0 || curr[i + 3]! < 250) return false;
+          const r = curr[i]!;
+          const g = curr[i + 1]!;
+          const b = curr[i + 2]!;
+          const a = curr[i + 3]!;
+          if (r !== 0 || g !== 0 || b !== 0 || a < 250) {
+            allPureBlack = false;
+            if (!checkAlphaLost) return false;
+          }
+          if (checkAlphaLost) {
+            if (a < 245) {
+              transparentPixels += 1;
+              if (isCornerRow && (i === 0 || i === rowBytes - 4)) cornersOpaqueBlack = false;
+            } else {
+              const nearBlack = r <= 4 && g <= 4 && b <= 4;
+              if (nearBlack) opaqueBlackPixels += 1;
+              if (isCornerRow && (i === 0 || i === rowBytes - 4) && !nearBlack) {
+                cornersOpaqueBlack = false;
+              }
+            }
+          }
         }
       } else {
         for (let i = 0; i < rowBytes; i += 1) {
@@ -528,7 +575,16 @@ export function isClearedOpaqueBlackPng(absPath: string): boolean {
       prev = curr;
       curr = swap;
     }
-    return true;
+    if (allPureBlack) return true;
+    if (
+      checkAlphaLost &&
+      cornersOpaqueBlack &&
+      transparentPixels / totalPixels < 0.02 &&
+      opaqueBlackPixels / totalPixels >= 0.8
+    ) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -2239,6 +2295,24 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             const rawLh = Math.round((height / (estimatedLines * fontSize)) * 100) / 100;
             lineHeight = Math.min(1.4, Math.max(0.75, rawLh));
           }
+          const rawEffectiveLh = element.style?.lh ?? lineHeight;
+          const numericLh = typeof rawEffectiveLh === 'number' ? rawEffectiveLh : undefined;
+          // STAGE95: single-line inline links/labels (e.g. display:inline <a> with
+          // rect.height=26px, fs=26px, lh=1.2 -> 31.2px) become block formatting
+          // contexts under position:absolute, inflating box height by +5px. Cap
+          // lineHeight to measured rect.height/fontSize when it clearly overshoots
+          // a single-line box by > 2px.
+          const isSingleLineLeaf =
+            Boolean(fontSize && height > 0 && height <= fontSize * 1.35) &&
+            !(element.inline && element.inline.length > 0) &&
+            Boolean(element.text && !element.text.includes('\n'));
+          const effectiveLh =
+            isSingleLineLeaf &&
+            fontSize &&
+            numericLh !== undefined &&
+            fontSize * numericLh > height + 2
+              ? Math.max(0.85, Math.round((height / fontSize) * 100) / 100)
+              : rawEffectiveLh;
           return {
             fontRole,
             fontFamily,
@@ -2248,7 +2322,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
                   fluidClamp: `clamp(${Math.round(fontSize * 0.8)}px, ${((fontSize / viewportWidth) * 100).toFixed(2)}vw, ${Math.round(fontSize)}px)`,
                 }
               : {}),
-            ...(element.style?.lh !== undefined || lineHeight !== undefined ? { lineHeight: element.style?.lh ?? lineHeight } : {}),
+            ...(effectiveLh !== undefined ? { lineHeight: effectiveLh } : {}),
             ...(element.style?.fk ? { fontKerning: element.style.fk } : {}),
             ...(element.style?.ffs ? { fontFeatureSettings: element.style.ffs } : {}),
             ...trackingFields,
@@ -2714,7 +2788,16 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (element.style?.bflt) visual.backdropFilter = element.style.bflt;
       if (element.style?.bsh) visual.boxShadow = element.style.bsh;
       if (element.style?.tsh) visual.textShadow = element.style.tsh;
-      if (element.style?.mbm) visual.mixBlendMode = element.style.mbm;
+      // STAGE95: when a difference/exclusion header flips its own text color from
+      // light (>0.7) to dark (<0.2) across scroll, keeping static mix-blend-mode:difference
+      // mathematically inverts #000000 to invisible #ffffff over white sections.
+      const startLum = element.style?.c ? relativeLuminance(element.style.c) : null;
+      const hasLightToDarkColorFlip =
+        (element.style?.mbm === 'difference' || element.style?.mbm === 'exclusion') &&
+        startLum !== null &&
+        startLum > 0.7 &&
+        (element.states ?? []).some((s) => typeof s.col === 'string' && (relativeLuminance(s.col) ?? 1) < 0.2);
+      if (element.style?.mbm && !hasLightToDarkColorFlip) visual.mixBlendMode = element.style.mbm;
       if (element.style?.pe === 'none' || isBackgroundFixedCanvasEl(element)) visual.pointerEvents = 'none';
       if (element.style?.persp) visual.perspective = element.style.persp;
       if (element.style?.tstyle === 'preserve-3d') visual.transformStyle = 'preserve-3d';
@@ -2764,13 +2847,16 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // Svg besar tak ter-capture markup (batas 8KB) — raster-nya adalah
       // bukti terukurnya (pudding elem_148).
       if ((element.tag === 'canvas' || element.tag === 'svg') && element.shot && !element.src) {
-        // Guard against cleared WebGL drawing buffers (`preserveDrawingBuffer: false`)
-        // that produce a 100% solid opaque black PNG painted over a non-dark page.
+        // Guard against cleared / alpha-lost WebGL drawing buffers (`preserveDrawingBuffer: false`
+        // or opaque-black clear backing store with no CSS bg on a bright light page).
+        const groundLuma = relativeLuminance(theme.colors.ground);
         const skipClearedCanvas =
           element.tag === 'canvas' &&
           Boolean(options.slugDir) &&
-          relativeLuminance(theme.colors.ground) > 0.2 &&
-          isClearedOpaqueBlackPng(path.resolve(options.slugDir!, element.shot));
+          groundLuma > 0.2 &&
+          isClearedOpaqueBlackPng(path.resolve(options.slugDir!, element.shot), {
+            allowAlphaLostBlackCanvas: !element.style?.bg && groundLuma > 0.7,
+          });
         if (!skipClearedCanvas) {
           visual.src = localizeMediaUrl(element.shot);
         }

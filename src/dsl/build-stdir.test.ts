@@ -1989,4 +1989,156 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 44: STAGE91 sticky preserves measured CSS z-index below higher-z narrative cards');
 }
 
+// ── Test 45: STAGE95 single-line leaf lineHeight cap + difference light→dark guard ─
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const trace: ProbeOutput = {
+    metadata: {
+      url: 'https://example.test/stage95-header',
+      slug: 'stage95-header',
+      title: 'Header Precision',
+      viewport: [1440, 900],
+      totalScrollHeight: 4000,
+      scrollSteps: [0, 0.25, 0.5, 0.75, 1],
+      sampledAt: '2026-11-22T00:00:00Z',
+      elementCount: 4,
+      rawDomNodeCount: 4,
+      domTokensEstimate: 50,
+      estimatedTokens: 100,
+      renderingParadigm: 'dom',
+      dominantFontFamily: 'Inter',
+      denseScanCount: 0,
+      keyframeCoverage: 1,
+      consentDismissed: null,
+      userAgent: 'test',
+    },
+    elements: [
+      { id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#ffffff', c: '#000000', fs: 16 }, states: [{ s: 0, y: 0, v: 1 }] },
+      {
+        id: 'elem_1',
+        tag: 'header',
+        role: 'container',
+        p: 'elem_0',
+        rect: [0, 0, 1440, 60],
+        style: { pos: 'fixed', zi: 800, c: '#ffffff', mbm: 'difference', fs: 26, lh: 1.2 },
+        states: [
+          { s: 0, y: 0, v: 1, p: 1 },
+          { s: 0.2, y: 0, v: 1, p: 1, col: '#000000' },
+        ],
+      },
+      {
+        id: 'elem_2',
+        tag: 'a',
+        role: 'button',
+        p: 'elem_1',
+        text: 'Work',
+        rect: [730, 16, 62, 26],
+        style: { fs: 26, lh: 1.2, c: '#ffffff', wspace: 'nowrap' },
+        states: [{ s: 0, y: 16, v: 1 }],
+      },
+      {
+        id: 'elem_3',
+        tag: 'div',
+        role: 'container',
+        p: 'elem_0',
+        rect: [0, 700, 1440, 180],
+        style: { c: '#ffffff', mbm: 'difference', fs: 70 },
+        states: [{ s: 0, y: 700, v: 1 }],
+      },
+    ],
+    legend: '',
+    screenshots: [],
+  };
+  const { spec } = buildSTDIR(trace);
+  const hdr = findById(spec.root, 'elem_1');
+  const link = findById(spec.root, 'elem_2');
+  const staticBlend = findById(spec.root, 'elem_3');
+  assert.equal(hdr?.visual?.mixBlendMode, undefined, 'light->dark scrolled header drops static difference blend so #000 text stays visible on white');
+  assert.equal(staticBlend?.visual?.mixBlendMode, 'difference', 'static difference layer without light->dark flip preserves mixBlendMode');
+  assert.equal(link?.typography?.lineHeight, 1, 'single-line 26px inline link caps lineHeight from 1.2 (31.2px) to 1.0 (26px)');
+  console.log('  ✓ Test 45: STAGE95 single-line leaf lineHeight cap & difference light->dark guard verified');
+}
+
+// ── Test 46: STAGE95 isClearedOpaqueBlackPng alpha-lost WebGL canvas guard on light pages ─
+{
+  const { deflateSync } = await import('node:zlib');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const pathMod = await import('node:path');
+  const { isClearedOpaqueBlackPng } = await import('./build-stdir.js');
+
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (buf: Buffer): number => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i += 1) c = crcTable[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const t = Buffer.from(type, 'ascii');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    return Buffer.concat([len, t, data, crc]);
+  };
+  const makeRgbaPng = (w: number, h: number, fill: (x: number, y: number) => [number, number, number, number]): Buffer => {
+    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(w, 0);
+    ihdr.writeUInt32BE(h, 4);
+    ihdr[8] = 8; // bitDepth
+    ihdr[9] = 6; // RGBA
+    const raw = Buffer.alloc(h * (1 + w * 4));
+    for (let y = 0; y < h; y += 1) {
+      const rowOff = y * (1 + w * 4);
+      raw[rowOff] = 0;
+      for (let x = 0; x < w; x += 1) {
+        const [r, g, b, a] = fill(x, y);
+        raw[rowOff + 1 + x * 4] = r;
+        raw[rowOff + 2 + x * 4] = g;
+        raw[rowOff + 3 + x * 4] = b;
+        raw[rowOff + 4 + x * 4] = a;
+      }
+    }
+    return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  };
+
+  const dir = mkdtempSync(pathMod.join(tmpdir(), 'stdir-png-test-'));
+  try {
+    const pureBlack = pathMod.join(dir, 'pure-black.png');
+    const alphaLostBlack = pathMod.join(dir, 'alpha-lost.png');
+    const transparentCanvas = pathMod.join(dir, 'transparent.png');
+    const whiteCorners = pathMod.join(dir, 'white-corners.png');
+    // 100% opaque black
+    writeFileSync(pureBlack, makeRgbaPng(10, 10, () => [0, 0, 0, 255]));
+    // 85% opaque black + 15% gold center sliver (all 4 corners opaque black, 0% transparent)
+    writeFileSync(alphaLostBlack, makeRgbaPng(10, 10, (x, y) => (y === 2 && x >= 2 && x <= 7) || (y === 3 && x >= 2 && x <= 7) ? [220, 180, 60, 255] : [0, 0, 0, 255]));
+    // 88% transparent RGBA WebGL canvas + 12% gold content
+    writeFileSync(transparentCanvas, makeRgbaPng(10, 10, (x, y) => (y === 5 && x >= 2 && x <= 7) ? [220, 180, 60, 255] : [0, 0, 0, 0]));
+    // 90% black center with white corners (not an opaque-black clear buffer)
+    writeFileSync(whiteCorners, makeRgbaPng(10, 10, (x, y) => (x === 0 || x === 9) && (y === 0 || y === 9) ? [255, 255, 255, 255] : [0, 0, 0, 255]));
+
+    assert.equal(isClearedOpaqueBlackPng(pureBlack), true, '100% pure black PNG is detected by default');
+    assert.equal(isClearedOpaqueBlackPng(alphaLostBlack), false, '85% black PNG is not rejected without allowAlphaLostBlackCanvas');
+    assert.equal(isClearedOpaqueBlackPng(alphaLostBlack, { allowAlphaLostBlackCanvas: true }), true, '85% opaque-black WebGL artifact with black corners is caught on light page');
+    assert.equal(isClearedOpaqueBlackPng(transparentCanvas, { allowAlphaLostBlackCanvas: true }), false, 'proper transparent WebGL RGBA canvas is preserved');
+    assert.equal(isClearedOpaqueBlackPng(whiteCorners, { allowAlphaLostBlackCanvas: true }), false, 'canvas with non-black corners is preserved');
+    console.log('  ✓ Test 46: STAGE95 alpha-lost opaque-black WebGL canvas guard verified');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

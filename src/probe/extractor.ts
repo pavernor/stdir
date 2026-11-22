@@ -2009,10 +2009,58 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       }
     }
 
-    // Snapshot elemen dinamis (canvas + poster video) WAJIB sebelum compact
-    // dibangun: toCompactElement membaca shot/poster dari item pruned.
+    // ── Frame referensi DIAM (arm terpisah): dijalankan SEBELUM snapshotDynamicMedia
+    //    agar offset referensi (referenceFrames.offsetY) dipakai langsung oleh
+    //    snapshot multi-fase SVG/video — paritas piksel mutlak pada halaman yang
+    //    tingginya berubah pasca-hidrasi (pudding 0.25: 8167 vs 8563px). ─────────
+    let settledResult: Awaited<ReturnType<typeof captureSettledFrames>> | null = null;
+    if (config.captureScreenshots && visual.length > 0) {
+      const { comparePngPairOnPage, maskDataUrlPairOnPage } = await import('../eval/visual-diff.js');
+      const dataUrl = (buffer: Buffer) => `data:image/png;base64,${buffer.toString('base64')}`;
+      const metricsPage = await browser.newPage({ viewport: { width: 400, height: 300 } });
+      settledResult = await captureSettledFrames(context, {
+        url: config.url,
+        steps: visual.map((sample) => sample.progress),
+        driver: scrollDriverEvidence ?? null,
+        expect: {
+          title,
+          scrollRange: Math.max(0, Math.round(totalScrollHeight) - config.viewport.height),
+        },
+        screenshotsDirAbs,
+        timeoutMs: config.timeoutMs,
+        prepare: async (arm) => {
+          if (config.dismissCookies) {
+            await dismissConsent(arm).catch(() => null);
+            await hideConsentResidue(arm).catch(() => 0);
+          }
+          await freezeVideosOnPage(arm, VIDEO_FREEZE_SEC);
+        },
+        similarity: async (a, b, maskRects) => {
+          const urlA = dataUrl(a);
+          const urlB = dataUrl(b);
+          const [maskedA, maskedB] = maskRects && maskRects.length > 0
+            ? await maskDataUrlPairOnPage(metricsPage, urlA, urlB, maskRects)
+            : [urlA, urlB];
+          return (await comparePngPairOnPage(metricsPage, maskedA, maskedB)).combinedScore;
+        },
+      })
+        .catch((error) => {
+          console.warn(`[probe] settled-frame arm failed: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        })
+        .finally(async () => {
+          await metricsPage.close().catch(() => undefined);
+        });
+    }
+
+    // Snapshot elemen dinamis (canvas + poster video + multi-fase SVG) WAJIB
+    // sebelum compact dibangun; memakai offset kanonik referenceFrames bila ada.
+    const dynamicOffsets =
+      settledResult?.frames && settledResult.frames.length > 0
+        ? settledResult.frames.map((frame) => ({ progress: frame.progress, offsetY: frame.offsetY }))
+        : visual.map((sample) => ({ progress: sample.progress, offsetY: sample.actualY }));
     await snapshotDynamicMedia(page, config, pruned, scrollOwner, {
-      settledOffsets: visual.map((sample) => ({ progress: sample.progress, offsetY: sample.actualY })),
+      settledOffsets: dynamicOffsets,
     }).catch(() => undefined);
 
     const elements = pruned.map((item) =>
@@ -2136,53 +2184,10 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       })),
     };
 
-    // ── Frame referensi DIAM (arm terpisah): tiap stop dari load bersih,
-    //    ditunggu stabil terhadap lantai ambient. Menimpa screenshot sweep
-    //    (yang mewarisi lag kanvas dari stimulus probe sebelumnya). ──────────
     if (config.captureScreenshots && visual.length > 0) {
-      const { comparePngPairOnPage, maskDataUrlPairOnPage } = await import('../eval/visual-diff.js');
-      const dataUrl = (buffer: Buffer) => `data:image/png;base64,${buffer.toString('base64')}`;
-      // One reused metrics page for all settle polls (GPU compare); avoid
-      // opening a fresh page per 1s stability sample across every stop.
-      const metricsPage = await browser.newPage({ viewport: { width: 400, height: 300 } });
-      const settledResult = await captureSettledFrames(context, {
-        url: config.url,
-        steps: visual.map((sample) => sample.progress),
-        driver: scrollDriverEvidence ?? null,
-        expect: {
-          title,
-          scrollRange: Math.max(0, Math.round(totalScrollHeight) - config.viewport.height),
-        },
-        screenshotsDirAbs,
-        timeoutMs: config.timeoutMs,
-        prepare: async (arm) => {
-          if (config.dismissCookies) {
-            await dismissConsent(arm).catch(() => null);
-            await hideConsentResidue(arm).catch(() => 0);
-          }
-          // Bekukan video SEBELUM tiap screenshot stop: frame referensi dan
-          // poster kandidat melihat bingkai waktu yang sama (kontrak
-          // videoFreeze) — autoplay-loop membuat framenya nondeterministik.
-          await freezeVideosOnPage(arm, VIDEO_FREEZE_SEC);
-        },
-        similarity: async (a, b, maskRects) => {
-          const urlA = dataUrl(a);
-          const urlB = dataUrl(b);
-          const [maskedA, maskedB] = maskRects && maskRects.length > 0
-            ? await maskDataUrlPairOnPage(metricsPage, urlA, urlB, maskRects)
-            : [urlA, urlB];
-          return (await comparePngPairOnPage(metricsPage, maskedA, maskedB)).combinedScore;
-        },
-      })
-        .catch((error) => {
-          console.warn(`[probe] settled-frame arm failed: ${error instanceof Error ? error.message : String(error)}`);
-          return null;
-        })
-        .finally(async () => {
-          await metricsPage.close().catch(() => undefined);
-        });
       output.metadata.videoFreeze = { seekSec: VIDEO_FREEZE_SEC, synchronized: true };
-      output.metadata.referenceFrames =        settledResult?.frames ??
+      output.metadata.referenceFrames =
+        settledResult?.frames ??
         visual.map((sample) => ({
           progress: sample.progress,
           source: 'sweep' as const,

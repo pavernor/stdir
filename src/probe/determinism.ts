@@ -102,14 +102,28 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   const freeze = () => {
     virtual = nativeNow();
     mode = 'freeze';
-    // STAGE94: freeze CSS @keyframes / Web Animations & SVG SMIL alongside rAF/timers
-    // so looping decorative hero graphics (e.g. CSS/SVG flame loops) settle cleanly
-    // at syntheticTargetMs instead of failing 0.995 frame stability.
+    // STAGE94/95: distinguish finite one-shot animations (e.g. page preloaders,
+    // splash fade-outs, reveal transitions) from infinite ambient loops (e.g.
+    // hero flame bubbles): finish finite animations so preloaders never freeze
+    // mid-screen, and pause infinite loops cleanly so frame stability hits 1.0.
     try {
       if (typeof document !== 'undefined' && typeof document.getAnimations === 'function') {
         for (const anim of document.getAnimations({ subtree: true })) {
           if (anim.playState === 'running') {
-            try { anim.pause(); pausedAnims.push(anim); } catch (e) { /* skip */ }
+            try {
+              const timing = anim.effect && typeof anim.effect.getComputedTiming === 'function'
+                ? anim.effect.getComputedTiming()
+                : null;
+              const isInfinite = timing && timing.iterations === Infinity;
+              if (isInfinite) {
+                anim.pause();
+                pausedAnims.push(anim);
+              } else {
+                anim.finish();
+              }
+            } catch (e) {
+              try { anim.pause(); pausedAnims.push(anim); } catch (e2) { /* skip */ }
+            }
           }
         }
       }
