@@ -1119,4 +1119,60 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   console.log('  ✓ Test 24: STAGE87 5-channel media collector captures src, poster, canvasFrames, svgInline, backgroundImage');
 }
 
+// ── Test 25: STAGE89 scroll-threshold timeTracks bind end=startPx at progress < 1 too ──
+{
+  const timeSpec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#111111', accent: '#111111' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 48] },
+      scaleRange: 3,
+    },
+    root: {
+      id: 'root',
+      tag: 'main',
+      kind: 'container',
+      role: 'section',
+      sizing: { width: '1440px', minHeight: '2000px' },
+      children: [
+        {
+          id: 'hero',
+          tag: 'div',
+          kind: 'leaf',
+          role: 'card',
+          layout: { position: 'absolute', inset: 'left-[0px] top-[0px]' },
+          sizing: { width: '300px', minHeight: '100px' },
+          children: [],
+        },
+      ],
+    },
+    kinetics: [],
+    timeTracks: [
+      {
+        targetId: 'hero',
+        property: 'opacity',
+        from: 0,
+        to: 1,
+        delayMs: 50,
+        durationMs: 300,
+        trigger: { kind: 'scroll', progress: 0.25 },
+      },
+    ],
+    metadata: {
+      url: 'https://example.test/time',
+      title: 'Time Track Threshold',
+      viewport: [1440, 900],
+      totalScrollHeight: 2000,
+      renderingParadigm: 'dom',
+      sampledAt: '2026-11-22T00:00:00Z',
+      generatedBy: 'deterministic',
+    },
+  };
+  const out = compileReact(timeSpec);
+  assert.ok(out.source.includes("const isScrollThreshold = track.trigger?.kind === 'scroll';"), 'scroll threshold flag emitted');
+  assert.ok(out.source.includes('...(isScrollThreshold ? { end: startPx } : {})'), 'end=startPx bound for all scroll-threshold timeTracks including progress < 1');
+  assert.ok(out.source.includes('Math.floor(raw) - 1'), '1px floor tolerance prevents rounding miss at stop boundary');
+  console.log('  ✓ Test 25: STAGE89 scroll-threshold timeTracks bind end=startPx across all progress stops');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

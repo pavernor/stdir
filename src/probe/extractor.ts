@@ -621,13 +621,15 @@ async function snapshotDynamicMedia(
               return { x: b.x, y: b.y, width: b.width, height: b.height };
             }, selector);
             if (!vBox || vBox.width < 40 || vBox.height < 40) continue;
-            const vClip = {
-              x: Math.max(0, Math.round(vBox.x)),
-              y: Math.max(0, Math.round(vBox.y)),
-              width: Math.min(viewport.width, Math.round(vBox.width)),
-              height: Math.min(viewport.height, Math.round(vBox.height)),
-            };
-            if (vClip.x + vClip.width > viewport.width || vClip.y + vClip.height > viewport.height) continue;
+            // Viewport-intersection guard: clamping off-screen negative y to 0 captures
+            // unrelated sections at the top of the viewport instead of the target video.
+            if (vBox.y + vBox.height <= 20 || vBox.y >= viewport.height - 20 || vBox.x + vBox.width <= 20 || vBox.x >= viewport.width - 20) continue;
+            const vx1 = Math.max(0, Math.round(vBox.x));
+            const vy1 = Math.max(0, Math.round(vBox.y));
+            const vx2 = Math.min(viewport.width, Math.round(vBox.x + vBox.width));
+            const vy2 = Math.min(viewport.height, Math.round(vBox.y + vBox.height));
+            const vClip = { x: vx1, y: vy1, width: vx2 - vx1, height: vy2 - vy1 };
+            if (vClip.width < 40 || vClip.height < Math.max(40, Math.round(vBox.height * 0.5))) continue;
             const stepName = `video-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
             const stepPath = path.join(mediaDir, stepName);
             await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true });
@@ -717,13 +719,13 @@ async function snapshotDynamicMedia(
               return { x: b.x, y: b.y, width: b.width, height: b.height };
             }, selector);
             if (!stepBox || stepBox.width < 40 || stepBox.height < 40) continue;
-            const stepClip = {
-              x: Math.max(0, Math.round(stepBox.x)),
-              y: Math.max(0, Math.round(stepBox.y)),
-              width: Math.min(viewport.width, Math.round(stepBox.width)),
-              height: Math.min(viewport.height, Math.round(stepBox.height)),
-            };
-            if (stepClip.x + stepClip.width > viewport.width || stepClip.y + stepClip.height > viewport.height) continue;
+            if (stepBox.y + stepBox.height <= 20 || stepBox.y >= viewport.height - 20 || stepBox.x + stepBox.width <= 20 || stepBox.x >= viewport.width - 20) continue;
+            const sx1 = Math.max(0, Math.round(stepBox.x));
+            const sy1 = Math.max(0, Math.round(stepBox.y));
+            const sx2 = Math.min(viewport.width, Math.round(stepBox.x + stepBox.width));
+            const sy2 = Math.min(viewport.height, Math.round(stepBox.y + stepBox.height));
+            const stepClip = { x: sx1, y: sy1, width: sx2 - sx1, height: sy2 - sy1 };
+            if (stepClip.width < 40 || stepClip.height < Math.max(40, Math.round(stepBox.height * 0.5))) continue;
             const stepName = `${target.kind}-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
             const stepShotPath = path.join(mediaDir, stepName);
             const stepDirectBytes = await tryWriteCanvasDataUrl(selector, stepShotPath);

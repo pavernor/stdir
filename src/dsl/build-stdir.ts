@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { parseMatrix2D, type Mat2D } from '../probe/matrix.js';
 import { applyMeasuredPinRange } from './pin-range.js';
 import type { CompactElement, CompactStyle, ProbeOutput, SettledGeometrySample } from '../probe/types.js';
@@ -427,6 +429,130 @@ export function loadCapturedFamilies(slugDir?: string): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Pure-Node PNG pixel check for cleared WebGL drawing buffers (`preserveDrawingBuffer: false`).
+ * Returns true iff the file is an uncompressed/standard 8-bit PNG whose pixels are 100% solid
+ * opaque black (`R=0, G=0, B=0`, and `A >= 250` when alpha is present). Transparent cleared
+ * buffers and any image with even a single non-black pixel return false immediately.
+ */
+export function isClearedOpaqueBlackPng(absPath: string): boolean {
+  try {
+    if (!existsSync(absPath)) return false;
+    const buf = readFileSync(absPath);
+    if (buf.length < 33) return false;
+    // PNG magic signature: 89 50 4E 47 0D 0A 1A 0A
+    if (
+      buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47 ||
+      buf[4] !== 0x0d || buf[5] !== 0x0a || buf[6] !== 0x1a || buf[7] !== 0x0a
+    ) {
+      return false;
+    }
+    let width = 0;
+    let height = 0;
+    let bitDepth = 0;
+    let colorType = -1;
+    let interlace = 0;
+    const idats: Buffer[] = [];
+    let offset = 8;
+    while (offset + 12 <= buf.length) {
+      const length = buf.readUInt32BE(offset);
+      const type = buf.toString('ascii', offset + 4, offset + 8);
+      const dataStart = offset + 8;
+      const dataEnd = dataStart + length;
+      if (dataEnd + 4 > buf.length) break;
+      if (type === 'IHDR' && length >= 13) {
+        width = buf.readUInt32BE(dataStart);
+        height = buf.readUInt32BE(dataStart + 4);
+        bitDepth = buf[dataStart + 8]!;
+        colorType = buf[dataStart + 9]!;
+        interlace = buf[dataStart + 12]!;
+      } else if (type === 'IDAT') {
+        idats.push(buf.subarray(dataStart, dataEnd));
+      } else if (type === 'IEND') {
+        break;
+      }
+      offset = dataEnd + 4;
+    }
+    if (width <= 0 || height <= 0 || width * height > 8_000_000) return false;
+    if (bitDepth !== 8 || interlace !== 0) return false;
+    const bpp = colorType === 2 ? 3 : colorType === 6 ? 4 : colorType === 0 ? 1 : 0;
+    if (bpp === 0 || idats.length === 0) return false;
+
+    const raw = inflateSync(Buffer.concat(idats));
+    const rowBytes = width * bpp;
+    const stride = rowBytes + 1;
+    if (raw.length < height * stride) return false;
+
+    let prev = new Uint8Array(rowBytes);
+    let curr = new Uint8Array(rowBytes);
+    const paeth = (a: number, b: number, c: number): number => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+
+    for (let y = 0; y < height; y += 1) {
+      const rowOffset = y * stride;
+      const filter = raw[rowOffset]!;
+      for (let i = 0; i < rowBytes; i += 1) {
+        const x = raw[rowOffset + 1 + i]!;
+        const a = i >= bpp ? curr[i - bpp]! : 0;
+        const b = prev[i]!;
+        const c = i >= bpp ? prev[i - bpp]! : 0;
+        let recon = x;
+        if (filter === 1) recon = (x + a) & 0xff;
+        else if (filter === 2) recon = (x + b) & 0xff;
+        else if (filter === 3) recon = (x + ((a + b) >> 1)) & 0xff;
+        else if (filter === 4) recon = (x + paeth(a, b, c)) & 0xff;
+        else if (filter !== 0) return false;
+        curr[i] = recon;
+      }
+      if (colorType === 2) {
+        for (let i = 0; i < rowBytes; i += 3) {
+          if (curr[i] !== 0 || curr[i + 1] !== 0 || curr[i + 2] !== 0) return false;
+        }
+      } else if (colorType === 6) {
+        for (let i = 0; i < rowBytes; i += 4) {
+          if (curr[i] !== 0 || curr[i + 1] !== 0 || curr[i + 2] !== 0 || curr[i + 3]! < 250) return false;
+        }
+      } else {
+        for (let i = 0; i < rowBytes; i += 1) {
+          if (curr[i] !== 0) return false;
+        }
+      }
+      const swap = prev;
+      prev = curr;
+      curr = swap;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Index content-addressed media files (`<sha256[:12]>_<name>`) already saved in
+ * `assets/media/` so captured assets still resolve offline even when a lazy load
+ * arrived after `assets/manifest.json` was written.
+ */
+export function loadCapturedMediaByHash(slugDir?: string): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!slugDir) return out;
+  const mediaDir = path.join(slugDir, 'assets', 'media');
+  if (!existsSync(mediaDir)) return out;
+  try {
+    for (const file of readdirSync(mediaDir)) {
+      const m = /^([0-9a-f]{12})_/i.exec(file);
+      if (m) out.set(m[1]!.toLowerCase(), file);
+    }
+  } catch {
+    /* unreadable media dir must not block the builder */
+  }
+  return out;
 }
 
 /** Map absolute media URLs to captured local file names from the asset manifest. */
@@ -1194,6 +1320,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   const elements = trace.elements;
   const capturedFamilies = loadCapturedFamilies(options.slugDir);
   const capturedMedia = loadCapturedMedia(options.slugDir);
+  const capturedMediaByHash = loadCapturedMediaByHash(options.slugDir);
   /**
    * Origin situs target — dipakai untuk (a) mencocokkan src root-relative
    * (`/_astro/x.webp`) terhadap kunci manifest absolut, dan (b) mengabsolutkan
@@ -2321,16 +2448,46 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           if (offY !== 0) stickyOffY = `${offY}px`;
           if (offX !== 0) stickyOffX = `${offX}px`;
         }
+        // Pruned SplitText / word-mask bleed recovery: an overflow-clip/hidden leaf
+        // text span with symmetric negative bleed margins (-M on all 4 sides) and
+        // no own padding had its inner positive-padding (+M) text wrapper pruned.
+        // Restore border-box padding = |margin| when rect height accommodates 2*|mt|
+        // so glyph baselines align with unpruned siblings without changing outer bbox.
+        const bleedPadding = (() => {
+          const st = element.style;
+          if (!st || (childrenOf.get(element.id)?.length ?? 0) > 0 || !(element.text ?? '').trim()) return null;
+          if (st.ov !== 'clip' && st.ov !== 'hidden') return null;
+          if (st.pt || st.pb || st.pl || st.pr) return null;
+          const parseNeg = (v?: string): number | null => {
+            if (!v) return null;
+            const n = Number.parseFloat(v);
+            return Number.isFinite(n) && n < -1 ? Math.abs(n) : null;
+          };
+          const mt = parseNeg(st.mt);
+          const mb = parseNeg(st.mb);
+          const ml = parseNeg(st.ml);
+          const mr = parseNeg(st.mr);
+          if (mt === null || mb === null || ml === null || mr === null) return null;
+          if (Math.abs(mt - mb) > 1 || Math.abs(ml - mr) > 1) return null;
+          const lineH = typeof st.lh === 'number' ? (st.fs ?? 0) * st.lh : (Number.parseFloat(st.lh ?? '') || (st.fs ?? 0));
+          if (lineH > 0 && rect[3] < lineH + mt + mb - 4) return null;
+          return {
+            paddingTop: `${Math.round(mt * 100) / 100}px`,
+            paddingBottom: `${Math.round(mb * 100) / 100}px`,
+            paddingLeft: `${Math.round(ml * 100) / 100}px`,
+            paddingRight: `${Math.round(mr * 100) / 100}px`,
+          };
+        })();
         return {
           ...(rect[2] > 0 ? { width: `${rect[2]}px` } : {}),
           ...(rect[3] > 0 ? { minHeight: `${rect[3]}px` } : {}),
           // Padding terukur (border-box): inset konten di dalam kotak luar
           // terukur — chip inline px-2 = lebar teks + padding (linear
           // elem_93: 105px live vs 92,5px tanpa padding).
-          ...(element.style?.pt ? { paddingTop: element.style.pt } : {}),
-          ...(element.style?.pb ? { paddingBottom: element.style.pb } : {}),
-          ...(element.style?.pl ? { paddingLeft: element.style.pl } : {}),
-          ...(element.style?.pr ? { paddingRight: element.style.pr } : {}),
+          ...(element.style?.pt ? { paddingTop: element.style.pt } : bleedPadding ? { paddingTop: bleedPadding.paddingTop } : {}),
+          ...(element.style?.pb ? { paddingBottom: element.style.pb } : bleedPadding ? { paddingBottom: bleedPadding.paddingBottom } : {}),
+          ...(element.style?.pl ? { paddingLeft: element.style.pl } : bleedPadding ? { paddingLeft: bleedPadding.paddingLeft } : {}),
+          ...(element.style?.pr ? { paddingRight: element.style.pr } : bleedPadding ? { paddingRight: bleedPadding.paddingRight } : {}),
           ...(element.hscroll && element.hscroll.sw > rect[2]
             ? { scrollExtent: `${Math.round(element.hscroll.sw * 10) / 10}px` }
             : {}),
@@ -2515,6 +2672,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             : undefined;
         const base = capturedMedia.get(resolved) ?? exact ?? byOrigin;
         if (base) return `/assets/media/${base}`;
+        if (capturedMediaByHash.size > 0 && /^https?:/i.test(resolved)) {
+          const hFull = createHash('sha256').update(resolved).digest('hex').slice(0, 12);
+          const stripped = resolved.split('?')[0] ?? resolved;
+          const hStrip = stripped !== resolved ? createHash('sha256').update(stripped).digest('hex').slice(0, 12) : '';
+          const diskHit = capturedMediaByHash.get(hFull) ?? (hStrip ? capturedMediaByHash.get(hStrip) : undefined);
+          if (diskHit) return `/assets/media/${diskHit}`;
+        }
         // URL mutlak / data-URI lolos apa adanya.
         if (/^https?:/i.test(resolved)) return resolved;
         // Root-relative WAJIB diabsolutkan ke origin situs target: jika tidak,
@@ -2598,13 +2762,41 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // Svg besar tak ter-capture markup (batas 8KB) — raster-nya adalah
       // bukti terukurnya (pudding elem_148).
       if ((element.tag === 'canvas' || element.tag === 'svg') && element.shot && !element.src) {
-        visual.src = localizeMediaUrl(element.shot);
+        // Guard against cleared WebGL drawing buffers (`preserveDrawingBuffer: false`)
+        // that produce a 100% solid opaque black PNG painted over a non-dark page.
+        const skipClearedCanvas =
+          element.tag === 'canvas' &&
+          Boolean(options.slugDir) &&
+          relativeLuminance(theme.colors.ground) > 0.2 &&
+          isClearedOpaqueBlackPng(path.resolve(options.slugDir!, element.shot));
+        if (!skipClearedCanvas) {
+          visual.src = localizeMediaUrl(element.shot);
+        }
       }
       if ((element.tag === 'canvas' || element.tag === 'svg' || element.tag === 'video') && element.canvasFrames && element.canvasFrames.length >= 2) {
+        const settledGeoms = trace.metadata.settledGeometry ?? [];
+        const frameInViewport = (frameProgress: number): boolean => {
+          // Only filter frames when measured settledGeometry proves the element
+          // was outside the viewport at that scroll stop (zero guessing on legacy traces).
+          if (settledGeoms.length < 2) return true;
+          const matched = settledGeoms.find(
+            (sample) =>
+              (frameProgress > 1 && Math.abs(sample.scrollY - frameProgress) <= 120) ||
+              (frameProgress <= 1 && Math.abs(sample.progress - frameProgress) <= 0.02),
+          );
+          const box = matched?.boxes?.[element.id]?.rendered;
+          if (!box) return true;
+          return box[1] + box[3] > 20 && box[1] < viewportHeight - 20;
+        };
         const frames = element.canvasFrames
+          .filter((frame) => frameInViewport(frame.progress))
           .map((frame) => ({ progress: frame.progress, src: localizeMediaUrl(frame.path) }))
           .filter((frame) => Boolean(frame.src));
-        if (frames.length >= 2) visual.canvasFrames = frames;
+        if (frames.length >= 2) {
+          visual.canvasFrames = frames;
+        } else if (frames.length === 1 && element.tag !== 'video') {
+          visual.src = frames[0]!.src;
+        }
       }
       if (element.src) {
         const localized = localizeMediaUrl(element.src);
@@ -3174,13 +3366,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // Kelas ini butuh paradigma fixed-stage (panggung tetap + timeline replay),
   // bukan tambalan tinggi dokumen. Cuberto dipertahankan 88/4 jujur.
 
-  // ── Eksperimen terukur: docH = rentang scroll live (scroll-jack) ───────────
-  // Situs scroll-jacked menyediakan rentang scroll lewat body yang
-  // diperpanjang JS-nya (cuberto: live 36052 vs alami 13240). Dievaluasi
-  // dengan membaca STATUS runtime 14 pemeriksaan time — diagnosis dari
-  // bukti, bukan asumsi.
-  const neededDocH = trace.metadata.totalScrollHeight + (trace.metadata.viewport?.[1] ?? 900);
+  // Document height floor: `totalScrollHeight` already equals `scrollHeight`
+  // (`maxScroll + viewportHeight`), so never add an extra `+ viewportHeight`
+  // (which inflated every page by +900px) and never stretch `fixed`/`sticky`
+  // root chrome (like a 60px top navbar) to full document height.
+  const neededDocH = trace.metadata.totalScrollHeight;
   for (const child of rootNode.children) {
+    if (child.layout?.position === 'fixed' || child.layout?.position === 'sticky') continue;
     const wide = Number.parseFloat((child.sizing?.width ?? '0').replace('px', '')) || 0;
     if (wide < viewportWidth * 0.9 && child.children.length === 0) continue;
     const h = Number.parseFloat((child.sizing?.minHeight ?? '0').replace('px', '')) || 0;

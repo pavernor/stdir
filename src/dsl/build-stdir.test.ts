@@ -1570,4 +1570,364 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 39: STAGE88 cb-aware anchoring promotes fixed+slide (pre-transform top) & blocks fixed-in-transformed-parent (Invarian I3)');
 }
 
+// ── Test 40: STAGE89 cleared WebGL opaque-black canvas shot guard ──
+{
+  const { deflateSync } = await import('node:zlib');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const pathMod = await import('node:path');
+  const { isClearedOpaqueBlackPng } = await import('./build-stdir.js');
+
+  const crc32 = (buf: Buffer): number => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i += 1) {
+      c ^= buf[i]!;
+      for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const makeChunk = (type: string, data: Buffer): Buffer => {
+    const t = Buffer.from(type, 'ascii');
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    return Buffer.concat([len, t, data, crcBuf]);
+  };
+  const makeRgbPng = (w: number, h: number, rgb: [number, number, number]): Buffer => {
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(w, 0);
+    ihdr.writeUInt32BE(h, 4);
+    ihdr[8] = 8; // bitDepth
+    ihdr[9] = 2; // RGB opaque
+    const raw = Buffer.alloc(h * (1 + w * 3));
+    for (let y = 0; y < h; y += 1) {
+      const base = y * (1 + w * 3);
+      raw[base] = 0;
+      for (let x = 0; x < w; x += 1) {
+        raw[base + 1 + x * 3] = rgb[0];
+        raw[base + 1 + x * 3 + 1] = rgb[1];
+        raw[base + 1 + x * 3 + 2] = rgb[2];
+      }
+    }
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      makeChunk('IHDR', ihdr),
+      makeChunk('IDAT', deflateSync(raw)),
+      makeChunk('IEND', Buffer.alloc(0)),
+    ]);
+  };
+
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const tmp = mkdtempSync(pathMod.join(tmpdir(), 'stdir-stage89-png-'));
+  try {
+    const mediaDir = pathMod.join(tmp, 'assets', 'media');
+    mkdirSync(mediaDir, { recursive: true });
+    const blackPng = pathMod.join(mediaDir, 'canvas-black.png');
+    const colorPng = pathMod.join(mediaDir, 'canvas-color.png');
+    writeFileSync(blackPng, makeRgbPng(8, 8, [0, 0, 0]));
+    writeFileSync(colorPng, makeRgbPng(8, 8, [12, 34, 56]));
+
+    assert.equal(isClearedOpaqueBlackPng(blackPng), true, 'solid opaque black RGB PNG detected');
+    assert.equal(isClearedOpaqueBlackPng(colorPng), false, 'non-black RGB PNG preserved');
+
+    const trace: ProbeOutput = {
+      metadata: {
+        url: 'https://example.test/canvas-guard',
+        slug: 'canvas-guard',
+        title: 'Canvas Guard',
+        viewport: [1440, 900],
+        totalScrollHeight: 2000,
+        scrollSteps: [0, 1],
+        sampledAt: '2026-11-22T00:00:00Z',
+        elementCount: 3,
+        rawDomNodeCount: 3,
+        domTokensEstimate: 50,
+        estimatedTokens: 100,
+        renderingParadigm: 'hybrid',
+        dominantFontFamily: 'Inter',
+        denseScanCount: 0,
+        keyframeCoverage: 1,
+        consentDismissed: null,
+        userAgent: 'test',
+      },
+      elements: [
+        { id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], states: [{ s: 0, y: 0, v: 1 }], style: { bg: '#ffffff', c: '#111111', fs: 16 } },
+        { id: 'elem_1', tag: 'canvas', role: 'media', p: 'elem_0', rect: [100, 200, 400, 300], shot: 'assets/media/canvas-black.png', states: [{ s: 0, y: 200, v: 1 }] },
+        { id: 'elem_2', tag: 'canvas', role: 'media', p: 'elem_0', rect: [600, 200, 400, 300], shot: 'assets/media/canvas-color.png', states: [{ s: 0, y: 200, v: 1 }] },
+      ],
+      legend: '',
+      screenshots: [],
+    };
+    const { spec } = buildSTDIR(trace, { slugDir: tmp });
+    const n1 = findById(spec.root, 'elem_1');
+    const n2 = findById(spec.root, 'elem_2');
+    assert.equal(n1?.visual?.src, undefined, 'cleared solid-black WebGL canvas shot omitted on light ground');
+    assert.equal(n2?.visual?.src, '/assets/media/canvas-color.png', 'rendered non-black canvas shot preserved');
+
+    // On dark ground (#0a0a0a), solid black canvas is NOT dropped
+    trace.elements[0]!.style = { bg: '#0a0a0a', c: '#ffffff', fs: 16 };
+    const { spec: darkSpec } = buildSTDIR(trace, { slugDir: tmp });
+    assert.equal(findById(darkSpec.root, 'elem_1')?.visual?.src, '/assets/media/canvas-black.png', 'black canvas preserved on dark ground');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log('  ✓ Test 40: STAGE89 cleared WebGL opaque-black canvas shot guard');
+}
+
+// ── Test 41: STAGE89 off-screen canvasFrames filtered via settledGeometry ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const trace: ProbeOutput = {
+    metadata: {
+      url: 'https://example.test/canvas-frames-guard',
+      slug: 'canvas-frames-guard',
+      title: 'Canvas Frames Guard',
+      viewport: [1440, 900],
+      totalScrollHeight: 4900,
+      scrollSteps: [0, 0.5, 1],
+      sampledAt: '2026-11-22T00:00:00Z',
+      elementCount: 3,
+      rawDomNodeCount: 3,
+      domTokensEstimate: 50,
+      estimatedTokens: 100,
+      renderingParadigm: 'dom',
+      dominantFontFamily: 'Inter',
+      denseScanCount: 0,
+      keyframeCoverage: 1,
+      consentDismissed: null,
+      userAgent: 'test',
+      videoFreeze: { seekSec: 0.5 },
+      settledGeometry: [
+        { progress: 0, scrollY: 0, boxes: { elem_1: { layout: [0, 400, 1200, 600], rendered: [0, 400, 1200, 600] }, elem_2: { layout: [0, 0, 1440, 900], rendered: [0, 0, 1440, 900] } } },
+        { progress: 0.5, scrollY: 2000, boxes: { elem_1: { layout: [0, 400, 1200, 600], rendered: [0, -1600, 1200, 600] }, elem_2: { layout: [0, 0, 1440, 900], rendered: [0, 0, 1440, 900] } } },
+        { progress: 1, scrollY: 4000, boxes: { elem_1: { layout: [0, 400, 1200, 600], rendered: [0, -3600, 1200, 600] }, elem_2: { layout: [0, 0, 1440, 900], rendered: [0, 0, 1440, 900] } } },
+      ],
+    },
+    elements: [
+      { id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4900], states: [{ s: 0, y: 0, v: 1 }], style: { bg: '#ffffff', c: '#000000', fs: 16 } },
+      {
+        id: 'elem_1',
+        tag: 'video',
+        role: 'media',
+        mediaType: 'video',
+        p: 'elem_0',
+        rect: [0, 400, 1200, 600],
+        poster: 'assets/media/hero-poster.png',
+        canvasFrames: [
+          { progress: 2000, path: 'assets/media/offscreen-s050.png' },
+          { progress: 4000, path: 'assets/media/offscreen-s100.png' },
+        ],
+        states: [{ s: 0, y: 400, v: 1 }, { s: 0.5, y: -1600, v: 0 }],
+      },
+      {
+        id: 'elem_2',
+        tag: 'video',
+        role: 'media',
+        mediaType: 'video',
+        p: 'elem_0',
+        rect: [0, 0, 1440, 900],
+        poster: 'assets/media/pinned-poster.png',
+        canvasFrames: [
+          { progress: 0, path: 'assets/media/pinned-s000.png' },
+          { progress: 2000, path: 'assets/media/pinned-s050.png' },
+          { progress: 4000, path: 'assets/media/pinned-s100.png' },
+        ],
+        style: { pos: 'fixed' },
+        states: [{ s: 0, y: 0, v: 1, p: 1 }, { s: 0.5, y: 0, v: 1, p: 1 }, { s: 1, y: 0, v: 1, p: 1 }],
+      },
+    ],
+    legend: '',
+    screenshots: [],
+  };
+  const { spec } = buildSTDIR(trace);
+  const flowVideo = findById(spec.root, 'elem_1');
+  const pinnedVideo = findById(spec.root, 'elem_2');
+  assert.equal(flowVideo?.visual?.canvasFrames, undefined, 'off-screen flow video canvasFrames dropped');
+  assert.equal(flowVideo?.visual?.src, '/assets/media/hero-poster.png', 'flow video falls back cleanly to frozenPoster');
+  assert.equal(flowVideo?.visual?.frozenPoster, true, 'frozenPoster active after dropping bogus off-screen frames');
+  assert.equal(pinnedVideo?.visual?.canvasFrames?.length, 3, 'in-viewport pinned multi-phase video preserves all 3 frames');
+  console.log('  ✓ Test 41: STAGE89 off-screen canvasFrames filtered while preserving in-viewport multi-phase media');
+}
+
+// ── Test 42: STAGE89 SHA-256 disk-index media recovery + neededDocH fixed/viewport guard ──
+{
+  const { createHash } = await import('node:crypto');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const pathMod = await import('node:path');
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const tmp = mkdtempSync(pathMod.join(tmpdir(), 'stdir-stage89-hash-'));
+  try {
+    const mediaDir = pathMod.join(tmp, 'assets', 'media');
+    mkdirSync(mediaDir, { recursive: true });
+    // Empty manifest (lazy asset missed manifest write), but file exists on disk under sha256[:12]_name
+    writeFileSync(pathMod.join(tmp, 'assets', 'manifest.json'), JSON.stringify({ fonts: [], media: [] }));
+    const imgUrl = 'https://example.test/img/lazy-card.webp';
+    const prefix = createHash('sha256').update(imgUrl).digest('hex').slice(0, 12);
+    const diskName = `${prefix}_lazy-card.webp`;
+    writeFileSync(pathMod.join(mediaDir, diskName), Buffer.from('fake-webp'));
+
+    const trace: ProbeOutput = {
+      metadata: {
+        url: 'https://example.test/',
+        slug: 'disk-hash-guard',
+        title: 'Disk Hash + DocH Guard',
+        viewport: [1440, 900],
+        totalScrollHeight: 6598,
+        scrollSteps: [0, 0.5, 1],
+        sampledAt: '2026-11-22T00:00:00Z',
+        elementCount: 3,
+        rawDomNodeCount: 3,
+        domTokensEstimate: 50,
+        estimatedTokens: 100,
+        renderingParadigm: 'dom',
+        dominantFontFamily: 'Inter',
+        denseScanCount: 0,
+        keyframeCoverage: 1,
+        consentDismissed: null,
+        userAgent: 'test',
+      },
+      elements: [
+        {
+          id: 'elem_0',
+          tag: 'div',
+          role: 'container',
+          rect: [0, 0, 1440, 60],
+          style: { bg: '#ffffff', c: '#000000', fs: 15, pos: 'fixed' },
+          states: [{ s: 0, y: 0, v: 1, p: 1 }, { s: 0.5, y: 0, v: 1, p: 1 }, { s: 1, y: 0, v: 1, p: 1 }],
+        },
+        {
+          id: 'elem_1',
+          tag: 'main',
+          role: 'container',
+          rect: [0, 0, 1440, 6598],
+          style: { bg: '#ffffff', c: '#000000', fs: 16 },
+          states: [{ s: 0, y: 0, v: 1 }],
+        },
+        {
+          id: 'elem_2',
+          tag: 'img',
+          role: 'media',
+          p: 'elem_1',
+          rect: [100, 1200, 300, 200],
+          src: imgUrl,
+          states: [{ s: 0, y: 1200, v: 0 }],
+        },
+      ],
+      legend: '',
+      screenshots: [],
+    };
+    const { spec } = buildSTDIR(trace, { slugDir: tmp });
+    const nav = findById(spec.root, 'elem_0');
+    const main = findById(spec.root, 'elem_1');
+    const img = findById(spec.root, 'elem_2');
+    assert.equal(nav?.sizing?.minHeight, '60px', 'fixed top-level navbar must NEVER be stretched to totalScrollHeight');
+    assert.equal(main?.sizing?.minHeight, '6598px', 'main container must NOT receive a bogus +900px viewportHeight inflation');
+    assert.equal(img?.visual?.src, `/assets/media/${diskName}`, 'uncataloged on-disk media recovered via sha256[:12] prefix');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log('  ✓ Test 42: STAGE89 SHA-256 disk-index media recovery + neededDocH fixed/viewport guard');
+}
+
+// ── Test 43: STAGE89 pruned SplitText bleed-mask padding recovery ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const trace: ProbeOutput = {
+    metadata: {
+      url: 'https://example.test/bleed-mask',
+      slug: 'bleed-mask',
+      title: 'Bleed Mask Recovery',
+      viewport: [1440, 900],
+      totalScrollHeight: 1200,
+      scrollSteps: [0, 1],
+      sampledAt: '2026-11-22T00:00:00Z',
+      elementCount: 4,
+      rawDomNodeCount: 4,
+      domTokensEstimate: 50,
+      estimatedTokens: 100,
+      renderingParadigm: 'dom',
+      dominantFontFamily: 'Inter',
+      denseScanCount: 0,
+      keyframeCoverage: 1,
+      consentDismissed: null,
+      userAgent: 'test',
+    },
+    elements: [
+      { id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 1200], style: { bg: '#ffffff', c: '#000000', fs: 16 }, states: [{ s: 0, y: 0, v: 1 }] },
+      { id: 'elem_1', tag: 'h1', role: 'heading', p: 'elem_0', rect: [200, 180, 900, 81], text: 'Digital &', style: { fs: 81, lh: 1, c: '#000000' }, states: [{ s: 0, y: 180, v: 1 }] },
+      {
+        id: 'elem_2',
+        tag: 'span',
+        role: 'typography',
+        p: 'elem_1',
+        rect: [200, 164, 269, 113],
+        text: 'Digital',
+        style: { fs: 81, lh: 1, c: '#000000', ov: 'clip', mt: '-16.2px', mb: '-16.2px', ml: '-16.2px', mr: '-16.2px' },
+        states: [{ s: 0, y: 164, v: 1 }],
+      },
+      {
+        id: 'elem_3',
+        tag: 'span',
+        role: 'typography',
+        p: 'elem_1',
+        rect: [480, 164, 88, 113],
+        text: '&',
+        style: { fs: 81, lh: 1, c: '#000000', ov: 'clip', mt: '-16.2px', mb: '-16.2px', ml: '-16.2px', mr: '-16.2px' },
+        states: [{ s: 0, y: 164, v: 1 }],
+      },
+      {
+        id: 'elem_4',
+        tag: 'span',
+        role: 'typography',
+        p: 'elem_3',
+        rect: [480, 164, 88, 113],
+        text: '&',
+        style: { fs: 81, lh: 1, c: '#000000', pt: '16.2px', pb: '16.2px', pl: '16.2px', pr: '16.2px' },
+        states: [{ s: 0, y: 164, v: 1 }],
+      },
+    ],
+    legend: '',
+    screenshots: [],
+  };
+  const { spec } = buildSTDIR(trace);
+  const prunedLeaf = findById(spec.root, 'elem_2');
+  const unprunedParent = findById(spec.root, 'elem_3');
+  const unprunedInner = findById(spec.root, 'elem_4');
+  assert.equal(prunedLeaf?.sizing?.paddingTop, '16.2px', 'pruned overflow-clip bleed mask recovers compensating paddingTop');
+  assert.equal(prunedLeaf?.sizing?.paddingLeft, '16.2px', 'pruned overflow-clip bleed mask recovers compensating paddingLeft');
+  assert.equal(unprunedParent?.sizing?.paddingTop, undefined, 'unpruned mask parent with inner child must NOT double-pad');
+  assert.equal(unprunedInner?.sizing?.paddingTop, '16.2px', 'unpruned inner child retains measured padding');
+  console.log('  ✓ Test 43: STAGE89 pruned SplitText bleed-mask padding recovery (zero double-pad on unpruned parents)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

@@ -209,16 +209,22 @@ async function main(): Promise<void> {
   // offset TERCATAT lengan referensi — dokumen yang tumbuh saat scroll
   // (lazy render) membuat fraksi 0.25×maxScroll-final ≠ stop 0.25 referensi
   // (pudding: 8563 vs 8167px — batas chapter ada di dalam selisih itu).
-  const refOffsets = new Map(
-    (trace.metadata?.referenceFrames ?? []).map((frame) => [frame.progress, frame.offsetY]),
+  const refFramesByProgress = new Map(
+    (trace.metadata?.referenceFrames ?? []).map((frame) => [frame.progress, frame]),
   );
   const traceSteps = (trace.screenshots ?? []).map((s) => s.progress).filter((p) => Number.isFinite(p));
   const positions = traceSteps.length >= 3 ? Array.from(new Set([0, ...traceSteps, 1])).sort((a, b) => a - b) : [0, 0.5, 1];
   const capturedShots: Array<{ progress: number; path: string }> = [];
   const scrollOcclusionChecks: DemoCheck[] = [];
   for (const progress of positions) {
-    const recorded = refOffsets.get(progress);
-    const scrollTarget = recorded ?? Math.round(maxScroll * progress);
+    const refFrame = refFramesByProgress.get(progress);
+    // When the reference arm clamped progress=1 to its actual document bottom
+    // (`offsetAdjusted`), align the candidate to its own document bottom (`maxScroll`)
+    // instead of stopping short above the footer when candidate scrollHeight > ref actualY.
+    const scrollTarget =
+      refFrame?.offsetAdjusted && progress >= 0.999
+        ? maxScroll
+        : (refFrame?.offsetY ?? Math.round(maxScroll * progress));
     await page.evaluate((value) => window.scrollTo(0, value), scrollTarget);
     // Masa tenam kandidat = rezim lengan referensi: frame referensi direkam
     // SETELAH halaman diam (waypoint + tunggu stabil + tenam ~2,2 dtk).
