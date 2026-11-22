@@ -3201,7 +3201,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     if (stickyTop !== undefined && nodeLayout && !stickyInertIds.has(element.id)) {
       nodeLayout.position = 'sticky';
       nodeLayout.inset = `left-[0px] top-[${stickyTop}px]`;
-      nodeLayout.zIndex = 30;
+      // STAGE91: preserve explicitly measured CSS z-index so sticky graphic
+      // backdrops (z-index: 1) stay behind higher-z narrative cards (z-index: 2/3).
+      nodeLayout.zIndex = element.style?.zi !== undefined ? element.style.zi : 30;
     }
 
     const node: STDIRNode = {

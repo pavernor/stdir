@@ -1930,4 +1930,63 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 43: STAGE89 pruned SplitText bleed-mask padding recovery (zero double-pad on unpruned parents)');
 }
 
+// ── Test 44: STAGE91 sticky preserves measured CSS z-index (never clobbers z-1 to z-30 over z-3 cards) ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const stickyStates = [
+    { s: 0, y: 1200, v: 0 as const },
+    { s: 0.2, y: 400, v: 1 as const },
+    { s: 0.3, y: 45, v: 1 as const, p: 1 as const },
+    { s: 0.4, y: 45, v: 1 as const, p: 1 as const },
+    { s: 0.5, y: 45, v: 1 as const, p: 1 as const },
+    { s: 0.6, y: 45, v: 1 as const, p: 1 as const },
+    { s: 0.7, y: 45, v: 1 as const, p: 1 as const },
+    { s: 0.85, y: -300, v: 0 as const },
+    { s: 1, y: -900, v: 0 as const },
+  ];
+  const trace: ProbeOutput = {
+    metadata: {
+      url: 'https://example.test/sticky-z',
+      slug: 'sticky-z',
+      title: 'Sticky Stacking Order',
+      viewport: [1440, 900],
+      totalScrollHeight: 6000,
+      scrollSteps: [0, 0.25, 0.5, 0.75, 1],
+      sampledAt: '2026-11-22T00:00:00Z',
+      elementCount: 4,
+      rawDomNodeCount: 4,
+      domTokensEstimate: 50,
+      estimatedTokens: 100,
+      renderingParadigm: 'dom',
+      dominantFontFamily: 'Inter',
+      denseScanCount: 0,
+      keyframeCoverage: 1,
+      consentDismissed: null,
+      userAgent: 'test',
+    },
+    elements: [
+      { id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 6000], style: { bg: '#ffffff', c: '#000000', fs: 16 }, states: [{ s: 0, y: 0, v: 1 }] },
+      { id: 'elem_1', tag: 'section', role: 'container', p: 'elem_0', rect: [0, 1000, 1440, 4000], style: { c: '#000000', fs: 16 }, states: [{ s: 0, y: 1000, v: 0 }] },
+      { id: 'elem_2', tag: 'div', role: 'container', p: 'elem_1', rect: [320, 1200, 800, 800], style: { pos: 'sticky', zi: 1, c: '#000000', fs: 16 }, states: stickyStates },
+      { id: 'elem_3', tag: 'article', role: 'card', p: 'elem_1', rect: [520, 2600, 400, 300], text: 'Foreground narrative card', style: { pos: 'relative', zi: 3, bg: '#fffff1', c: '#000000', fs: 16 }, states: [{ s: 0, y: 2600, v: 0 }, { s: 0.5, y: 300, v: 1 }] },
+    ],
+    legend: '',
+    screenshots: [],
+  };
+  const { spec } = buildSTDIR(trace);
+  const stickyNode = findById(spec.root, 'elem_2');
+  const cardNode = findById(spec.root, 'elem_3');
+  assert.equal(stickyNode?.layout?.position, 'sticky', 'scrollytelling graphic detected as sticky');
+  assert.equal(stickyNode?.layout?.zIndex, 1, 'measured z-index: 1 preserved (never clobbered to 30)');
+  assert.equal(cardNode?.layout?.zIndex, 3, 'narrative card stays at z-index: 3 above sticky backdrop');
+  console.log('  ✓ Test 44: STAGE91 sticky preserves measured CSS z-index below higher-z narrative cards');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

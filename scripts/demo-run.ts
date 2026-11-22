@@ -212,18 +212,42 @@ async function main(): Promise<void> {
   const refFramesByProgress = new Map(
     (trace.metadata?.referenceFrames ?? []).map((frame) => [frame.progress, frame]),
   );
+  const settledGeomByProgress = new Map(
+    (trace.metadata?.settledGeometry ?? []).map((sample) => [sample.progress, sample.scrollY]),
+  );
   const traceSteps = (trace.screenshots ?? []).map((s) => s.progress).filter((p) => Number.isFinite(p));
   const positions = traceSteps.length >= 3 ? Array.from(new Set([0, ...traceSteps, 1])).sort((a, b) => a - b) : [0, 0.5, 1];
   const capturedShots: Array<{ progress: number; path: string }> = [];
   const scrollOcclusionChecks: DemoCheck[] = [];
   for (const progress of positions) {
     const refFrame = refFramesByProgress.get(progress);
-    // When the reference arm clamped progress=1 to its actual document bottom
-    // (`offsetAdjusted`), align the candidate to its own document bottom (`maxScroll`)
-    // instead of stopping short above the footer when candidate scrollHeight > ref actualY.
-    const scrollTarget =
-      refFrame?.offsetAdjusted && progress >= 0.999
-        ? maxScroll
+    const settledScrollY = settledGeomByProgress.get(progress);
+    // Coordinate-system parity (STAGE89/STAGE91):
+    // Candidate DOM coordinates come from the post-sweep (`settledGeometry`) pass.
+    // 1. At terminal stop (progress >= 0.999), if the reference arm clamped
+    //    (`offsetAdjusted`) or lazy DOM growth shifted document end between
+    //    clean-load `referenceFrames` and post-sweep `settledGeometry` (> 10px),
+    //    align to `settledScrollY ?? maxScroll` (without overshooting on
+    //    height-stable sites where refFrame.offsetY === settledScrollY).
+    // 2. At intermediate stops, when lazy DOM growth shifted a stop by > half a
+    //    viewport, scroll the post-sweep candidate DOM to its measured
+    //    `settledScrollY` so the matching chapter is in view (zero delta on
+    //    height-stable sites where |ref - settled| <= 12px).
+    const terminalDiverged =
+      progress >= 0.999 &&
+      (Boolean(refFrame?.offsetAdjusted) ||
+        (refFrame?.offsetY !== undefined &&
+          settledScrollY !== undefined &&
+          Math.abs(refFrame.offsetY - settledScrollY) > 10));
+    const intermediateDiverged =
+      progress < 0.999 &&
+      refFrame?.offsetY !== undefined &&
+      settledScrollY !== undefined &&
+      Math.abs(refFrame.offsetY - settledScrollY) > viewport.height * 0.5;
+    const scrollTarget = terminalDiverged
+      ? (settledScrollY ?? maxScroll)
+      : intermediateDiverged
+        ? settledScrollY!
         : (refFrame?.offsetY ?? Math.round(maxScroll * progress));
     await page.evaluate((value) => window.scrollTo(0, value), scrollTarget);
     // Masa tenam kandidat = rezim lengan referensi: frame referensi direkam
