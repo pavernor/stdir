@@ -1499,4 +1499,75 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 38: measured padding flows to emitted classes (code chip px)');
 }
 
+// ── Test 39 (STAGE88): cb-aware anchoring keluar dari shadow-mode (Invarian I3) ─
+{
+  const mkStates = (opts: { pos?: string; p?: 1; slide?: boolean; yStart?: number }) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const s = i / 11;
+      const scroll = i * 100;
+      const ty = opts.slide ? Math.round(-90 * Math.max(0, 1 - scroll / 600)) : 0;
+      return {
+        s,
+        y: (opts.yStart ?? 0) + ty,
+        v: 1 as const,
+        ...(opts.p ? { p: 1 as const } : {}),
+        lm: [0, scroll] as [number, number],
+        ...(opts.slide ? { t: `matrix(1, 0, 0, 1, 0, ${ty})`, ax: { t: [0, ty, 0] as [number, number, number] } } : {}),
+      };
+    });
+
+  const fixedSlide = element({
+    id: 'q39.slide',
+    tag: 'aside',
+    role: 'container',
+    rect: [956, 6, 300, 60], // 96px top + (-90px initial translateY) = 6px rendered
+    style: { pos: 'fixed' },
+    states: mkStates({ p: 1, slide: true, yStart: 96 }),
+    pvc: [[0, 1100, 96, 96]],
+  });
+  const transformedParent = element({
+    id: 'q39.parentT',
+    tag: 'div',
+    role: 'container',
+    rect: [40, 180, 1200, 320],
+    style: { pos: 'relative' },
+    states: [{ s: 0, y: 180, v: 1 as const, t: 'matrix(1, 0, 0, 1, 0, 0)' }],
+  });
+  const fixedInParentT = element({
+    id: 'q39.inner',
+    tag: 'div',
+    role: 'container',
+    p: 'q39.parentT',
+    cb: 'q39.parentT',
+    rect: [560, 264, 420, 80],
+    style: { pos: 'fixed' },
+    // Even with stale s.p=1 on every state, Invarian I3 (`cb` present!) MUST block viewport-fixed!
+    states: Array.from({ length: 12 }, (_, i) => ({ s: i / 11, y: 264 - i * 100, v: 1 as const, p: 1 as const })),
+  });
+  const parallax = element({
+    id: 'q39.parallax',
+    tag: 'section',
+    role: 'container',
+    rect: [40, 620, 1200, 640],
+    states: Array.from({ length: 12 }, (_, i) => ({
+      s: i / 11,
+      y: 620 - i * 150,
+      v: 1 as const,
+      t: `matrix(1, 0, 0, 1, 0, ${-i * 50})`,
+      ax: { t: [0, -i * 50, 0] as [number, number, number] },
+    })),
+  });
+
+  const trace = makeTrace([fixedSlide, transformedParent, fixedInParentT, parallax]);
+  trace.metadata.observability = { textAlign: 'explicit', containingBlock: 'explicit', scrollport: 'explicit' };
+
+  const spec = buildSTDIR(trace).spec;
+  const byId = new Map(walk(spec.root).map((n) => [n.id, n]));
+  assert.equal(byId.get('q39.slide')?.layout?.position, 'fixed', 'cb-aware: fixed + slide-in without cb becomes viewport fixed');
+  assert.ok(byId.get('q39.slide')?.layout?.inset?.includes('top-[96px]'), `cb-aware: fixed + slide-in uses pre-transform top-[96px], got ${byId.get('q39.slide')?.layout?.inset}`);
+  assert.notEqual(byId.get('q39.inner')?.layout?.position, 'fixed', 'Invarian I3: fixed inside transformed parent (cb present) MUST NOT become viewport fixed');
+  assert.notEqual(byId.get('q39.parallax')?.layout?.position, 'fixed', 'non-fixed parallax stays non-fixed');
+  console.log('  ✓ Test 39: STAGE88 cb-aware anchoring promotes fixed+slide (pre-transform top) & blocks fixed-in-transformed-parent (Invarian I3)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

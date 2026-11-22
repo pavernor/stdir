@@ -396,7 +396,7 @@ export interface BuildSTDIROptions {
    *   matriks awal elemen sendiri bila `visual.transform` diemisikan.
    *   'post-transform' = perilaku lama (opt-out eksplisit).
    */
-  fixedGuard?: 'strict' | 'allow-constant-transform' | 'sensor-anchored';
+  fixedGuard?: 'strict' | 'allow-constant-transform' | 'sensor-anchored' | 'cb-aware';
   fixedSubtree?: 'per-element' | 'root-only';
   measuredInset?: 'post-transform' | 'pre-transform';
   /**
@@ -1372,8 +1372,47 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // translateY pembalik-scroll — salah arsitektur di mode measured (parent
   // absolut → pembalikan menumpuk: logo meluncur 2,9× kecepatan scroll).
   // Kini: position:fixed CSS native, track lm dibuang untuk seluruh subtree.
+  // STAGE88: keluar dari shadow-mode — bila sensor sudah merekam containing-block
+  // (`observability.containingBlock === 'explicit'`) dan pemanggil tidak
+  // meminta opt-out `'strict'`, aktifkan klasifikasi `cb`-aware (Invarian I3):
+  //   - `pos === 'fixed'` + `cb` ada → menempel leluhur ber-transform, BUKAN viewport!
+  //   - `pos === 'fixed'` + `!cb` + tanpa `ps` switch + tanpa `pfc` kontradiktif
+  //     → viewport-fixed meski ber-animasi transform (`fixed + slide-in`).
+  // Trace lama tanpa `containingBlock: 'explicit'` tetap 100% jalur legacy (nol delta).
+  const cbRecorded = trace.metadata?.observability?.containingBlock === 'explicit';
+  const cbAwareActive =
+    options.fixedGuard === 'cb-aware' ||
+    (cbRecorded && options.fixedGuard === undefined);
+  const hasNonViewportFixedCb = (el: CompactElement): boolean =>
+    el.style?.pos === 'fixed' && Boolean(el.cb);
+
   const isFixedElement = (el: CompactElement): boolean => {
+    // Invarian I3: elemen fixed di dalam leluhur ber-transform/filter/contain
+    // tidak pernah menjadi viewport-fixed.
+    if (hasNonViewportFixedCb(el)) return false;
     const sts = el.states;
+    if (cbAwareActive) {
+      if (el.style?.pos === 'fixed' && !el.cb) {
+        const switchedPos = sts.some((st) => st.ps !== undefined && st.ps !== 'fixed');
+        const contradicted = (el.pfc?.length ?? 0) > 0;
+        if (!switchedPos && !contradicted) {
+          if ((el.pvc?.length ?? 0) > 0) return true;
+          const pvo = el.pvo ?? [];
+          if (pvo.length > 0 && pvo.every((span) => span[3] - span[2] <= 2)) return true;
+          const withLm = sts.filter((st) => st.lm && st.y !== undefined);
+          if (withLm.length >= 2) {
+            const dy = (withLm[withLm.length - 1]!.y ?? 0) - (withLm[0]!.y ?? 0);
+            const dlm = (withLm[withLm.length - 1]!.lm?.[1] ?? 0) - (withLm[0]!.lm?.[1] ?? 0);
+            if (dy >= 200 && dlm > 0 && dlm / dy > 0.5) return true;
+          }
+          // Jika halaman memang pendek/sparse tetapi `pos='fixed'` murni tanpa cb & tanpa pfc:
+          if (sts.length >= 2 && sts.every((st) => st.p === 1)) return true;
+        }
+      }
+      // Elemen non-fixed pada trace cb-recorded tetap tunduk pada guard ketat
+      // (kecuali bukti pvo/pvc di jalur evidenceFixedIds di bawah).
+      if (el.style?.pos && el.style.pos !== 'fixed') return false;
+    }
     if (sts.length < 50) return false;
     const withLm = sts.filter((st) => st.lm && st.y !== undefined);
     if (withLm.length < 50) return false;
@@ -1412,6 +1451,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     if (maxScroll > 0) {
       for (const el of elements) {
         if (fixedRootIds.has(el.id)) continue;
+        if (hasNonViewportFixedCb(el)) continue;
         const spans = el.pvo && el.pvo.length > 0 ? el.pvo : el.pvc ?? [];
         if (spans.length > 0) {
           const covered = spans.reduce((sum, span) => sum + Math.max(0, span[1] - span[0]), 0);
@@ -2035,11 +2075,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
 
     const [x, y, width, height] = element.rect;
     const isPinnedFixed =
-      (element.style?.pos !== 'sticky' &&
+      !hasNonViewportFixedCb(element) &&
+      ((element.style?.pos !== 'sticky' &&
         element.states.length > 0 &&
         (element.states.length >= 2 || element.style?.pos === 'fixed') &&
         element.states.every((s) => s.p === 1)) ||
-      evidenceFixedIds.has(element.id);
+        evidenceFixedIds.has(element.id) ||
+        (cbAwareActive && fixedRootIds.has(element.id)));
     const isHeroCanvas = Boolean(heroMedia && element.id === heroMedia.id);
     const isHeroAnchor = Boolean(heroAnchor && element.id === heroAnchor.id);
 
@@ -2100,7 +2142,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // untuk elemen yang terkunci DI LUAR viewport (menu tertutup, logo
         // tersembunyi) nilainya berbeda (rect −259 vs lock −260, dst.).
         const m0Fixed =
-          !evidenceFixedY.has(element.id) && !fixedSubtreeIds.has(element.id) && element.states[0]?.s === 0
+          !evidenceFixedY.has(element.id) &&
+          (!fixedSubtreeIds.has(element.id) || (cbAwareActive && fixedRootIds.has(element.id))) &&
+          element.states[0]?.s === 0
             ? parseMatrix2D(element.states[0]?.t ?? null)
             : null;
         const hasOwnMatrixTranslate = Boolean(

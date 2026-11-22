@@ -1192,6 +1192,71 @@ export function installDomPruner(): void {
     const idByElement = new Map<Element, string>();
     merged.forEach((candidate, index) => idByElement.set(candidate.el, ids[index] ?? `elem_${index}`));
 
+    // STAGE88 (Kontrak A Invarian I3): deteksi containing-block efektif (`cb`)
+    // dan scrollport terdekat (`sc`) sesuai spesifikasi CSS untuk simpul non-static.
+    const createsFixedContainingBlock = (acs: CSSStyleDeclaration): boolean => {
+      if (acs.transform && acs.transform !== 'none') return true;
+      if (acs.perspective && acs.perspective !== 'none') return true;
+      if (acs.filter && acs.filter !== 'none') return true;
+      const bflt =
+        (acs as CSSStyleDeclaration & { backdropFilter?: string; webkitBackdropFilter?: string }).backdropFilter ||
+        (acs as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter ||
+        'none';
+      if (bflt && bflt !== 'none') return true;
+      if (/\b(transform|perspective|filter|backdrop-filter)\b/i.test(acs.willChange ?? '')) return true;
+      if (/\b(paint|layout|strict|content)\b/i.test(acs.contain ?? '')) return true;
+      const ind = acs as CSSStyleDeclaration & { translate?: string; rotate?: string; scale?: string };
+      if ((ind.translate && ind.translate !== 'none') || (ind.rotate && ind.rotate !== 'none') || (ind.scale && ind.scale !== 'none')) {
+        return true;
+      }
+      return false;
+    };
+
+    const isScrollportElement = (node: Element, acs: CSSStyleDeclaration): boolean => {
+      const ov = `${acs.overflowX} ${acs.overflowY}`;
+      if (!/\b(auto|scroll|overlay)\b/i.test(ov)) return false;
+      return node.scrollHeight > node.clientHeight + 2 || node.scrollWidth > node.clientWidth + 2;
+    };
+
+    const resolveContainingBlockAndScrollport = (
+      el: Element,
+      pos: string | undefined,
+    ): { cb?: string; sc?: string } => {
+      if (!pos || pos === 'static') return {};
+      let cb: string | undefined;
+      let sc: string | undefined;
+      let cur = el.parentElement;
+      while (cur && cur !== document.documentElement) {
+        if (cur === document.body) {
+          // body hanya menjadi containing block fixed bila membawa transform/filter/contain
+          if (!cb && pos === 'fixed') {
+            try {
+              const bcs = getComputedStyle(cur);
+              if (createsFixedContainingBlock(bcs)) cb = idByElement.get(cur) ?? 'pruned:body';
+            } catch { /* ignore */ }
+          }
+          break;
+        }
+        try {
+          const acs = getComputedStyle(cur);
+          if (!cb) {
+            const isFixedCb = createsFixedContainingBlock(acs);
+            if (pos === 'fixed' && isFixedCb) {
+              cb = idByElement.get(cur) ?? `pruned:${cur.tagName.toLowerCase()}`;
+            } else if (pos === 'absolute' && (acs.position !== 'static' || isFixedCb)) {
+              cb = idByElement.get(cur) ?? `pruned:${cur.tagName.toLowerCase()}`;
+            }
+          }
+          if (!sc && isScrollportElement(cur, acs)) {
+            sc = idByElement.get(cur) ?? `pruned:${cur.tagName.toLowerCase()}`;
+          }
+        } catch { /* ignore */ }
+        if (cb && sc) break;
+        cur = cur.parentElement;
+      }
+      return { ...(cb ? { cb } : {}), ...(sc ? { sc } : {}) };
+    };
+
     return merged.map((candidate, index) => {
       let ancestor = candidate.el.parentElement;
       let inheritedZIndex = candidate.data.styles.zIndex;
@@ -1214,6 +1279,7 @@ export function installDomPruner(): void {
       }
       const parentRef = ancestor ? idByElement.get(ancestor) ?? null : null;
       const el = candidate.el;
+      const { cb, sc } = resolveContainingBlockAndScrollport(el, candidate.data.styles.position);
       const inline: NonNullable<BrowserPrunedElement['inline']> = [];
       if (directText(el) && elementChildren(el).length && elementChildren(el).every(k => PHRASING_TAGS.has(k.tagName.toLowerCase()))) {
         let complete = true;
@@ -1235,6 +1301,8 @@ export function installDomPruner(): void {
             : candidate.data.styles,
         id: ids[index] ?? `elem_${index}`,
         parentRef,
+        ...(cb ? { cb } : {}),
+        ...(sc ? { sc } : {}),
         ...(inline.length ? { inline } : {}),
       };
     });

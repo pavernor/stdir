@@ -473,6 +473,10 @@ export interface TraceObservability {
    * bernilai 'start' (kontrak sensor v3 yang memfilter 'start' sebagai noise).
    */
   textAlign?: 'all' | 'explicit' | 'none';
+  /** STAGE88: sensor merekam containing-block efektif (`cb`) untuk simpul non-static (absen = viewport/ICB). */
+  containingBlock?: 'explicit';
+  /** STAGE88: sensor merekam scrollport terdekat (`sc`) untuk simpul non-static. */
+  scrollport?: 'explicit';
   dataNodes?: DataNodeAudit;
   hpass?: HPassRecord;
 }
@@ -807,6 +811,10 @@ export interface BrowserPrunedElement {
   styles: ComputedStyles;
   parentRef: string | null;
   domDepth: number;
+  /** STAGE88: id containing-block efektif (atau `pruned:<tag>` bila leluhur terprune); absen = viewport/ICB. */
+  cb?: string;
+  /** STAGE88: id scrollport terdekat (atau `pruned:<tag>` bila leluhur terprune). */
+  sc?: string;
   /** Rect teks langsung (per text-node) untuk elemen campuran teks+anak inline. */
   runs?: Array<{ x: number; y: number; w: number; h: number; t: string }>;
   /** URL media ter-resolve (img.currentSrc / video.currentSrc) — dipakai AST. */

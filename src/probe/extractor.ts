@@ -1505,6 +1505,8 @@ export function toCompactElement(
   if (Object.keys(style).length > 0) compact.style = style;
   if (item.parentRef) compact.p = item.parentRef;
   if (item.domDepth > 0) compact.d = item.domDepth;
+  if (item.cb) compact.cb = item.cb;
+  if (item.sc) compact.sc = item.sc;
   // Tahap 6.1: mode render kanonik vs legacy diamati dari marker DOM —
   // kandidat kanonik membawa data-media-host/poster/content/fallback.
   if (item.mediaFlags?.host) compact.mh = 1;
@@ -2062,6 +2064,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         environment,
         observability: {
           textAlign: 'explicit',
+          containingBlock: 'explicit',
+          scrollport: 'explicit',
           ...(pruneAudit ? { dataNodes: pruneAudit } : {}),
           ...(hpass ? { hpass: hpass.record } : {}),
         },
