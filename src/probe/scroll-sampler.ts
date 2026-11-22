@@ -1014,7 +1014,7 @@ async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<voi
  * IntersectionObserver reveals) to finish fetching and decoding after scrolling to a
  * stop on a clean load, before freezing rAF/timers. Returns in ~1ms when already loaded.
  */
-async function waitForViewportImages(page: Page, maxWaitMs = 5000): Promise<void> {
+export async function waitForViewportImages(page: Page, maxWaitMs = 5000): Promise<void> {
   const deadline = Date.now() + maxWaitMs;
   let waited = false;
   while (Date.now() < deadline) {

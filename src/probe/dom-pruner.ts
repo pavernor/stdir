@@ -1027,6 +1027,7 @@ export function installDomPruner(): void {
     const optional = candidates.filter(candidate => !preserved.has(candidate.el));
     const heuristicBudget = Math.max(0, options.maxElements - explicit.length - required.length);
     let selected = optional;
+    let keep: Set<number> | null = null;
     if (optional.length > heuristicBudget) {
       // A1: kuota stratified — pemotongan global peringkat-skornya membiarkan
       // kartu carousel menghabiskan seluruh kuota dan mengeliminasi paragraf
@@ -1192,8 +1193,130 @@ export function installDomPruner(): void {
         .sort(byScoreDesc)
         .filter((entry) => !reservedIdx.has(entry.index))
         .slice(0, Math.max(0, wanted - reserved.length));
-      const keep = new Set([...reserved, ...rest].map((entry) => entry.index));
-      selected = optional.filter((_, index) => keep.has(index));
+      const keepSet = new Set([...reserved, ...rest].map((entry) => entry.index));
+      keep = keepSet;
+      selected = optional.filter((_, index) => keepSet.has(index));
+    }
+
+    // STAGE97: budget-evicted dense showcase container — kontainer padat yang
+    // kehilangan mayoritas leaf teksnya karena pemangkasan budget ditandai agar
+    // extractor merekamnya sebagai SATU snapshot raster terukur (kanal `shot`),
+    // bukan ratusan node parsial. Kriteria lengkap: kontrak beku
+    // docs/STAGE97_DENSE_SHOWCASE_RASTER.md §2.1. Tanpa pemangkasan (keep null)
+    // tidak ada eviction → tidak ada yang ditandai.
+    if (keep) {
+      const vw = options.viewport.width;
+      const vh = options.viewport.height;
+      const ROOTISH_TAGS = new Set(['html', 'body', 'main', 'header', 'nav', 'footer']);
+      const isPaintedBg = (bg: string | undefined): boolean => {
+        if (!bg) return false;
+        const t = bg.trim();
+        if (!t || t === 'transparent' || /^rgba?\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/i.test(t)) return false;
+        return /rgb|#|okl(?:ab|ch)|color\(/i.test(t);
+      };
+      // Hitung per-leluhur jumlah leaf yang lolos/ter-evict lewat rantai
+      // parentElement (O(kandidat × kedalaman), bukan O(n²) contains()).
+      // Dua sinyal: (a) leaf teks kandidat (kontrak asli), (b) SEMUA leaf kandidat
+      // (Amendment A — bukti linear.app: mockup 0.75 kehilangan mayoritas leaf
+      // DOM mentahnya di gerbang kandidat/budget, candText hanya 1/172).
+      const optIndexOf = new Map<Element, number>();
+      for (let i = 0; i < optional.length; i += 1) optIndexOf.set(optional[i]!.el, i);
+      const candSet = new Set(optIndexOf.keys());
+      const candChildCount = new Map<Element, number>();
+      for (const cand of optional) {
+        let cur = cand.el.parentElement;
+        while (cur) {
+          if (candSet.has(cur)) {
+            candChildCount.set(cur, (candChildCount.get(cur) ?? 0) + 1);
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+      const textStats = new Map<Element, { kept: number; evicted: number }>();
+      const leafStats = new Map<Element, { kept: number; evicted: number }>();
+      for (let i = 0; i < optional.length; i += 1) {
+        const cand = optional[i]!;
+        const keptLeaf = keep.has(i);
+        const isCandLeaf = (candChildCount.get(cand.el) ?? 0) === 0;
+        const isText = (cand.data.text ?? '').trim().length > 0;
+        let cur = cand.el.parentElement;
+        while (cur) {
+          if (isText) {
+            const s = textStats.get(cur) ?? { kept: 0, evicted: 0 };
+            if (keptLeaf) s.kept += 1; else s.evicted += 1;
+            textStats.set(cur, s);
+          }
+          if (isCandLeaf) {
+            const s = leafStats.get(cur) ?? { kept: 0, evicted: 0 };
+            if (keptLeaf) s.kept += 1; else s.evicted += 1;
+            leafStats.set(cur, s);
+          }
+          cur = cur.parentElement;
+        }
+      }
+      const qualifying: Array<{ cand: Candidate; lost: number }> = [];
+      for (let i = 0; i < optional.length; i += 1) {
+        const cand = optional[i]!;
+        const tag = cand.el.tagName.toLowerCase();
+        if (ROOTISH_TAGS.has(tag)) continue;
+        const r = cand.data.rect;
+        // Bounded showcase surface: cukup besar, tidak menutupi/ meluber banyak
+        // dari viewport, dan DI LUAR viewport awal (rect.y >= vh) agar tidak
+        // pernah mengganggu audit layout:* initial-viewport.
+        if (r.width < 200 || r.height < 120) continue;
+        if (r.width > vw * 1.15 || r.height > vh * 1.2) continue;
+        if (r.y < vh) continue;
+        const st = cand.data.styles;
+        const bounded = /\b(hidden|clip)\b/.test(st.overflow ?? '');
+        const framed =
+          [st.borderTopWidth, st.borderRightWidth, st.borderBottomWidth, st.borderLeftWidth]
+            .some((w) => parseFloat(w ?? '0') > 0) ||
+          Boolean(st.boxShadow) ||
+          isPaintedBg(st.bg);
+        if (!bounded && !framed) continue;
+        // Bebas node kontrak/media aktif: tidak mengandung data-node / <video> /
+        // <canvas> (keduanya sudah punya kanal multi-phase sendiri).
+        // Amendment B: pengecualian `preserved` DICABUT — bukti linear.app 0.75:
+        // seluruh frame mockup (elem_420/421/480/485) gagal kutip ini karena SATU
+        // elemen preserved di dalamnya, padahal node preserved tetap selalu lolos
+        // (`required`) dan akan tertutup raster; di hilir subtree-nya di-suppress
+        // dengan opacity 0 (node tetap ada untuk kontrak evaluator).
+        if (cand.el.querySelector('[data-node], video, canvas')) continue;
+        // (a) Kontrak asli: mayoritas leaf TEKS kandidat ter-evict.
+        const t = textStats.get(cand.el);
+        const textTotal = t ? t.kept + t.evicted : 0;
+        const textRatio = textTotal > 0 && t ? t.evicted / textTotal : 0;
+        const textEvicted = t?.evicted ?? 0;
+        const textQualifies = (textTotal >= 25 && textRatio > 0.5) || (textEvicted >= 15 && textRatio > 0.5);
+        // (b) Amendment A: mayoritas leaf DOM mentah di dalam kontainer tidak
+        // terwakili di trace (tak lolos gerbang kandidat ATAU ter-evict budget)
+        // — sinyal yang benar-benar menangkap mockup padat linear.app 0.75.
+        const rawLeaves = Array.from(cand.el.querySelectorAll('*')).filter((d) => d.children.length === 0).length;
+        const l = leafStats.get(cand.el);
+        const keptCandLeaves = l?.kept ?? 0;
+        const rawQualifies = rawLeaves >= 25 && keptCandLeaves <= rawLeaves * 0.5;
+        if (!textQualifies && !rawQualifies) continue;
+        const lost = Math.max(textEvicted, rawLeaves - keptCandLeaves);
+        qualifying.push({ cand, lost });
+      }
+      // Urut berdasarkan jumlah leaf yang hilang terbesar; dedup terluar
+      // (ancestor yang sudah ditandai menang); batas aman 6 per halaman
+      // (pola sama dengan batas svgRaster < 6 di extractor).
+      qualifying.sort((a, b) => b.lost - a.lost);
+      const marked = new Set<Element>();
+      for (const { cand } of qualifying) {
+        if (marked.size >= 6) break;
+        let cur = cand.el.parentElement;
+        let ancestorMarked = false;
+        while (cur) {
+          if (marked.has(cur)) { ancestorMarked = true; break; }
+          cur = cur.parentElement;
+        }
+        if (ancestorMarked) continue;
+        cand.data.denseRaster = true;
+        marked.add(cand.el);
+      }
     }
     if (required.length) selected = [...required, ...selected].sort((a, b) => a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
 

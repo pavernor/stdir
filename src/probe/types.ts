@@ -345,6 +345,8 @@ export interface CompactElement {
   runs?: Array<{ x: number; y: number; w: number; h: number; t: string }>;
   /** Snapshot lokal (canvas/poster): path relatif `assets/media/….png`. */
   shot?: string;
+  /** STAGE97: 1 = kontainer ini diikat sebagai raster `shot` (dense showcase). */
+  denseRaster?: number;
   /** Multi-phase scroll snapshots untuk `<canvas>` dinamis (WebGL/2D). */
   canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number }>;
   /** Snapshot kontainer counter/odometer (rect dokumen + file). */
@@ -855,6 +857,13 @@ export interface BrowserPrunedElement {
    * sebagai string dan markup terpotong = XML rusak (pudding elem_148).
    */
   svgRaster?: boolean;
+  /**
+   * STAGE97: kontainer showcase padat yang kehilangan mayoritas leaf teksnya
+   * karena pemangkasan `maxElements` (budget-evicted) → direkam sebagai SATU
+   * snapshot raster statis terukur via kanal `shot` (bukan multi-phase).
+   * Kriteria pemasangan ada di kontrak beku docs/STAGE97_DENSE_SHOWCASE_RASTER.md.
+   */
+  denseRaster?: boolean;
   /** Marker kanonik dari DOM terinstrumentasi (`data-media-*`) — bukti mode render. */
   mediaFlags?: { host?: boolean; poster?: boolean; content?: boolean; fallback?: boolean };
   /** Readiness per-media yang diamati saat snapshot (Tahap 7.4). */

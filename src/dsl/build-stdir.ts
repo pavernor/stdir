@@ -2047,6 +2047,25 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // memeriksa keberadaan simpul — menghapusnya = MISSING_SEMANTIC_NODE)
   // tetapi dibuat transparan agar tidak menggambar ganda di atas snapshot.
   const counterHiddenIds = new Set<string>();
+  // STAGE97: kontainer denseRaster yang berhasil mengikat raster `shot`-nya
+  // (file benar ada di disk) — seluruh descendant parsial di bawahnya
+  // di-suppress agar tidak double-paint di atas raster. Bila `shot` gagal
+  // direkam/hilang di disk → fallback jujur: perilaku DOM lama (child tetap
+  // dirender normal, tidak ada yang hilang).
+  const denseBoundIds = new Set<string>();
+  for (const el of elements) {
+    if (!el.denseRaster || !el.shot || el.src) continue;
+    if (options.slugDir && !existsSync(path.resolve(options.slugDir, el.shot))) continue;
+    denseBoundIds.add(el.id);
+  }
+  const denseHiddenIds = new Set<string>();
+  const markDenseDescendants = (id: string): void => {
+    for (const kid of childrenOf.get(id) ?? []) {
+      denseHiddenIds.add(kid.id);
+      markDenseDescendants(kid.id);
+    }
+  };
+  for (const id of denseBoundIds) markDenseDescendants(id);
   const subtreeHasCanvas = (el: CompactElement): boolean =>
     (el.tag ?? '').toLowerCase() === 'canvas' ||
     (childrenOf.get(el.id) ?? []).some(subtreeHasCanvas);
@@ -2841,12 +2860,19 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (counterHiddenIds.has(element.id)) {
         visual.opacity = 0;
       }
+      // STAGE97: descendant parsial di bawah kontainer denseRaster yang
+      // mengikat raster — tetap menjadi simpul (kontrak evaluator) tapi tidak
+      // menggambar di atas snapshot (pola sama dengan counterHiddenIds: opacity
+      // saja, pointer-events dipertahankan agar node interaktif tetap bisa diprobing).
+      if (denseHiddenIds.has(element.id)) {
+        visual.opacity = 0;
+      }
       // Snapshot canvas & svg-raster (konten dinamis JS/chart d3): dirender
       // sebagai <img>/latar statis dari snapshot terukur, atau multi-phase
       // crossfade bila kontennya berubah melintasi scroll (`canvasFrames`).
       // Svg besar tak ter-capture markup (batas 8KB) — raster-nya adalah
       // bukti terukurnya (pudding elem_148).
-      if ((element.tag === 'canvas' || element.tag === 'svg') && element.shot && !element.src) {
+      if ((element.tag === 'canvas' || element.tag === 'svg' || denseBoundIds.has(element.id)) && element.shot && !element.src) {
         // Guard against cleared / alpha-lost WebGL drawing buffers (`preserveDrawingBuffer: false`
         // or opaque-black clear backing store with no CSS bg on a bright light page).
         const groundLuma = relativeLuminance(theme.colors.ground);
@@ -3128,13 +3154,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         .join('\n')
         .replace(/^\n+|\n+$/g, '');
     };
-    const content = composedByChildren
-      ? undefined
-      : element.text
-        ? hasChildText && childElements.length > 0
-          ? ownText(element.text) || undefined
-          : element.text
-        : undefined;
+    const content = denseBoundIds.has(element.id)
+      ? undefined // STAGE97: teks host kontainer denseRaster sudah tercakup di dalam raster `shot`
+      : composedByChildren
+        ? undefined
+        : element.text
+          ? hasChildText && childElements.length > 0
+            ? ownText(element.text) || undefined
+            : element.text
+          : undefined;
 
     // DOM child order and whitespace are observed, never inferred from an
     // average glyph width. Older traces without this channel stay on the

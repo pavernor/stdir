@@ -235,6 +235,116 @@ try {
     'per-character fragments must not become their own nodes',
   );
   console.log('  ✓ Test 6: custom SplitText classes (about-char) collapse to one typography node');
+
+  // ── Test 7 (STAGE97): budget-evicted dense showcase container ditandai denseRaster ──
+  {
+    const pruneOpts = { maxElements: 12, minWidth: 0.5, minHeight: 0.5, maxTextLength: 200, viewport: { width: 1440, height: 900 } };
+    const showcaseHtml = (id: string, top: number, leaves: number, extra = '') => `
+      <div id="${id}" style="position:absolute;left:50px;top:${top}px;width:1300px;height:560px;overflow:hidden;border:1px solid #000;background:#fff">
+        ${extra}
+        ${Array.from({ length: leaves }, (_, i) => `<span style="display:block">${id}-row-${i}-unique-text</span>`).join('\n')}
+      </div>`;
+    const setPage = async (body: string) => {
+      await page.setContent(`<!doctype html><html><body style="margin:0">${body}</body></html>`);
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+    };
+    const prune = () => page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      pruneOpts,
+    );
+
+    // 7a: kontainer di bawah viewport awal (y=1000 >= 900), 30 leaf teks, budget 12
+    // → mayoritas leaf ter-evict → ditandai denseRaster.
+    await setPage(showcaseHtml('show', 1000, 30));
+    let items = await prune();
+    let marked = items.filter((item) => item.denseRaster);
+    assert.equal(marked.length, 1, `exactly one container marked (got ${marked.length})`);
+    assert.ok(marked[0]!.rect.width >= 1300, 'the wide showcase container is the marked one');
+    console.log('  ✓ Test 7a: budget-evicted dense showcase below initial viewport is marked denseRaster');
+
+    // 7b: kontainer yang sama TETAPI di dalam viewport awal (y=100 < 900) → tidak ditandai
+    // (jangan mengganggu audit layout:* initial-viewport).
+    await setPage(showcaseHtml('show', 100, 30));
+    items = await prune();
+    assert.ok(!items.some((item) => item.denseRaster), 'container inside initial viewport must not be marked');
+    console.log('  ✓ Test 7b: dense container inside initial viewport (y < vh) is excluded');
+
+    // 7c: kontainer mengandung <video> → dikecualikan (video punya kanal sendiri).
+    await setPage(showcaseHtml('show', 1000, 30, '<video style="width:100px;height:60px"></video>'));
+    items = await prune();
+    assert.ok(!items.some((item) => item.denseRaster), 'container containing <video> must not be marked');
+    console.log('  ✓ Test 7c: container with <video>/<canvas>/data-node descendant is excluded');
+
+    // 7d: hanya 10 leaf teks (< 25 dan < 15 ter-evict) → tidak ditandai.
+    await setPage(showcaseHtml('show', 1000, 10));
+    items = await prune();
+    assert.ok(!items.some((item) => item.denseRaster), 'container with fewer than 25 text leaves must not be marked');
+    console.log('  ✓ Test 7d: totalTextLeaves < 25 and evicted < 15 → not marked');
+
+    // 7e: dedup terluar — outer (1300px) dan inner (600px) sama-sama memenuhi kriteria,
+    // hanya outer yang ditandai.
+    await setPage(`
+      <div id="outer" style="position:absolute;left:50px;top:1000px;width:1300px;height:560px;overflow:hidden;border:1px solid #000;background:#fff">
+        <div id="inner" style="position:absolute;left:10px;top:10px;width:600px;height:540px;overflow:hidden;border:1px solid #333">
+          ${Array.from({ length: 30 }, (_, i) => `<span style="display:block">inner-row-${i}-unique</span>`).join('\n')}
+        </div>
+        ${Array.from({ length: 5 }, (_, i) => `<span style="display:block">outer-row-${i}-unique</span>`).join('\n')}
+      </div>`);
+    items = await prune();
+    marked = items.filter((item) => item.denseRaster);
+    assert.equal(marked.length, 1, 'ancestor dedup: only the outermost qualifying container is marked');
+    assert.ok(marked[0]!.rect.width >= 1300, 'the outermost container wins');
+    console.log('  ✓ Test 7e: outermost-ancestor dedup (inner qualifying container not double-marked)');
+
+    // 7f: batas aman 6 per halaman — 8 kontainer memenuhi kriteria → tepat 6 ditandai.
+    await setPage(Array.from({ length: 8 }, (_, c) =>
+      showcaseHtml(`c${c}`, 1000 + c * 700, 30).replace('left:50px', `left:${50 + c * 10}px`),
+    ).join('\n'));
+    items = await prune();
+    marked = items.filter((item) => item.denseRaster);
+    assert.equal(marked.length, 6, `max 6 denseRaster containers per page (got ${marked.length})`);
+    console.log('  ✓ Test 7f: hard cap of 6 denseRaster containers per page enforced');
+
+    // 7g (Amendment A): mayoritas leaf DOM di dalam kontainer ter-clamp (bukan
+    // kandidat) → sinyal rawLeaves >= 25 & keptCandidateLeaves <= 50% yang menandai,
+    // meski leaf teks kandidat < 25. Inner height 200px men-clamp 30 span jadi
+    // non-kandidat (isClippedAway), hanya ~11 span atas yang menjadi kandidat.
+    await setPage(`
+      <div id="frame" style="position:absolute;left:50px;top:1000px;width:1300px;height:560px;overflow:hidden;border:1px solid #000;background:#fff">
+        <div style="position:absolute;left:10px;top:10px;width:1280px;height:200px;overflow:hidden">
+          ${Array.from({ length: 30 }, (_, i) => `<span style="display:block">clamped-row-${i}-unique</span>`).join('\n')}
+        </div>
+      </div>`);
+    items = await prune();
+    marked = items.filter((item) => item.denseRaster);
+    assert.equal(marked.length, 1, `Amendment A: raw-leaf-loss container marked even with few text candidates (got ${marked.length})`);
+    assert.ok(marked[0]!.rect.width >= 1300, 'the outer frame is the marked one');
+    console.log('  ✓ Test 7g: Amendment A raw-leaf-loss signal (clipped non-candidate leaves) marks the container');
+
+    // 7h (Amendment B): kontainer yang mengandung elemen `preserved` (preserveSelectors)
+    // TETAP ditandai — bukti linear.app: frame mockup gagal satu-satunya karena ini.
+    await page.setContent(`<!doctype html><html><body style="margin:0">
+      <div id="frame" style="position:absolute;left:50px;top:1000px;width:1300px;height:560px;overflow:hidden;border:1px solid #000;background:#fff">
+        <span id="keepme" style="display:block">preserved-interaction-target</span>
+        ${Array.from({ length: 30 }, (_, i) => `<span style="display:block">pres-row-${i}-unique</span>`).join('\n')}
+      </div>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    items = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { ...pruneOpts, preserveSelectors: ['#keepme'] },
+    );
+    marked = items.filter((item) => item.denseRaster);
+    assert.equal(marked.length, 1, `Amendment B: container with preserved descendant is still marked (got ${marked.length})`);
+    assert.ok(items.some((item) => item.text.includes('preserved-interaction-target')), 'the preserved node itself is still kept (required)');
+    console.log('  ✓ Test 7h: Amendment B — preserved descendant no longer excludes the container, preserved node still kept');
+  }
 } finally {
   await browser.close();
 }

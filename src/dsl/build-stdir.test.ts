@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
 import { resolveTag } from '../compiler/tailwind-mapper.js';
@@ -2189,6 +2192,56 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.equal((head2.match(/\bwidth\s*=/g) ?? []).length, 1, 'width-only SVG never duplicates existing width attribute');
   assert.equal((head2.match(/\bheight\s*=/g) ?? []).length, 1, 'width-only SVG gets exactly one height attribute');
   console.log('  ✓ Test 47: STAGE96 SVG data-URI injects width/height independently without XML duplicate attributes');
+}
+
+// ── Test 48: STAGE97 denseRaster + shot binds visual.src & suppresses partial children; missing shot → honest DOM fallback ─
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const slugDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stage97-'));
+  fs.mkdirSync(path.join(slugDir, 'assets', 'media'), { recursive: true });
+  const shotRel = 'assets/media/dense-0.png';
+  fs.writeFileSync(path.join(slugDir, shotRel), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  try {
+    const trace = makeTrace([
+      element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+      element({
+        id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [50, 1000, 1300, 560],
+        text: 'host copy', denseRaster: 1, shot: shotRel, style: {},
+      }),
+      element({ id: 'elem_2', tag: 'span', role: 'typography', p: 'elem_1', rect: [60, 1010, 200, 20], text: 'partial row text', style: {} }),
+      element({ id: 'elem_3', tag: 'div', role: 'container', p: 'elem_2', rect: [60, 1035, 100, 16], text: 'deeper partial', style: {} }),
+    ], { url: 'https://example.test/stage97', slug: 'stage97' });
+
+    const { spec } = buildSTDIR(trace, { slugDir });
+    const host = findById(spec.root, 'elem_1');
+    assert.equal(host?.visual?.src, '/assets/media/dense-0.png', 'denseRaster + shot binds localized visual.src');
+    assert.equal(host?.content, undefined, 'host text is cleared (already inside the raster)');
+    const child = findById(spec.root, 'elem_2');
+    assert.equal(child?.visual?.opacity, 0, 'partial child is suppressed (no double paint)');
+    assert.notEqual(child?.visual?.pointerEvents, 'none', 'pointer-events dipertahankan (node interaktif tetap bisa diprobing)');
+    assert.equal(child?.content, 'partial row text', 'child node kept for evaluator contract, only paint suppressed');
+    const grandchild = findById(spec.root, 'elem_3');
+    assert.equal(grandchild?.visual?.opacity, 0, 'deeper descendant suppressed recursively');
+
+    // Fallback jujur: file shot hilang di disk → perilaku DOM lama.
+    fs.unlinkSync(path.join(slugDir, shotRel));
+    const { spec: spec2 } = buildSTDIR(trace, { slugDir });
+    const host2 = findById(spec2.root, 'elem_1');
+    assert.equal(host2?.visual?.src, undefined, 'missing shot file → no visual.src binding (honest fallback)');
+    assert.equal(host2?.content, 'host copy', 'fallback keeps host text');
+    const child2 = findById(spec2.root, 'elem_2');
+    assert.notEqual(child2?.visual?.opacity, 0, 'fallback renders partial children normally');
+    console.log('  ✓ Test 48: STAGE97 denseRaster+shot binds visual.src, suppresses partial descendants, falls back honestly without shot');
+  } finally {
+    fs.rmSync(slugDir, { recursive: true, force: true });
+  }
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

@@ -12,6 +12,7 @@ import {
   parseMatrixNumbers,
   sampleHorizontalPass,
   sampleScrollStates,
+  waitForViewportImages,
 } from './scroll-sampler.js';
 import { captureAssets } from './assets.js';
 import { captureEarlyTime, captureScrollTime, registerEarlyTime } from './early-time.js';
@@ -30,7 +31,7 @@ import {
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
 import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { attachPinProgress } from './pin-progress.js';
-import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
+import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
 import type {
   BrowserPrunedElement,
   CompactElement,
@@ -338,12 +339,16 @@ async function snapshotDynamicMedia(
   // Counter = animasi hitung berbasis WAKTU (tak punya padanan scrub); snapshot
   // statis pada state settle adalah representasi paling jujur.
   const rasterIds = new Set(pruned.filter((item) => item.svgRaster).map((item) => item.id));
-  const targets = await page.evaluate((rasterIdList: string[]) => {
+  // STAGE97: kontainer dense showcase yang ter-evict budget (denseRaster) ikut
+  // ditandai untuk direkam sebagai snapshot raster statis (kind 'dense').
+  const denseIds = new Set(pruned.filter((item) => item.denseRaster).map((item) => item.id));
+  const targets = await page.evaluate(({ rasterIdList, denseIdList }: { rasterIdList: string[]; denseIdList: string[] }) => {
     const rasterIds = new Set(rasterIdList);
+    const denseIdSet = new Set(denseIdList);
     const bridge = window.__PROBE__;
     const out: Array<{
       key: string;
-      kind: 'canvas' | 'video' | 'counter' | 'svg';
+      kind: 'canvas' | 'video' | 'counter' | 'svg' | 'dense';
       id: string;
       x: number;
       y: number;
@@ -351,7 +356,7 @@ async function snapshotDynamicMedia(
       h: number;
     }> = [];
     if (!bridge) return out;
-    const mark = (el: Element, kind: 'canvas' | 'video' | 'counter' | 'svg', index: number, id: string): void => {
+    const mark = (el: Element, kind: 'canvas' | 'video' | 'counter' | 'svg' | 'dense', index: number, id: string): void => {
       el.setAttribute('data-probe-shot', `${kind}-${index}`);
       const r = el.getBoundingClientRect();
       out.push({
@@ -384,6 +389,17 @@ async function snapshotDynamicMedia(
       if (!id || !rasterIds.has(id)) continue;
       mark(el, 'svg', svgIndex, id);
       svgIndex += 1;
+    }
+    // STAGE97: kontainer denseRaster (budget-evicted) — maks 6, sama dengan
+    // batas svgRaster; direkam sebagai SATU shot statis (lihat cabang 'dense').
+    let denseIndex = 0;
+    for (let i = 0; i < bridge.elements.length && denseIndex < 6; i += 1) {
+      const el = bridge.elements[i];
+      if (!el || !el.isConnected) continue;
+      const id = bridge.elementIds[i] ?? '';
+      if (!id || !denseIdSet.has(id)) continue;
+      mark(el, 'dense', denseIndex, id);
+      denseIndex += 1;
     }
     let videoIndex = 0;
     for (let i = 0; i < bridge.elements.length && videoIndex < 8; i += 1) {
@@ -434,7 +450,7 @@ async function snapshotDynamicMedia(
       counterIndex += 1;
     }
     return out;
-  }, Array.from(rasterIds));
+  }, { rasterIdList: Array.from(rasterIds), denseIdList: Array.from(denseIds) });
 
   if (targets.length === 0) return;
   const byId = new Map(pruned.map((item) => [item.id, item]));
@@ -473,6 +489,52 @@ async function snapshotDynamicMedia(
   for (const target of targets) {
     const selector = `[data-probe-shot="${target.key}"]`;
     try {
+      if (target.kind === 'dense') {
+        // STAGE97: satu snapshot raster statis untuk kontainer dense showcase
+        // yang ter-evict budget. Kunci determinisme ×2: scroll ke viewport →
+        // tunggu gambar siap → pump jam sintetis + freezePage (animasi/hover/
+        // kursor liar tidak masuk raster) → screenshot → unfreezePage di
+        // finally → scroll kembali ke 0 agar arm berikutnya deterministik.
+        await page.evaluate((sel: string) => {
+          const el = document.querySelector<HTMLElement>(sel);
+          if (el) el.scrollIntoView({ block: 'center', inline: 'center' });
+        }, selector);
+        await waitForViewportImages(page, 5000);
+        await pumpUntilSynthetic(page, syntheticTargetMs(0));
+        await freezePage(page);
+        try {
+          const box = await page.evaluate((sel: string) => {
+            const el = document.querySelector<HTMLElement>(sel);
+            if (!el || !el.isConnected) return null;
+            const b = el.getBoundingClientRect();
+            return { x: b.x, y: b.y, width: b.width, height: b.height };
+          }, selector);
+          if (box && box.width >= 100 && box.height >= 60) {
+            // Clip di-clamp ke viewport (kontainer boleh meluber sampai
+            // 1.15×vw / 1.2×vh sesuai kontrak — bagian luar viewport tidak
+            // terlihat pada stop mana pun juga).
+            const x1 = Math.max(0, Math.round(box.x));
+            const y1 = Math.max(0, Math.round(box.y));
+            const x2 = Math.min(viewport.width, Math.round(box.x + box.width));
+            const y2 = Math.min(viewport.height, Math.round(box.y + box.height));
+            const clip = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+            if (clip.width >= 100 && clip.height >= 60) {
+              const name = `${target.key}.png`; // dense-<idx>.png
+              const shotPath = path.join(mediaDir, name);
+              await page.screenshot({ clip, path: shotPath, omitBackground: true });
+              const st = await fs.stat(shotPath).catch(() => null);
+              if (st && st.size > 2_000) {
+                const item = byId.get(target.id);
+                if (item) item.shot = `assets/media/${name}`;
+              }
+            }
+          }
+        } finally {
+          await unfreezePage(page);
+        }
+        await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
+        continue;
+      }
       if ((target.kind === 'canvas' && target.y < viewport.height * 1.5) || target.kind === 'svg') {
         // Svg pinned scrollytelling terakhir diposisikan pada pose ujung scan
         // (slide-out) — kembali ke s=0 lalu scrollIntoView menempatkannya di
@@ -1514,6 +1576,7 @@ export function toCompactElement(
   if (item.poster) compact.poster = item.poster;
   if (item.svg) compact.svg = item.svg;
   if (item.shot) compact.shot = item.shot;
+  if (item.denseRaster) compact.denseRaster = 1;
   if (item.canvasFrames && item.canvasFrames.length > 0) compact.canvasFrames = item.canvasFrames;
   if (item.shots && item.shots.length > 0) compact.shots = item.shots;
   if (Object.keys(style).length > 0) compact.style = style;
