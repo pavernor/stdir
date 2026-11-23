@@ -2244,4 +2244,38 @@ function walk(node: STDIRNode): STDIRNode[] {
   }
 }
 
+// ── Test 49: STAGE101 document height floor di root, tanpa root-child hijack ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  // Kasus stripe (tanpa <body> hasil prune): anak root = <aside> banner 1440×36
+  // + <main> 1440×1200; totalScrollHeight 15000.
+  const aside = element({ id: 'elem_0', tag: 'aside', role: 'container', rect: [0, 0, 1440, 36], style: { bg: '#0d1738', c: '#ffffff', fs: 14 } });
+  const main = element({ id: 'elem_1', tag: 'main', role: 'container', rect: [0, 36, 1440, 1200], style: { bg: '#ffffff' } });
+  const hero = element({ id: 'elem_2', tag: 'h1', role: 'typography', p: 'elem_1', rect: [100, 200, 800, 80], text: 'Payments infrastructure', style: {} });
+  const traceNoBody = makeTrace([aside, main, hero], { slug: 'stage101-no-body', totalScrollHeight: 15000, viewport: [1440, 900] });
+  const { spec: specNoBody } = buildSTDIR(traceNoBody, {});
+  const asideNode = findById(specNoBody.root, 'elem_0');
+  const mainNode = findById(specNoBody.root, 'elem_1');
+  assert.equal(asideNode?.sizing?.minHeight, '36px', 'banner <aside> TIDAK boleh diregangkan ke tinggi dokumen (root-hijack stripe)');
+  assert.equal(specNoBody.root.sizing?.minHeight, '15000px', 'lantai tinggi dokumen dipasang pada rootNode.sizing');
+  assert.equal(mainNode?.sizing?.minHeight, '1200px', 'dengan >=2 in-flow root children, sibling non-body non-chrome tidak diregangkan');
+
+  // Kasus normal: <body> tunggal tetap menerima floor seperti sebelumnya.
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 8000], style: {} });
+  const bodyMain = element({ id: 'elem_1', tag: 'main', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 8000], style: {} });
+  const traceBody = makeTrace([body, bodyMain], { slug: 'stage101-body', totalScrollHeight: 15000, viewport: [1440, 900] });
+  const { spec: specBody } = buildSTDIR(traceBody, {});
+  const bodyNode = findById(specBody.root, 'elem_0');
+  assert.equal(bodyNode?.sizing?.minHeight, '15000px', '<body> tunggal tetap diregangkan ke neededDocH seperti sebelumnya');
+  assert.equal(specBody.root.sizing?.minHeight, '15000px', 'root juga membawa floor tinggi dokumen');
+  console.log('  ✓ Test 49: STAGE101 doc height floor di rootNode.sizing; <aside> tidak di-hijack; <body> tunggal tetap kompatibel');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

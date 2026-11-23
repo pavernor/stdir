@@ -3492,15 +3492,36 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // (`maxScroll + viewportHeight`), so never add an extra `+ viewportHeight`
   // (which inflated every page by +900px) and never stretch `fixed`/`sticky`
   // root chrome (like a 60px top navbar) to full document height.
+  //
+  // STAGE101: lantai tinggi dokumen dipasang pada ROOT node saja. Sebelumnya
+  // loop ini meregangkan SEMUA anak lebar rootNode — pada situs tanpa <body>
+  // hasil prune (mis. stripe: elem_0 <aside> banner 1440×36 bg:#0d1738) banner
+  // ikut diregangkan menjadi 15521px dan meng-oklusi seluruh halaman
+  // (occlusion:0.00/0.50 + POLARITY_INVERTED visual:0.00–0.50). Anak root kini
+  // hanya boleh diregangkan bila benar-benar single document-root wrapper.
   const neededDocH = trace.metadata.totalScrollHeight;
+  if (neededDocH > 0) {
+    rootNode.sizing = { ...(rootNode.sizing ?? {}), minHeight: `${Math.round(neededDocH)}px` };
+  }
+  const CHROME_ROOT_TAGS = new Set(['aside', 'header', 'nav', 'footer']);
+  const inFlowRootCount = inFlowRoots.length;
   for (const child of rootNode.children) {
     if (child.layout?.position === 'fixed' || child.layout?.position === 'sticky') continue;
+    const el = byId.get(child.id);
+    // Banner/chrome top-level (pengumuman, header, nav, footer) tidak pernah
+    // diregangkan ke tinggi dokumen — pertahankan minHeight terukur aslinya.
+    if (el && CHROME_ROOT_TAGS.has(el.tag)) continue;
     const wide = Number.parseFloat((child.sizing?.width ?? '0').replace('px', '')) || 0;
     if (wide < viewportWidth * 0.9 && child.children.length === 0) continue;
     const h = Number.parseFloat((child.sizing?.minHeight ?? '0').replace('px', '')) || 0;
-    if (neededDocH > h + 200) {
-      child.sizing = { ...(child.sizing ?? {}), minHeight: `${Math.round(neededDocH)}px` };
-    }
+    if (neededDocH <= h + 200) continue;
+    // Hanya single document-root wrapper yang menerima floor: <body>, atau
+    // satu-satunya anak in-flow non-chrome yang tingginya sudah
+    // ≥ min(viewportHeight, neededDocH * 0.5).
+    const isBodyWrapper = el?.tag === 'body';
+    const isSingleWrapper = inFlowRootCount === 1 && h >= Math.min(viewportHeight, neededDocH * 0.5);
+    if (!isBodyWrapper && !isSingleWrapper) continue;
+    child.sizing = { ...(child.sizing ?? {}), minHeight: `${Math.round(neededDocH)}px` };
   }
 
   // ── Scroll-jack: tinggi seksi = rentang terlihat terukurnya ────────────────

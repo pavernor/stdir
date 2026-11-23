@@ -166,6 +166,65 @@ try {
   assert.ok(heights.some((height) => height >= 40), `open height missing: ${heights.join(',')}`);
   await acc.close();
   console.log('  ✓ height-only accordion records the open box, not only the closed text');
+
+  // ── STAGE101: bounded wall-clock (maxDurationMs) memotong bersih + jujur ──
+  const tightPlan = await prepareDiscovery(page, { settleMs: 400, maxClusters: 2, maxControls: 6, maxInterest: 32, maxDurationMs: 1, reset });
+  assert.ok(
+    tightPlan.skipped.some((s) => s.includes('time budget reached')),
+    `deadline pass-1 harus tercatat di skipped: ${tightPlan.skipped.join(' | ')}`,
+  );
+  const tightPlanCopy: typeof plan = { clusters: plan.clusters, interest: plan.interest, skipped: [], graphs: 0, openBoxes: [] };
+  const tightRecordings = await recordDiscovered(page, bindings, tightPlanCopy, { settleMs: 400, maxProbes: 24, maxDurationMs: 1, reset });
+  assert.ok(Array.isArray(tightRecordings), 'recordDiscovered dengan deadline kecil tidak boleh crash');
+  assert.ok(
+    tightPlanCopy.skipped.some((s) => s.includes('time budget reached')),
+    `deadline pass-2 harus tercatat di plan.skipped: ${tightPlanCopy.skipped.join(' | ')}`,
+  );
+  console.log('  ✓ STAGE101: maxDurationMs memotong pass-1 & pass-2 bersih, tercatat di skipped, tanpa crash');
+
+  // ── STAGE101: consecutive click-fail (>=3) early-exit di prepareDiscovery ──
+  // Halaman dengan overlay pemblokir: semua klik ter-intercept (timeout 5s).
+  const pageB = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await pageB.addInitScript({
+    content: `document.addEventListener('DOMContentLoaded', () => {
+      const d = document.createElement('div');
+      d.id = '__blocker';
+      d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.01)';
+      document.body.appendChild(d);
+    });`,
+  });
+  await pageB.addInitScript({ content: 'globalThis.__name = globalThis.__name || ((fn) => fn);' });
+  const resetB = async () => {
+    await pageB.goto(url, { waitUntil: 'load' });
+    await pageB.waitForTimeout(100);
+  };
+  await resetB();
+  const blockedPlan = await prepareDiscovery(pageB, { settleMs: 300, maxClusters: 2, maxControls: 6, maxInterest: 32, reset: resetB });
+  assert.ok(
+    blockedPlan.skipped.some((s) => s.includes('aborted after 3 consecutive click timeouts/intercepts')),
+    `early-exit klik gagal harus tercatat: ${blockedPlan.skipped.join(' | ')}`,
+  );
+  console.log('  ✓ STAGE101: prepareDiscovery abort setelah 3 klik timeout/intercept beruntun, reset tetap bersih jalan');
+
+  // ── STAGE101: consecutive navfail (>=4) early-exit di recordDiscovered ─────
+  // Pakai plan valid dari tab-widget, lalu blokir semua klik saat recording.
+  const planCopy: typeof plan = { clusters: plan.clusters, interest: plan.interest, skipped: [], graphs: 0, openBoxes: [] };
+  await page.addInitScript({
+    content: `document.addEventListener('DOMContentLoaded', () => {
+      const d = document.createElement('div');
+      d.id = '__blocker';
+      d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.01)';
+      document.body.appendChild(d);
+    });`,
+  });
+  const blockedRecordings = await recordDiscovered(page, bindings, planCopy, { settleMs: 300, maxProbes: 24, reset });
+  assert.equal(blockedRecordings.length, 0, 'semua klik terblokir → tidak ada graf terekam');
+  assert.ok(
+    planCopy.skipped.some((s) => s.includes('aborted after 4 consecutive navfails')),
+    `early-exit navfail harus tercatat: ${planCopy.skipped.join(' | ')}`,
+  );
+  console.log('  ✓ STAGE101: recordDiscovered berhenti bersih setelah 4 navfail beruntun, recordings lama tetap utuh');
+  await pageB.close();
 } finally {
   await browser.close();
 }

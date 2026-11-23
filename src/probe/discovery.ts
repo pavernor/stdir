@@ -211,17 +211,29 @@ export interface PrepareOptions {
   maxClusters: number;
   maxControls: number;
   maxInterest: number;
+  /** STAGE101: total wall-clock budget untuk seluruh pass (default 90s). */
+  maxDurationMs?: number;
   /** Fresh-load reset (reload + consent); discovery navigation depends on it. */
   reset: () => Promise<void>;
 }
 
 export async function prepareDiscovery(page: Page, options: PrepareOptions): Promise<DiscoveryPlan> {
+  // STAGE101: bounded wall-clock — tanpa ini, banyak cluster ter-intercept +
+  // reset (reload penuh ~21s di raycast) bisa menghabiskan seluruh timeout probe.
+  const startedAt = Date.now();
+  const maxDurationMs = options.maxDurationMs ?? 90_000;
+  const timeBudgetLeft = (): number => maxDurationMs - (Date.now() - startedAt);
   const clusters = (await detectClusters(page)).slice(0, options.maxClusters);
   const interest = new Set<string>();
   const skipped: string[] = [];
   const kept: DiscoveredCluster[] = [];
   const openBoxes = new Map<string, OpenBox>();
-  for (const cluster of clusters) {
+  for (let clusterIndex = 0; clusterIndex < clusters.length; clusterIndex += 1) {
+    const cluster = clusters[clusterIndex]!;
+    if (timeBudgetLeft() <= 0) {
+      skipped.push(`discovery phase time budget reached (${Date.now() - startedAt}ms); remaining ${clusters.length - clusterIndex} cluster(s) skipped`);
+      break;
+    }
     if (cluster.members.length > options.maxControls) { skipped.push(`${cluster.label}: too many controls`); continue; }
     const scopePath = await page.evaluate((containerPath) => {
       const container = document.querySelector(containerPath);
@@ -246,8 +258,17 @@ export async function prepareDiscovery(page: Page, options: PrepareOptions): Pro
       changed.set(path, set);
     };
     let aborted = false;
+    // STAGE101: consecutive click-failure early-exit per cluster — klik yang
+    // timeout/intercept beruntun menandakan kontrol mati; reset counter saat
+    // satu klik berhasil.
+    let consecutiveClickFails = 0;
     const url = page.url();
-    for (const member of cluster.members) {
+    for (let memberIndex = 0; memberIndex < cluster.members.length; memberIndex += 1) {
+      const member = cluster.members[memberIndex]!;
+      if (timeBudgetLeft() <= 0) {
+        skipped.push(`${cluster.label}: time budget reached (${Date.now() - startedAt}ms); aborting remaining ${cluster.members.length - memberIndex} member(s)`);
+        break; // reset() di bawah tetap dijalankan — browser tidak tertinggal di halaman lain
+      }
       await page.evaluate((path) => document.querySelector(path)?.scrollIntoView({ block: 'center', inline: 'nearest' }), member.path);
       await page.waitForTimeout(400);
       const refusal = await page.evaluate((path) => {
@@ -263,9 +284,15 @@ export async function prepareDiscovery(page: Page, options: PrepareOptions): Pro
       try {
         await page.locator(member.path).click({ timeout: 5000 });
       } catch {
+        consecutiveClickFails += 1;
         skipped.push(`${cluster.label}: member click timeout/intercepted (${member.path})`);
+        if (consecutiveClickFails >= 3) {
+          skipped.push(`${cluster.label}: aborted after 3 consecutive click timeouts/intercepts`);
+          break;
+        }
         continue;
       }
+      consecutiveClickFails = 0;
       await page.waitForTimeout(options.settleMs);
       if (page.url() !== url) { skipped.push(`${cluster.label}: click navigated`); aborted = true; break; }
       const post = await snapshotScope(page, scopePath);
@@ -361,14 +388,25 @@ interface DiscoveredState { name: string; values: Record<string, BehaviorValue> 
 export interface RecordDiscoveryOptions {
   settleMs: number;
   maxProbes: number;
+  /** STAGE101: total wall-clock budget untuk seluruh fase recording (default 90s). */
+  maxDurationMs?: number;
   reset: () => Promise<void>;
 }
 
 export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan: DiscoveryPlan, options: RecordDiscoveryOptions): Promise<InteractionRecording[]> {
+  // STAGE101: bounded wall-clock + consecutive-navfail early-exit — kontrol
+  // mati tidak boleh membakar maxProbes × ~12s sampai timeout probe habis.
+  const startedAt = Date.now();
+  const maxDurationMs = options.maxDurationMs ?? 90_000;
   const byPath = new Map(bindings.map(binding => [binding.selector, binding]));
   const recordings: InteractionRecording[] = [];
   let graphIndex = 0;
-  for (const cluster of plan.clusters) {
+  for (let clusterIndex = 0; clusterIndex < plan.clusters.length; clusterIndex += 1) {
+    const cluster = plan.clusters[clusterIndex]!;
+    if (Date.now() - startedAt >= maxDurationMs) {
+      plan.skipped.push(`recording phase time budget reached (${Date.now() - startedAt}ms); remaining ${plan.clusters.length - clusterIndex} cluster(s) skipped`);
+      break; // recordings yang sudah terekam tetap dipertahankan
+    }
     const scopeBinding = byPath.get(cluster.containerPath);
     const memberBindings = cluster.members.map(member => byPath.get(member.path)).filter((binding): binding is NodeBinding => Boolean(binding));
     const interestPaths = (cluster.interest ?? plan.interest).filter(path => byPath.has(path));
@@ -425,6 +463,17 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
     let current = 's0';
     let probes = 0;
     const stats = { noop: 0, drift: 0, unsettled: 0, navfail: 0, mismatch: 0, navfailDetail: '' };
+    // STAGE101: consecutive navfail early-exit per cluster (kontrol mati).
+    let consecutiveNavFails = 0;
+    const noteNavFail = (): boolean => {
+      stats.navfail += 1;
+      consecutiveNavFails += 1;
+      if (consecutiveNavFails >= 4) {
+        plan.skipped.push(`${cluster.label}: aborted after 4 consecutive navfails (probes=${probes})`);
+        return true;
+      }
+      return false;
+    };
     const retryAttempts = new Map<string, number>();
     const navigate = async (target: string): Promise<boolean> => {
       if (current === target) return true;
@@ -476,10 +525,16 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       return arrived?.name === target;
     };
     while (queue.length > 0 && probes < options.maxProbes) {
+      // STAGE101: deadline dicek di setiap iterasi — berhenti bersih tanpa
+      // membuang recordings yang sudah terekam.
+      if (Date.now() - startedAt >= maxDurationMs) {
+        plan.skipped.push(`${cluster.label}: time budget reached (${Date.now() - startedAt}ms) at probes=${probes}; stopping cluster cleanly`);
+        break;
+      }
       const item = queue.shift()!;
       if (edges.some(edge => edge.from === item.state && edge.controlId === memberBindings[item.member]!.id)) continue;
       probes += 1;
-      if (!(await navigate(item.state))) { stats.navfail += 1; continue; }
+      if (!(await navigate(item.state))) { if (noteNavFail()) break; continue; }
       const control = memberBindings[item.member]!;
       await page.evaluate((path) => document.querySelector(path)?.scrollIntoView({ block: 'center', inline: 'nearest' }), control.selector);
       await page.waitForTimeout(150);
@@ -503,7 +558,7 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       try {
         await page.locator(control.selector).click({ timeout: 5000 });
       } catch {
-        stats.navfail += 1;
+        if (noteNavFail()) break;
         continue;
       }
       let burst: Awaited<ReturnType<typeof readClickBurst>>;
@@ -518,7 +573,7 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
         } else {
           current = '';
         }
-        stats.navfail += 1;
+        if (noteNavFail()) break;
         continue;
       }
       if (page.url() !== url) { await options.reset(); current = 's0'; stats.mismatch += 1; continue; }
@@ -550,6 +605,7 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       frames[frames.length - 1] = { t: frames.at(-1)!.t, values: targetState.values };
       edges.push({ from: item.state, controlId: control.id, to: targetState.name, frames, ...(gate ? { gate } : {}) });
       current = targetState.name;
+      consecutiveNavFails = 0; // satu klik berhasil mereset counter
     }
     if (edges.length === 0) {
       plan.skipped.push(`${cluster.label}: 0 edges (probes=${probes} noop=${stats.noop} drift=${stats.drift} unsettled=${stats.unsettled} navfail=${stats.navfail} mismatch=${stats.mismatch})`);
