@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — lazy scroll-height expansion parity</title>
+<!--
+  STAGE98 fixture: simulates lazy expansion mid-document.
+  - 4 fixed sections of 1000px + #lazy section initially 200px.
+  - When #lazy enters the viewport (IntersectionObserver), its height grows
+    +400px (200 -> 600), exactly like a lazy-loaded block reserving its real
+    height only after being scrolled to (pudding-ew class of drift).
+  - One <img loading="lazy"> with explicit width/height (eager-flip parity
+    must not shift layout).
+  Geometry at 1280x800 viewport:
+    initial docH = 4200 -> maxScroll = 3400 (drift vs expect 3800 = 10.5%, inside
+    the 15% document-mismatch guard, but |drift| = 400px > 40 -> parity fires)
+    expanded docH = 4600 -> maxScroll = 3800 = expect.scrollRange
+    target at progress 0.75 after expansion = round(3800 * 0.75) = 2850
+-->
+<style>
+  html, body { margin: 0; background: #f4f1ea; font: 16px/1.4 sans-serif; }
+  section { height: 1000px; display: flex; align-items: center; justify-content: center; }
+  #lazy { height: 200px; background: #d8d2c4; }
+  #lazy img { display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<section><h1>Hero</h1></section>
+<section><p>Chapter one</p></section>
+<section id="lazy">
+  <div>
+    <div>Lazy block (expands +400px when revealed)</div>
+    <img loading="lazy" width="800" height="300" alt="lazy"
+         src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==">
+  </div>
+</section>
+<section><p>Chapter three</p></section>
+<section><p>Chapter four</p></section>
+<script>
+  const lazy = document.getElementById('lazy');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) { lazy.style.height = '600px'; io.disconnect(); }
+    }
+  }, { threshold: 0.05 });
+  io.observe(lazy);
+</script>
+</body>
+</html>

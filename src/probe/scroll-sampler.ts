@@ -828,6 +828,8 @@ export interface SettledFrameOptions {
   similarity: (a: Buffer, b: Buffer, maskRects?: Array<[number, number, number, number]>) => Promise<number>;
   /** Hard cap per stop for the stability loop. */
   stabilityDeadlineMs?: number;
+  /** STAGE98: diagnostic hook — dipanggil saat bounded hydration pass aktif (opsional, non-breaking). */
+  onParityPass?: (info: { progress: number; maxBefore: number; maxAfter: number; expectRange?: number }) => void;
   /** How long to keep retrying a jump whose offset snaps back. */
   stickDeadlineMs?: number;
   /**
@@ -1149,6 +1151,71 @@ export async function captureSettledFrames(
             },
             { sel: selector, p: fraction },
           );
+        // STAGE98 (kontrak beku docs/STAGE98_LAZY_HEIGHT_PARITY.md §2.1): lazy
+        // scroll-height parity antara clean-load arm dan main sweep. Guard ketat —
+        // tanpa drift tinggi, perilaku 100% identik (nol overhead, situs stabil aman).
+        const readMax = () =>
+          page.evaluate((sel) => {
+            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+            return el
+              ? Math.max(0, el.scrollHeight - el.clientHeight)
+              : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+          }, selector);
+        const readDoc = () =>
+          page.evaluate((sel) => {
+            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+            return {
+              docH: el ? el.scrollHeight : document.documentElement.scrollHeight,
+              vh: el ? el.clientHeight : window.innerHeight,
+            };
+          }, selector);
+        {
+          const doc0 = await readDoc().catch(() => ({ docH: 0, vh: 900 }));
+          const expectRange = options.expect?.scrollRange;
+          const longDoc = doc0.docH > doc0.vh * 3;
+          const max0 = await readMax().catch(() => 0);
+          const drift = expectRange !== undefined ? Math.abs(max0 - expectRange) : 0;
+          if (longDoc && expectRange !== undefined && expectRange > doc0.vh * 3 && drift > 40) {
+            // Eager-image parity (sama seperti preSweepScrollDom) + 1 bounded
+            // hydration pass agar tinggi lazy di seluruh dokumen mengembang sama
+            // seperti main sweep SEBELUM waypoint progresif.
+            await page
+              .evaluate(() => {
+                for (const img of Array.from(document.querySelectorAll<HTMLImageElement>('img'))) {
+                  if (img.loading === 'lazy') img.loading = 'eager';
+                }
+                const w = window as unknown as { __stage98Parity?: number };
+                w.__stage98Parity = (w.__stage98Parity ?? 0) + 1;
+              })
+              .catch(() => undefined);
+            // Sapu lebih rapat (10 stop) agar reveal berbasis IntersectionObserver
+            // di band apa pun tidak terloncat (lompatan 0.2 bisa melompati band
+            // dengan viewport 900px pada dokumen 35k px).
+            for (let stop = 0.1; stop <= 1.0001; stop = Math.round((stop + 0.1) * 10) / 10) {
+              await jumpTo(stop);
+              await page.waitForTimeout(250);
+              await waitForViewportImages(page, 1500);
+            }
+            await jumpTo(0);
+            await page.waitForTimeout(250);
+            // Stabilisasi scrollHeight berbatas waktu (maks 2500ms; berhenti begitu
+            // |ΔmaxScroll| <= 20px pada 3 bacaan berurutan berjarak 300ms — gambar
+            // eager di luar viewport terus mengalir saat pass, jadi butuh lebih dari
+            // 2 bacaan agar tidak berhenti prematur).
+            let prev = await readMax().catch(() => max0);
+            let stableReads = 0;
+            const stabDeadline = Date.now() + 2500;
+            while (Date.now() < stabDeadline && stableReads < 3) {
+              await page.waitForTimeout(300);
+              const cur = await readMax().catch(() => prev);
+              stableReads = Math.abs(cur - prev) <= 20 ? stableReads + 1 : 0;
+              prev = cur;
+            }
+            const maxAfter = await readMax().catch(() => 0);
+            console.log(`[stage98] parity pass stop=${progress} maxBefore=${max0} maxAfter=${maxAfter} expectRange=${expectRange}`);
+            options.onParityPass?.({ progress, maxBefore: max0, maxAfter, expectRange });
+          }
+        }
         const stickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
         let target = 0;
         // STAGE94: on tall pages (> 3 viewports to target), step progressively in

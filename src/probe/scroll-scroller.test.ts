@@ -395,6 +395,68 @@ try {
     await page.close();
     console.log('  ✓ e2e: container owner — pre-sweep and time-arm refuse window.scrollTo');
   }
+
+  // 3i. STAGE98: lazy scroll-height parity — clean-load arm must expand the lazy
+  // section (bounded hydration pass) so offsetY at 0.75 matches the post-expansion
+  // maxScroll; on a stable page the pass must NOT fire (zero overhead).
+  {
+    const os = await import('node:os');
+    const fse = (await import('fs-extra')).default;
+    const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'stage98-parity-'));
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const dataUrl = (b: Buffer) => `data:image/png;base64,${b.toString('base64')}`;
+    const similarity = async (a: Buffer, b: Buffer) =>
+      (await comparePngPairInBrowser(browser, dataUrl(a), dataUrl(b))).combinedScore;
+    const driver: ScrollDriverEvidence = {
+      driver: 'window', selector: null, method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0,
+      wheelMovedPx: { window: 240, container: 0 }, windowMax: 3800, readySinceNavigationMs: 0,
+    };
+    try {
+      // (a) Halaman panjang dengan lazy expansion (+400px): parity pass aktif,
+      // offsetY@0.75 harus mendekati round(3800 * 0.75) = 2850 (tanpa parity: 2400).
+      const parityCalls: Array<{ progress: number; maxBefore: number; maxAfter: number; expectRange?: number }> = [];
+      const runLazy = () => captureSettledFrames(context, {
+        url: fixture('scroll-lazy-height.html'),
+        steps: [0.75],
+        driver,
+        expect: { scrollRange: 3800 },
+        screenshotsDirAbs: dir,
+        timeoutMs: 15000,
+        similarity,
+        onParityPass: (info) => { parityCalls.push(info); },
+      });
+      const { frames } = await runLazy();
+      assert.equal(frames[0]!.progress, 0.75);
+      assert.equal(parityCalls.length, 1, `parity pass must fire exactly once (got ${parityCalls.length})`);
+      assert.ok(parityCalls[0]!.maxAfter > parityCalls[0]!.maxBefore, 'lazy section expanded during the pass');
+      assert.ok(Math.abs(frames[0]!.offsetY - 2850) <= 30, `offsetY@0.75 within 30px of expanded target 2850 (got ${frames[0]!.offsetY})`);
+      // deterministik ×2
+      const again = await runLazy();
+      assert.ok(Math.abs(again.frames[0]!.offsetY - frames[0]!.offsetY) <= 4, 'offsetY reproducible across clean loads');
+      console.log('  ✓ e2e STAGE98: lazy-expansion page — parity pass fires, offsetY@0.75 = ' +
+        `${frames[0]!.offsetY} (target 2850 ±30), reproducible ×2`);
+
+      // (b) Halaman stabil-tinggi (drift 0): parity pass TIDAK boleh terpicu.
+      let stableCalls = 0;
+      const stable = await captureSettledFrames(context, {
+        url: fixture('scroll-smooth-proxy.html', '?lock=0'),
+        steps: [0.5],
+        driver: { ...driver, windowMax: 3700 },
+        expect: { scrollRange: 3700 },
+        screenshotsDirAbs: dir,
+        timeoutMs: 15000,
+        similarity,
+        onParityPass: () => { stableCalls += 1; },
+      });
+      assert.equal(stableCalls, 0, 'parity pass must not fire on a stable tall page (|drift| <= 40)');
+      assert.equal(stable.frames[0]!.stable, true);
+      assert.ok(Math.abs(stable.frames[0]!.offsetY - Math.round(3700 * 0.5)) <= 4, 'stable page offset unchanged');
+      console.log('  ✓ e2e STAGE98: stable tall page — parity pass NOT triggered (zero overhead), offset unchanged');
+    } finally {
+      await context.close();
+      await fse.remove(dir);
+    }
+  }
 } finally {
   await browser.close();
 }
