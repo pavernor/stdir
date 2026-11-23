@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — scroll-driven SVG chart (multi-phase capture)</title>
+<!--
+  STAGE99 fixture: a sticky SVG bar chart whose active bar follows scroll progress
+  (scrollama class of behaviour). Each stop highlights a different bar, so the
+  per-stop PNGs must differ in size by > 512 bytes (passes the canvasFrames gate).
+  Every visited scrollY is recorded in window.__visited so the test can prove the
+  capture used PROGRESSIVE waypoints (many intermediate positions), not a blind
+  0 -> stop teleport.
+  ?static=1 disables the scroll handler → all frames identical → canvasFrames
+  must NOT be produced (the 512-byte gate keeps working).
+-->
+<style>
+  html, body { margin: 0; background: #101014; }
+  section { height: 800px; color: #eee; display: flex; align-items: center; justify-content: center; font-size: 40px; }
+  #stage { position: sticky; top: 150px; height: 500px; }
+  #stage svg { display: block; }
+  /* No CSS transition: frozen rAF during capture would pause transitions and
+     flatten every frame to the same bytes. Real scrollytelling SVG updates are
+     attribute-driven (instant), which this mirrors. */
+  .bar { opacity: 0.08; }
+  .bar.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="chart" width="1280" height="500" viewBox="0 0 1280 500" xmlns="http://www.w3.org/2000/svg">
+    <rect x="40"  y="380" width="120" height="100" class="bar" fill="#f97316"/>
+    <rect x="190" y="330" width="120" height="150" class="bar" fill="#f97316"/>
+    <rect x="340" y="300" width="120" height="180" class="bar" fill="#8b5cf6"/>
+    <rect x="490" y="260" width="120" height="220" class="bar" fill="#8b5cf6"/>
+    <rect x="640" y="220" width="120" height="260" class="bar" fill="#f97316"/>
+    <rect x="790" y="190" width="120" height="290" class="bar" fill="#8b5cf6"/>
+    <rect x="940" y="150" width="120" height="330" class="bar" fill="#f97316"/>
+    <rect x="1090" y="100" width="120" height="380" class="bar" fill="#8b5cf6"/>
+    <text id="label" x="40" y="60" fill="#e5e5e5" font-size="28" font-family="sans-serif">Chapter 1 / 8</text>
+  </svg>
+</div>
+<section>one</section>
+<section>two</section>
+<section>three</section>
+<section>four</section>
+<section>five</section>
+<script>
+  const staticMode = new URLSearchParams(location.search).get('static') === '1';
+  const bars = Array.from(document.querySelectorAll('.bar'));
+  const label = document.getElementById('label');
+  const words = ['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel'];
+  window.__visited = [];
+  const update = () => {
+    if (staticMode) return;
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const p = Math.min(1, Math.max(0, window.scrollY / max));
+    const active = Math.min(bars.length - 1, Math.floor(p * bars.length));
+    bars.forEach((b, i) => b.classList.toggle('on', i === active));
+    // Teks label ikut fase — memastikan byte PNG per stop berbeda signifikan
+    // (melewati gate variance 512 byte pada canvasFrames).
+    label.textContent = `Chapter ${active + 1} / 8 — ${words[active]} — ${'lorem ipsum dolor sit amet '.repeat(active + 1)}`;
+  };
+  window.addEventListener('scroll', () => {
+    window.__visited.push(Math.round(window.scrollY));
+    update();
+  }, { passive: true });
+  update();
+</script>
+</body>
+</html>

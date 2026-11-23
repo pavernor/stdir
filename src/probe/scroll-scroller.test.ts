@@ -33,6 +33,7 @@ import {
   sampleScrollStates,
 } from './scroll-sampler.js';
 import { captureScrollTime } from './early-time.js';
+import { installDomPruner } from './dom-pruner.js';
 import { jumpToScrollProgress, ownerFromEvidence } from './scroll-owner.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
 import { comparePngPairInBrowser } from '../eval/visual-diff.js';
@@ -454,6 +455,80 @@ try {
       console.log('  ✓ e2e STAGE98: stable tall page — parity pass NOT triggered (zero overhead), offset unchanged');
     } finally {
       await context.close();
+      await fse.remove(dir);
+    }
+  }
+
+  // 3j. STAGE99: multi-phase svg capture MUST use progressive waypoints (not a blind
+  // 0 -> stop teleport) and freeze/unfreeze parity per stop; canvasFrames only pass
+  // the 512-byte variance gate when the phase actually changed.
+  {
+    const os = await import('node:os');
+    const fse = (await import('fs-extra')).default;
+    const { snapshotDynamicMedia } = await import('./extractor.js');
+    const { INSTALL_DETERMINISM_SCRIPT } = await import('./determinism.js');
+    const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'stage99-svg-'));
+    const runCapture = async (query: string) => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await page.addInitScript(INSTALL_DETERMINISM_SCRIPT);
+      await page.goto(fixture('scroll-svg-chart.html', query));
+      await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+      await page.evaluate(installDomPruner);
+      const pruned = await page.evaluate(
+        (opts) => window.__PROBE__!.prune(opts),
+        { maxElements: 200, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1280, height: 800 } },
+      );
+      const svgItem = pruned.find((i) => i.tagName === 'svg');
+      assert.ok(svgItem, 'fixture chart svg must be a pruned element');
+      (svgItem as unknown as { svgRaster: boolean }).svgRaster = true;
+      const maxScroll = await page.evaluate(() =>
+        Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+      );
+      const steps = [0.25, 0.5, 0.75, 1];
+      const settledOffsets = steps.map((p) => ({ progress: p, offsetY: Math.round(maxScroll * p) }));
+      await page.evaluate(() => {
+        const w = window as unknown as { __det: { freeze(): void; unfreeze(): void } & Record<string, unknown> };
+        const of = w.__det.freeze.bind(w.__det);
+        const ou = w.__det.unfreeze.bind(w.__det);
+        w.__det.freeze = () => { (w as unknown as { __freezeCalls?: number }).__freezeCalls = ((w as unknown as { __freezeCalls?: number }).__freezeCalls ?? 0) + 1; of(); };
+        w.__det.unfreeze = () => { (w as unknown as { __unfreezeCalls?: number }).__unfreezeCalls = ((w as unknown as { __unfreezeCalls?: number }).__unfreezeCalls ?? 0) + 1; ou(); };
+      });
+      await snapshotDynamicMedia(
+        page,
+        { outDir: dir, viewport: { width: 1280, height: 800 }, denseScan: true, steps },
+        pruned,
+        undefined,
+        { settledOffsets },
+      );
+      const visited = await page.evaluate(() => (window as unknown as { __visited: number[] }).__visited);
+      const freezeCalls = await page.evaluate(() => (window as unknown as { __freezeCalls?: number }).__freezeCalls ?? 0);
+      const unfreezeCalls = await page.evaluate(() => (window as unknown as { __unfreezeCalls?: number }).__unfreezeCalls ?? 0);
+      const frames = (pruned.find((i) => i.id === svgItem.id) as unknown as { canvasFrames?: Array<{ progress: number; path: string }> }).canvasFrames;
+      const sizes = frames
+        ? await Promise.all(frames.map(async (f) => (await fse.stat(path.join(dir, f.path))).size))
+        : [];
+      await page.close();
+      return { frames, sizes, visited, freezeCalls, unfreezeCalls, stop025: settledOffsets[0]!.offsetY };
+    };
+    try {
+      const a = await runCapture('');
+      assert.ok(a.frames && a.frames.length >= 3, `canvasFrames must be produced (got ${a.frames?.length})`);
+      const varA = Math.max(...a.sizes) - Math.min(...a.sizes);
+      assert.ok(varA > 512, `frame size variance must pass the 512-byte gate (got ${varA})`);
+      const intermediates = a.visited.filter((v) => v > 0 && v < a.stop025);
+      assert.ok(intermediates.length >= 2, `progressive waypoints must be visited before stop 0.25 (visited=${a.visited.slice(0, 8)}..., intermediates=${intermediates.length})`);
+      assert.ok(a.freezeCalls >= 2 && a.freezeCalls === a.unfreezeCalls, `freeze/unfreeze parity per stop (freeze=${a.freezeCalls}, unfreeze=${a.unfreezeCalls})`);
+      // deterministik ×2: jumlah frame & ukuran per frame sama persis
+      const b = await runCapture('');
+      assert.equal(b.frames?.length, a.frames?.length, 'frame count reproducible ×2');
+      assert.deepEqual(b.sizes, a.sizes, 'per-frame byte sizes reproducible ×2');
+      console.log(`  ✓ e2e STAGE99: svg multi-phase uses progressive waypoints (intermediates=${intermediates.length}), freeze/unfreeze parity (${a.freezeCalls}/${a.unfreezeCalls}), canvasFrames=${a.frames?.length} variance=${varA}B, reproducible ×2`);
+
+      // Gate tetap bekerja: svg statis (fase tidak berubah) → canvasFrames TIDAK terbentuk.
+      const s = await runCapture('?static=1');
+      assert.equal(s.frames, undefined, 'static svg must NOT produce canvasFrames (512-byte gate intact)');
+      console.log('  ✓ e2e STAGE99: static svg → canvasFrames not produced (variance gate unchanged)');
+    } finally {
       await fse.remove(dir);
     }
   }

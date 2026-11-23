@@ -324,7 +324,7 @@ async function captureFontDescriptors(
  * poster — dibekukan, keduanya melihat bingkai yang sama (dimensi waktu).
  */
 
-async function snapshotDynamicMedia(
+export async function snapshotDynamicMedia(
   page: Page,
   config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[] },
   pruned: import('./types.js').BrowserPrunedElement[],
@@ -734,48 +734,57 @@ async function snapshotDynamicMedia(
             frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
           }
           for (const stop of svgStops) {
-            // Scrub chart svg PATH-DEPENDENT dan ambang chapter terletak dalam
-            // ratusan px: frame wajib diambil di offset px yang PERSIS sama
-            // dengan stop lengan referensi (actualY sampel settle), lewat
-            // jalur yang sama (0 → stop tunggal).
+            // STAGE99 (kontrak beku docs/STAGE99_PROGRESSIVE_SVG_FRAMES.md): frame
+            // multi-phase WAJIB diambil lewat trajektori waypoint progresif (sama
+            // dengan captureSettledFrames) lalu dibekukan dengan urutan yang sama
+            // dengan lengan referensi. Teleportasi buta 0 → offsetY membuat scrollama
+            // tidak terpicu sehingga fase chart tidak berubah (pudding elem_252:
+            // frame 0.75 hanya beda 52 byte → dibuang gate 512 byte di bawah).
             const step = stop.offsetY !== null ? stop.offsetY : stop.progress;
-            if (stop.offsetY !== null) {
-              // Stop dicatat sebagai PIKSEL kanonik (§12) — bukan fraksi.
-              const maxScroll = await page.evaluate(() =>
-                Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
-              );
-              await jumpToScrollProgress(page, 0, owner);
-              await page.waitForTimeout(400);
-              await jumpToScrollProgress(page, Math.min(1, stop.offsetY / maxScroll), owner);
-            } else {
-              if (step <= 0) continue;
-              await jumpToScrollProgress(page, 0, owner);
-              await page.waitForTimeout(400);
-              await jumpToScrollProgress(page, step, owner);
+            if (stop.offsetY === null && step <= 0) continue;
+            const readMax = () =>
+              page.evaluate(() => Math.max(1, document.documentElement.scrollHeight - window.innerHeight));
+            const maxScroll = await readMax();
+            // (a) waypoint progresif 0 → stop dalam mode 'free' + realign bila
+            // scrollHeight tumbuh saat waypoint (sama dengan scroll-sampler L1154–1208).
+            const fraction = Math.min(1, (stop.offsetY ?? step * maxScroll) / maxScroll);
+            const targetDist = fraction * maxScroll;
+            const vh = viewport.height;
+            const waypoints =
+              targetDist > vh * 3
+                ? (() => {
+                    const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (vh * 2.5))));
+                    return Array.from({ length: nSteps - 1 }, (_, i) => ((i + 1) / nSteps) * fraction);
+                  })()
+                : [0.35 * fraction, 0.7 * fraction];
+            await jumpToScrollProgress(page, 0, owner);
+            await page.waitForTimeout(260);
+            for (const wp of waypoints) {
+              await jumpToScrollProgress(page, wp, owner);
+              await page.waitForTimeout(180);
             }
-            // Chart svg ter-lerp pada scroll halus internal situs: KOTAK
-            // stabil (sticky) sedangkan ISI masih bermorph — tunggu stabilitas
-            // PNG (byte-setara dua capture berturut, maks 8×450ms), persis
-            // kontrak settle lengan referensi.
-            if (target.kind === 'svg') {
-              let prev: Buffer | null = null;
-              for (let attempt = 0; attempt < 8; attempt += 1) {
-                await page.waitForTimeout(450);
-                const probePath = `${shotPath}.settle-probe.png`;
-                try {
-                  await page.screenshot({ path: probePath, clip });
-                  const cur = await fs.readFile(probePath).catch(() => null);
-                  if (prev && cur && prev.equals(cur)) {
-                    await fs.remove(probePath).catch(() => undefined);
-                    break;
-                  }
-                  prev = cur;
-                } catch {
-                  break;
-                }
-                await fs.remove(probePath).catch(() => undefined);
-              }
+            await jumpToScrollProgress(page, fraction, owner);
+            await page.waitForTimeout(500);
+            const maxAfterWp = await readMax();
+            const fraction2 = Math.min(1, (stop.offsetY ?? stop.progress * maxAfterWp) / maxAfterWp);
+            if (Math.abs(fraction2 * maxAfterWp - targetDist) > 20) {
+              await jumpToScrollProgress(page, fraction2, owner);
+              await page.waitForTimeout(500);
             }
+            // (b) tunggu transisi scrollama/D3 tuntas sebelum beku. pumpUntilSynthetic
+            // bisa 0 iterasi di halaman main sweep yang sudah berumur > target —
+            // pumpFrames(60) memastikan transisi finite benar-benar selesai.
+            await page.waitForTimeout(500);
+            await waitForViewportImages(page, 5000);
+            await pumpUntilSynthetic(page, syntheticTargetMs(stop.progress));
+            await pumpFrames(page, 60);
+            // (c) beku persis seperti lengan referensi (scroll-sampler.ts L1232–1239).
+            await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
+            await freezePage(page);
+            try {
+            // (d) ukur kotak & screenshot terisolasi PADA fase beku (jangan settle-probe
+            // prev.equals(cur) sebelum freezePage — SVG dengan marquee infinite tidak
+            // akan pernah konvergen).
             const stepBox = await page.evaluate((sel: string) => {
               const el = document.querySelector<HTMLElement>(sel);
               if (!el) return null;
@@ -820,6 +829,10 @@ async function snapshotDynamicMedia(
             const st = await fs.stat(stepShotPath).catch(() => null);
             if (st && st.size > 2_000) {
               frames.push({ progress: step, path: `assets/media/${stepName}`, size: st.size });
+            }
+            } finally {
+              // (e) unfreeze sebelum stop berikutnya agar mode kembali 'free'.
+              await unfreezePage(page);
             }
           }
           // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll
