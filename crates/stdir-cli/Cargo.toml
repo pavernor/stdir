@@ -1,0 +1,20 @@
+[package]
+name = "stdir-cli"
+version = "0.1.0"
+edition = "2021"
+description = "ST-DIR production CLI (binary `stdir`) — hybrid supervisor untuk mesin TypeScript: probe/export/verify/report dengan supervisi process-group Unix"
+license = "MIT"
+
+[[bin]]
+name = "stdir"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ctrlc = "3"
+libc = "0.2"
+
+[profile.release]
+opt-level = 2

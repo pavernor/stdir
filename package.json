@@ -6,6 +6,7 @@
   "description": "Spatiotemporal UI Generation research - Playwright Dynamic Probe (Phase 1)",
   "scripts": {
     "probe": "tsx src/probe/run.ts",
+    "build:cli": "cargo build --release --manifest-path crates/stdir-cli/Cargo.toml",
     "test": "tsx src/dsl/build-stdir.test.ts && tsx src/dsl/time-tracks.test.ts && tsx src/dsl/guardrails.test.ts && tsx src/probe/behavior-pipeline.test.ts && tsx src/probe/discovery.test.ts && tsx src/dsl/media-canonical.test.ts && tsx src/probe/assets.test.ts && tsx src/agent/generator.test.ts && tsx src/compiler/react-generator.test.ts && tsx src/eval/demo-contract.test.ts && tsx src/eval/metrics-v3.test.ts && tsx src/eval/text-overflow.test.ts && tsx src/eval/visual-diff.test.ts && tsx src/eval/verdict.test.ts && tsx src/eval/visual-diff-gpu.test.ts && tsx src/probe/sensor-atomic.test.ts && tsx src/probe/pruner-instrumented.test.ts && tsx src/probe/paint-pipeline.test.ts && tsx src/probe/hpass-protocol.test.ts && tsx src/probe/scroll-scroller.test.ts && tsx src/probe/pin-progress.test.ts && tsx scripts/stage72-motion-mutation.test.ts && tsx src/probe/hulu-hilir.test.ts && tsx src/scene/scene.test.ts",
     "typecheck": "tsc --noEmit",
     "scene:produce": "tsx src/scene/run.ts",

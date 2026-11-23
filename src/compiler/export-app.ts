@@ -13,6 +13,7 @@
  *   npm run export:app -- --spec runs/bench2/door-dennis/stdir.json --scene-ir playground-r3f/public/scene-ir-doordennis-3d.json --out runs/apps/doordennis --build --verify-offline
  */
 import path from 'node:path';
+import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
@@ -41,15 +42,42 @@ interface ExportOptions {
   fonts: boolean;
   build: boolean;
   verifyOffline: boolean;
+  verifyVisual: boolean;
+  portable: boolean;
+  profile: 'strict' | 'fast';
   channel?: string;
 }
 
-const runCmd = (cmd: string, args: string[], cwd?: string): Promise<void> =>
+const runCmd = (cmd: string, args: string[], cwd?: string, env?: NodeJS.ProcessEnv): Promise<void> =>
   new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, stdio: 'inherit' });
+    const child = spawn(cmd, args, { cwd, stdio: 'inherit', env: env ? { ...process.env, ...env } : process.env });
     child.on('error', reject);
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} ${args.join(' ')} exited ${code}`))));
   });
+
+/** STAGE102: probe profile presets. `strict` = parameter teruji STAGE95–101 (identik runner stage). */
+const PROBE_PROFILES: Record<ExportOptions['profile'], string[]> = {
+  strict: [
+    '--viewport', '1440x900',
+    '--max-elements', '600',
+    '--max-keyframes', '80',
+    '--max-text-length', '0',
+    '--dense-step', '25',
+    '--time-window', '6000',
+    '--time-runs', '2',
+    '--interaction-discover',
+  ],
+  fast: [
+    '--viewport', '1440x900',
+    '--max-elements', '300',
+    '--max-keyframes', '60',
+    '--max-text-length', '0',
+    '--dense-step', '50',
+    '--time-window', '2000',
+    '--time-runs', '1',
+    '--interaction-discover',
+  ],
+};
 
 const findFreePort = (): Promise<number> =>
   new Promise((resolve, reject) => {
@@ -271,6 +299,109 @@ async function verifyOfflineApp(options: {
   }
 }
 
+interface VisualVerificationSummary {
+  ok: boolean;
+  skipped?: boolean;
+  reason?: string;
+  verdict?: string;
+  traceConsistent?: unknown;
+  referenceFaithful?: unknown;
+  pass?: number;
+  fail?: number;
+  unverified?: number;
+  vacuous?: number;
+  fails?: string[];
+  vacuousChecks?: string[];
+  visuals?: Record<string, { status: string; score: number | null; lift: number | null }>;
+}
+
+/**
+ * STAGE102 --verify-visual: kontrak visual scroll offline penuh (sama dengan
+ * runner stage) pada trace + screenshots referensi di direktori yang sama.
+ * Dijalankan di direktori temporer terisolasi; serverPid selalu dimatikan di
+ * finally dan temp dir selalu dibersihkan.
+ */
+async function verifyVisualContract(tracePath: string, channel: string): Promise<VisualVerificationSummary> {
+  const traceDir = path.dirname(tracePath);
+  const refShots = path.join(traceDir, 'screenshots');
+  if (!(await fs.pathExists(tracePath)) || !(await fs.pathExists(refShots))) {
+    return { ok: false, skipped: true, reason: `trace atau screenshots referensi tidak ada di ${traceDir}` };
+  }
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'stdir-verify-visual-'));
+  const workSpec = path.join(tmp, 'spec');
+  const workGen = path.join(tmp, 'gen');
+  const workPlay = path.join(tmp, 'play');
+  await fs.ensureDir(workSpec);
+  try {
+    await fs.copyFile(tracePath, path.join(workSpec, 'trace.json'));
+    const disc = path.join(traceDir, 'discovery.json');
+    if (await fs.pathExists(disc)) await fs.copyFile(disc, path.join(workSpec, 'discovery.json'));
+    for (const d of ['assets', 'screenshots']) {
+      const p = path.join(traceDir, d);
+      if (await fs.pathExists(p)) await fs.symlink(p, path.join(workSpec, d), 'dir');
+    }
+    await runCmd('npx', ['tsx', 'src/dsl/run.ts', '--trace', path.join(workSpec, 'trace.json'), '--out', path.join(workSpec, 'stdir.json')]);
+    await runCmd('npx', ['tsx', 'src/compiler/run.ts', '--spec', path.join(workSpec, 'stdir.json'), '--out', workGen]);
+    const port = await findFreePort();
+    let demoErr: string | undefined;
+    try {
+      await runCmd('npx', [
+        'tsx', 'scripts/demo-run.ts',
+        '--slug', 'export-verify',
+        '--spec-dir', workSpec,
+        '--generated-dir', workGen,
+        '--playground', workPlay,
+        '--port', String(port),
+        '--offline',
+        '--channel', channel,
+      ]);
+    } catch (err) {
+      // Kontrak gagal → demo-run bisa exit 1; contract.json tetap dibaca jujur.
+      demoErr = err instanceof Error ? err.message.slice(0, 300) : String(err);
+    } finally {
+      const artPath = path.join(workSpec, 'proof', 'artifact.json');
+      if (await fs.pathExists(artPath)) {
+        try {
+          const art = await fs.readJson(artPath);
+          const pid = art.serverPid;
+          if (Number.isFinite(pid)) {
+            try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch { /* dead */ } }
+          }
+        } catch { /* best effort */ }
+      }
+    }
+    const contractPath = path.join(workSpec, 'proof', 'contract.json');
+    if (!(await fs.pathExists(contractPath))) {
+      return { ok: false, skipped: true, reason: `contract.json tidak dihasilkan${demoErr ? ` (${demoErr})` : ''}` };
+    }
+    const contract = await fs.readJson(contractPath);
+    const visuals: NonNullable<VisualVerificationSummary['visuals']> = {};
+    for (const c of contract.checks ?? []) {
+      if (typeof c.name === 'string' && c.name.startsWith('visual:')) {
+        const m = /lift=(-?[\d.]+)/.exec(c.detail ?? '');
+        const sm = /score=([\d.]+)/.exec(c.detail ?? '');
+        visuals[c.name] = { status: c.status, score: sm ? Number(sm[1]) : null, lift: m ? Number(m[1]) : null };
+      }
+    }
+    const s = contract.summary ?? {};
+    return {
+      ok: s.verdict === 'pass',
+      verdict: s.verdict,
+      traceConsistent: s.traceConsistent,
+      referenceFaithful: s.referenceFaithful,
+      pass: s.pass,
+      fail: s.fail,
+      unverified: s.unverified,
+      vacuous: s.vacuous ?? 0,
+      fails: (contract.checks ?? []).filter((c: { status: string }) => c.status === 'fail').map((c: { name: string }) => c.name),
+      vacuousChecks: (contract.checks ?? []).filter((c: { status: string }) => c.status === 'vacuous').map((c: { name: string }) => c.name),
+      visuals,
+    };
+  } finally {
+    await fs.remove(tmp);
+  }
+}
+
 const program = new Command()
   .name('export-app')
   .description('Export a standalone, offline-ready, responsive Vite + React production app in one command')
@@ -284,6 +415,9 @@ const program = new Command()
   .option('--no-fonts', 'skip captured web font scaffolding')
   .option('--build', 'run production `vite build` after generating files', false)
   .option('--verify-offline', 'verify built app in headless Chromium with all external requests blocked (implies --build)', false)
+  .option('--verify-visual', 'run full offline visual scroll contract (demo-run.ts --offline) from the sibling trace screenshots (implies --build)', false)
+  .option('--portable', 'emit a portable app: vite.config.ts without host-absolute paths, temp node_modules symlink removed after build/verify', false)
+  .option('--profile <name>', 'probe profile used with --url: strict (default, stage-tested) or fast', 'strict')
   .option('--channel <name>', 'browser channel when probing --url (e.g. chrome)');
 
 program.parse(process.argv);
@@ -306,19 +440,16 @@ async function main(): Promise<void> {
 
   if (opts.url) {
     const probeDir = path.join(outDir, '.probe');
+    const profile = opts.profile === 'fast' ? 'fast' : 'strict';
     const probeArgs = [
       'tsx', 'src/probe/run.ts',
       '--url', opts.url,
       '--out', probeDir,
-      '--time-window', '1500',
-      '--interaction-discover',
-      '--dense-step', '25',
-      '--max-elements', '200',
-      '--max-keyframes', '80',
-      '--max-text-length', '0',
+      ...PROBE_PROFILES[profile],
+      '--channel', opts.channel ?? 'chrome',
     ];
-    if (opts.channel) probeArgs.push('--channel', opts.channel);
-    await runCmd('npx', probeArgs);
+    // STAGE102: probe --url mewarisi heap Node yang sama dengan runner stage.
+    await runCmd('npx', probeArgs, undefined, { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=8192`.trim() });
     tracePath = path.join(probeDir, 'trace.json');
   }
 
@@ -505,7 +636,9 @@ async function main(): Promise<void> {
     ].join('\n'),
   );
 
-  const viteResolve = needsThree && hasLocalThree
+  // STAGE102 --portable: tanpa path absolut host — alias three & fs.allow
+  // dihilangkan; dependensi `three` di package.json yang dipakai saat build.
+  const viteResolve = !opts.portable && needsThree && hasLocalThree
     ? `  resolve: { alias: { three: ${JSON.stringify(r3fThree)} } },\n  server: { fs: { allow: [${JSON.stringify(process.cwd())}, ${JSON.stringify(outDir)}] } },\n`
     : '';
   await fs.writeFile(
@@ -524,36 +657,75 @@ async function main(): Promise<void> {
 
   const demoNm = path.resolve('playground-demo/node_modules');
   const viteBin = path.join(demoNm, '.bin', 'vite');
-  const shouldBuild = opts.build || opts.verifyOffline;
-  if (shouldBuild) {
-    if ((await fs.pathExists(demoNm)) && !(await fs.pathExists(path.join(outDir, 'node_modules')))) {
-      await fs.symlink(demoNm, path.join(outDir, 'node_modules'), 'dir');
-    }
-    await runCmd(viteBin, ['build'], outDir);
-  }
-
+  // STAGE102: --verify-visual mengimplikasikan --build.
+  const shouldBuild = opts.build || opts.verifyOffline || opts.verifyVisual;
+  let nmSymlinked = false;
   let offlineVerification: Awaited<ReturnType<typeof verifyOfflineApp>> | undefined;
-  if (opts.verifyOffline) {
-    const desktopViewport = {
-      width: spec.metadata?.viewport?.[0] ?? 1440,
-      height: spec.metadata?.viewport?.[1] ?? 900,
-    };
-    offlineVerification = await verifyOfflineApp({
-      appDir: outDir,
-      viteBin,
-      desktopViewport,
-      hasScene: Boolean(spec.scene),
-    });
+  let visualVerification: VisualVerificationSummary | undefined;
+  try {
+    if (shouldBuild) {
+      if ((await fs.pathExists(demoNm)) && !(await fs.pathExists(path.join(outDir, 'node_modules')))) {
+        await fs.symlink(demoNm, path.join(outDir, 'node_modules'), 'dir');
+        nmSymlinked = true;
+      }
+      await runCmd(viteBin, ['build'], outDir);
+    }
+
+    if (opts.verifyOffline) {
+      const desktopViewport = {
+        width: spec.metadata?.viewport?.[0] ?? 1440,
+        height: spec.metadata?.viewport?.[1] ?? 900,
+      };
+      offlineVerification = await verifyOfflineApp({
+        appDir: outDir,
+        viteBin,
+        desktopViewport,
+        hasScene: Boolean(spec.scene),
+      });
+    }
+
+    // STAGE102 --verify-visual: kontrak visual scroll penuh dari trace referensi.
+    if (opts.verifyVisual) {
+      visualVerification = tracePath
+        ? await verifyVisualContract(tracePath, opts.channel ?? 'chrome')
+        : { ok: false, skipped: true, reason: 'tidak ada tracePath (pakai --trace atau --url)' };
+      console.log(
+        `[export] visual  : ok=${visualVerification.ok}` +
+          (visualVerification.verdict ? ` verdict=${visualVerification.verdict}` : '') +
+          ` (${visualVerification.pass ?? '-'}/${visualVerification.fail ?? '-'}/${visualVerification.unverified ?? '-'}/${visualVerification.vacuous ?? '-'})` +
+          (visualVerification.skipped ? ` skipped: ${visualVerification.reason}` : ''),
+      );
+      if (visualVerification.verdict !== 'pass') process.exitCode = 1;
+    }
+  } finally {
+    // STAGE102 --portable: symlink node_modules sementara dihapus SETELAH
+    // --build, --verify-offline, dan --verify-visual selesai (hanya bila ia
+    // memang symlink ke playground-demo/node_modules).
+    if (opts.portable && nmSymlinked) {
+      try {
+        const nmPath = path.join(outDir, 'node_modules');
+        if ((await fs.lstat(nmPath)).isSymbolicLink()) await fs.remove(nmPath);
+      } catch { /* best effort */ }
+    }
   }
 
   const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+  // STAGE102: hitung denseRaster dari trace bila tersedia (untuk REPORT.md).
+  let denseRasterCount: number | null = null;
+  try {
+    const t = traceObj ?? (tracePath && (await fs.pathExists(tracePath)) ? ((await fs.readJson(tracePath)) as ProbeOutput) : undefined);
+    if (t) denseRasterCount = (t.elements ?? []).filter((e) => e.denseRaster).length;
+  } catch { /* best effort */ }
   const manifest = {
     generatedAt: new Date().toISOString(),
     source: { url: opts.url ?? spec.metadata?.title ?? null, trace: tracePath ?? null, spec: specPath ?? null },
+    profile: opts.profile,
+    portable: opts.portable,
     responsive: opts.responsive,
     scene: spec.scene
       ? { mode: sceneMode, anchors: spec.scene.anchors.length, assetsCopied: sceneAssetsCopied, fallbackReason: sceneFallbackReason ?? null }
       : null,
+    denseRaster: denseRasterCount,
     mediaAudit,
     deadUpstreamMedia,
     fonts: { captured: fontResult.fontCount, fallbacks: fontResult.fallbackCount, families: fontResult.families },
@@ -563,6 +735,7 @@ async function main(): Promise<void> {
     },
     built: shouldBuild,
     offlineVerification: offlineVerification ?? null,
+    visualVerification: visualVerification ?? null,
   };
   await fs.writeJson(path.join(outDir, 'export-manifest.json'), manifest, { spaces: 2 });
 
