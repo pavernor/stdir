@@ -1,7 +1,7 @@
 # STAGE108 — Rekonstruksi Transform-Scroll di Sisi Kandidat + Sentinel Negatif `scroll-sampler` (kasus dixonbaxi)
 
-**Status:** OPEN — frozen contract after diagnosis (Fase 1), sebelum ada edit `src/`
-**Date:** 2026-11-24
+**Status:** CLOSED
+**Date:** 2026-11-24/25
 **Baseline HEAD:** `2cfda74` (STAGE107). Stash `wip-dupTextHiddenIds-illoca` sengaja tidak di-pop.
 
 ---
@@ -163,3 +163,37 @@ terikat ke scroll absolut `0 → scrollSpan()` (catatan review #2 sudah terpenuh
   luar viewport (ter-clip `div/clip`, `main/hidden`). Jadi kriteria `spillRate < 5%` tidak dapat
   dipenuhi untuk kelas shelf horizontal tanpa mengubah definisi metrik beku — **tidak diubah**,
   dilaporkan apa adanya.
+
+---
+
+## 6. Hasil Verifikasi Aktual (Status CLOSED, 2026-11-25)
+
+Proof: `runs/stage108-transform-scroll/proof.json`.
+
+### 6.1 dixonbaxi live: **semua 5 stop visual PASS**
+
+| stop | score | lift |
+|---|---|---|
+| 0.00 | 0.9901 | 0.9181 |
+| 0.25 | 0.9742 | 0.7602 |
+| 0.50 | 0.9776 | 0.7802 |
+| 0.75 | 0.9860 | 0.8830 |
+| 1.00 | 0.9807 | 0.8236 |
+
+`reference: scroll driver` PASS (transform wheel-verified, `start=-18786 range=27149 geometry`),
+`reference: scroll settle` PASS (`off-target=0`), `reference: frames settled` PASS (5/5), `0 vacuous`.
+
+### 6.2 Fix yang terpasang (dan yang dibuktikan salah lalu dihapus — ada di proof)
+
+Terpasang: sentinel NaN; **konvensi offset virtual positif** (akar utama fail 0.25+: `window.scrollTo(0, −6787)` ter-clamp ke 0); kalibrasi di halaman sekali-pakai (halaman utama tidak pernah menerima wheel) dengan `start` absolut dan rentang geometris deterministik; pin panggung **terluar saja** + `overflow-x hidden`; perluasan amplop pruner via `transformEnvelope`; pembuangan teks anak ter-klip-diri-sendiri dari innerText; track `translateX` dari `lm`/settle; `spec.metadata.scrollDriver`.
+
+Dibuktikan salah lalu dihapus total: guard `style.transform` via prototype descriptor (di Chromium itu own data property — tidak pernah aktif), `freezePage` saat sampling (membekukan rAF → promise GC error), `__tLastY`, rentang dari `scrollWidth`/jarak wheel (tidak deterministik), hack `transformSign` di builder (offset kini positif).
+
+### 6.3 Residual jujur
+
+- `layout:elem_113/117/121/125` (`label/link=false`, Δ=0): judul kartu dari span 1×1 ter-clip — sudah diperbaiki di pruner (Test 7k), hilang pada re-probe berikutnya; re-export trace lama masih memakai teks lama.
+- `spillRate` Desktop 92.5%: metrik beku berbasis rect tanpa clipping — di live hanya 1.05% yang benar-benar ter-paint; metrik tidak diubah.
+
+### 6.4 Test & zero-regression ×2 det
+
+Test 3k/3l/3m, Test 53a/b, Test 7j/7k; `npm test` exit 0; `cargo test` 16/16. Zero-regression: stage96 **4/4 + export 4/4 + det ×2**, stage95 **6/7, 0 vacuous, 7/7 det ×2**, semua lift identik baseline.
