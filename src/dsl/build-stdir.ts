@@ -1549,6 +1549,57 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   }
   pruneElements(droppedShadow);
 
+  // STAGE104: media duplikat rect-identik (hover-swap) disembunyikan, bukan dihapus
+  // (node harus tetap ada untuk kontrak layout evaluator — pola counterHiddenIds).
+  const dupMediaHiddenIds = new Set<string>();
+
+  // STAGE104: coalescing media duplikat rect-identik — pasangan hover-swap
+  // (dua <img> berbeda, rect sama, tanpa state) bila dirender bersama menumpuk
+  // menjadi satu lapisan dan bisa menutupi teks (occlusion:1.00 ottoobjects
+  // elem_79/80 menutupi kartu elem_81). Pertahankan media pertama menurut urutan
+  // DOM; sisanya di-drop lewat pruneElements. Guard: hanya media murni (tanpa
+  // teks/link, dengan src/shot/poster), rect sama per sisi ±4px, dan jumlah
+  // canvasFrames/shots sama.
+  {
+    // Hanya img/video/picture — pasangan hover-swap berupa gambar. Canvas dengan
+    // rect sama sengaja TIDAK digabung (bisa layer WebGL/fallback yang disengaja).
+    // Alt text (`el.text` pada <img>) wajar ada dan TIDAK menghalangi coalescing.
+    const MEDIA_TAGS = new Set(['img', 'video', 'picture']);
+    // List per parent: bandingkan dengan SEMUA media sebelumnya (bukan hanya
+    // yang pertama — pasangan duplikat bisa muncul setelah media lain).
+    const seenByParent = new Map<string, CompactElement[]>();
+    const dupMediaDropped = new Set<string>();
+    for (const el of elements) {
+      const tag = (el.tag ?? '').toLowerCase();
+      if (!MEDIA_TAGS.has(tag)) continue;
+      if (el.link) continue;
+      if (!el.src && !el.shot && !el.poster && !(el.canvasFrames?.length) && !(el.shots?.length)) continue;
+      const parentKey = el.p ?? '__root__';
+      const prevs = seenByParent.get(parentKey) ?? [];
+      let dup = false;
+      for (const prev of prevs) {
+        // rect sama PER SISI ±4px (bukan jumlah — beda 10px di satu sisi bukan duplikat)
+        const sameRect =
+          Math.abs(prev.rect[0] - el.rect[0]) <= 4 &&
+          Math.abs(prev.rect[1] - el.rect[1]) <= 4 &&
+          Math.abs(prev.rect[2] - el.rect[2]) <= 4 &&
+          Math.abs(prev.rect[3] - el.rect[3]) <= 4;
+        const sameFrames =
+          (prev.canvasFrames?.length ?? 0) === (el.canvasFrames?.length ?? 0) &&
+          (prev.shots?.length ?? 0) === (el.shots?.length ?? 0);
+        if (sameRect && sameFrames) { dup = true; break; }
+      }
+      if (dup) dupMediaDropped.add(el.id); // pertahankan kemunculan pertama sebagai kanonik
+      prevs.push(el);
+      seenByParent.set(parentKey, prevs);
+    }
+    // Jangan pruneElements (node dihapus → layout:elem_N MISSING di evaluator).
+    // Sembunyikan saja seperti counterHiddenIds: node tetap ada di DOM (kontrak
+    // layout terpenuhi), tapi tidak menggambar (opacity 0 → dikecualikan check
+    // occlusion yang mengabaikan opacity <= 0.45).
+    for (const id of dupMediaDropped) dupMediaHiddenIds.add(id);
+  }
+
   // Elemen FIXED (navbar/kepala halaman): states `lm[1]` berbanding lurus
   // dengan posisi scroll (elemen viewport-stabil tercatat "bergerak" dalam
   // koordinat halaman) tanpa transform sendiri. Simulasi lama — track
@@ -2089,10 +2140,16 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     el.role === 'typography' ||
     (childrenOf.get(el.id) ?? []).some(subtreeHasForegroundSemantics);
   const isBackgroundFixedCanvasEl = (el: CompactElement): boolean => {
+    // STAGE104: canvas full-viewport dengan pointer-events:none adalah latar
+    // (by definition tidak bisa di-interaksi) — walau trace tidak merekam state
+    // pin (states kosong pada canvas hero), ia harus diklasifikasikan background
+    // agar tidak menutupi teks (occlusion:1.00 ottoobjects elem_109, zi=5, pe=none).
+    const fullViewport = el.rect[2] >= frameWidth * 0.8 && el.rect[3] >= frameHeight * 0.8;
     const pinned =
       el.style?.pos === 'fixed' ||
       (el.states.length > 0 && el.states.every((s) => s.p === 1)) ||
-      evidenceFixedIds.has(el.id);
+      evidenceFixedIds.has(el.id) ||
+      (fullViewport && el.style?.pe === 'none');
     if (!pinned) return false;
     return (
       el.rect[2] >= frameWidth * 0.8 &&
@@ -2870,6 +2927,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // Digit odometer yang digantikan snapshot counter: simpul tetap ada
       // (kontrak evaluator) tapi tidak menggambar.
       if (counterHiddenIds.has(element.id)) {
+        visual.opacity = 0;
+      }
+      // STAGE104: media duplikat rect-identik (hover-swap) — opacity 0, node tetap ada.
+      if (dupMediaHiddenIds.has(element.id)) {
         visual.opacity = 0;
       }
       // STAGE97: descendant parsial di bawah kontainer denseRaster yang

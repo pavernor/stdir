@@ -2302,6 +2302,37 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 50b: STAGE103 sticky containing-block top invariant (267px child rejected, 1200px child still sticky)');
 }
 
+// ── Test 51: STAGE104 coalescing media duplikat rect-identik (hover-swap pair) ─
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const trace = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [100, 100, 700, 540], style: {} }),
+    // pasangan hover-swap: rect identik, parent sama → hanya elem_2 yang tersisa
+    element({ id: 'elem_2', tag: 'img', role: 'media', p: 'elem_1', rect: [371, 192, 683, 536], src: 'https://x.test/room.avif', style: {} }),
+    element({ id: 'elem_3', tag: 'img', role: 'media', p: 'elem_1', rect: [372, 193, 682, 535], src: 'https://x.test/close.avif', text: 'Close up: harebells', style: {} }),
+    // rect beda 10px → JANGAN digabung
+    element({ id: 'elem_4', tag: 'img', role: 'media', p: 'elem_1', rect: [371, 202, 683, 536], src: 'https://x.test/other.avif', style: {} }),
+    // media dengan link → jangan digabung
+    element({ id: 'elem_5', tag: 'a', role: 'media', p: 'elem_1', rect: [371, 192, 683, 536], src: 'https://x.test/linked.avif', link: 'https://x.test/p', style: {} }),
+  ], { url: 'https://x.test/dupmedia' });
+  const { spec } = buildSTDIR(trace);
+  assert.ok(findById(spec.root, 'elem_2'), 'media pertama (urutan DOM) dipertahankan penuh');
+  const dup = findById(spec.root, 'elem_3');
+  assert.ok(dup, 'duplikat rect-identik (±4px) tetap ADA sebagai node (kontrak layout evaluator)');
+  assert.equal(dup?.visual?.opacity, 0, 'duplikat disembunyikan (opacity 0), tidak menggambar ganda walau punya alt text');
+  assert.notEqual(findById(spec.root, 'elem_4')?.visual?.opacity, 0, 'media dengan rect beda 10px tidak disembunyikan');
+  assert.notEqual(findById(spec.root, 'elem_5')?.visual?.opacity, 0, 'media dengan link tidak disembunyikan');
+  console.log('  ✓ Test 51: STAGE104 same-rect duplicate media disembunyikan (node tetap ada, opacity 0); beda rect/link aman');
+}
+
 // ── Test 49: STAGE101 document height floor di root, tanpa root-child hijack ──
 {
   const findById = (node: { id: string; children?: any[] }, id: string): any => {

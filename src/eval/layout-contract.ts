@@ -49,8 +49,26 @@ export async function verifyForegroundOcclusion(
     };
   }
 
+  // STAGE104: z-index "konteks stacking tertinggi menuju root" per elemen trace —
+  // dipakai untuk membedakan occlusion faithful (blocker memang di atas menurut trace)
+  // vs bug kandidat (sesuatu menutupi teks yang harusnya di atas).
+  const traceById = new Map(trace.elements.map((e) => [e.id, e]));
+  const ctxZById: Record<string, number> = {};
+  for (const el of trace.elements) {
+    let cur: (typeof trace.elements)[number] | undefined = el;
+    let topZ = 0;
+    while (cur) {
+      const st = cur.style;
+      if (st && st.pos && (st.pos as string) !== 'static' && st.zi !== undefined) topZ = Number(st.zi) || 0;
+      cur = cur.p ? traceById.get(cur.p) : undefined;
+    }
+    ctxZById[el.id] = topZ;
+  }
+
   await page.evaluate('globalThis.__name ||= (f) => f');
-  const report = await page.evaluate((ids: string[]) => {
+  const report = await page.evaluate((arg: { ids: string[]; ctxZ: Record<string, number> }) => {
+    const ids = arg.ids;
+    const ctxZ = arg.ctxZ;
     const parseAlpha = (bg: string): number => {
       if (!bg || bg === 'transparent') return 0;
       const rgba = bg.match(/rgba?\(([^)]+)\)/i);
@@ -175,6 +193,12 @@ export async function verifyForegroundOcclusion(
             front.getAttribute('data-node') ??
             front.closest('[data-node]')?.getAttribute('data-node') ??
             `<${tag}>`;
+          // STAGE104: occlusion faithful — bila menurut z-order trace sendiri blocker
+          // memang di atas node (konteks stacking tertinggi ke root), kandidat sekadar
+          // mereproduksi situs live (terbukti: ottoobjects elem_110 "CHOOSE YOURS"
+          // tertutup footer elem_160 di halaman live juga pada scroll=1.0) → bukan
+          // bug kandidat, jangan dihitung sebagai occluded.
+          if (!blockerId.startsWith('<') && (ctxZ[blockerId] ?? 0) > (ctxZ[id] ?? 0)) continue;
           occluded.push({
             id,
             text: (node.innerText || node.textContent || '').trim().slice(0, 24),
@@ -189,7 +213,7 @@ export async function verifyForegroundOcclusion(
     }
 
     return { sampledCount: sampled.length, occluded };
-  }, candidateIds);
+  }, { ids: candidateIds, ctxZ: ctxZById });
 
   if (report.sampledCount === 0) {
     return {
