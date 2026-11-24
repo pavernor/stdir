@@ -1835,13 +1835,6 @@ export async function sampleScrollStates(
     const actualY = await page.evaluate(() => window.__PROBE__!.readScrollY());
     if (Math.abs(actualY - target.y) > 4) {
       settle.offTarget = (settle.offTarget ?? 0) + 1;
-      if (process.env.STAGE108_DEBUG_OFFTARGET) {
-        console.log(`[dbg108] off-target progress=${progress} target.y=${target.y} actualY=${actualY} isVisual=${isVisual}`);
-        if (process.env.STAGE108_TRACE_WRITES) {
-          const log = await page.evaluate(() => (window as unknown as { __tWriteLog?: unknown[] }).__tWriteLog ?? []).catch(() => []);
-          for (const row of (log as Array<{ t: number; via: string; stack: string }>).slice(-14)) console.log(`[dbg108-write] t=${row.t} ${row.via}\n      ${row.stack}`);
-        }
-      }
     }
     totalScrollHeight = Math.max(totalScrollHeight, target.maxScroll + metrics.viewportHeight);
     dense.push({ progress, actualY, maxScroll: target.maxScroll, states });
