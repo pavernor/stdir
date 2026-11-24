@@ -3013,7 +3013,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           visual.src = localizeMediaUrl(element.shot);
         }
       }
-      if ((element.tag === 'canvas' || element.tag === 'svg' || element.tag === 'video') && element.canvasFrames && element.canvasFrames.length >= 2) {
+      // STAGE109: kontainer denseRaster (showcase) boleh juga multi-phase — kontennya bisa
+      // berubah fase antar stop (clerk); binding sama seperti canvas/svg.
+      if ((element.tag === 'canvas' || element.tag === 'svg' || element.tag === 'video' || denseBoundIds.has(element.id)) && element.canvasFrames && element.canvasFrames.length >= 2) {
         const settledGeoms = trace.metadata.settledGeometry ?? [];
         const frameInViewport = (frameProgress: number): boolean => {
           // Only filter frames when measured settledGeometry proves the element
@@ -3035,6 +3037,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         if (frames.length >= 2) {
           visual.canvasFrames = frames;
         } else if (frames.length === 1 && element.tag !== 'video') {
+          // STAGE109: untuk denseRaster, satu frame terlihat = fase pada stop tersebut —
+          // pakai sebagai src (posisi lain kontainer memang off-screen di kedua sisi).
           visual.src = frames[0]!.src;
         }
       }

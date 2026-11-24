@@ -1532,6 +1532,12 @@ export async function captureSettledFrames(
       // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
       // keadaan halaman yang identik (kontrak videoFreeze + determinisme).
       await waitForViewportImages(page, 5000);
+      // STAGE110: tunggu juga konten lazy non-img (iframe preview, komponen JS yang
+      // fetch saat masuk viewport — clerk: panel showcase kosong di frame referensi karena
+      // iframe belum selesai load saat difoto). Bounded: networkidle bisa tidak pernah
+      // tercapai pada halaman dengan polling → timeout pendek, lalu lanjut seperti biasa.
+      await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => undefined);
+      await page.waitForTimeout(350);
       await waitForSplashPreloader(page, 4000, options.expect?.scrollRange);
       await pumpUntilSynthetic(page, syntheticTargetMs(progress));
       // STAGE94: re-freeze videos AFTER scroll + synthetic pump so autoplay or

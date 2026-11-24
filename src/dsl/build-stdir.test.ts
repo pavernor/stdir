@@ -2414,6 +2414,50 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 53b: STAGE108 kontrol negatif — trace window tidak berubah (tidak di-pin, tanpa track x baru)');
 }
 
+// ── Test 54: STAGE109 denseRaster multi-phase — canvasFrames terikat saat >=2 frame
+// terlihat di viewport (berdasar settledGeometry), frame tunggal menjadi visual.src ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const base = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [0, 1500, 1200, 600], denseRaster: 1, shot: 'assets/media/dense-0.png', style: {} }),
+  ], { url: 'https://x.test/dense-mp' });
+  // settledGeometry: elem_1 terlihat di stop 0.5 (scrollY 2500 → rendered y=0) dan 0.75
+  (base.metadata as any).settledGeometry = [0, 0.25, 0.5, 0.75, 1].map((p) => ({
+    progress: p,
+    scrollY: Math.round((4000 - 900) * p),
+    boxes: { elem_1: { rendered: [0, Math.round(1500 - (4000 - 900) * p), 1200, 600] } },
+  }));
+  const withFrames = JSON.parse(JSON.stringify(base));
+  // elem_1 (y=1500, tinggi 600, docH 4000, vh 900 → maxScroll 3100) terlihat pada stop
+  // scrollY 775 (0.25, rendered y=725) dan 1550 (0.5, rendered y=-50); frame di stop lain
+  // off-screen → difilter oleh frameInViewport.
+  (withFrames.elements.find((e: any) => e.id === 'elem_1') as any).canvasFrames = [
+    { progress: 0, path: 'assets/media/dense-0.png' },
+    { progress: 775, path: 'assets/media/dense-0-s775.png' },
+    { progress: 1550, path: 'assets/media/dense-0-s1550.png' },
+  ];
+  const { spec } = buildSTDIR(withFrames as any);
+  const node = findById(spec.root, 'elem_1');
+  assert.ok(Array.isArray(node?.visual?.canvasFrames) && node.visual.canvasFrames.length >= 2,
+    `denseRaster dengan >=2 frame terlihat harus mengikat canvasFrames (got ${JSON.stringify(node?.visual?.canvasFrames)})`);
+  console.log('  ✓ Test 54a: STAGE109 denseRaster + canvasFrames (>=2 frame terlihat) → visual.canvasFrames terikat');
+
+  // kontrol: tanpa canvasFrames → visual.src saja seperti biasa
+  const { spec: specCtl } = buildSTDIR(base as any);
+  const nodeCtl = findById(specCtl.root, 'elem_1');
+  assert.equal(nodeCtl?.visual?.src, '/assets/media/dense-0.png');
+  assert.equal(nodeCtl?.visual?.canvasFrames, undefined);
+  console.log('  ✓ Test 54b: STAGE109 kontrol — tanpa canvasFrames, visual.src statis dipertahankan');
+}
+
 // ── Test 49: STAGE101 document height floor di root, tanpa root-child hijack ──
 {
   const findById = (node: { id: string; children?: any[] }, id: string): any => {

@@ -502,6 +502,7 @@ export async function snapshotDynamicMedia(
         await waitForViewportImages(page, 5000);
         await pumpUntilSynthetic(page, syntheticTargetMs(0));
         await freezePage(page);
+        const denseFrames: Array<{ progress: number; path: string; size: number }> = [];
         try {
           const box = await page.evaluate((sel: string) => {
             const el = document.querySelector<HTMLElement>(sel);
@@ -525,12 +526,87 @@ export async function snapshotDynamicMedia(
               const st = await fs.stat(shotPath).catch(() => null);
               if (st && st.size > 2_000) {
                 const item = byId.get(target.id);
-                if (item) item.shot = `assets/media/${name}`;
+                if (item) {
+                  item.shot = `assets/media/${name}`;
+                  denseFrames.push({ progress: 0, path: `assets/media/${name}`, size: st.size });
+                }
               }
             }
           }
         } finally {
           await unfreezePage(page);
+        }
+        // STAGE109: bila konten showcase berubah fase antar stop (showcase interaktif,
+        // mis. clerk), rekam juga frame per stop dengan jalur waypoint progresif + freeze
+        // yang sama seperti cabang svg/canvas (STAGE99) → canvasFrames bila benar-benar
+        // berubah (gate 512 byte sama, tidak diubah).
+        if (
+          config.denseScan &&
+          (config.steps?.length ?? 0) >= 2 &&
+          settled?.settledOffsets &&
+          settled.settledOffsets.length >= 2
+        ) {
+          const denseStops = settled.settledOffsets.map((st) => ({ progress: st.progress, offsetY: st.offsetY }));
+          for (const stop of denseStops) {
+            if (stop.progress <= 0) continue; // frame 0 sudah ada
+            const maxScroll = await page.evaluate(() =>
+              Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+            );
+            const fraction = Math.min(1, (stop.offsetY ?? stop.progress * maxScroll) / maxScroll);
+            const targetDist = fraction * maxScroll;
+            const vh = viewport.height;
+            const waypoints =
+              targetDist > vh * 3
+                ? (() => {
+                    const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (vh * 2.5))));
+                    return Array.from({ length: nSteps - 1 }, (_, i) => ((i + 1) / nSteps) * fraction);
+                  })()
+                : [0.35 * fraction, 0.7 * fraction];
+            await jumpToScrollProgress(page, 0, owner);
+            await page.waitForTimeout(260);
+            for (const wp of waypoints) {
+              await jumpToScrollProgress(page, wp, owner);
+              await page.waitForTimeout(180);
+            }
+            await jumpToScrollProgress(page, fraction, owner);
+            await page.waitForTimeout(500);
+            await waitForViewportImages(page, 5000);
+            await pumpUntilSynthetic(page, syntheticTargetMs(stop.progress));
+            await pumpFrames(page, 60);
+            await freezePage(page);
+            try {
+              const stepBox = await page.evaluate((sel: string) => {
+                const el = document.querySelector<HTMLElement>(sel);
+                if (!el || !el.isConnected) return null;
+                const b = el.getBoundingClientRect();
+                return { x: b.x, y: b.y, width: b.width, height: b.height };
+              }, selector);
+              if (!stepBox || stepBox.width < 100 || stepBox.height < 60) continue;
+              if (stepBox.y + stepBox.height <= 20 || stepBox.y >= viewport.height - 20) continue;
+              const sx1 = Math.max(0, Math.round(stepBox.x));
+              const sy1 = Math.max(0, Math.round(stepBox.y));
+              const sx2 = Math.min(viewport.width, Math.round(stepBox.x + stepBox.width));
+              const sy2 = Math.min(viewport.height, Math.round(stepBox.y + stepBox.height));
+              const stepClip = { x: sx1, y: sy1, width: sx2 - sx1, height: sy2 - sy1 };
+              if (stepClip.width < 100 || stepClip.height < 60) continue;
+              const stepPx = Math.round(stop.offsetY ?? stop.progress * maxScroll);
+              const stepName = `${target.key}-s${stepPx}.png`;
+              const stepPath = path.join(mediaDir, stepName);
+              await page.screenshot({ clip: stepClip, path: stepPath, omitBackground: true });
+              const st = await fs.stat(stepPath).catch(() => null);
+              if (st && st.size > 2_000) {
+                denseFrames.push({ progress: stepPx, path: `assets/media/${stepName}`, size: st.size });
+              }
+            } finally {
+              await unfreezePage(page);
+            }
+            await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
+          }
+          const sizes = denseFrames.map((f) => f.size);
+          if (denseFrames.length >= 2 && Math.max(...sizes) - Math.min(...sizes) > 512) {
+            const item = byId.get(target.id);
+            if (item) item.canvasFrames = denseFrames.map(({ progress, path: fp }) => ({ progress, path: fp }));
+          }
         }
         await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
         continue;
