@@ -672,22 +672,28 @@ function deriveTheme(
     return true; // hex
   };
   const isColor = (color: string): boolean => /^#|^rgb/.test(color);
+  // STAGE106: "kanvas" harus page-scale — bar header 1440x36 (stripe: aside gelap elem_0)
+  // tidak boleh mendikte ground (membuat seluruh kandidat gelap POLARITY_INVERTED).
+  // body/html selalu dihitung sebagai kanvas walau tinggi terekam pendek.
+  const isPageCanvas = (el: CompactElement): boolean =>
+    el.tag === 'body' || el.tag === 'html' ||
+    (el.rect[2] >= viewportWidth * 0.9 && el.rect[3] >= 900 * 0.5);
   const docGround = (() => {
     // Utamakan html/body — id q0 (trace v3) atau elem_0 (trace elem-N):
     // urutan elemen trace dimulai dari shadow-DOM sehingga "yang lebar
-    // pertama" bisa seksi gelap.
+    // pertama" bisa seksi gelap. STAGE106: tetap harus page-scale.
     const body = elements.find((el) =>
-      (/^(q0(\.\d+)?|elem_0)$/.test(el.id) || (el.d === 0 && el.tag === 'body')) && el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg));
+      (/^(q0(\.\d+)?|elem_0)$/.test(el.id) || (el.d === 0 && el.tag === 'body')) && el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg) && isPageCanvas(el));
     if (body?.style?.bg) return body.style.bg;
     return elements.find((el) =>
       el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg)
-      && el.rect[2] >= viewportWidth * 0.9)?.style?.bg ?? null;
+      && isPageCanvas(el))?.style?.bg ?? null;
   })();
   let ground: string | null = null;
   const bodyCanvas = elements.find((el) =>
     el.tag === 'body' && el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg));
   const hasWideOpaqueCanvas = elements.some((el) =>
-    el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg) && el.rect[2] >= viewportWidth * 0.9);
+    el.style?.bg && isColor(el.style.bg) && opaque(el.style.bg) && isPageCanvas(el));
   if (bodyCanvas) {
     // Kanvas body OPAK tercatat: keputusan = AREA TERBOBOT — wrapper/blok
     // besar bisa menutupi body (dua26: body #f8eee8 tertutup wrapper
@@ -3107,10 +3113,21 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // 'L' tak berbatas kata di 'Lume' — jadi keduanya hidup berdampingan:
     // komposisi penuh → buang; parsial ('Wij' vs anak 'W','m') → kurang.
     const stripWs = (value: string): string => value.replace(/\s+/g, '');
+    const hostFlat = stripWs(element.text ?? '');
+    const carriedFlat = stripWs(carriedDomOrder.join(''));
+    // Dua bukti komposisi: (a) teks host SAMA dengan gabungan teks turunan,
+    // (b) teks host adalah PENGULANGAN teks turunan — lapisan hover/aria-hidden
+    // (tombol "Try for free" dua div, "FAQs" di span + teks host) membuat
+    // innerText host dua kali lipat. Keduanya berarti host tidak punya copy
+    // sendiri; tanpa (b) salinan host tercetak di samping anak absolutnya.
+    const repeatedCarried =
+      carriedFlat.length >= 6 &&
+      hostFlat.length > carriedFlat.length &&
+      hostFlat.split(carriedFlat).join('') === '';
     const composedByChildren =
       hasChildText &&
-      stripWs(element.text ?? '').length > 0 &&
-      stripWs(carriedDomOrder.join('')) === stripWs(element.text ?? '') &&
+      hostFlat.length > 0 &&
+      (carriedFlat === hostFlat || repeatedCarried) &&
       !['img', 'video', 'canvas', 'svg', 'input', 'textarea'].includes(element.tag);
     if (composedByChildren) duplicateTextSuppressed.push(element.id);
     // ── Bukti baris inline (provenance huruf, langkah 2) ────────────────────
@@ -3240,9 +3257,17 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // DOM child order and whitespace are observed, never inferred from an
     // average glyph width. Older traces without this channel stay on the
     // measured layout path instead of receiving site-specific nudges.
-    const contentSegments = element.inline?.every(segment =>
+    // Segmen teks inline yang isinya sudah dibawa anak (innerText host
+    // mengulang teks anak: "FAQs" di span + segmen "\nFAQs") dibuang saat
+    // komposisi penuh — anak tetap dirender di posisi absolutnya.
+    const rawSegments = element.inline?.every(segment =>
       !('childId' in segment) || children.some(child => child.id === segment.childId))
       ? element.inline : [];
+    const contentSegments = composedByChildren
+      ? rawSegments.filter(segment =>
+          'childId' in segment ||
+          !carried.some(text => stripWs(text) === stripWs('text' in segment ? segment.text ?? '' : '')))
+      : rawSegments;
 
     // ── Sintesis segmen dari bukti penanda (emoji ikon-font) ─────────────────
     // Host teks dengan anak ikon yang TANPA kanal `inline` (sensor hanya

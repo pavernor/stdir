@@ -2333,6 +2333,27 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 51: STAGE104 same-rect duplicate media disembunyikan (node tetap ada, opacity 0); beda rect/link aman');
 }
 
+// ── Test 52: STAGE106 ground page-scale — bar header gelap 1440x36 (aside elem_0) tidak
+// boleh mendikte ground halaman (kasus stripe: kandidat jadi gelap POLARITY_INVERTED) ──
+{
+  const trace = makeTrace([
+    element({ id: 'elem_0', tag: 'aside', role: 'container', rect: [0, 0, 1440, 36], style: { bg: '#0d1738', c: '#ffffff' } }),
+    element({ id: 'elem_1', tag: 'main', role: 'container', p: 'elem_0', rect: [0, 36, 1440, 2000], style: { bg: '#f5f5f4', c: '#111111' } }),
+    element({ id: 'elem_2', tag: 'p', role: 'typography', p: 'elem_1', rect: [100, 100, 400, 24], text: 'hello', style: {} }),
+  ], { url: 'https://x.test/ground' });
+  const { spec } = buildSTDIR(trace);
+  assert.notEqual(spec.theme.colors.ground, '#0d1738', 'bar header 1440x36 gelap tidak boleh jadi ground');
+  assert.equal(spec.theme.colors.ground, '#f5f5f4', 'ground harus dari elemen page-scale terluas (main terang)');
+  // kontrol: body full-height dengan bg tetap dihitung sebagai kanvas
+  const trace2 = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], style: { bg: '#101010', c: '#eeeeee' } }),
+    element({ id: 'elem_1', tag: 'main', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 2000], style: { bg: '#f5f5f4', c: '#111111' } }),
+  ], { url: 'https://x.test/ground2' });
+  const { spec: spec2 } = buildSTDIR(trace2);
+  assert.ok(['#101010', '#f5f5f4'].includes(spec2.theme.colors.ground), 'body/page-scale tetap dihitung sebagai kanvas');
+  console.log('  ✓ Test 52: STAGE106 ground dibatasi page-scale (header bar tidak mendikte; body tetap valid)');
+}
+
 // ── Test 49: STAGE101 document height floor di root, tanpa root-child hijack ──
 {
   const findById = (node: { id: string; children?: any[] }, id: string): any => {
