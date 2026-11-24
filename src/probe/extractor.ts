@@ -1864,6 +1864,17 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
           ...(discoveryPlan?.interest ?? []),
           ...preSweep.preserveSelectors,
         ],
+        // STAGE108: driver transform-scroll — perluas amplop pruner sejauh jelajah shelf agar
+        // kartu yang baru terlihat setelah shelf bergerak ikut ditangkap (absen = perilaku lama).
+        ...(scrollDriver?.driver === 'transform' && scrollDriver.transform
+          ? {
+              transformEnvelope: {
+                selector: scrollDriver.transform.selector,
+                axis: scrollDriver.transform.axis,
+                delta: scrollDriver.transform.end - scrollDriver.transform.start,
+              },
+            }
+          : {}),
       },
     );
     const bindings = await nodeBindings(page);

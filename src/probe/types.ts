@@ -819,6 +819,14 @@ export interface PruneOptions {
   maxTextLength: number;
   viewport: { width: number; height: number };
   preserveSelectors?: string[];
+  /**
+   * STAGE108: driver transform-scroll (halaman 100vh yang di-scroll lewat translate elemen).
+   * Isi elemen penggerak yang akan terlihat sepanjang rentang jelajah (`delta` = perubahan
+   * translate start→end, bertanda) harus ikut ditangkap: amplop sumbu diperluas sejauh
+   * jelajah dan klip panggung (overflow hidden/clip) diabaikan untuk isi penggerak.
+   * Absen = perilaku lama identik.
+   */
+  transformEnvelope?: { selector: string; axis: 'x' | 'y'; delta: number };
 }
 
 export interface BrowserPrunedElement {

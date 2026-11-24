@@ -37,7 +37,7 @@ export interface STDIRLayout {
   paddingTop?: string;
   /** Kontainer scroll horizontal native (h-pass sensor) — shelf terlepas
    *  dari scroll vertikal; pengguna menscrollnya secara horizontal (F6). */
-  overflowX?: 'auto';
+  overflowX?: 'auto' | 'hidden';
 }
 
 export interface STDIRSizing {
@@ -324,6 +324,9 @@ export interface STDIRSpecMetadata {
   generatedBy?: 'deterministic' | 'llm';
   /** Mode layout spec: 'measured' = posisi absolut dari rect trace (default). */
   layoutMode?: 'flow' | 'measured';
+  /** STAGE108: bila driver probe = transform-scroll, spec membawa metadata ini agar
+   *  runtime kandidat tahu model scroll-nya (panggung fixed + track translate). */
+  scrollDriver?: { driver: 'window' | 'container' | 'transform'; selector: string | null; transform?: { selector: string; axis: 'x' | 'y'; start: number; end: number } };
 }
 
 export interface STDIRSpec {

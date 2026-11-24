@@ -349,7 +349,8 @@ export function installScrollSampler(): void {
       const m = new DOMMatrix(getComputedStyle(td.el).transform === 'none' ? undefined : getComputedStyle(td.el).transform);
       if (td.axis === 'x') m.e = target; else m.f = target;
       td.el.style.transform = m.toString();
-      return { y: Math.round(target - td.start), maxScroll: Math.round(range) };
+      const dirT = Math.sign(td.end - td.start) || 1;
+      return { y: Math.round((target - td.start) * dirT) || 0, maxScroll: Math.round(range) }; // || 0: normalisasi -0
     }
     const scroller = bridge.scroller;
     const maxScroll = scroller
@@ -369,7 +370,8 @@ export function installScrollSampler(): void {
     if (td) {
       const m = new DOMMatrix(getComputedStyle(td.el).transform === 'none' ? undefined : getComputedStyle(td.el).transform);
       const cur = td.axis === 'x' ? m.e : m.f;
-      return Math.round(cur - td.start);
+      const dirR = Math.sign(td.end - td.start) || 1;
+      return Math.round((cur - td.start) * dirR) || 0; // || 0: normalisasi -0
     }
     const scroller = bridge.scroller;
     return Math.round(scroller ? scroller.scrollTop : window.scrollY);
@@ -651,101 +653,160 @@ export async function sampleTimeBurst(
  * evidence says `static-fallback` — callers must surface that as UNVERIFIED.
  */
 /**
- * STAGE107: deteksi transform-scroll — halaman dengan maxScroll=0 (100vh) di mana
- * wheel justru mentranslate sebuah elemen besar secara persisten. Sinyal perilaku umum:
- * saat diam tidak ada yang bergerak (bukan auto-drift), saat di-wheel ada elemen yang
- * rect-nya bergeser ≥40px secara monoton searah wheel sementara window tidak bergerak.
- * Mengembalikan null bila tidak terdeteksi. Mengembalikan posisi awal (rewind) sebelum return.
+ * STAGE107/108: deteksi & kalibrasi transform-scroll — halaman dengan maxScroll=0
+ * (100vh) di mana wheel justru mentranslate sebuah elemen besar. Sinyal perilaku umum:
+ * saat diam tidak ada yang bergerak (bukan auto-drift), saat di-wheel beruntun ada elemen
+ * yang rect-nya bergeser >=40px secara monoton sementara window/kontainer tidak bergerak.
+ *
+ * Kalibrasi dilakukan di HALAMAN SEKALI-PAKAI (load bersih, ditutup setelah ukur) agar
+ * halaman utama tidak pernah menerima wheel: banyak situs memberi state "pasca-interaksi"
+ * (dixonbaxi: kartu scale 0.95 / opacity 0.86) dan menyimpan posisi internal sendiri —
+ * halaman utama harus tetap murni supaya konsisten dengan lengan referensi (load bersih).
+ *
+ * Kontrak nilai (STAGE108): `start`/`end` adalah nilai ABSOLUT komponen translate matrix
+ * (posisi diam alami elemen bisa bukan 0 — dixonbaxi: tx = -18786). Rentang dihitung
+ * DETERMINISTIK dari luas konten descendant terhadap kotak layout elemen (clamp scroller
+ * standar) ke ujung searah gerak wheel — bukan dari jarak wheel (ber-lerp, bergantung
+ * tempo gestur). Mengembalikan null bila tidak terdeteksi.
  */
 async function calibrateTransformScroll(
-  page: Page,
-  viewport: { width: number; height: number },
+  context: BrowserContext,
+  url: string,
   tickPx: number,
-): Promise<{ selector: string; axis: 'x' | 'y'; start: number; end: number } | null> {
-  const minArea = viewport.width * viewport.height * 0.2;
-  const snap = () =>
-    page.evaluate((minAreaArg: number) => {
-      const selOf = (el: HTMLElement): string => {
-        const cls = (el.className?.toString?.() ?? '').trim().split(/\s+/).filter(Boolean)[0] ?? '';
-        return el.id ? `#${el.id}` : cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
-      };
-      const out: Array<{ sel: string; x: number; y: number; m: string }> = [];
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-        const cs = getComputedStyle(el);
-        if (!cs.transform || cs.transform === 'none') continue;
-        const r = el.getBoundingClientRect();
-        if (r.width * r.height < minAreaArg && r.width < window.innerWidth * 0.4) continue;
-        out.push({ sel: selOf(el), x: r.x, y: r.y, m: cs.transform });
-      }
-      (window as unknown as { __tCalib?: unknown }).__tCalib = out;
-      return out.length;
-    }, minArea);
-  const diffFromBase = (sel?: string) =>
-    page.evaluate((only) => {
-      const base = (window as unknown as { __tCalib?: Array<{ sel: string; x: number; y: number; m: string }> }).__tCalib ?? [];
-      return base
-        .filter((b) => !only || b.sel === only)
-        .map((b) => {
-          const el = document.querySelector(b.sel);
-          if (!el) return { sel: b.sel, dx: 0, dy: 0 };
-          const r = el.getBoundingClientRect();
-          return { sel: b.sel, dx: r.x - b.x, dy: r.y - b.y };
-        });
-    }, sel);
-
-  const n = await snap();
-  if (n === 0) return null;
-  // Guard auto-drift: tanpa wheel, tidak boleh ada yang bergerak signifikan.
-  await page.waitForTimeout(1000);
-  const drift = await diffFromBase();
-  if (drift.some((d) => Math.abs(d.dx) >= 40 || Math.abs(d.dy) >= 40)) return null;
-
-  await page.mouse.move(viewport.width / 2, viewport.height / 2);
-  // Beberapa situs menyerap wheel pertama (intro/hero) — kirim 2 wheel sebelum diff.
-  await page.mouse.wheel(0, tickPx);
-  await page.waitForTimeout(200);
-  await page.mouse.wheel(0, tickPx);
-  await page.waitForTimeout(400);
-  const after1 = await diffFromBase();
-  const moved = after1
-    .filter((d) => Math.abs(d.dx) >= 40 || Math.abs(d.dy) >= 40)
-    .sort((a, b) => Math.max(Math.abs(b.dx), Math.abs(b.dy)) - Math.max(Math.abs(a.dx), Math.abs(a.dy)))[0];
-  if (!moved) return null;
-  const axis: 'x' | 'y' = Math.abs(moved.dx) >= Math.abs(moved.dy) ? 'x' : 'y';
-  const firstDelta = axis === 'x' ? moved.dx : moved.dy;
-  // Rentang MAKSIMAL diukur dari overflow konten elemen (scrollWidth/Height − client),
-  // bukan dengan wheel sampai mentok — wheel pada site ber-lerp tidak deterministik
-  // (range bisa beda tiap run). Wheel secukupnya saja untuk verifikasi gerakan.
-  const ext = await page.evaluate(({ sel, ax }) => {
-    const el = document.querySelector(sel);
-    if (!(el instanceof HTMLElement)) return 0;
-    return ax === 'x' ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
-  }, { sel: moved.sel, ax: axis });
-  // Verifikasi gerakan dengan beberapa wheel lagi (cukup untuk bukti monoton).
-  let end = firstDelta;
-  for (let i = 0; i < 6; i += 1) {
-    await page.mouse.wheel(0, tickPx);
-    await page.waitForTimeout(200);
-    const d = await diffFromBase(moved.sel);
-    const v = d[0] ? (axis === 'x' ? d[0].dx : d[0].dy) : end;
-    if (Math.sign(v) !== Math.sign(firstDelta)) break;
-    end = v;
+): Promise<{ selector: string; axis: 'x' | 'y'; start: number; end: number; measured?: boolean } | null> {
+  // Halaman sekali-pakai wajib bisa dibuat (konteks dari browser.newContext()). Bila tidak
+  // (konteks default dari browser.newPage()), JANGAN kalibrasi di halaman utama — itu akan
+  // mencemarinya dengan wheel; kembalikan null → static-fallback seperti sebelum STAGE107.
+  let page: Page;
+  try {
+    page = await context.newPage();
+  } catch {
+    return null;
   }
-  // Bila overflow tidak terukur (mis. konten tidak overflow), fallback ke hasil wheel;
-  // bila ada, pakai rentang penuh dengan arah sesuai gerakan pertama.
-  if (ext > 40) end = firstDelta < 0 ? -ext : ext;
-  // Harus monoton searah dengan wheel pertama (bukan noise).
-  if (Math.sign(end) !== Math.sign(firstDelta) || Math.abs(end) < 40) return null;
-  // Rewind ke posisi awal agar halaman kembali ke "top".
-  await page
-    .evaluate((sel) => {
-      const base = (window as unknown as { __tCalib?: Array<{ sel: string; m: string }> }).__tCalib ?? [];
-      const b = base.find((x) => x.sel === sel);
-      const el = document.querySelector(sel);
-      if (b && el instanceof HTMLElement) el.style.transform = b.m;
-    }, moved.sel)
-    .catch(() => undefined);
-  return { selector: moved.sel, axis, start: 0, end };
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => undefined);
+    await page.waitForLoadState('load').catch(() => undefined);
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
+    await page.waitForTimeout(1200);
+    await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+    const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+    const minArea = viewport.width * viewport.height * 0.2;
+    type Base = { sel: string; x: number; y: number; e: number; f: number; pure: boolean };
+    const snap = () =>
+      page.evaluate((minAreaArg: number) => {
+        const selOf = (el: HTMLElement): string => {
+          const cls = (el.className?.toString?.() ?? '').trim().split(/\s+/).filter(Boolean)[0] ?? '';
+          return el.id ? `#${el.id}` : cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
+        };
+        const out: Array<{ sel: string; x: number; y: number; e: number; f: number; pure: boolean }> = [];
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+          const cs = getComputedStyle(el);
+          if (!cs.transform || cs.transform === 'none') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width * r.height < minAreaArg && r.width < window.innerWidth * 0.4) continue;
+          let e = 0; let f = 0; let pure = false;
+          try {
+            const m = new DOMMatrix(cs.transform);
+            e = m.e; f = m.f;
+            pure = Math.abs(m.a - 1) < 1e-3 && Math.abs(m.d - 1) < 1e-3 && Math.abs(m.b) < 1e-3 && Math.abs(m.c) < 1e-3;
+          } catch { pure = false; }
+          out.push({ sel: selOf(el), x: r.x, y: r.y, e, f, pure });
+        }
+        (window as unknown as { __tCalib?: unknown }).__tCalib = out;
+        return out.length;
+      }, minArea);
+    const readBase = (): Promise<Base[]> =>
+      page.evaluate(() => (window as unknown as { __tCalib?: Base[] }).__tCalib ?? []);
+    const diffFromBase = (sel?: string) =>
+      page.evaluate((only) => {
+        const base = (window as unknown as { __tCalib?: Array<{ sel: string; x: number; y: number }> }).__tCalib ?? [];
+        return base
+          .filter((b) => !only || b.sel === only)
+          .map((b) => {
+            const el = document.querySelector(b.sel);
+            if (!el) return { sel: b.sel, dx: 0, dy: 0 };
+            const r = el.getBoundingClientRect();
+            return { sel: b.sel, dx: r.x - b.x, dy: r.y - b.y };
+          });
+      }, sel);
+
+    let n = await snap();
+    // Halaman mungkin masih animasi entrance: ulangi snapshot sampai diam (maks 3×).
+    for (let attempt = 0; attempt < 3 && n > 0; attempt += 1) {
+      await page.waitForTimeout(1000);
+      const drift = await diffFromBase();
+      if (!drift.some((d) => Math.abs(d.dx) >= 40 || Math.abs(d.dy) >= 40)) break;
+      n = await snap();
+      if (attempt === 2) return null; // auto-drift berkelanjutan = bukan wheel-driven
+    }
+    if (n === 0) return null;
+    const base = await readBase();
+
+    // Gestur wheel beruntun (banyak situs hanya merespons rantai event, bukan event tunggal).
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    for (let i = 0; i < 3; i += 1) {
+      await page.mouse.wheel(0, tickPx);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(300);
+    const after1 = await diffFromBase();
+    const moved = after1
+      .filter((d) => Math.abs(d.dx) >= 40 || Math.abs(d.dy) >= 40)
+      .sort((a, b) => Math.max(Math.abs(b.dx), Math.abs(b.dy)) - Math.max(Math.abs(a.dx), Math.abs(a.dy)))[0];
+    if (!moved) return null;
+    const axis: 'x' | 'y' = Math.abs(moved.dx) >= Math.abs(moved.dy) ? 'x' : 'y';
+    const firstDelta = axis === 'x' ? moved.dx : moved.dy;
+    const dir = Math.sign(firstDelta);
+    const baseEntry = base.find((b) => b.sel === moved.sel);
+    if (!baseEntry) return null;
+    // Nilai ABSOLUT translate saat diam (komponen matrix sumbu dominan).
+    const rest = axis === 'x' ? baseEntry.e : baseEntry.f;
+
+    // Rentang geometris: kotak layout elemen & luas konten descendant dalam koordinat
+    // pra-translate (translasi saat ini dikurangi), clamp "konten selalu menutupi kotak".
+    const geo = baseEntry.pure
+      ? await page
+          .evaluate(({ sel, ax }: { sel: string; ax: 'x' | 'y' }) => {
+            const el = document.querySelector(sel);
+            if (!(el instanceof HTMLElement)) return null;
+            const tf = getComputedStyle(el).transform;
+            const t = tf === 'none' ? 0 : (ax === 'x' ? new DOMMatrix(tf).e : new DOMMatrix(tf).f);
+            const r = el.getBoundingClientRect();
+            const boxLo = (ax === 'x' ? r.left : r.top) - t;
+            const boxHi = (ax === 'x' ? r.right : r.bottom) - t;
+            let cMin = Number.POSITIVE_INFINITY;
+            let cMax = Number.NEGATIVE_INFINITY;
+            for (const d of Array.from(el.querySelectorAll('*'))) {
+              const dr = d.getBoundingClientRect();
+              if (dr.width === 0 || dr.height === 0) continue;
+              const lo = (ax === 'x' ? dr.left : dr.top) - t;
+              const hi = (ax === 'x' ? dr.right : dr.bottom) - t;
+              if (lo < cMin) cMin = lo;
+              if (hi > cMax) cMax = hi;
+            }
+            if (!Number.isFinite(cMin) || !Number.isFinite(cMax) || cMax - cMin <= (boxHi - boxLo)) return null;
+            return { lo: boxHi - cMax, hi: boxLo - cMin };
+          }, { sel: moved.sel, ax: axis })
+          .catch(() => null)
+      : null;
+    let end: number;
+    let measured = false;
+    if (geo) {
+      // Ujung searah gerak wheel; bila arah itu sudah mentok (<40px), pakai ujung satunya.
+      const forward = dir < 0 ? geo.lo : geo.hi;
+      end = Math.abs(forward - rest) >= 40 ? forward : (dir < 0 ? geo.hi : geo.lo);
+    } else {
+      // Fallback terukur (tidak deterministik px-perfect): pergeseran setelah burst.
+      await page.waitForTimeout(900);
+      const d = (await diffFromBase(moved.sel))[0];
+      end = rest + (d ? (axis === 'x' ? d.dx : d.dy) : firstDelta);
+      measured = true;
+    }
+    if (Math.abs(end - rest) < 40) return null;
+    return { selector: moved.sel, axis, start: rest, end, measured };
+  } finally {
+    await page.close().catch(() => undefined);
+  }
 }
 
 export async function calibrateScrollDriver(
@@ -838,26 +899,29 @@ export async function calibrateScrollDriver(
     windowMax: first.windowMax,
   };
   if (first.windowMax <= 200 && first.largestContainer <= 200) {
-    // STAGE107: sebelum static-fallback, deteksi transform-scroll — halaman 100vh
-    // di mana wheel mentranslate elemen besar sementara window/kontainer tidak bergerak
-    // (kasus dixonbaxi: shelf horizontal di-translate via JS wheel-listener).
-    const t = await calibrateTransformScroll(page, viewport, tickPx);
+    // STAGE107/108: sebelum static-fallback, deteksi transform-scroll — halaman 100vh
+    // di mana wheel mentranslate elemen besar sementara window/kontainer tidak bergerak.
+    // Dikalibrasi di halaman sekali-pakai agar halaman utama tetap murni (tanpa wheel).
+    const t = await calibrateTransformScroll(page.context(), page.url(), tickPx);
     if (t) {
-      evidence.driver = 'transform';
-      evidence.selector = t.selector;
-      evidence.method = 'wheel-verified';
-      evidence.transform = { selector: t.selector, axis: t.axis, start: t.start, end: t.end };
-      evidence.note = `transform-scroll ${t.selector} axis=${t.axis} range=${Math.round(Math.abs(t.end - t.start))}px`;
-      await page
+      // Elemen penggerak harus ada juga di halaman utama (struktur DOM sama setelah hidrasi).
+      const resolved = await page
         .evaluate(({ sel, tr }: { sel: string; tr: { axis: 'x' | 'y'; start: number; end: number } }) => {
           const holder = window as unknown as { __PROBE__?: { scrollDriver?: unknown } };
           const el = document.querySelector(sel);
-          if (holder.__PROBE__ && el) {
-            holder.__PROBE__.scrollDriver = { el, transform: tr };
-          }
+          if (!holder.__PROBE__ || !(el instanceof HTMLElement)) return false;
+          holder.__PROBE__.scrollDriver = { el, transform: tr };
+          return true;
         }, { sel: t.selector, tr: { axis: t.axis, start: t.start, end: t.end } })
-        .catch(() => undefined);
-      return evidence;
+        .catch(() => false);
+      if (resolved) {
+        evidence.driver = 'transform';
+        evidence.selector = t.selector;
+        evidence.method = 'wheel-verified';
+        evidence.transform = { selector: t.selector, axis: t.axis, start: t.start, end: t.end };
+        evidence.note = `transform-scroll ${t.selector} axis=${t.axis} range=${Math.round(Math.abs(t.end - t.start))}px start=${Math.round(t.start)} range=${t.measured ? 'measured' : 'geometry'}`;
+        return evidence;
+      }
     }
     evidence.note = 'no vertical scroll range to calibrate';
     return evidence;
@@ -1285,7 +1349,7 @@ export async function captureSettledFrames(
             : page.evaluate(
                 ({ sel, p }) => {
                   const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-                  if (sel && !el) return { target: -1, actual: -1 };
+                  if (sel && !el) return { target: Number.NaN, actual: Number.NaN };
                   const max = el
                     ? Math.max(0, el.scrollHeight - el.clientHeight)
                     : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -1442,9 +1506,9 @@ export async function captureSettledFrames(
             }
           }
           offsetY = await read();
-          if (target < 0 || Math.abs(offsetY - target) <= 4 || Date.now() > stickDeadline) break;
+          if (!Number.isFinite(target) || Math.abs(offsetY - target) <= 4 || Date.now() > stickDeadline) break;
         }
-        if (target < 0) note = `scroll owner ${selector} not found on fresh load`;
+        if (!Number.isFinite(target)) note = `scroll owner ${selector} not found on fresh load`;
         else if (Math.abs(offsetY - target) > 4) {
           // R-D sticky-offset: bila offset aktual = maxScroll saat ini
           // (dokumen menyusut pasca-gulir — lazy content), frame JUDUL yang
@@ -1699,6 +1763,7 @@ export async function sampleScrollStates(
   const metrics = await page.evaluate(() => window.__PROBE__!.readScrollMetrics());
   const maxScroll = metrics.maxScroll;
 
+
   const isVisualStep = (progress: number): boolean =>
     options.captureScreenshots &&
     options.steps.some((step) => Math.abs(step - progress) < 1e-6);
@@ -1770,6 +1835,13 @@ export async function sampleScrollStates(
     const actualY = await page.evaluate(() => window.__PROBE__!.readScrollY());
     if (Math.abs(actualY - target.y) > 4) {
       settle.offTarget = (settle.offTarget ?? 0) + 1;
+      if (process.env.STAGE108_DEBUG_OFFTARGET) {
+        console.log(`[dbg108] off-target progress=${progress} target.y=${target.y} actualY=${actualY} isVisual=${isVisual}`);
+        if (process.env.STAGE108_TRACE_WRITES) {
+          const log = await page.evaluate(() => (window as unknown as { __tWriteLog?: unknown[] }).__tWriteLog ?? []).catch(() => []);
+          for (const row of (log as Array<{ t: number; via: string; stack: string }>).slice(-14)) console.log(`[dbg108-write] t=${row.t} ${row.via}\n      ${row.stack}`);
+        }
+      }
     }
     totalScrollHeight = Math.max(totalScrollHeight, target.maxScroll + metrics.viewportHeight);
     dense.push({ progress, actualY, maxScroll: target.maxScroll, states });

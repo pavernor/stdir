@@ -29,9 +29,12 @@
     d.textContent = 'Card ' + (i + 1);
     shelf.appendChild(d);
   }
-  shelf.style.transform = 'translate3d(0px, 0px, 0px)'; // non-identity agar terdeteksi saat diam
+  // ?rest=<px> : posisi diam shelf bukan 0 (seperti dixonbaxi: tx = -18786 saat diam) —
+  // menguji bahwa start/end transform adalah nilai ABSOLUT matrix, bukan pergeseran relatif.
+  const restTx = Number(new URLSearchParams(location.search).get('rest') ?? '0') || 0;
+  let tx = restTx;
+  shelf.style.transform = `translate3d(${tx}px, 0px, 0px)`; // non-identity agar terdeteksi saat diam
   if (new URLSearchParams(location.search).get('static') !== '1') {
-    let tx = 0;
     window.addEventListener('wheel', (e) => {
       const max = -(shelf.scrollWidth - window.innerWidth);
       tx = Math.min(0, Math.max(max, tx - e.deltaY));

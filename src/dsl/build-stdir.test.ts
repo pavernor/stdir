@@ -2354,6 +2354,66 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 52: STAGE106 ground dibatasi page-scale (header bar tidak mendikte; body tetap valid)');
 }
 
+// ── Test 53: STAGE108 transform-scroll — panggung 100vh di-pin fixed + track x dari lm,
+//   aktif HANYA saat trace.metadata.scrollDriver.driver === 'transform' ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const lmStates = () => Array.from({ length: 11 }, (_, i) => ({
+    s: i / 10,
+    y: 200,
+    v: 1 as const,
+    lm: [-400 * i, 0] as [number, number],
+  }));
+  const mkTrace = (withDriver: boolean) => makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4900], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'main', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 900], style: { bg: '#fdfcf8' } }),
+    // panggung BERSARANG (juga full-viewport): HANYA yang terluar (elem_1) yang boleh di-pin —
+    // position:fixed tambahan membentuk stacking context yang mengisolasi mix-blend-mode
+    // descendant dari latar <main> (kasus dixonbaxi: h1 "Ask us anything." hilang).
+    element({ id: 'elem_4', tag: 'section', role: 'container', p: 'elem_1', rect: [0, 0, 1440, 900], style: {} }),
+    element({ id: 'elem_2', tag: 'div', role: 'container', p: 'elem_4', rect: [0, 200, 4000, 378], style: {}, states: lmStates() }),
+    element({ id: 'elem_3', tag: 'span', role: 'typography', p: 'elem_2', rect: [100, 200, 200, 40], text: 'Card A', style: {}, states: lmStates() }),
+  ], {
+    url: 'https://x.test/tscroll',
+    totalScrollHeight: 4900,
+    scrollProgressMode: 'maxScroll',
+    ...(withDriver
+      ? { scrollDriver: { driver: 'transform', selector: 'div.shelf', method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0, wheelMovedPx: { window: 0, container: 0 }, windowMax: 0, transform: { selector: 'div.shelf', axis: 'x', start: 0, end: -4000 } } as any }
+      : {}),
+  });
+
+  // positif: driver transform → stage di-pin fixed + overflow-x hidden + track x dari lm
+  const { spec } = buildSTDIR(mkTrace(true));
+  assert.equal(spec.metadata?.scrollDriver?.driver, 'transform', 'scrollDriver harus turun ke spec.metadata');
+  const stage = findById(spec.root, 'elem_1');
+  assert.equal(stage?.layout?.position, 'fixed', 'panggung 100vh harus di-pin fixed saat driver transform');
+  assert.equal(stage?.layout?.overflowX, 'hidden', 'panggung harus overflow-x hidden (anti-spill)');
+  const nested = findById(spec.root, 'elem_4');
+  assert.notEqual(nested?.layout?.position, 'fixed', 'panggung BERSARANG tidak boleh di-pin (hanya terluar) — fixed tambahan mengisolasi mix-blend-mode');
+  const tl = (spec.kinetics as any[]).find((t) => t.triggerId === 'elem_3' && (t.tracks ?? []).some((tr: any) => tr.property === 'translateX'));
+  assert.ok(tl, 'kartu dengan lm[0] harus mendapat track translateX');
+  const xTr = tl.tracks.find((tr: any) => tr.property === 'translateX');
+  assert.ok(Math.abs(xTr.pivots[0].value - 0) < 1 && Math.abs(xTr.pivots[xTr.pivots.length - 1].value - (-4000)) < 1,
+    `pivot x harus 0 → -4000 (progress dokumen), got ${xTr.pivots[0].value} → ${xTr.pivots[xTr.pivots.length - 1].value}`);
+  console.log('  ✓ Test 53a: STAGE108 driver transform → HANYA stage terluar yang fixed (+overflow-x-hidden; nested tidak), track x 0→-4000, metadata turun');
+
+  // negatif: trace normal (window) → tidak ada perubahan
+  const { spec: specCtl } = buildSTDIR(mkTrace(false));
+  const stageCtl = findById(specCtl.root, 'elem_1');
+  assert.notEqual(stageCtl?.layout?.position, 'fixed', 'tanpa driver transform, panggung TIDAK boleh di-pin');
+  assert.equal(specCtl.metadata?.scrollDriver, undefined, 'tanpa driver transform, metadata scrollDriver absen');
+  const tlCtl = (specCtl.kinetics as any[]).find((t) => t.triggerId === 'elem_3' && (t.tracks ?? []).some((tr: any) => tr.property === 'translateX'));
+  assert.equal(tlCtl, undefined, 'tanpa driver transform, tidak ada track translateX baru dari lm');
+  console.log('  ✓ Test 53b: STAGE108 kontrol negatif — trace window tidak berubah (tidak di-pin, tanpa track x baru)');
+}
+
 // ── Test 49: STAGE101 document height floor di root, tanpa root-child hijack ──
 {
   const findById = (node: { id: string; children?: any[] }, id: string): any => {

@@ -48,7 +48,10 @@ export function scrollOwnerJump(input: {
     const m = new DOMMatrix(getComputedStyle(found).transform === 'none' ? undefined : getComputedStyle(found).transform);
     if (axis === 'x') m.e = target; else m.f = target;
     found.style.transform = m.toString();
-    return { y: Math.round(target - owner.transform.start), maxScroll: Math.round(range), driver: 'transform' };
+    // Offset virtual SELALU positif (progress × rentang) — persis semantik window.scrollY,
+    // sehingga konsumen (demo-run: window.scrollTo(0, offsetY)) bebas dari tanda arah
+    // translate. Tanda arah hanya hidup di pemetaan matrix di atas.
+    return { y: Math.round(range * progress), maxScroll: Math.round(range), driver: 'transform' };
   }
   let scroller: HTMLElement | null = null;
   if (owner.driver === 'container') {
@@ -76,7 +79,8 @@ export function scrollOwnerOffset(owner: ScrollOwner): number {
     if (!(found instanceof HTMLElement)) return 0;
     const m = new DOMMatrix(getComputedStyle(found).transform === 'none' ? undefined : getComputedStyle(found).transform);
     const cur = owner.transform.axis === 'x' ? m.e : m.f;
-    return Math.round(cur - owner.transform.start);
+    const dir = Math.sign(owner.transform.end - owner.transform.start) || 1;
+    return Math.round((cur - owner.transform.start) * dir) || 0; // || 0: normalisasi -0
   }
   if (owner.driver !== 'container') return window.scrollY;
   if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');

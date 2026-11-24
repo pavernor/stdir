@@ -355,6 +355,48 @@ try {
     assert.equal(marked.length, 1, `Amendment B: container with preserved descendant is still marked (got ${marked.length})`);
     assert.ok(items.some((item) => item.text.includes('preserved-interaction-target')), 'the preserved node itself is still kept (required)');
     console.log('  ✓ Test 7h: Amendment B — preserved descendant no longer excludes the container, preserved node still kept');
+
+    // 7j (STAGE108): driver transform-scroll — kartu shelf di kanan luar amplop (ter-clip panggung
+    // saat diam) yang baru terlihat SETELAH shelf bergerak harus ikut ditangkap bila
+    // `transformEnvelope` diberikan; tanpa opsi itu perilaku lama identik.
+    await setPage(`
+      <div id="stage" style="position:relative;width:1440px;height:900px;overflow:hidden">
+        <div id="shelf" style="position:absolute;left:0;top:200px;width:9000px;height:300px">
+          <span id="c-in" style="position:absolute;left:200px;top:0;width:200px;height:40px">card in viewport</span>
+          <span id="c-mid" style="position:absolute;left:1500px;top:0;width:200px;height:40px">card just outside</span>
+          <span id="c-far" style="position:absolute;left:4000px;top:0;width:200px;height:40px">card revealed by travel</span>
+          <span id="c-out" style="position:absolute;left:8000px;top:0;width:200px;height:40px">card beyond travel</span>
+        </div>
+      </div>`);
+    const byText = (list: typeof items, t: string) => list.some((item) => (item.text ?? '').trim() === t);
+    items = await prune();
+    assert.ok(byText(items, 'card in viewport'), 'kontrol: kartu dalam viewport selalu ditangkap');
+    assert.ok(!byText(items, 'card revealed by travel'), 'tanpa transformEnvelope: kartu jauh di kanan tidak ditangkap (perilaku lama)');
+    items = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { ...pruneOpts, maxElements: 200, transformEnvelope: { selector: '#shelf', axis: 'x' as const, delta: -4000 } },
+    );
+    assert.ok(byText(items, 'card in viewport'), 'dengan transformEnvelope: kartu dalam viewport tetap');
+    assert.ok(byText(items, 'card just outside'), 'kartu tepat di luar amplop masuk setelah amplop diperluas');
+    assert.ok(byText(items, 'card revealed by travel'), 'kartu yang baru terlihat sepanjang jelajah ikut ditangkap');
+    assert.ok(!byText(items, 'card beyond travel'), 'kartu di luar rentang jelajah tetap tidak ditangkap');
+    console.log('  ✓ Test 7j: STAGE108 transformEnvelope — kartu shelf sepanjang rentang jelajah ditangkap; tanpa opsi = perilaku lama');
+
+    // 7k (STAGE108): teks anak 1x1 yang sepenuhnya terpotong oleh klip DIRI SENDIRI
+    // (anchor overflow:hidden — judul kartu via span 1x1 di luar kotak) tidak boleh
+    // ikut di innerText trace (dixonbaxi: anchor text 'NEW WORK\nEAFC27' padahal yang
+    // terlihat hanya 'NEW WORK').
+    await setPage(`
+      <a id="card" href="/x" style="position:absolute;left:100px;top:100px;width:288px;height:378px;overflow:hidden;display:block">
+        <span style="position:absolute;left:10px;top:335px;width:104px;height:28px">NEW WORK</span>
+        <span style="position:absolute;left:10px;top:377px;width:1px;height:1px">EAFC27</span>
+      </a>`);
+    items = await prune();
+    const card = items.find((item) => item.text.includes('NEW WORK'));
+    assert.ok(card, 'anchor harus tetap ada');
+    assert.ok(!card!.text.includes('EAFC27'), `teks ter-clip oleh klip diri sendiri harus dibuang (got ${JSON.stringify(card!.text)})`);
+    assert.ok(card!.text.includes('NEW WORK'), 'teks terlihat tetap dipertahankan');
+    console.log('  ✓ Test 7k: STAGE108 teks anak 1x1 ter-klip oleh klip diri sendiri dibuang dari innerText trace');
   }
 } finally {
   await browser.close();

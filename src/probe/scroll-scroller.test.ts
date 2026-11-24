@@ -537,9 +537,11 @@ try {
   // terdeteksi menggerakkan elemen transform besar → driver 'transform' wheel-verified;
   // halaman 100vh statis harus tetap static-fallback.
   {
-    // positif: fixture transform-shelf
+    // positif: fixture transform-shelf (konteks eksplisit: kalibrasi transform memakai
+    // halaman sekali-pakai dari context yang sama — browser.newPage() tidak mengizinkannya)
     {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
       await open(page, fixture('scroll-transform-100vh.html'));
       await page.evaluate(installScrollSampler);
       const evidence = await calibrateScrollDriver(page, { deadlineMs: 9000 });
@@ -565,24 +567,104 @@ try {
       const d2 = await drive();
       assert.deepEqual(d1.ys, d2.ys, '5 stop deterministik ×2');
       assert.equal(d1.rewind, 0, 'rewind ke posisi awal bersih');
-      assert.ok(
-        Math.abs(d1.ys[4]!) > Math.abs(d1.ys[2]!) && Math.abs(d1.ys[2]!) > Math.abs(d1.ys[0]!),
-        `progress harus monoton dalam satu arah (${d1.ys})`,
-      );
+      assert.ok(d1.ys[0] === 0 && d1.ys[4]! > d1.ys[2]! && d1.ys[2]! > d1.ys[0]!, `offset virtual harus positif & monoton naik (${d1.ys})`);
       assert.ok(Math.abs(d1.max - Math.abs(evidence.transform!.end - evidence.transform!.start)) <= 1, 'maxScroll = rentang transform');
       console.log(`  ✓ e2e STAGE107: transform-scroll terdeteksi (axis=${evidence.transform!.axis}, range=${Math.round(Math.abs(evidence.transform!.end))}px), 5 stop monoton det ×2, rewind=0`);
-      await page.close();
+      await ctx.close();
     }
     // negatif: halaman 100vh benar-benar statis → tetap static-fallback
     {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
       await open(page, fixture('scroll-transform-100vh.html', '?static=1'));
+      await page.evaluate(installScrollSampler);
       const evidence = await calibrateScrollDriver(page, { deadlineMs: 6000 });
       assert.equal(evidence.driver, 'window');
       assert.equal(evidence.method, 'static-fallback', 'halaman 100vh statis tidak boleh terdeteksi transform');
-      await page.close();
+      await ctx.close();
       console.log('  ✓ e2e STAGE107: halaman 100vh statis tetap static-fallback (tanpa deteksi palsu)');
     }
+  }
+
+  // 3l. STAGE108: sentinel negatif — driver transform dengan rentang NEGATIF (0 → -4988)
+  // tidak boleh dianggap "not found"; semua referenceFrames harus stable:true.
+  {
+    const os = await import('node:os');
+    const fse = (await import('fs-extra')).default;
+    const { INSTALL_DETERMINISM_SCRIPT } = await import('./determinism.js');
+    const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'stage108-sentinel-'));
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await context.addInitScript(INSTALL_DETERMINISM_SCRIPT);
+    const dataUrl = (b: Buffer) => `data:image/png;base64,${b.toString('base64')}`;
+    const similarity = async (a: Buffer, b: Buffer) =>
+      (await comparePngPairInBrowser(browser, dataUrl(a), dataUrl(b))).combinedScore;
+    try {
+      const page = await context.newPage();
+      await page.goto(fixture('scroll-transform-100vh.html'));
+      await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+      await page.evaluate(installScrollSampler);
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 9000 });
+      assert.equal(evidence.driver, 'transform');
+      assert.ok(evidence.transform && evidence.transform.end < 0, 'rentang harus negatif (0 → -4988)');
+      await page.close();
+
+      const range = Math.abs(evidence.transform!.end - evidence.transform!.start);
+      const { frames } = await captureSettledFrames(context, {
+        url: fixture('scroll-transform-100vh.html'),
+        steps: [0, 0.25, 0.5, 0.75, 1],
+        driver: evidence,
+        screenshotsDirAbs: dir,
+        timeoutMs: 15000,
+        similarity,
+        expect: { scrollRange: range },
+      });
+      assert.equal(frames.length, 5);
+      for (const f of frames) {
+        assert.equal(f.stable, true, `stop ${f.progress} harus stable (note=${f.note ?? '-'}, offsetY=${f.offsetY})`);
+        assert.ok(!String(f.note ?? '').includes('not found'), 'tidak boleh ada sentinel not-found palsu');
+      }
+      // STAGE108: offset virtual SELALU positif (semantik window.scrollY) — konsumen
+      // (demo-run: window.scrollTo(0, offsetY)) tidak boleh menerima nilai negatif.
+      assert.ok(frames.every((f) => f.offsetY >= 0), `offsetY tidak boleh negatif (got ${frames.map((f) => f.offsetY).join(',')})`);
+      assert.ok(Math.abs(frames[4]!.offsetY - range) <= 4, `offsetY stop 1 harus ≈ +range penuh (got ${frames[4]!.offsetY})`);
+      console.log(`  ✓ e2e STAGE108: sentinel NaN + offset virtual positif — driver transform (${Math.round(range)}px): 5/5 frame stable, offsetY ${frames.map((f) => f.offsetY).join(' → ')}`);
+    } finally {
+      await context.close();
+      await fse.remove(dir);
+    }
+  }
+
+  // 3m. STAGE108: semantik ABSOLUT — posisi diam shelf bukan 0 (dixonbaxi: tx=-18786).
+  // start/end harus nilai absolut matrix; progress 0 = posisi diam (bukan 0), sehingga
+  // langkah pertama tidak melompat sebesar offset diam.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await open(page, fixture('scroll-transform-100vh.html', '?rest=-1200'));
+    await page.evaluate(installScrollSampler);
+    const evidence = await calibrateScrollDriver(page, { deadlineMs: 9000 });
+    assert.equal(evidence.driver, 'transform');
+    assert.equal(evidence.transform!.start, -1200, `start harus nilai matrix saat diam (got ${evidence.transform!.start})`);
+    assert.ok(evidence.transform!.end < -4000 && evidence.transform!.end > -6000, `end = clamp geometris konten (got ${evidence.transform!.end})`);
+    assert.ok(evidence.transform!.start > evidence.transform!.end, 'arah wheel-down: start > end (bergerak ke negatif)');
+    const prep = await page.evaluate(() => window.__PROBE__!.prepareScroll());
+    assert.equal(prep.driver, 'transform');
+    const at0 = await page.evaluate(() => {
+      const r = window.__PROBE__!.scrollToProgress(0);
+      const m = new DOMMatrix(getComputedStyle(document.querySelector('#shelf')!).transform);
+      return { y: r.y, maxScroll: r.maxScroll, tx: Math.round(m.e) };
+    });
+    assert.equal(at0.y, 0);
+    assert.equal(at0.tx, -1200, `progress 0 harus mengembalikan tx ke posisi diam -1200 (got ${at0.tx})`);
+    assert.ok(Math.abs(at0.maxScroll - 3788) <= 2, `maxScroll = jarak dari diam ke clamp (≈3788, got ${at0.maxScroll})`);
+    const at1 = await page.evaluate(() => {
+      const r = window.__PROBE__!.scrollToProgress(1);
+      const m = new DOMMatrix(getComputedStyle(document.querySelector('#shelf')!).transform);
+      return { y: r.y, tx: Math.round(m.e) };
+    });
+    assert.equal(at1.tx, evidence.transform!.end, 'progress 1 = clamp geometris (absolut)');
+    await ctx.close();
+    console.log(`  ✓ e2e STAGE108: semantik absolut — rest tx=-1200 → start=-1200, end=${Math.round(evidence.transform!.end)}, progress 0 kembali ke -1200 (tanpa lompatan)`);
   }
 } finally {
   await browser.close();

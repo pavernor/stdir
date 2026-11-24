@@ -141,6 +141,32 @@ export function installDomPruner(): void {
         const pattern = hidden.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split(/\s+/).join('\\s+');
         raw = raw.replace(new RegExp(pattern, 'g'), ' ');
       }
+      // STAGE108: clipper bisa juga DIRI SENDIRI — anak yang seluruh kotaknya di luar
+      // kotak el yang meng-klip (mis. span judul 1x1 di tepi bawah anchor overflow:hidden,
+      // dixonbaxi) tidak terlihat di referensi tetapi ikut di innerText → kurangi dari teks.
+      // Guard konservatif: hanya anak kecil (sr-only/ikon, area <= 16px²) yang sepenuhnya
+      // di luar kotak el pada sumbu yang benar-benar ter-klip.
+      try {
+        const ecs = getComputedStyle(el);
+        const hard = hardClips(ecs);
+        if ((hard.x || hard.y) && node.childElementCount > 0) {
+          const er = el.getBoundingClientRect();
+          for (const child of Array.from(el.querySelectorAll('*'))) {
+            const cr = child.getBoundingClientRect();
+            if (cr.width * cr.height > 16) continue;
+            const text = (child.textContent ?? '').replace(/\s+/g, ' ').trim();
+            if (!text) continue;
+            const outsideX = cr.right <= er.left + 1 || cr.left >= er.right - 1;
+            const outsideY = cr.bottom <= er.top + 1 || cr.top >= er.bottom - 1;
+            if ((outsideX && hard.x) || (outsideY && hard.y)) {
+              const pattern = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split(/\s+/).join('\\s+');
+              raw = raw.replace(new RegExp(pattern, 'g'), ' ');
+            }
+          }
+        }
+      } catch {
+        /* abaikan */
+      }
     }
     // Baris eksplisit (<br> → \n di innerText) DIPERTAHANKAN: meruntuhkannya
     // menghilangkan jeda baris yang disengaja ("Makers van <br>pallets" menjadi
@@ -596,6 +622,23 @@ export function installDomPruner(): void {
     const recordedByText = new Map<string, Element>();
     const envelopeMinX = -0.2 * options.viewport.width;
     const envelopeMaxX = 1.2 * options.viewport.width;
+    // STAGE108: driver transform-scroll — konten yang baru terlihat SETELAH shelf bergerak
+    // (di kanan/luar amplop saat diam) wajib ditangkap, jika tidak kandidat kosong di stop
+    // 0.25+ (dixonbaxi: kartu x>=1400 tidak pernah masuk trace). Amplop diperluas searah
+    // jelajah; klip panggung diabaikan HANYA untuk isi elemen penggerak dalam jangkauan.
+    // Jangkauan: elemen dengan posisi diam x terlihat pada suatu progress p∈[0,1] bila
+    // x + delta·p memotong amplop. delta<0 (bergeser kiri) → wilayah memanjang ke KANAN
+    // sejauh |delta|; delta>0 → ke kiri. Rumus: [envMin − max(0,delta), envMax − min(0,delta)].
+    const tEnvelope = options.transformEnvelope ?? null;
+    const driverEl = tEnvelope ? document.querySelector(tEnvelope.selector) : null;
+    const tDelta = tEnvelope?.delta ?? 0;
+    const travelMinX = envelopeMinX - Math.max(0, tEnvelope?.axis === 'x' ? tDelta : 0);
+    const travelMaxX = envelopeMaxX - Math.min(0, tEnvelope?.axis === 'x' ? tDelta : 0);
+    const tVh = options.viewport.height;
+    const travelMinY = tEnvelope?.axis === 'y' ? -0.2 * tVh - Math.max(0, tDelta) : Number.NEGATIVE_INFINITY;
+    const travelMaxY = tEnvelope?.axis === 'y' ? tVh * 1.2 - Math.min(0, tDelta) : Number.POSITIVE_INFINITY;
+    const inDriverTravel = (el: Element, r: DOMRect): boolean =>
+      Boolean(driverEl && driverEl !== el && driverEl.contains(el) && r.bottom >= travelMinY && r.top <= travelMaxY);
     // maxTextLength <= 0 = tanpa pemotongan: copy utuh untuk rekonstruksi
     // fidelity penuh (menghindari teks ter-clip di halaman generated).
     const textCap = options.maxTextLength > 0 ? options.maxTextLength : Number.POSITIVE_INFINITY;
@@ -867,7 +910,7 @@ export function installDomPruner(): void {
       // di referensi (konten dropdown yang di-translate keluar klip): jangan
       // pernah menjadi simpul — anak-anaknya tetap ditelusuri (panel absolute
       // bisa hidup di luar klip).
-      if (!isExplicit && !preserved.has(el) && isClippedAway(el)) {
+      if (!isExplicit && !preserved.has(el) && !inDriverTravel(el, r) && isClippedAway(el)) {
         for (const kid of kids) visit(kid, depth + 1);
         return;
       }
@@ -887,7 +930,7 @@ export function installDomPruner(): void {
           tag === 'canvas' ||
           hasWebglProxyAttr(el));
       const scrollRevealed = el.hasAttribute('data-stdir-reveal');
-      if (!preservedHiddenSized && !scrollRevealed && !webglOrHiddenMedia && !isRenderable(cs, r, options.minWidth, options.minHeight, envelopeMinX, envelopeMaxX) && !rollCarrier(el)) {
+      if (!preservedHiddenSized && !scrollRevealed && !webglOrHiddenMedia && !isRenderable(cs, r, options.minWidth, options.minHeight, travelMinX, travelMaxX) && !rollCarrier(el)) {
         // Wrapper animasi ber-data-node (mode measured) bisa 0×0 karena semua
         // anaknya out-of-flow absolute. Tetap turun: simpul yang dimodelkan di
         // dalamnya (media/tombol) adalah objek penilaian evaluator.

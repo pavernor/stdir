@@ -851,6 +851,7 @@ function buildTracks(
   stickySubtreeIds?: Set<string>,
   inertStickyIds?: Set<string>,
   pinnedEmissionIds?: Set<string>,
+  transformScroll = false,
 ): STDIRScrollTimeline | null {
   // Pivot dari trace dinormalisasi ke totalScrollHeight; GSAP men-scrub atas
   // rentang scroll (totalScrollHeight - viewportHeight). Tanpa koreksi ini
@@ -1109,8 +1110,12 @@ function buildTracks(
   // kompensasi `lm` di atasnya adalah penghitungan ganda (locomotive elem_7:
   // stage "fixed" membawa wrapper +5698px = maxScroll → ikut wrapper
   // tergeser sejauh scroll penuh, menghilang dari viewport).
-  if (hasWrapperMotion && (inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)))) {
-    const wrapperTarget = inertSticky ? element.id : `${element.id}__wrap`;
+  // STAGE108: pada driver transform-scroll, gerak lm (pembalik-scroll horizontal/vertikal
+  // hasil translate shelf) adalah gerak NYATA elemen relatif panggung fixed — pancarkan sebagai
+  // track pada elemen itu sendiri (progress dokumen 0..1), tanpa menimpa scale/transform lain
+  // (GSAP menggabungkan property terpisah). Supresi fixed/sticky/pinned sengaja dilewati.
+  if (hasWrapperMotion && (transformScroll || inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)))) {
+    const wrapperTarget = inertSticky || transformScroll ? element.id : `${element.id}__wrap`;
     const wrapperY = states.map((state) => ({ progress: state.s, value: state.lm?.[1] ?? 0 }));
     if (wrapperY.some((point) => Math.abs(point.value) > 1)) {
       tracks.push({ targetId: wrapperTarget, property: 'translateY', pivots: makePivots(wrapperY) });
@@ -1675,6 +1680,36 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     return dlm / dy > 0.5 && dlm > el.rect[3] * 2;
   };
   const fixedRootIds = new Set(elements.filter(isFixedElement).map((el) => el.id));
+  // STAGE108: driver transform-scroll (halaman 100vh yang di-scroll via translate elemen).
+  // Panggung full-viewport (elem yang menutupi ≥90% lebar & ≥80% tinggi viewport) harus di-pin
+  // fixed agar tidak hanyut saat window di-scroll; root tetap minHeight=totalScrollHeight.
+  const isTransformScroll = trace.metadata.scrollDriver?.driver === 'transform';
+  const transformStageIds = new Set<string>();
+  if (isTransformScroll) {
+    const vwT = trace.metadata.viewport?.[0] ?? 1440;
+    const vhT = trace.metadata.viewport?.[1] ?? 900;
+    for (const el of elements) {
+      // Panggung 100vh: selebar viewport DAN tingginya ≈ viewport (0.8–1.2×vh) — elemen
+      // setinggi dokumen (body pembawa spacer scroll) bukan panggung dan tidak boleh di-pin.
+      if (el.rect[2] >= vwT * 0.9 && el.rect[3] >= vhT * 0.8 && el.rect[3] <= vhT * 1.2) transformStageIds.add(el.id);
+    }
+    // Pin HANYA elemen terluar. Setiap position:fixed membentuk stacking context yang
+    // MENGISOLASI mix-blend-mode descendant dari latar yang dilukis di luar konteks itu
+    // (dixonbaxi: h1 "Ask us anything." = teks terang + blend difference terhadap latar
+    // <main>; saat main dan div panggung di-pin terpisah, h1 hanya me-blend latar transparan
+    // induknya → teks putih di atas latar terang = hilang). Satu konteks terluar memuat
+    // latar + teks, dan seluruh isi panggung tetap terkunci viewport lewat leluhur itu.
+    for (const id of [...transformStageIds]) {
+      let cursor = byId.get(id)?.p;
+      while (cursor) {
+        if (transformStageIds.has(cursor)) {
+          transformStageIds.delete(id);
+          break;
+        }
+        cursor = byId.get(cursor)?.p;
+      }
+    }
+  }
   // Bukti jangkar (pvo/pvc): elemen yang viewportY-nya TERVERIFIKASI stabil
   // melintasi ≥60% rentang scroll adalah fixed — meski klaim CSS-nya tak
   // terlihat (mis. anak leluhur fixed yang tak lolos prune: tombol Menu,
@@ -2577,6 +2612,18 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           inset: `${topInset} ${horizInset}`,
           zIndex: element.role === 'button' ? 20 : 10,
           ...(layout ?? {}),
+        };
+      }
+      // STAGE108: panggung full-viewport pada driver transform-scroll di-pin ke viewport
+      // + overflow-x hidden (kartu off-screen tidak men-spill). Root tetap minHeight
+      // = totalScrollHeight (lantai dokumen STAGE101) sehingga window.scrollY penuh.
+      if (transformStageIds.has(element.id)) {
+        return {
+          ...(layout ?? {}),
+          position: 'fixed',
+          inset: 'left-[0px] top-[0px]',
+          overflowX: 'hidden',
+          zIndex: element.style?.zi ?? 0,
         };
       }
       if (layoutMode === 'measured' && (width > 0 || height > 0)) {
@@ -3923,7 +3970,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
 
   for (const element of elements) {
     if (element.states.length === 0) continue;
-    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds);
+    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll);
     // Elemen yang posisi viewport-nya dimiliki CSS (root fixed/evidence,
     // root sticky, sticky inert) tidak boleh menerima drift settle: offset
     // "anak terkunci − induk menggulir" adalah kompensasi scroll, bukan gerak
@@ -4004,6 +4051,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       layoutMode,
       sampledAt: trace.metadata.sampledAt,
       generatedBy: 'deterministic',
+      ...(trace.metadata.scrollDriver ? { scrollDriver: trace.metadata.scrollDriver } : {}),
     },
   };
 

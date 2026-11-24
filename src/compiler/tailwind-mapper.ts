@@ -78,6 +78,9 @@ export function mapLayout(layout: STDIRLayout | undefined): string[] {
   if (layout.paddingTop) classes.push(`pt-[${layout.paddingTop}]`);
   if (layout.overflowX === 'auto') {
     classes.push('overflow-x-auto', 'overflow-y-hidden');
+  } else if (layout.overflowX === 'hidden') {
+    // STAGE108: panggung fixed pada transform-scroll — kartu off-screen harus ter-clip.
+    classes.push('overflow-x-hidden', 'overflow-y-hidden');
   }
 
   if (layout.display === 'flex') {
