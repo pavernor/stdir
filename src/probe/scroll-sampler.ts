@@ -11,7 +11,7 @@ import type {
   ScrollState,
   SettledGeometrySample,
 } from './types.js';
-import { jumpToScrollProgress, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
+import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
 import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 
@@ -297,11 +297,20 @@ export function installScrollSampler(): void {
     return cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
   };
 
-  bridge.prepareScroll = (): { driver: 'window' | 'container'; selector: string | null; verified: boolean } => {
+  bridge.prepareScroll = (): { driver: 'window' | 'container' | 'transform'; selector: string | null; verified: boolean } => {
     // Pemilik scroll hasil kalibrasi wheel (bila ada) SELALU menang atas
     // tebakan statis; elemen yang terlepas dari DOM dianggap tidak berlaku.
     const calibrated = bridge.scrollDriver;
     const usable = Boolean(calibrated) && (calibrated!.el === null || calibrated!.el.isConnected);
+    // STAGE107: transform-scroll (halaman 100vh, wheel mentranslate elemen) —
+    // elemen hasil kalibrasi dipakai apa adanya sebagai penggerak transform.
+    if (calibrated?.transform && calibrated.el?.isConnected) {
+      bridge.scroller = null;
+      bridge.transformDriver = { el: calibrated.el, ...calibrated.transform };
+      document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+      return { driver: 'transform', selector: describe(calibrated.el), verified: true };
+    }
+    bridge.transformDriver = null;
     bridge.scroller = usable ? calibrated!.el : detectScroller();
     document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
     return {
@@ -332,6 +341,16 @@ export function installScrollSampler(): void {
   };
 
   bridge.scrollToProgress = (progress: number): { y: number; maxScroll: number } => {
+    // STAGE107: transform-scroll — gerakkan translate elemen, bukan scrollTop/window.
+    const td = bridge.transformDriver;
+    if (td) {
+      const range = Math.abs(td.end - td.start);
+      const target = td.start + (td.end - td.start) * Math.min(1, Math.max(0, progress));
+      const m = new DOMMatrix(getComputedStyle(td.el).transform === 'none' ? undefined : getComputedStyle(td.el).transform);
+      if (td.axis === 'x') m.e = target; else m.f = target;
+      td.el.style.transform = m.toString();
+      return { y: Math.round(target - td.start), maxScroll: Math.round(range) };
+    }
     const scroller = bridge.scroller;
     const maxScroll = scroller
       ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
@@ -346,11 +365,21 @@ export function installScrollSampler(): void {
   };
 
   bridge.readScrollY = (): number => {
+    const td = bridge.transformDriver;
+    if (td) {
+      const m = new DOMMatrix(getComputedStyle(td.el).transform === 'none' ? undefined : getComputedStyle(td.el).transform);
+      const cur = td.axis === 'x' ? m.e : m.f;
+      return Math.round(cur - td.start);
+    }
     const scroller = bridge.scroller;
     return Math.round(scroller ? scroller.scrollTop : window.scrollY);
   };
 
   bridge.readScrollMetrics = (): { maxScroll: number; viewportHeight: number } => {
+    const td = bridge.transformDriver;
+    if (td) {
+      return { maxScroll: Math.round(Math.abs(td.end - td.start)), viewportHeight: window.innerHeight };
+    }
     const scroller = bridge.scroller;
     if (scroller) {
       return {
@@ -621,6 +650,104 @@ export async function sampleTimeBurst(
  * `prepareScroll()`. When wheel input moves nothing before the deadline the
  * evidence says `static-fallback` — callers must surface that as UNVERIFIED.
  */
+/**
+ * STAGE107: deteksi transform-scroll — halaman dengan maxScroll=0 (100vh) di mana
+ * wheel justru mentranslate sebuah elemen besar secara persisten. Sinyal perilaku umum:
+ * saat diam tidak ada yang bergerak (bukan auto-drift), saat di-wheel ada elemen yang
+ * rect-nya bergeser ≥40px secara monoton searah wheel sementara window tidak bergerak.
+ * Mengembalikan null bila tidak terdeteksi. Mengembalikan posisi awal (rewind) sebelum return.
+ */
+async function calibrateTransformScroll(
+  page: Page,
+  viewport: { width: number; height: number },
+  tickPx: number,
+): Promise<{ selector: string; axis: 'x' | 'y'; start: number; end: number } | null> {
+  const minArea = viewport.width * viewport.height * 0.2;
+  const snap = () =>
+    page.evaluate((minAreaArg: number) => {
+      const selOf = (el: HTMLElement): string => {
+        const cls = (el.className?.toString?.() ?? '').trim().split(/\s+/).filter(Boolean)[0] ?? '';
+        return el.id ? `#${el.id}` : cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
+      };
+      const out: Array<{ sel: string; x: number; y: number; m: string }> = [];
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+        const cs = getComputedStyle(el);
+        if (!cs.transform || cs.transform === 'none') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width * r.height < minAreaArg && r.width < window.innerWidth * 0.4) continue;
+        out.push({ sel: selOf(el), x: r.x, y: r.y, m: cs.transform });
+      }
+      (window as unknown as { __tCalib?: unknown }).__tCalib = out;
+      return out.length;
+    }, minArea);
+  const diffFromBase = (sel?: string) =>
+    page.evaluate((only) => {
+      const base = (window as unknown as { __tCalib?: Array<{ sel: string; x: number; y: number; m: string }> }).__tCalib ?? [];
+      return base
+        .filter((b) => !only || b.sel === only)
+        .map((b) => {
+          const el = document.querySelector(b.sel);
+          if (!el) return { sel: b.sel, dx: 0, dy: 0 };
+          const r = el.getBoundingClientRect();
+          return { sel: b.sel, dx: r.x - b.x, dy: r.y - b.y };
+        });
+    }, sel);
+
+  const n = await snap();
+  if (n === 0) return null;
+  // Guard auto-drift: tanpa wheel, tidak boleh ada yang bergerak signifikan.
+  await page.waitForTimeout(1000);
+  const drift = await diffFromBase();
+  if (drift.some((d) => Math.abs(d.dx) >= 40 || Math.abs(d.dy) >= 40)) return null;
+
+  await page.mouse.move(viewport.width / 2, viewport.height / 2);
+  // Beberapa situs menyerap wheel pertama (intro/hero) — kirim 2 wheel sebelum diff.
+  await page.mouse.wheel(0, tickPx);
+  await page.waitForTimeout(200);
+  await page.mouse.wheel(0, tickPx);
+  await page.waitForTimeout(400);
+  const after1 = await diffFromBase();
+  const moved = after1
+    .filter((d) => Math.abs(d.dx) >= 40 || Math.abs(d.dy) >= 40)
+    .sort((a, b) => Math.max(Math.abs(b.dx), Math.abs(b.dy)) - Math.max(Math.abs(a.dx), Math.abs(a.dy)))[0];
+  if (!moved) return null;
+  const axis: 'x' | 'y' = Math.abs(moved.dx) >= Math.abs(moved.dy) ? 'x' : 'y';
+  const firstDelta = axis === 'x' ? moved.dx : moved.dy;
+  // Rentang MAKSIMAL diukur dari overflow konten elemen (scrollWidth/Height − client),
+  // bukan dengan wheel sampai mentok — wheel pada site ber-lerp tidak deterministik
+  // (range bisa beda tiap run). Wheel secukupnya saja untuk verifikasi gerakan.
+  const ext = await page.evaluate(({ sel, ax }) => {
+    const el = document.querySelector(sel);
+    if (!(el instanceof HTMLElement)) return 0;
+    return ax === 'x' ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+  }, { sel: moved.sel, ax: axis });
+  // Verifikasi gerakan dengan beberapa wheel lagi (cukup untuk bukti monoton).
+  let end = firstDelta;
+  for (let i = 0; i < 6; i += 1) {
+    await page.mouse.wheel(0, tickPx);
+    await page.waitForTimeout(200);
+    const d = await diffFromBase(moved.sel);
+    const v = d[0] ? (axis === 'x' ? d[0].dx : d[0].dy) : end;
+    if (Math.sign(v) !== Math.sign(firstDelta)) break;
+    end = v;
+  }
+  // Bila overflow tidak terukur (mis. konten tidak overflow), fallback ke hasil wheel;
+  // bila ada, pakai rentang penuh dengan arah sesuai gerakan pertama.
+  if (ext > 40) end = firstDelta < 0 ? -ext : ext;
+  // Harus monoton searah dengan wheel pertama (bukan noise).
+  if (Math.sign(end) !== Math.sign(firstDelta) || Math.abs(end) < 40) return null;
+  // Rewind ke posisi awal agar halaman kembali ke "top".
+  await page
+    .evaluate((sel) => {
+      const base = (window as unknown as { __tCalib?: Array<{ sel: string; m: string }> }).__tCalib ?? [];
+      const b = base.find((x) => x.sel === sel);
+      const el = document.querySelector(sel);
+      if (b && el instanceof HTMLElement) el.style.transform = b.m;
+    }, moved.sel)
+    .catch(() => undefined);
+  return { selector: moved.sel, axis, start: 0, end };
+}
+
 export async function calibrateScrollDriver(
   page: Page,
   options: { deadlineMs?: number; tickPx?: number } = {},
@@ -711,6 +838,27 @@ export async function calibrateScrollDriver(
     windowMax: first.windowMax,
   };
   if (first.windowMax <= 200 && first.largestContainer <= 200) {
+    // STAGE107: sebelum static-fallback, deteksi transform-scroll — halaman 100vh
+    // di mana wheel mentranslate elemen besar sementara window/kontainer tidak bergerak
+    // (kasus dixonbaxi: shelf horizontal di-translate via JS wheel-listener).
+    const t = await calibrateTransformScroll(page, viewport, tickPx);
+    if (t) {
+      evidence.driver = 'transform';
+      evidence.selector = t.selector;
+      evidence.method = 'wheel-verified';
+      evidence.transform = { selector: t.selector, axis: t.axis, start: t.start, end: t.end };
+      evidence.note = `transform-scroll ${t.selector} axis=${t.axis} range=${Math.round(Math.abs(t.end - t.start))}px`;
+      await page
+        .evaluate(({ sel, tr }: { sel: string; tr: { axis: 'x' | 'y'; start: number; end: number } }) => {
+          const holder = window as unknown as { __PROBE__?: { scrollDriver?: unknown } };
+          const el = document.querySelector(sel);
+          if (holder.__PROBE__ && el) {
+            holder.__PROBE__.scrollDriver = { el, transform: tr };
+          }
+        }, { sel: t.selector, tr: { axis: t.axis, start: t.start, end: t.end } })
+        .catch(() => undefined);
+      return evidence;
+    }
     evidence.note = 'no vertical scroll range to calibrate';
     return evidence;
   }
@@ -1106,16 +1254,23 @@ export async function captureSettledFrames(
       await waitForSplashPreloader(page, 6000, options.expect?.scrollRange);
 
       const selector = options.driver?.driver === 'container' ? options.driver.selector : null;
+      // STAGE107: transform-scroll driver — lompatan & pembacaan offset via translate elemen.
+      const tOwner = options.driver?.driver === 'transform' && options.driver.transform
+        ? ownerFromEvidence(options.driver)
+        : null;
+      const tRange = tOwner?.transform ? Math.abs(tOwner.transform.end - tOwner.transform.start) : 0;
       if (options.expect) {
-        const actual = await page.evaluate((sel) => {
-          const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-          return {
-            title: document.title,
-            scrollRange: el
-              ? Math.max(0, el.scrollHeight - el.clientHeight)
-              : Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
-          };
-        }, selector);
+        const actual = tOwner
+          ? { title: await page.title(), scrollRange: tRange }
+          : await page.evaluate((sel) => {
+              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+              return {
+                title: document.title,
+                scrollRange: el
+                  ? Math.max(0, el.scrollHeight - el.clientHeight)
+                  : Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+              };
+            }, selector);
         const mismatch = describeDocumentMismatch(options.expect, actual);
         if (mismatch) throw new Error(mismatch);
       }
@@ -1125,38 +1280,44 @@ export async function captureSettledFrames(
       let offsetAdjusted: { target: number; actual: number } | undefined;
       if (progress > 0) {
         const jump = () =>
-          page.evaluate(
-            ({ sel, p }) => {
-              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-              if (sel && !el) return { target: -1, actual: -1 };
-              const max = el
-                ? Math.max(0, el.scrollHeight - el.clientHeight)
-                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-              const target = Math.round(max * p);
-              if (el) el.scrollTop = target;
-              else window.scrollTo(0, target);
-              return { target, actual: Math.round(el ? el.scrollTop : window.scrollY) };
-            },
-            { sel: selector, p: progress },
-          );
+          tOwner
+            ? jumpToScrollProgress(page, progress, tOwner)
+            : page.evaluate(
+                ({ sel, p }) => {
+                  const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+                  if (sel && !el) return { target: -1, actual: -1 };
+                  const max = el
+                    ? Math.max(0, el.scrollHeight - el.clientHeight)
+                    : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                  const target = Math.round(max * p);
+                  if (el) el.scrollTop = target;
+                  else window.scrollTo(0, target);
+                  return { target, actual: Math.round(el ? el.scrollTop : window.scrollY) };
+                },
+                { sel: selector, p: progress },
+              );
         const read = () =>
-          page.evaluate((sel) => {
-            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-            return Math.round(el ? el.scrollTop : window.scrollY);
-          }, selector);
+          tOwner
+            ? readScrollOffset(page, tOwner)
+            : page.evaluate((sel) => {
+                const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+                return Math.round(el ? el.scrollTop : window.scrollY);
+              }, selector);
         const jumpTo = (fraction: number) =>
-          page.evaluate(
-            ({ sel, p }) => {
-              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-              const max = el
-                ? Math.max(0, el.scrollHeight - el.clientHeight)
-                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-              const target = Math.round(max * p);
-              if (el) el.scrollTop = target;
-              else window.scrollTo(0, target);
-            },
-            { sel: selector, p: fraction },
-          );
+          tOwner
+            ? jumpToScrollProgress(page, fraction, tOwner)
+            : page.evaluate(
+                ({ sel, p }) => {
+                  const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+                  const max = el
+                    ? Math.max(0, el.scrollHeight - el.clientHeight)
+                    : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                  const target = Math.round(max * p);
+                  if (el) el.scrollTop = target;
+                  else window.scrollTo(0, target);
+                },
+                { sel: selector, p: fraction },
+              );
         // STAGE98 (kontrak beku docs/STAGE98_LAZY_HEIGHT_PARITY.md §2.1): lazy
         // scroll-height parity antara clean-load arm dan main sweep. Guard ketat —
         // tanpa drift tinggi, perilaku 100% identik (nol overhead, situs stabil aman).
@@ -1181,7 +1342,7 @@ export async function captureSettledFrames(
           const longDoc = doc0.docH > doc0.vh * 3;
           const max0 = await readMax().catch(() => 0);
           const drift = expectRange !== undefined ? Math.abs(max0 - expectRange) : 0;
-          if (longDoc && expectRange !== undefined && expectRange > doc0.vh * 3 && drift > 40) {
+          if (!tOwner && longDoc && expectRange !== undefined && expectRange > doc0.vh * 3 && drift > 40) {
             // Eager-image parity (sama seperti preSweepScrollDom) + 1 bounded
             // hydration pass agar tinggi lazy di seluruh dokumen mengembang sama
             // seperti main sweep SEBELUM waypoint progresif.
@@ -1227,19 +1388,21 @@ export async function captureSettledFrames(
         // STAGE94: on tall pages (> 3 viewports to target), step progressively in
         // <= 2.5×vh increments (up to 12 waypoints) so IntersectionObserver /
         // scrollama / lazy chart steps hydrate cleanly on the clean-load arm.
-        const initialSpan = await page
-          .evaluate(
-            ({ sel, p }) => {
-              const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-              const max = el
-                ? Math.max(0, el.scrollHeight - el.clientHeight)
-                : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-              const vh = el ? el.clientHeight : window.innerHeight;
-              return { targetDist: max * p, vh: Math.max(300, vh) };
-            },
-            { sel: selector, p: progress },
-          )
-          .catch(() => ({ targetDist: 0, vh: 900 }));
+        const initialSpan = tOwner
+          ? { targetDist: tRange * progress, vh: Math.max(300, page.viewportSize()?.height ?? 900) }
+          : await page
+              .evaluate(
+                ({ sel, p }) => {
+                  const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+                  const max = el
+                    ? Math.max(0, el.scrollHeight - el.clientHeight)
+                    : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                  const vh = el ? el.clientHeight : window.innerHeight;
+                  return { targetDist: max * p, vh: Math.max(300, vh) };
+                },
+                { sel: selector, p: progress },
+              )
+              .catch(() => ({ targetDist: 0, vh: 900 }));
         const waypoints =
           initialSpan.targetDist > initialSpan.vh * 3
             ? (() => {
@@ -1255,7 +1418,8 @@ export async function captureSettledFrames(
             await jumpTo(progress * waypoint);
             await page.waitForTimeout(attempt === 0 ? waypointWaitMs : 300);
           }
-          target = (await jump()).target;
+          const j0 = await jump();
+          target = 'target' in j0 ? j0.target : j0.y;
           await page.waitForTimeout(500);
           // Read-only check: if progressive hydration grew scrollHeight, realign once and wait again.
           if (attempt === 0 && waypoints.length > 2) {
@@ -1272,7 +1436,8 @@ export async function captureSettledFrames(
               )
               .catch(() => target);
             if (Math.abs(hydratedTarget - target) > 20) {
-              target = (await jump()).target;
+              const j = await jump();
+              target = 'target' in j ? j.target : j.y;
               await page.waitForTimeout(500);
             }
           }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — wheel-driven transform shelf on a 100vh page</title>
+<!--
+  STAGE107 fixture: page setinggi viewport (docH == vh, window maxScroll=0) dengan
+  shelf horizontal besar yang di-translate oleh JS wheel-listener — pola
+  transform-scroll ala dixonbaxi. `?static=1` mematikan listener (kontrol negatif:
+  harus tetap static-fallback).
+  #shelf diberi transform awal non-identity (translate3d(0,0,0)) agar terdeteksi
+  sebagai kandidat transform saat diam.
+-->
+<style>
+  html, body { margin: 0; height: 100vh; overflow: hidden; background: #f4f1ea; }
+  /* Lebar tetap kecil (1000px) sementara 20 kartu (6000px) overflow — seperti
+     dixonbaxi: scrollWidth > clientWidth sehingga rentang maks bisa diukur dari overflow. */
+  #shelf { position: absolute; top: 200px; left: 0; width: 1000px; height: 378px; overflow: visible; will-change: transform; display: flex; flex-direction: row; }
+  #shelf .card { flex: 0 0 auto; width: 288px; height: 378px; background: #1f6f66; margin-right: 12px; color: #fff; font: 24px sans-serif; }
+</style>
+</head>
+<body>
+<div id="shelf"></div>
+<script>
+  const shelf = document.getElementById('shelf');
+  for (let i = 0; i < 20; i += 1) {
+    const d = document.createElement('div');
+    d.className = 'card';
+    d.textContent = 'Card ' + (i + 1);
+    shelf.appendChild(d);
+  }
+  shelf.style.transform = 'translate3d(0px, 0px, 0px)'; // non-identity agar terdeteksi saat diam
+  if (new URLSearchParams(location.search).get('static') !== '1') {
+    let tx = 0;
+    window.addEventListener('wheel', (e) => {
+      const max = -(shelf.scrollWidth - window.innerWidth);
+      tx = Math.min(0, Math.max(max, tx - e.deltaY));
+      shelf.style.transform = `translate3d(${tx}px, 0px, 0px)`;
+    }, { passive: true });
+  }
+</script>
+</body>
+</html>

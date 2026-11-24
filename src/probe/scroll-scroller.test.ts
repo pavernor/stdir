@@ -532,6 +532,58 @@ try {
       await fse.remove(dir);
     }
   }
+
+  // 3k. STAGE107: transform-scroll pada halaman 100vh (maxScroll=0) — wheel harus
+  // terdeteksi menggerakkan elemen transform besar → driver 'transform' wheel-verified;
+  // halaman 100vh statis harus tetap static-fallback.
+  {
+    // positif: fixture transform-shelf
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await open(page, fixture('scroll-transform-100vh.html'));
+      await page.evaluate(installScrollSampler);
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 9000 });
+      assert.equal(evidence.driver, 'transform', `wheel-driven transform shelf must be detected (got ${evidence.driver}; note=${evidence.note ?? ''})`);
+      assert.equal(evidence.method, 'wheel-verified');
+      assert.ok(evidence.transform, 'transform range must be recorded');
+      assert.equal(evidence.transform!.axis, 'x');
+      assert.ok(Math.abs(evidence.transform!.end) >= 2000, `range harus besar (got ${evidence.transform!.end})`);
+      // prepareScroll + scrollToProgress via bridge: 5 stop ter-drive, rewind bersih, det ×2
+      const drive = async () => {
+        const prep = await page.evaluate(() => window.__PROBE__!.prepareScroll());
+        assert.equal(prep.driver, 'transform');
+        const ys: number[] = [];
+        for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+          const r = await page.evaluate((v) => window.__PROBE__!.scrollToProgress(v), p);
+          ys.push(await page.evaluate(() => window.__PROBE__!.readScrollY()));
+          assert.ok(Math.abs(r.y - (await page.evaluate(() => window.__PROBE__!.readScrollY()))) <= 1);
+        }
+        const rewound = await page.evaluate(() => window.__PROBE__!.scrollToProgress(0));
+        return { ys, rewind: await page.evaluate(() => window.__PROBE__!.readScrollY()), max: rewound.maxScroll };
+      };
+      const d1 = await drive();
+      const d2 = await drive();
+      assert.deepEqual(d1.ys, d2.ys, '5 stop deterministik ×2');
+      assert.equal(d1.rewind, 0, 'rewind ke posisi awal bersih');
+      assert.ok(
+        Math.abs(d1.ys[4]!) > Math.abs(d1.ys[2]!) && Math.abs(d1.ys[2]!) > Math.abs(d1.ys[0]!),
+        `progress harus monoton dalam satu arah (${d1.ys})`,
+      );
+      assert.ok(Math.abs(d1.max - Math.abs(evidence.transform!.end - evidence.transform!.start)) <= 1, 'maxScroll = rentang transform');
+      console.log(`  ✓ e2e STAGE107: transform-scroll terdeteksi (axis=${evidence.transform!.axis}, range=${Math.round(Math.abs(evidence.transform!.end))}px), 5 stop monoton det ×2, rewind=0`);
+      await page.close();
+    }
+    // negatif: halaman 100vh benar-benar statis → tetap static-fallback
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await open(page, fixture('scroll-transform-100vh.html', '?static=1'));
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 6000 });
+      assert.equal(evidence.driver, 'window');
+      assert.equal(evidence.method, 'static-fallback', 'halaman 100vh statis tidak boleh terdeteksi transform');
+      await page.close();
+      console.log('  ✓ e2e STAGE107: halaman 100vh statis tetap static-fallback (tanpa deteksi palsu)');
+    }
+  }
 } finally {
   await browser.close();
 }

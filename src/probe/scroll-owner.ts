@@ -8,26 +8,48 @@ import type { ScrollDriverEvidence } from './types.js';
  * frames the user does not see.
  */
 export interface ScrollOwner {
-  driver: 'window' | 'container';
+  driver: 'window' | 'container' | 'transform';
   selector: string | null;
+  /** STAGE107: rentang translate elemen transform-scroll (driver 'transform'). */
+  transform?: { axis: 'x' | 'y'; start: number; end: number };
 }
 
 export const WINDOW_OWNER: ScrollOwner = { driver: 'window', selector: null };
 
 export function ownerFromEvidence(
-  evidence: Pick<ScrollDriverEvidence, 'driver' | 'selector'> | null | undefined,
+  evidence: Pick<ScrollDriverEvidence, 'driver' | 'selector' | 'transform'> | null | undefined,
 ): ScrollOwner {
-  if (!evidence || evidence.driver !== 'container') return WINDOW_OWNER;
-  return { driver: 'container', selector: evidence.selector };
+  if (!evidence) return WINDOW_OWNER;
+  if (evidence.driver === 'container') return { driver: 'container', selector: evidence.selector };
+  if (evidence.driver === 'transform' && evidence.transform) {
+    return { driver: 'transform', selector: evidence.selector, transform: evidence.transform };
+  }
+  return WINDOW_OWNER;
 }
 
 /** In-page jump. Serialized by Playwright; must not close over Node state. */
 export function scrollOwnerJump(input: {
   progress: number;
   owner: ScrollOwner;
-}): { y: number; maxScroll: number; driver: 'window' | 'container' } {
+}): { y: number; maxScroll: number; driver: 'window' | 'container' | 'transform' } {
   const owner = input.owner;
   const progress = Math.min(1, Math.max(0, input.progress));
+  // STAGE107: transform-scroll — set translate pada sumbu dominan, komponen matrix
+  // lain dipertahankan apa adanya; deterministik & rewind-able (progress 0 = start).
+  if (owner.driver === 'transform') {
+    if (!owner.selector || !owner.transform) throw new Error('transform scroll owner has no selector/range');
+    const found = document.querySelector(owner.selector);
+    if (!(found instanceof HTMLElement)) {
+      throw new Error(`transform owner ${owner.selector} not found — refusing window.scrollTo`);
+    }
+    const axis = owner.transform.axis;
+    const range = Math.abs(owner.transform.end - owner.transform.start);
+    const target = owner.transform.start + (owner.transform.end - owner.transform.start) * progress;
+    const m = new DOMMatrix(getComputedStyle(found).transform === 'none' ? undefined : getComputedStyle(found).transform);
+    if (axis === 'x') m.e = target; else m.f = target;
+    found.style.transform = m.toString();
+    return { y: Math.round(target - owner.transform.start), maxScroll: Math.round(range), driver: 'transform' };
+  }
   let scroller: HTMLElement | null = null;
   if (owner.driver === 'container') {
     if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');
@@ -48,6 +70,14 @@ export function scrollOwnerJump(input: {
 
 /** In-page read of the owner's offset. Same refusal as the jump. */
 export function scrollOwnerOffset(owner: ScrollOwner): number {
+  if (owner.driver === 'transform') {
+    if (!owner.selector || !owner.transform) return 0;
+    const found = document.querySelector(owner.selector);
+    if (!(found instanceof HTMLElement)) return 0;
+    const m = new DOMMatrix(getComputedStyle(found).transform === 'none' ? undefined : getComputedStyle(found).transform);
+    const cur = owner.transform.axis === 'x' ? m.e : m.f;
+    return Math.round(cur - owner.transform.start);
+  }
   if (owner.driver !== 'container') return window.scrollY;
   if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');
   const found = document.querySelector(owner.selector);
@@ -61,7 +91,7 @@ export async function jumpToScrollProgress(
   page: Page,
   progress: number,
   owner: ScrollOwner = WINDOW_OWNER,
-): Promise<{ y: number; maxScroll: number; driver: 'window' | 'container' }> {
+): Promise<{ y: number; maxScroll: number; driver: 'window' | 'container' | 'transform' }> {
   await page.evaluate('globalThis.__name ||= (f) => f');
   return page.evaluate(scrollOwnerJump, { progress, owner });
 }

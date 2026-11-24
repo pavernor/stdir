@@ -506,7 +506,10 @@ export interface TraceObservability {
  * belum terbukti dapat dicapai pengguna dan harus dilaporkan UNVERIFIED.
  */
 export interface ScrollDriverEvidence {
-  driver: 'window' | 'container';
+  driver: 'window' | 'container' | 'transform';
+  /** STAGE107: bila driver 'transform' — elemen yang di-translate oleh wheel-listener
+   *  pada halaman 100vh (window tidak scroll; maxScroll=0). */
+  transform?: { selector: string; axis: 'x' | 'y'; start: number; end: number };
   /** Deskriptor kontainer (null untuk window). */
   selector: string | null;
   method: 'wheel-verified' | 'static-fallback';
@@ -884,9 +887,12 @@ export interface ProbeBridge {
   readX(): Record<string, number>;
   injectOverlay(elements?: HTMLElement[]): void;
   removeOverlay(): void;
-  prepareScroll(): { driver: 'window' | 'container'; selector: string | null; verified: boolean };
-  /** Pemilik scroll hasil kalibrasi wheel (el=null → window). */
-  scrollDriver?: { el: HTMLElement | null };
+  prepareScroll(): { driver: 'window' | 'container' | 'transform'; selector: string | null; verified: boolean };
+  /** Pemilik scroll hasil kalibrasi wheel (el=null → window). STAGE107: bisa juga
+   *  elemen transform-scroll dengan metadata rentangnya. */
+  scrollDriver?: { el: HTMLElement | null; transform?: { axis: 'x' | 'y'; start: number; end: number } };
+  /** STAGE107: elemen transform-scroll aktif setelah prepareScroll (driver 'transform'). */
+  transformDriver?: { el: HTMLElement; axis: 'x' | 'y'; start: number; end: number } | null;
   /** Tanda-tangan posisi+opasitas simpul terlacak untuk uji konvergensi. */
   settleSignature(): number[];
   scrollToProgress(progress: number): { y: number; maxScroll: number };

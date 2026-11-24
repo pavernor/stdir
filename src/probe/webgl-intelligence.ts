@@ -8,7 +8,7 @@ export interface PreSweepResult {
   preserveSelectors: string[];
   revealedTextBySelector: Record<string, string>;
   /** Owner actually jumped. Container never falls through to window.scrollTo. */
-  scrollDriver: 'window' | 'container';
+  scrollDriver: 'window' | 'container' | 'transform';
 }
 
 export interface CanvasLayerInfo {
