@@ -948,11 +948,11 @@ export async function captureSettledGeometry(
  * GSAP studio sites) to finish animating out before scrolling or freezing rAF/timers.
  * Returns immediately (~1ms) on pages without an opaque fullscreen fixed overlay.
  */
-async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<void> {
+async function waitForSplashPreloader(page: Page, maxWaitMs = 6000, expectedScrollRange?: number): Promise<void> {
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
     const hasSplash = await page
-      .evaluate(() => {
+      .evaluate((expectedRange) => {
         const vw = window.innerWidth || 1;
         const vh = window.innerHeight || 1;
         const scrollH = Math.max(
@@ -960,7 +960,9 @@ async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<voi
           document.body?.scrollHeight ?? 0,
         );
         // Only guard scrollable documents; single-screen fullscreen apps have no scroll range.
-        if (scrollH <= vh * 1.2) return false;
+        // STAGE103: jangan early-exit bila main sweep sudah membuktikan halaman scrollable
+        // (expectedRange > vh*0.2) namun body kini masih terkunci 100vh oleh preloader.
+        if (scrollH <= vh * 1.2 && !(expectedRange !== undefined && expectedRange > vh * 0.2)) return false;
         const parseAlpha = (bg: string): number => {
           if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)') return 0;
           const m = /rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)/i.exec(bg);
@@ -988,14 +990,16 @@ async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<voi
         };
         for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
           const tag = el.tagName;
-          if (tag === 'HTML' || tag === 'BODY' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'MAIN') continue;
+          if (tag === 'HTML' || tag === 'BODY' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'MAIN' || tag === 'HEADER' || tag === 'NAV' || tag === 'FOOTER') continue;
           const cs = getComputedStyle(el);
           if (cs.position !== 'fixed') continue;
           if (cs.display === 'none' || cs.visibility === 'hidden') continue;
           const opacity = Number.parseFloat(cs.opacity || '1');
           if (!Number.isFinite(opacity) || opacity <= 0.05) continue;
           const zi = Number.parseInt(cs.zIndex || '0', 10);
-          if (!Number.isFinite(zi) || zi < 50) continue;
+          // STAGE103: banyak situs memakai skala z-index kecil (2..10) untuk preloader;
+          // turunkan ambang 50 -> 5 (tetap kecualikan background layer zi <= 1 di atas).
+          if (!Number.isFinite(zi) || zi < 5) continue;
           if (!coversViewport(el.getBoundingClientRect())) continue;
           // Exclude consent dialogs / navigation overlays containing multiple interactive controls.
           const interactive = el.querySelectorAll('a[href], button, input, select, textarea').length;
@@ -1004,7 +1008,7 @@ async function waitForSplashPreloader(page: Page, maxWaitMs = 6000): Promise<voi
           return true;
         }
         return false;
-      })
+      }, expectedScrollRange)
       .catch(() => false);
     if (!hasSplash) return;
     await page.waitForTimeout(250);
@@ -1097,7 +1101,9 @@ export async function captureSettledFrames(
       await page.waitForTimeout(Math.max(0, readyAfterNav + 1000 - (Date.now() - navStart)));
       // STAGE95: wait for fullscreen fixed splash/preloader overlays to clear
       // before scrolling (releases scroll-lock and prevents freezing splash screens).
-      await waitForSplashPreloader(page, 6000);
+      // STAGE103: teruskan expect.scrollRange agar preloader yang mengunci
+      // scrollHeight=100vh tetap ditunggu (halaman terbukti scrollable dari sweep).
+      await waitForSplashPreloader(page, 6000, options.expect?.scrollRange);
 
       const selector = options.driver?.driver === 'container' ? options.driver.selector : null;
       if (options.expect) {
@@ -1297,7 +1303,7 @@ export async function captureSettledFrames(
       // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
       // keadaan halaman yang identik (kontrak videoFreeze + determinisme).
       await waitForViewportImages(page, 5000);
-      await waitForSplashPreloader(page, 4000);
+      await waitForSplashPreloader(page, 4000, options.expect?.scrollRange);
       await pumpUntilSynthetic(page, syntheticTargetMs(progress));
       // STAGE94: re-freeze videos AFTER scroll + synthetic pump so autoplay or
       // scroll-triggered video playbacks are locked to the exact same VIDEO_FREEZE_SEC

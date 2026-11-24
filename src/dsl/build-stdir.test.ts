@@ -2244,6 +2244,64 @@ function walk(node: STDIRNode): STDIRNode[] {
   }
 }
 
+// ── Test 50: STAGE103 (a) prefix-child text order via contentAfterChildren, (b) sticky containing-block top invariant ─
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+
+  // (a) host <a> "CHAIR U\n, COMING SOON" dengan anak div (bersarang span "CHAIR U"):
+  // teks host tersisa sebagai suffix → contentAfterChildren, anak tetap child absolut,
+  // dan output React merender teks anak SEBELUM suffix.
+  const traceA = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+    element({ id: 'elem_12', tag: 'a', role: 'button', p: 'elem_0', rect: [100, 100, 300, 40], text: 'CHAIR U\n, COMING SOON', link: 'https://x.test/p', style: {} }),
+    element({ id: 'elem_13', tag: 'div', role: 'container', p: 'elem_12', rect: [100, 86, 120, 54], style: {} }),
+    element({ id: 'elem_14', tag: 'span', role: 'typography', p: 'elem_13', rect: [100, 86, 120, 40], text: 'CHAIR U', style: {} }),
+  ], { url: 'https://x.test/chaired' });
+  const { spec } = buildSTDIR(traceA);
+  const host = findById(spec.root, 'elem_12');
+  assert.equal(host?.contentAfterChildren, true, 'suffix host text must be flagged contentAfterChildren');
+  assert.match(host?.content ?? '', /COMING SOON/, 'host keeps only its own suffix text');
+  assert.ok(host?.children?.some((c: any) => c.id === 'elem_13'), 'child stays a real (absolute) child node — geometry untouched');
+  const src = compileReact(spec).source;
+  const aStart = src.indexOf('<a');
+  const aEnd = src.indexOf('</a>', aStart);
+  const aBlock = src.slice(aStart, aEnd);
+  assert.ok(aBlock.indexOf('CHAIR U') >= 0 && aBlock.indexOf('COMING SOON') >= 0, 'compiled <a> contains both texts');
+  assert.ok(aBlock.indexOf('CHAIR U') < aBlock.indexOf('COMING SOON'), `text order must be "CHAIR U, COMING SOON" (child before suffix), got block: ${aBlock.slice(0, 200)}`);
+  console.log('  ✓ Test 50a: STAGE103 prefix-child suffix host text renders after children ("CHAIR U, COMING SOON"), geometry untouched');
+
+  // (b) invarian top containing-block: anak dengan rect[1] < parent.rect[1]-4 pada s=0
+  // tidak boleh dipromosikan menjadi CSS sticky; anak dalam rentang tetap bisa.
+  const mkStates = (rect1: number) => Array.from({ length: 60 }, (_, i) => {
+    const scroll = i * 40;
+    const y = Math.max(100, rect1 - scroll);
+    return {
+      s: i / 59,
+      y,
+      v: 1 as const,
+      lm: [0, Math.max(0, scroll - (rect1 - 100))] as [number, number],
+      ...(y === 100 ? { p: 1 as const, pv: 1 as const } : {}),
+    };
+  });
+  const traceB = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#ffffff' } }),
+    element({ id: 'elem_50', tag: 'section', role: 'container', p: 'elem_0', rect: [0, 1089, 1440, 2000], style: {} }),
+    element({ id: 'elem_76', tag: 'div', role: 'container', p: 'elem_50', rect: [100, 267, 400, 300], states: mkStates(267), style: {} }),
+    element({ id: 'elem_77', tag: 'div', role: 'container', p: 'elem_50', rect: [100, 1200, 400, 300], states: mkStates(1200), style: {} }),
+  ], { url: 'https://x.test/sticky' });
+  const { spec: specB } = buildSTDIR(traceB);
+  assert.notEqual(findById(specB.root, 'elem_76')?.layout?.position, 'sticky', 'child above parent top (267 < 1089-4) must NOT become sticky');
+  assert.equal(findById(specB.root, 'elem_77')?.layout?.position, 'sticky', 'in-range child (1200 >= 1089) still detected as sticky');
+  console.log('  ✓ Test 50b: STAGE103 sticky containing-block top invariant (267px child rejected, 1200px child still sticky)');
+}
+
 // ── Test 49: STAGE101 document height floor di root, tanpa root-child hijack ──
 {
   const findById = (node: { id: string; children?: any[] }, id: string): any => {

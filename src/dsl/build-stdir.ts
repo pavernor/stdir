@@ -1754,6 +1754,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // terlempar +136 px). Deteksi baris dari geometri trace.
       const parentEl = el.p ? byId.get(el.p) : undefined;
       if (parentEl && INLINE_TAGS.has(parentEl.tag)) continue;
+      // STAGE103: invarian containing-block top — kotak CSS sticky tidak pernah bisa
+      // berada di atas tepi atas containing block-nya sendiri pada s=0 (spesifikasi
+      // CSS). Bila el.rect[1] < parentEl.rect[1] - 4, el BUKAN sticky murni di dalam
+      // parent (kasus ottoobjects: anak elem_76/93..97 di rect[1]=121..381 dengan
+      // parent di 1089px terdorong turun +1088.5px saat dipromosikan).
+      if (parentEl && el.rect[1] < parentEl.rect[1] - 4) continue;
       const siblings = el.p ? (childrenOf.get(el.p) ?? []) : [];
       const band = (r: [number, number, number, number]): [number, number] => [r[1], r[1] + r[3]];
       const [y0, y1] = band(el.rect);
@@ -1812,6 +1818,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (el.states.some((st) => st.t || st.ax)) continue;
       const parentEl = el.p ? byId.get(el.p) : undefined;
       if (parentEl && INLINE_TAGS.has(parentEl.tag)) continue;
+      // STAGE103: invarian containing-block top — kotak CSS sticky tidak pernah bisa
+      // berada di atas tepi atas containing block-nya sendiri pada s=0 (spesifikasi
+      // CSS). Bila el.rect[1] < parentEl.rect[1] - 4, el BUKAN sticky murni di dalam
+      // parent (kasus ottoobjects: anak elem_76/93..97 di rect[1]=121..381 dengan
+      // parent di 1089px terdorong turun +1088.5px saat dipromosikan).
+      if (parentEl && el.rect[1] < parentEl.rect[1] - 4) continue;
       let inherited = false;
       let cursor: string | undefined = el.p;
       while (cursor) {
@@ -3290,6 +3302,32 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           ? (synthesizedSegments as typeof contentSegments)
           : [];
 
+    // STAGE103: bila sisa teks host (`content` hasil ownText) adalah EKOR setelah
+    // gabungan teks anak-berteks (anak = prefix dari element.text), jangan render
+    // content sebelum children — tandai contentAfterChildren agar react-generator
+    // merender children lebih dulu. Anak tetap di node.children (absolut, geometri
+    // delta=[0,0,0,0] utuh — tidak diubah jadi inlineEmbed seperti contentSegments),
+    // sehingga teks DOM menjadi "CHAIR U, COMING SOON", bukan "…, COMING SOONCHAIR U".
+    const contentAfterChildren = (() => {
+      if (!content || contentSegments.length > 0 || effectiveSegments.length > 0) return false;
+      if (!hasChildText || childElements.length === 0) return false;
+      const flatOf = (v: string) => v.replace(/\s+/g, '');
+      const hostFlat = flatOf(element.text ?? '');
+      const ownFlat = flatOf(content);
+      // Teks anak pertama yang benar-benar berteks (carriedDomOrder bisa mengandung
+      // duplikat teks wrapper bersarang — contoh ottoobjects elem_13/14 sama-sama
+      // "CHAIR U" — jadi cukup cek prefiks dari kemunculan pertama).
+      const firstChildText = carriedDomOrder.find((t) => flatOf(t).length > 0) ?? '';
+      if (!hostFlat || !ownFlat || !firstChildText) return false;
+      // Suffix murni: host diawali teks anak pertama dan diakhiri sisa teks host,
+      // tanpa overlap (ownText sudah menghapus seluruh teks anak dari host).
+      return (
+        hostFlat.length > ownFlat.length &&
+        hostFlat.startsWith(flatOf(firstChildText)) &&
+        hostFlat.endsWith(ownFlat)
+      );
+    })();
+
     // Kontainer scroll horizontal native (h-pass): shelf terlepas dari scroll
     // vertikal — jangan digandakan menjadi scrub translateX; biarkan pengguna
     // menscrollnya secara horizontal (paritas perilaku dengan referensi, F6).
@@ -3333,6 +3371,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       ...(sizing ? { sizing } : {}),
       ...(typography ? { typography } : {}),
       ...(content && effectiveSegments.length === 0 ? { content } : {}),
+      ...(contentAfterChildren ? { contentAfterChildren: true } : {}),
       ...(effectiveSegments.length > 0 ? { contentSegments: effectiveSegments } : {}),
       ...(element.trig ? { trigger: element.trig } : {}),
       children,

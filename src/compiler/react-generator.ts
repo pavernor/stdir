@@ -727,7 +727,12 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
         element = `${openTag(` autoPlay loop muted playsInline${decodeAttr}${posterAttr}${srcAttr}${videoLabelAttr}`)} />`;
       }
     } else if (childrenJsx.length > 0 && contentLine) {
-      element = `${openTag('')}>\n${contentLine}\n${childrenJsx}\n${pad}</${tag}>`;
+      // STAGE103: contentAfterChildren = content adalah ekor setelah teks anak
+      // (anak = prefix) → render children DAHULU supaya urutan teks DOM identik
+      // dengan teks hasil probe ("CHAIR U, COMING SOON").
+      element = node.contentAfterChildren
+        ? `${openTag('')}>\n${childrenJsx}\n${contentLine}\n${pad}</${tag}>`
+        : `${openTag('')}>\n${contentLine}\n${childrenJsx}\n${pad}</${tag}>`;
     } else if (childrenJsx.length > 0) {
       element = `${openTag('')}>\n${childrenJsx}\n${pad}</${tag}>`;
     } else if (contentLine) {

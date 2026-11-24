@@ -255,6 +255,11 @@ export interface STDIRNode {
   /** Segmen konten terukur (teks/`<br>`/gambar inline) — urutan persis seperti
    *  referensi; `<img>` di tengah kalimat mengalir inline, bukan absolut. */
   contentSegments?: Array<{ text?: string; imgId?: string; childId?: string; br?: boolean }>;
+  /** STAGE103: `content` adalah Ekor setelah teks anak-berteks (anak = prefix dari
+   *  `element.text`) → react-generator merender children DAHULU baru `content`,
+   *  sehingga urutan teks DOM identik dengan teks hasil probe. Anak tetap absolut
+   *  (geometri tidak berubah). */
+  contentAfterChildren?: boolean;
   trigger?: STDIRTransitionTrigger;
   children: STDIRNode[];
 }
