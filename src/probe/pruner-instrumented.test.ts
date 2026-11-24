@@ -265,12 +265,23 @@ try {
     assert.ok(marked[0]!.rect.width >= 1300, 'the wide showcase container is the marked one');
     console.log('  ✓ Test 7a: budget-evicted dense showcase below initial viewport is marked denseRaster');
 
-    // 7b: kontainer yang sama TETAPI di dalam viewport awal (y=100 < 900) → tidak ditandai
-    // (jangan mengganggu audit layout:* initial-viewport).
-    await setPage(showcaseHtml('show', 100, 30));
+    // 7b: kontainer NON-hero-scale di dalam viewport awal (y=100 < 900, 500x300) → tidak ditandai.
+    await setPage(`
+      <div style="position:absolute;left:50px;top:100px;width:500px;height:300px;overflow:hidden;border:1px solid #000;background:#fff">
+        ${Array.from({ length: 30 }, (_, i) => `<span style="display:block">small-row-${i}-unique</span>`).join('\n')}
+      </div>`);
     items = await prune();
-    assert.ok(!items.some((item) => item.denseRaster), 'container inside initial viewport must not be marked');
-    console.log('  ✓ Test 7b: dense container inside initial viewport (y < vh) is excluded');
+    assert.ok(!items.some((item) => item.denseRaster), 'non-hero-scale container inside initial viewport must not be marked');
+    console.log('  ✓ Test 7b: non-hero-scale container inside initial viewport (y < vh) is still excluded');
+
+    // 7i (STAGE105): kontainer HERO-SCALE di dalam viewport awal (y=100 < 900, 1300x560)
+    // dengan eviction mayoritas → kini BOLEH ditandai (anak tetap menjadi node → layout:* aman).
+    await setPage(showcaseHtml('hero', 100, 30));
+    items = await prune();
+    marked = items.filter((item) => item.denseRaster);
+    assert.equal(marked.length, 1, `hero-scale container in initial viewport is marked (got ${marked.length})`);
+    assert.ok(marked[0]!.rect.width >= 1300 && marked[0]!.rect.y < 900, 'the in-viewport hero container is the marked one');
+    console.log('  ✓ Test 7i: STAGE105 hero-scale container inside initial viewport (y < vh) is marked');
 
     // 7c: kontainer mengandung <video> → dikecualikan (video punya kanal sendiri).
     await setPage(showcaseHtml('show', 1000, 30, '<video style="width:100px;height:60px"></video>'));

@@ -1262,11 +1262,14 @@ export function installDomPruner(): void {
         if (ROOTISH_TAGS.has(tag)) continue;
         const r = cand.data.rect;
         // Bounded showcase surface: cukup besar, tidak menutupi/ meluber banyak
-        // dari viewport, dan DI LUAR viewport awal (rect.y >= vh) agar tidak
-        // pernah mengganggu audit layout:* initial-viewport.
+        // dari viewport. STAGE97: di luar viewport awal (rect.y >= vh) agar tidak
+        // mengganggu audit layout:* initial-viewport. STAGE105: initial-viewport
+        // (y < vh) diperbolehkan HANYA untuk kontainer hero-scale — anak tetap
+        // menjadi node (kotak tidak berubah → layout:* aman), paint-nya diganti raster.
         if (r.width < 200 || r.height < 120) continue;
         if (r.width > vw * 1.15 || r.height > vh * 1.2) continue;
-        if (r.y < vh) continue;
+        const heroScale = r.width >= vw * 0.6 && r.height >= vh * 0.5;
+        if (r.y < vh && !heroScale) continue;
         const st = cand.data.styles;
         const bounded = /\b(hidden|clip)\b/.test(st.overflow ?? '');
         const framed =
