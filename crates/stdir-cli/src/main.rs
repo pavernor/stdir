@@ -149,11 +149,13 @@ struct ExportArgs {
 fn engine_root_of(engine_dir: Option<&Path>) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    engine::resolve_engine_dir(
+    let cfg = engine::default_config_file();
+    engine::resolve_engine_dir_with_config(
         engine_dir,
         std::env::var("STDIR_HOME").ok().as_deref(),
         &exe,
         &cwd,
+        cfg.as_deref(),
     )
 }
 

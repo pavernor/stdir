@@ -17,14 +17,39 @@ pub fn absolutize(p: &Path, cwd: &Path) -> PathBuf {
     }
 }
 
-/// Urutan resolusi (kontrak STAGE102 §4.1):
+/// Path berkas konfigurasi default tempat installer menyimpan engine root:
+/// `$XDG_CONFIG_HOME/stdir/engine-root` atau `$HOME/.config/stdir/engine-root`.
+pub fn default_config_file() -> Option<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("stdir").join("engine-root"));
+        }
+    }
+    std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .map(|h| PathBuf::from(h).join(".config").join("stdir").join("engine-root"))
+}
+
+/// Urutan resolusi (kontrak STAGE102 §4.1 + dukungan installer config):
 /// (1) flag eksplisit, (2) env STDIR_HOME, (3) ancestor dari current_exe,
-/// (4) current_dir. Error jelas bila tidak ditemukan.
+/// (4) current_dir, (5) file konfigurasi installer (`engine-root`). Error jelas bila tidak ditemukan.
+#[cfg(test)]
 pub fn resolve_engine_dir(
     explicit: Option<&Path>,
     env_home: Option<&str>,
     exe: &Path,
     cwd: &Path,
+) -> Result<PathBuf, String> {
+    resolve_engine_dir_with_config(explicit, env_home, exe, cwd, None)
+}
+
+pub fn resolve_engine_dir_with_config(
+    explicit: Option<&Path>,
+    env_home: Option<&str>,
+    exe: &Path,
+    cwd: &Path,
+    config_file: Option<&Path>,
 ) -> Result<PathBuf, String> {
     if let Some(p) = explicit {
         let p = absolutize(p, cwd);
@@ -58,8 +83,19 @@ pub fn resolve_engine_dir(
     if is_engine_dir(cwd) {
         return Ok(cwd.to_path_buf());
     }
+    if let Some(cfg) = config_file {
+        if let Ok(raw) = std::fs::read_to_string(cfg) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let p = PathBuf::from(trimmed);
+                if is_engine_dir(&p) {
+                    return Ok(p);
+                }
+            }
+        }
+    }
     Err(
-        "engine root ST-DIR tidak ditemukan — pakai --engine-dir <path> atau set STDIR_HOME "
+        "engine root ST-DIR tidak ditemukan — jalankan ./scripts/install.sh, pakai --engine-dir <path>, atau set STDIR_HOME "
             .to_string()
             + "(direktori dengan package.json + src/compiler/export-app.ts + src/probe/run.ts)",
     )
@@ -131,5 +167,34 @@ mod tests {
         let cwd = Path::new("/tmp/work");
         assert_eq!(absolutize(Path::new("./my-app"), cwd), PathBuf::from("/tmp/work/my-app"));
         assert_eq!(absolutize(Path::new("/abs/x"), cwd), PathBuf::from("/abs/x"));
+    }
+
+    #[test]
+    fn config_file_resolves_copied_binary_from_any_cwd() {
+        let eng = tmp("engine-cfg");
+        make_engine(&eng);
+        let cwd = tmp("cwd-cfg");
+        let cfg = cwd.join("engine-root");
+        fs::write(&cfg, format!("{}\n", eng.display())).unwrap();
+        let r = resolve_engine_dir_with_config(
+            None,
+            None,
+            Path::new("/home/user/.local/bin/stdir"),
+            &cwd,
+            Some(&cfg),
+        );
+        assert_eq!(r.unwrap(), eng, "binary hasil copy harus menemukan engine via config file");
+
+        // Invalid path in config file falls through to clear error
+        fs::write(&cfg, "/path/tidak/ada\n").unwrap();
+        let err = resolve_engine_dir_with_config(
+            None,
+            None,
+            Path::new("/home/user/.local/bin/stdir"),
+            &cwd,
+            Some(&cfg),
+        )
+        .unwrap_err();
+        assert!(err.contains("engine root"), "error jelas saat config invalid: {err}");
     }
 }
