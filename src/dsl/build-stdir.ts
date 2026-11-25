@@ -3295,8 +3295,17 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         .join('\n')
         .replace(/^\n+|\n+$/g, '');
     };
-    const content = denseBoundIds.has(element.id)
-      ? undefined // STAGE97: teks host kontainer denseRaster sudah tercakup di dalam raster `shot`
+    // STAGE111: pembungkus langsung kontainer `denseRaster` (mis. <button>
+    // yang membungkus kartu showcase dense) membawa `innerText` seluruh UI
+    // ter-prune di dalam anak dense tsb. Bila anak dense menutup ≥50% luas
+    // induk, teks mentah induk yang tersisa adalah kebocoran isi raster dan
+    // tidak boleh diemisikan ulang (anak non-dense tetap membawa teksnya sendiri).
+    const elemArea = Math.max(1, element.rect[2] * element.rect[3]);
+    const wrappedDenseChild = childElements.some(
+      (kid) => denseBoundIds.has(kid.id) && (kid.rect[2] * kid.rect[3]) / elemArea >= 0.5,
+    );
+    const content = denseBoundIds.has(element.id) || wrappedDenseChild
+      ? undefined // STAGE97/111: teks host/pembungkus kontainer denseRaster sudah tercakup di dalam raster `shot`
       : composedByChildren
         ? undefined
         : element.text
@@ -3833,10 +3842,26 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       const pose = settledPose.get(node.id);
       const inset = node.layout?.inset;
       if (pose && node.layout?.position === 'absolute' && inset && /left-\[-?\d/.test(inset) && /top-\[-?\d/.test(inset)) {
+        // STAGE111: pose.x/y dari settledGeometry adalah kotak PASCA-transform
+        // (getBoundingClientRect). Bila simpul membawa transform statis 2D murni
+        // dengan translasi (mis. translate(-50%,-50%) → matrix(1,0,0,1,-616,-266)),
+        // menimpa inset tanpa mengurangi translasi tsb menerapkan translasi DUA KALI.
+        const el = byId.get(node.id);
+        const mStatic = node.visual?.transform ? parseMatrix2D(node.visual.transform) : null;
+        const staticPureTranslate =
+          mStatic !== null &&
+          Math.abs(mStatic.a - 1) <= 0.02 &&
+          Math.abs(mStatic.d - 1) <= 0.02 &&
+          Math.abs(mStatic.b) <= 0.01 &&
+          Math.abs(mStatic.c) <= 0.01 &&
+          (Math.abs(mStatic.e) > 0.5 || Math.abs(mStatic.f) > 0.5) &&
+          (!el || el.states.length <= 1 || el.states.every((st) => st.t === el.states[0]?.t && !st.ax?.t));
+        const adjX = staticPureTranslate ? pose.x - mStatic.e : pose.x;
+        const adjY = staticPureTranslate ? pose.y - mStatic.f : pose.y;
         const round1 = (value: number): string => `${Math.round(value * 10) / 10}px`;
         node.layout.inset = inset
-          .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(pose.x)}]`)
-          .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(pose.y)}]`);
+          .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(adjX)}]`)
+          .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(adjY)}]`);
         if (node.sizing) {
           // Jangan menghidupkan kembali kunci sizing yang sengaja dihapus:
           // teks inline ber-glyph sengaja tanpa width/minHeight (tuliskan

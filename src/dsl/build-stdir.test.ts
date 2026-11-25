@@ -2492,4 +2492,83 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 49: STAGE101 doc height floor di rootNode.sizing; <aside> tidak di-hijack; <body> tunggal tetap kompatibel');
 }
 
+// ── Test 55: STAGE111 anti-leak teks pembungkus denseRaster + settledPose pre-transform ──
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+
+  // 55a: induk <button> membungkus anak denseRaster (>=50% luas) — innerText mentah
+  // dari UI ter-prune di dalam anak dense tidak boleh bocor ke induk, sedangkan
+  // anak non-dense (<h3>) tetap membawa teksnya sendiri.
+  const rootEl = element({ id: 'elem_0', tag: 'section', role: 'container', rect: [0, 0, 1440, 2000], style: {} });
+  const btnWrap = element({
+    id: 'elem_1',
+    tag: 'button',
+    role: 'container',
+    p: 'elem_0',
+    rect: [100, 1000, 1200, 450],
+    text: 'Embed payments\nOrder Summary\n$999.00/year\nVital Flow\nCanada',
+    style: {},
+  });
+  const heading = element({
+    id: 'elem_2',
+    tag: 'h3',
+    role: 'typography',
+    p: 'elem_1',
+    rect: [120, 1020, 280, 50],
+    text: 'Embed payments',
+    style: {},
+  });
+  const denseChild = {
+    ...element({ id: 'elem_3', tag: 'div', role: 'container', p: 'elem_1', rect: [99, 998, 1210, 454], style: {} }),
+    denseRaster: 1,
+    shot: 'assets/media/dense-2.png',
+  };
+  const traceWrap = makeTrace([rootEl, btnWrap, heading, denseChild], { slug: 'stage111-dense-wrap', totalScrollHeight: 2000, viewport: [1440, 900] });
+  const { spec: specWrap } = buildSTDIR(traceWrap as any);
+  assert.equal(findById(specWrap.root, 'elem_1')?.content, undefined, 'pembungkus denseRaster tidak boleh membocorkan innerText UI ter-prune');
+  assert.equal(findById(specWrap.root, 'elem_2')?.content, 'Embed payments', 'anak non-dense tetap mempertahankan teksnya');
+  assert.equal(findById(specWrap.root, 'elem_3')?.visual?.src, '/assets/media/dense-2.png', 'anak denseRaster tetap mengikat shot');
+  console.log('  ✓ Test 55a: STAGE111 pembungkus denseRaster tidak membocorkan innerText anak dense; anak non-dense utuh');
+
+  // 55b: applySettledPose pada elemen dengan transform translasi statis 2D murni
+  // (translate(-50%,-50%) → matrix(1,0,0,1,-616,-266)) harus mengkompensasi (tx,ty)
+  // pada inset agar translasi tidak diterapkan dua kali.
+  const sec = element({ id: 'elem_10', tag: 'section', role: 'container', rect: [104, 3000, 1232, 800], style: { pos: 'relative' } });
+  const banner = {
+    ...element({
+      id: 'elem_11',
+      tag: 'img',
+      role: 'media',
+      p: 'elem_10',
+      rect: [104, 3226, 1232, 532],
+      src: '/assets/media/banner.png',
+      style: { pos: 'absolute' },
+      states: [{ s: 0, y: 3226, v: 0, t: 'matrix(1, 0, 0, 1, -616, -266)' }],
+    }),
+    paint: { size: [1232, 532] as [number, number], offset: [-616, -266] as [number, number], transform: 'matrix(1, 0, 0, 1, -616, -266)', origin: '616px 266px' },
+  };
+  const traceBanner = makeTrace([sec, banner], {
+    slug: 'stage111-settled-translate',
+    totalScrollHeight: 5000,
+    viewport: [1440, 900],
+    settledGeometry: [
+      { progress: 0.5, scrollY: 2050, boxes: { elem_10: { rendered: [104, 950, 1232, 800], layout: [104, 950, 1232, 800] }, elem_11: { rendered: [104, 1176.2, 1232, 532], layout: [104, 1176.2, 1232, 532] } } },
+      { progress: 0.75, scrollY: 3075, boxes: { elem_10: { rendered: [104, -75, 1232, 800], layout: [104, -75, 1232, 800] }, elem_11: { rendered: [104, 151.2, 1232, 532], layout: [104, 151.2, 1232, 532] } } },
+      { progress: 1.0, scrollY: 4100, boxes: { elem_10: { rendered: [104, -1100, 1232, 800], layout: [104, -1100, 1232, 800] }, elem_11: { rendered: [104, -873.8, 1232, 532], layout: [104, -873.8, 1232, 532] } } },
+    ],
+  });
+  const { spec: specBanner } = buildSTDIR(traceBanner as any);
+  const bannerNode = findById(specBanner.root, 'elem_11');
+  assert.equal(bannerNode?.layout?.inset, 'left-[616px] top-[492.2px]', `inset harus pre-transform (got ${bannerNode?.layout?.inset})`);
+  assert.equal(bannerNode?.visual?.transform, 'matrix(1, 0, 0, 1, -616, -266)', 'transform statis dipertahankan');
+  console.log('  ✓ Test 55b: STAGE111 applySettledPose mengkompensasi translasi statis 2D murni (tidak double-apply)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
