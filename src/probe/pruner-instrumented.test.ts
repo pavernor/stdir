@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { chromium } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
+import { snapshotDynamicMedia } from './extractor.js';
+import type { BrowserPrunedElement } from './types.js';
 
 console.log('[test] Starting pruner-instrumented.test.ts...');
 
@@ -397,6 +402,335 @@ try {
     assert.ok(!card!.text.includes('EAFC27'), `teks ter-clip oleh klip diri sendiri harus dibuang (got ${JSON.stringify(card!.text)})`);
     assert.ok(card!.text.includes('NEW WORK'), 'teks terlihat tetap dipertahankan');
     console.log('  ✓ Test 7k: STAGE108 teks anak 1x1 ter-klip oleh klip diri sendiri dibuang dari innerText trace');
+  }
+
+  // ── Test 8 (STAGE112A): teks subtree non-visual tidak pernah masuk trace ──
+  // Bukti: anchor ikon 60×60 polpharmabiologics (elem_31) membawa teks CSS
+  // mentah ".glow-btn {\ncursor: pointer;…" dari <style> di dalam <svg>-nya.
+  // innerText elemen itu kosong (style tidak dirender) → textOf jatuh ke
+  // textContent → CSS menjadi label tombol → tingginya melar +994,63px.
+  {
+    const pruneOpts = { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } };
+    const pageHtml = (headCss: string) => `
+      <!doctype html><html><head><style>${headCss}</style></head><body style="margin:0">
+        <a id="icon" class="glow-btn" href="/x" style="position:absolute;left:100px;top:100px;width:60px;height:60px;display:block">
+          <svg width="60" height="60" viewBox="0 0 61 61">
+            <style>.glow-btn {
+  cursor: pointer;
+  transform-origin: center;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}</style>
+            <circle cx="30" cy="30" r="28" fill="#005453"></circle>
+          </svg>
+          <template>TEMPLATE-CONTENT-should-not-leak</template>
+          <noscript>NOSCRIPT-CONTENT-should-not-leak</noscript>
+        </a>
+        <a id="labeled" href="/y" style="position:absolute;left:300px;top:100px;width:240px;height:60px;display:block">
+          <span>Visible label</span>
+          <script>window.__s112a = "SCRIPT-CONTENT-should-not-leak";</script>
+          <style>.labeled-rule { color: red; }</style>
+        </a>
+        <a id="plain" href="/z" style="position:absolute;left:600px;top:100px;width:160px;height:60px;display:block">Plain copy</a>
+        <a id="upper" href="/u" style="position:absolute;left:900px;top:100px;width:240px;height:60px;display:block;text-transform:uppercase">
+          <span>Upper copy</span>
+          <script>window.__u = "UPPER-SCRIPT-should-not-leak";</script>
+        </a>
+      </body></html>`;
+    type Items = BrowserPrunedElement[];
+    const anchorAt = (items: Items, x: number) => items.find((item) => item.tagName === 'a' && item.rect.x === x);
+    const NON_VISUAL_MARKERS = ['cursor: pointer', 'glow-btn {', 'SCRIPT-CONTENT', 'labeled-rule', 'TEMPLATE-CONTENT', 'NOSCRIPT-CONTENT', 'UPPER-SCRIPT'];
+
+    // 8a: UA default (style/script/noscript tidak dirender) — jalur fallback
+    // innerText kosong → sebelumnya textContent (bocor).
+    await page.setContent(pageHtml(''));
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    let items = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+    assert.equal(items.filter((item) => item.tagName === 'a').length, 4, 'keempat anchor tetap ditelusuri');
+    const icon = anchorAt(items, 100)!;
+    const labeled = anchorAt(items, 300)!;
+    const plain = anchorAt(items, 600)!;
+    assert.equal(icon.text, '', `anchor ikon tanpa teks terlihat tidak boleh membawa CSS mentah (got ${JSON.stringify(icon.text)})`);
+    assert.equal(labeled.text, 'Visible label', 'teks terlihat di samping <script>/<style> tetap utuh');
+    assert.equal(plain.text, 'Plain copy', 'kontrol: teks biasa tidak berubah');
+    // Parity innerText: teks diwarisi text-transform (kandidat merender bentuk ter-transformasi).
+    assert.equal(anchorAt(items, 900)!.text, 'UPPER COPY', 'text-transform diterapkan pada teks hasil penyaringan');
+    console.log('  ✓ Test 8a: STAGE112A teks <style>/<script>/<noscript>/<template> tidak bocor ke textOf (fallback innerText kosong)');
+
+    // 8b: CSS situs MENAMPILKAN style/script (display:block) → innerText
+    // sendiri membawa teks non-visual; jalur utama harus menyaringnya juga.
+    await page.setContent(pageHtml('style, script { display: block; }'));
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    items = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+    const iconB = anchorAt(items, 100)!;
+    const labeledB = anchorAt(items, 300)!;
+    const plainB = anchorAt(items, 600)!;
+    const upperB = anchorAt(items, 900)!;
+    for (const [name, node] of [['icon', iconB], ['labeled', labeledB], ['upper', upperB]] as const) {
+      for (const marker of NON_VISUAL_MARKERS) {
+        assert.ok(!node.text.includes(marker), `${name}: teks non-visual "${marker}" bocor ke trace (got ${JSON.stringify(node.text)})`);
+      }
+    }
+    assert.equal(labeledB.text, 'Visible label', 'hanya teks simpul teks biasa yang disimpan');
+    assert.equal(plainB.text, 'Plain copy', 'kontrol: teks biasa tidak berubah');
+    // innerText mengembalikan teks style/script dalam bentuk TER-TRANSFORMASI ("WINDOW.__U = …")
+    // → deteksi kebocoran harus case-insensitive.
+    assert.equal(upperB.text, 'UPPER COPY', 'text-transform: teks tersaring tetap dalam bentuk ter-render');
+    console.log('  ✓ Test 8b: STAGE112A teks non-visual yang DIRENDER CSS tetap disaring pada jalur utama innerText');
+
+    // 8c: efek samping yang ditutup — anchor IKON murni (Webflow embed `<a class="home-hero_arrow">`
+    // berisi svg + <style>) sebelumnya hanya lolos prune sebagai 'button' karena teks CSS yang
+    // bocor. Setelah kebocoran ditutup ia harus TETAP terekam sebagai tombol (teks kosong), bukan
+    // gugur; tautan ber-gambar BESAR tanpa teks tidak ikut dipromosikan (kuota aman).
+    const RED_SQUARE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Crect width='300' height='200' fill='%23f00'/%3E%3C/svg%3E";
+    await page.setContent(`<!doctype html><html><body style="margin:0">
+      <a id="icon-only" href="/icon" style="position:absolute;left:100px;top:300px;width:60px;height:60px;display:block">
+        <div class="hero_next-button w-embed" style="position:absolute;inset:0">
+          <svg width="60" height="60" viewBox="0 0 61 61" style="display:block">
+            <style>.glow-btn { cursor: pointer; transform-origin: center; }</style>
+            <circle cx="30" cy="30" r="28" fill="#005453"></circle>
+          </svg>
+        </div>
+        <div class="hero_next-arrow w-embed" style="position:absolute;left:20px;top:20px">
+          <svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3V17" stroke="#fff" stroke-width="1.5"></path></svg>
+        </div>
+      </a>
+      <a id="big-image" href="/img" style="position:absolute;left:300px;top:300px;width:300px;height:200px;display:block">
+        <img width="300" height="200" style="display:block" src="${RED_SQUARE}">
+      </a>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    items = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+    const iconOnly = anchorAt(items, 100);
+    assert.ok(iconOnly, 'anchor ikon murni tetap ditelusuri');
+    assert.equal(iconOnly!.semanticRole, 'button', `anchor ikon murni = aksi (got ${iconOnly!.semanticRole})`);
+    assert.equal(iconOnly!.text, '', 'label tetap kosong — tanpa CSS bocor');
+    assert.deepEqual([iconOnly!.rect.width, iconOnly!.rect.height], [60, 60], 'kotak terukur utuh');
+    const bigImage = items.find((item) => item.tagName === 'a' && item.rect.width === 300);
+    assert.notEqual(bigImage?.semanticRole, 'button', 'tautan ber-gambar besar tanpa teks TIDAK dipromosikan oleh aturan ikon');
+    console.log('  ✓ Test 8c: STAGE112A anchor ikon murni tetap tombol (teks kosong) — efek samping penutupan kebocoran ditutup; gambar besar tidak terpengaruh');
+
+    // ── Test 9 (STAGE112A): varian grafis <svg> tersembunyi-CSS tidak diserialisasi ──
+    // Latar nav polpharmabiologics (elem_9) memuat dua varian path (`.is-frost`
+    // latar gelap, `.is-plain` latar terang); visibilitasnya dari CSS situs yang
+    // tidak hidup di dalam data-URI → kedua varian tergambar (path putih menimpa
+    // frost → label nav putih tak terbaca di hero).
+    await page.setContent(`<!doctype html><html><head><style>
+      .nav:not(.is-light) .is-plain { display: none; }
+    </style></head><body style="margin:0">
+      <div class="nav" style="position:absolute;left:0;top:0;width:541px;height:42px">
+        <svg id="themed" width="541" height="42" viewBox="0 0 544 42">
+          <defs><path id="ref-shape" d="M0 0H10V10H0Z" display="none"></path></defs>
+          <path class="is-frost" d="M0 0H100V42H0Z" fill="#E6EFEF" fill-opacity="0.12"></path>
+          <path class="is-plain" d="M0 0H100V42H0Z" fill="#FFFFFF"></path>
+          <g class="is-plain"><rect width="10" height="10" fill="#fff"></rect></g>
+        </svg>
+      </div>
+      <svg id="static" width="120" height="60" viewBox="0 0 120 60" style="position:absolute;left:0;top:100px">
+        <path d="M0 0H60V60H0Z" fill="#005453"></path>
+        <path d="M60 0H120V60H60Z" fill="#ff0000"></path>
+      </svg>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    items = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+    const themed = items.find((item) => item.tagName === 'svg' && item.rect.width === 541)!;
+    const staticSvg = items.find((item) => item.tagName === 'svg' && item.rect.width === 120)!;
+    assert.ok(themed?.svg, 'svg ber-temata tetap membawa markup');
+    assert.ok(themed.svg!.includes('class="is-frost"'), 'varian yang TERLIHAT dipertahankan');
+    assert.ok(!themed.svg!.includes('class="is-plain"'), `varian display:none (path & <g>) dibuang (got ${themed.svg})`);
+    assert.ok(themed.svg!.includes('id="ref-shape"'), 'isi <defs> tidak pernah dibuang (referensi <use>/url() tetap valid)');
+    assert.equal(themed.svgThemed, true, 'svg ber-varian tersembunyi-CSS ditandai svgThemed (frame per stop)');
+    assert.equal(staticSvg?.svgThemed, undefined, 'svg tanpa elemen tersembunyi tidak ditandai (perilaku lama)');
+    const liveStatic = await page.evaluate(() => document.getElementById('static')!.outerHTML);
+    assert.equal(staticSvg?.svg, liveStatic, 'svg tanpa elemen tersembunyi: serialisasi identik byte-per-byte dengan perilaku lama');
+    console.log('  ✓ Test 9: STAGE112A varian grafis <svg> display:none dibuang dari markup; <defs> dan svg polos utuh');
+
+    // ── Test 10 (STAGE112A): setiap <video> ter-trace mendapat ≥1 visual ──────
+    // Bukti: cuberto elem_246/252/258 (video ke-9+) tanpa poster & tanpa
+    // canvasFrames → kotak kosong offline; video yang tak muat utuh di viewport
+    // juga dilewati jalur dasar. Fallback: frame per stop settle (irisan
+    // viewport) → frame sah pertama = poster.
+    {
+      // Video mini VP8 64×64 1,2 dtk (SMPTE bars, 1.681 byte) — dapat diputar
+      // di Chromium & Chrome (VP8 bebas codec proprietary); data-URI → tanpa I/O.
+      const TINY_WEBM_B64 = [
+    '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',
+    'Aw==',
+      ].join('');
+      const cells = Array.from({ length: 10 }, (_, i) => {
+        const left = 20 + (i % 5) * 200;
+        const top = 20 + Math.floor(i / 5) * 100;
+        return `<video muted playsinline preload="auto" style="position:absolute;left:${left}px;top:${top}px;width:160px;height:80px" src="data:video/webm;base64,${TINY_WEBM_B64}"></video>`;
+      }).join('\n');
+      await page.setContent(`<!doctype html><html><head><style>body{margin:0;height:2600px}</style></head><body>
+        ${cells}
+        <video id="wide" muted playsinline preload="auto" style="position:absolute;left:0;top:2000px;width:1500px;height:400px" src="data:video/webm;base64,${TINY_WEBM_B64}"></video>
+      </body></html>`);
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+      const mediaItems = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+      const videos = mediaItems.filter((item) => item.tagName === 'video');
+      assert.equal(videos.length, 11, 'sebelas video ter-trace');
+      const mediaOut = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-instrumented-video-'));
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        await snapshotDynamicMedia(
+          page,
+          { outDir: mediaOut, viewport: { width: 1440, height: 900 }, steps: [0, 1], denseScan: false },
+          mediaItems,
+          undefined,
+          { settledOffsets: [{ progress: 0, offsetY: 0 }, { progress: 1, offsetY: 1700 }] },
+        );
+        const withoutPoster = videos.filter((video) => !video.poster).map((video) => video.id);
+        assert.deepEqual(withoutPoster, [], `setiap <video> wajib punya ≥1 poster fallback (tanpa poster: ${withoutPoster.join(',')})`);
+        for (const video of videos) {
+          const stat = fs.statSync(path.join(mediaOut, video.poster!));
+          assert.ok(stat.size > 500, `${video.id}: poster ${video.poster} hanya ${stat.size} byte`);
+        }
+        assert.ok(videos[8]!.poster && videos[9]!.poster, 'video di luar pita 8 pertama tetap mendapat poster');
+        const wide = videos[10]!;
+        assert.match(wide.poster!, /-s100\.png$/, `video yang tak muat utuh di viewport menerima poster dari frame stop (got ${wide.poster})`);
+      } finally {
+        fs.rmSync(mediaOut, { recursive: true, force: true });
+      }
+      console.log('  ✓ Test 10: STAGE112A fallback poster <video> — video di luar pita 8 & video tak-muat-viewport mendapat ≥1 frame');
+    }
+
+    // ── Test 11 (STAGE112A): svg ber-varian tema direkam per stop (canvasFrames) ──
+    // Markup statis hanya bisa membawa SATU keadaan (s=0: varian frost). Latar nav
+    // polpharmabiologics berganti ke varian putih pada seksi terang → tanpa frame
+    // per stop pill putih hilang di stop 0.25+ (visual:0.50 0.7132 → 0.6096).
+    // Varian di sini sengaja IDENTIK piksel (dua elemen ber-render sama, hanya
+    // display-nya yang bertukar antar tema): beda byte = 0 → gate byte 512 byte
+    // TIDAK cukup — bukti SEMANTIK (computed display simpul grafis berganti antar
+    // stop) yang meloloskan frame. Di situs nyata dua varian ber-geometri sama
+    // bisa beda jauh di bawah 512 byte.
+    {
+      await page.setContent(`<!doctype html><html><head><style>
+        body { margin: 0; height: 2000px; background: #ffffff; }
+        .nav { position: fixed; left: 0; top: 0; width: 541px; height: 42px; }
+        .nav:not(.is-light) .is-plain { display: none; }
+        .nav.is-light .is-frost { display: none; }
+      </style></head><body>
+        <div class="nav">
+          <svg id="bg" width="541" height="42" viewBox="0 0 544 42">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff5d5d"></stop>
+                <stop offset="0.35" stop-color="#005453"></stop>
+                <stop offset="0.7" stop-color="#2b6cb0"></stop>
+                <stop offset="1" stop-color="#f6f0e4"></stop>
+              </linearGradient>
+            </defs>
+            <rect class="is-frost" width="544" height="42" fill="url(#g)" fill-opacity="0.12"></rect>
+            <rect class="is-plain" width="544" height="42" fill="url(#g)" fill-opacity="0.12"></rect>
+          </svg>
+        </div>
+        <script>
+          const nav = document.querySelector('.nav');
+          addEventListener('scroll', () => nav.classList.toggle('is-light', scrollY > 500));
+        </script>
+      </body></html>`);
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+      const themedItems = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+      const bg = themedItems.find((item) => item.tagName === 'svg')!;
+      assert.equal(bg.svgThemed, true, 'varian tersembunyi → svgThemed');
+      assert.ok(bg.svg!.includes('class="is-frost"') && !bg.svg!.includes('class="is-plain"'), 'markup membawa varian s=0');
+      const themedOut = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-instrumented-svg-'));
+      try {
+        await snapshotDynamicMedia(
+          page,
+          { outDir: themedOut, viewport: { width: 1440, height: 900 }, steps: [0, 1], denseScan: true },
+          themedItems,
+          undefined,
+          { settledOffsets: [{ progress: 0, offsetY: 0 }, { progress: 1, offsetY: 1100 }] },
+        );
+        assert.ok(bg.shot, 'shot dasar (s=0) terekam');
+        assert.ok(bg.canvasFrames && bg.canvasFrames.length >= 2, `svg ber-varian tema membawa frame per stop (got ${JSON.stringify(bg.canvasFrames)})`);
+        const sizes = bg.canvasFrames!.map((frame) => fs.statSync(path.join(themedOut, frame.path)).size);
+        // Kontrol: frame identik ukuran byte-nya → gate byte sendiri menolak.
+        assert.ok(Math.max(...sizes) - Math.min(...sizes) < 512, `varian uji harus beda < 512 byte agar gate semantik yang teruji (got ${JSON.stringify(sizes)})`);
+        const progresses = bg.canvasFrames!.map((frame) => frame.progress);
+        assert.ok(progresses.includes(0) && progresses.includes(1100), `frame stop 0 dan stop 1100px ada (got ${JSON.stringify(progresses)})`);
+        // Svg TANPA varian tersembunyi tidak masuk jalur raster/per-stop (perilaku lama).
+        assert.ok(!themedItems.some((item) => item.tagName === 'svg' && !item.svgThemed), 'hanya svg ber-varian yang ditandai');
+      } finally {
+        fs.rmSync(themedOut, { recursive: true, force: true });
+      }
+      console.log('  ✓ Test 11: STAGE112A svg ber-varian tema → frame per stop (gate semantik computed display; gate byte 512 tidak diubah)');
+    }
+
+    // ── Test 12 (STAGE112A): garis tipis tercat (hairline) tetap ditelusuri ──
+    // Pemisah daftar `<div class="…_step-line">` 332×1 berlatar opak jatuh di bawah
+    // ambang permukaan 24×24 → hanya masuk trace bila kebetulan di-preserve rencana
+    // discovery. Bukti: polpharmabiologics stop 0.50, 2 dari 4 garis pemisah hilang
+    // (kandidat kehilangan garis yang terlihat di referensi).
+    {
+      await page.setContent(`<!doctype html><html><body style="margin:0">
+        <div id="steps" style="position:absolute;left:32px;top:100px;width:332px">
+          ${[0, 1, 2, 3].map((i) => `<a href="#" style="position:relative;display:block;width:332px;height:21px"><div class="step-line" style="height:1px;background:${i === 0 ? '#005453' : '#0000001a'}"></div><span style="position:absolute;left:19px;top:9px;font-size:12px;line-height:12px">STEP ${i}</span></a>`).join('\n')}
+        </div>
+        <div id="ghost-line" style="position:absolute;left:32px;top:300px;width:332px;height:1px"></div>
+        <div id="short-line" style="position:absolute;left:32px;top:320px;width:20px;height:1px;background:#000000"></div>
+        <div id="vrule" style="position:absolute;left:500px;top:100px;width:2px;height:80px;background:#005453"></div>
+      </body></html>`);
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+      items = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+      const lines = items.filter((item) => item.tagName === 'div' && item.rect.width === 332 && item.rect.height === 1);
+      assert.equal(lines.length, 4, `keempat hairline 332×1 tercat harus ada (got ${lines.length}: ${JSON.stringify(lines.map((l) => [l.rect.y, l.styles.bg]))})`);
+      assert.equal(lines.filter((line) => line.rect.y === 100)[0]?.styles.bg, 'rgb(0,84,83)', 'warna latar hairline aktif terukur');
+      assert.ok(!items.some((item) => item.rect.y === 300 && item.rect.width === 332), 'hairline TANPA latar (transparan) tidak dipertahankan');
+      assert.ok(!items.some((item) => item.rect.y === 320 && item.rect.width === 20), 'garis 20px (di bawah 40px) bukan hairline rule');
+      const vrule = items.find((item) => item.rect.width === 2 && item.rect.height === 80);
+      assert.ok(vrule, 'garis vertikal 2×80 (rule kolom) ikut tercat');
+    }
+    console.log('  ✓ Test 12: STAGE112A hairline tercat (332×1, 2×80) tetap ditelusuri; garis transparan/pendek tidak');
   }
 } finally {
   await browser.close();

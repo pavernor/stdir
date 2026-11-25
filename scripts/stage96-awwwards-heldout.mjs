@@ -19,7 +19,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 const REPO = process.cwd();
-const OUT_DIR = path.join(REPO, 'runs', 'stage96-awwwards-heldout');
+// STAGE112A: dir keluaran & sumber trace dapat dialihkan lewat env agar run
+// regresi baru tidak menulis ke dir beku (default = perilaku lama persis).
+//   STAGE96_REUSE_PROBE=1 STAGE96_OUT_DIR=runs/stage112a/stage96 \
+//   STAGE96_TRACE_DIR=runs/stage96-awwwards-heldout/traces node scripts/stage96-awwwards-heldout.mjs
+const OUT_DIR = process.env.STAGE96_OUT_DIR
+  ? path.resolve(process.env.STAGE96_OUT_DIR)
+  : path.join(REPO, 'runs', 'stage96-awwwards-heldout');
+const TRACE_DIR = process.env.STAGE96_TRACE_DIR
+  ? path.resolve(process.env.STAGE96_TRACE_DIR)
+  : path.join(OUT_DIR, 'traces');
 const TARGETS = [
   { slug: 'two26', url: 'https://two26.studio/' },
   { slug: 'linear', url: 'https://linear.app/' },
@@ -256,7 +265,7 @@ const results = [];
 try {
   for (const target of TARGETS) {
     if (FILTER && !FILTER.has(target.slug)) continue;
-    const probeDir = path.join(OUT_DIR, 'traces', target.slug);
+    const probeDir = path.join(TRACE_DIR, target.slug);
     const tracePath = path.join(probeDir, 'trace.json');
     let usedUrl = target.url;
 

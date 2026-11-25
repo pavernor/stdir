@@ -869,6 +869,14 @@ export interface BrowserPrunedElement {
    */
   svgRaster?: boolean;
   /**
+   * STAGE112A: markup <svg> memuat varian grafis yang DISEMBUNYIKAN CSS
+   * (tema gelap/terang — `.is-frost` vs `.is-plain`). Markup statis hanya
+   * bisa membawa SATU keadaan, sehingga extractor merekamnya per stop
+   * (kanal `shot`/`canvasFrames`, jalur yang sama dengan svgRaster); bila
+   * frame-nya tidak berubah melewati gate multi-fase → markup tetap dipakai.
+   */
+  svgThemed?: boolean;
+  /**
    * STAGE97: kontainer showcase padat yang kehilangan mayoritas leaf teksnya
    * karena pemangkasan `maxElements` (budget-evicted) → direkam sebagai SATU
    * snapshot raster statis terukur via kanal `shot` (bukan multi-phase).

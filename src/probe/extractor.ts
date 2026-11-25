@@ -342,9 +342,13 @@ export async function snapshotDynamicMedia(
   // STAGE97: kontainer dense showcase yang ter-evict budget (denseRaster) ikut
   // ditandai untuk direkam sebagai snapshot raster statis (kind 'dense').
   const denseIds = new Set(pruned.filter((item) => item.denseRaster).map((item) => item.id));
-  const targets = await page.evaluate(({ rasterIdList, denseIdList }: { rasterIdList: string[]; denseIdList: string[] }) => {
+  // STAGE112A: svg ber-varian tema tersembunyi-CSS direkam seperti svgRaster —
+  // markup statis hanya membawa keadaan s=0, frame per stop membawa varian lain.
+  const themedIds = new Set(pruned.filter((item) => item.svgThemed).map((item) => item.id));
+  const targets = await page.evaluate(({ rasterIdList, denseIdList, themedIdList }: { rasterIdList: string[]; denseIdList: string[]; themedIdList: string[] }) => {
     const rasterIds = new Set(rasterIdList);
     const denseIdSet = new Set(denseIdList);
+    const themedIdSet = new Set(themedIdList);
     const bridge = window.__PROBE__;
     const out: Array<{
       key: string;
@@ -386,7 +390,7 @@ export async function snapshotDynamicMedia(
       const el = bridge.elements[i];
       if (!el || !el.isConnected || el.tagName.toLowerCase() !== 'svg') continue;
       const id = bridge.elementIds[i] ?? '';
-      if (!id || !rasterIds.has(id)) continue;
+      if (!id || !(rasterIds.has(id) || themedIdSet.has(id))) continue;
       mark(el, 'svg', svgIndex, id);
       svgIndex += 1;
     }
@@ -401,8 +405,13 @@ export async function snapshotDynamicMedia(
       mark(el, 'dense', denseIndex, id);
       denseIndex += 1;
     }
+    // STAGE112A: batas penandaan video dinaikkan (8 → 24). Sebelumnya video
+    // ke-9+ dari trace tidak pernah mendapat poster bingkai-beku (bukti:
+    // cuberto elem_246/252/258 tanpa poster & tanpa canvasFrames → kotak
+    // kosong offline). Pita multi-fase (frame per stop) tetap hanya untuk 8
+    // pertama agar waktu probe terkurung; sisanya minimal 1 poster fallback.
     let videoIndex = 0;
-    for (let i = 0; i < bridge.elements.length && videoIndex < 8; i += 1) {
+    for (let i = 0; i < bridge.elements.length && videoIndex < 24; i += 1) {
       const el = bridge.elements[i];
       if (!el || !el.isConnected || el.tagName.toLowerCase() !== 'video') continue;
       const id = bridge.elementIds[i] ?? '';
@@ -450,7 +459,7 @@ export async function snapshotDynamicMedia(
       counterIndex += 1;
     }
     return out;
-  }, { rasterIdList: Array.from(rasterIds), denseIdList: Array.from(denseIds) });
+  }, { rasterIdList: Array.from(rasterIds), denseIdList: Array.from(denseIds), themedIdList: Array.from(themedIds) });
 
   if (targets.length === 0) return;
   const byId = new Map(pruned.map((item) => [item.id, item]));
@@ -484,6 +493,96 @@ export async function snapshotDynamicMedia(
     } catch {
       return 0;
     }
+  };
+
+  // STAGE112A — jaminan "≥1 visual" untuk setiap <video> ter-trace yang tidak
+  // punya canvasFrames: frame per stop settle (irisan viewport) direkam lewat
+  // jalur yang sama dengan multi-fase, dan frame pertama yang sah menjadi
+  // poster bila jalur dasar gagal/melewati video itu (tak muat utuh di
+  // viewport, screenshot gagal, atau di luar pita 8 pertama).
+  const VIDEO_FULL_BAND = 8;
+  const videoBandIndex = (key: string): number => Number.parseInt(key.slice('video-'.length), 10) || 0;
+  const pendingVideoPosters: Array<{ target: (typeof targets)[number]; safeKey: string; item: (typeof pruned)[number] }> = [];
+  const captureVideoStopFrames = async (
+    target: (typeof targets)[number],
+    safeKey: string,
+    item: (typeof pruned)[number],
+    fallbackPoster: boolean,
+  ): Promise<Array<{ progress: number; path: string; size: number }>> => {
+    const selector = `[data-probe-shot="${target.key}"]`;
+    const vframes: Array<{ progress: number; path: string; size: number }> = [];
+    const stopByKey = new Map((settled?.settledOffsets ?? []).map((s) => [s.progress, s.offsetY]));
+    for (const step of config.steps ?? []) {
+      const offsetPx = stopByKey.get(step) ?? 0;
+      if (offsetPx === undefined) continue;
+      const maxScroll = await page.evaluate(() =>
+        Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+      );
+      await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
+      await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
+      await page.waitForTimeout(450);
+      await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
+      await page.waitForTimeout(150);
+      const vBox = await page.evaluate((sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { x: b.x, y: b.y, width: b.width, height: b.height };
+      }, selector);
+      if (!vBox || vBox.width < 40 || vBox.height < 40) continue;
+      // Viewport-intersection guard: clamping off-screen negative y to 0 captures
+      // unrelated sections at the top of the viewport instead of the target video.
+      if (vBox.y + vBox.height <= 20 || vBox.y >= viewport.height - 20 || vBox.x + vBox.width <= 20 || vBox.x >= viewport.width - 20) continue;
+      const vx1 = Math.max(0, Math.round(vBox.x));
+      const vy1 = Math.max(0, Math.round(vBox.y));
+      const vx2 = Math.min(viewport.width, Math.round(vBox.x + vBox.width));
+      const vy2 = Math.min(viewport.height, Math.round(vBox.y + vBox.height));
+      const vClip = { x: vx1, y: vy1, width: vx2 - vx1, height: vy2 - vy1 };
+      if (vClip.width < 40 || vClip.height < Math.max(40, Math.round(vBox.height * 0.5))) continue;
+      const stepName = `video-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
+      const stepPath = path.join(mediaDir, stepName);
+      if (fallbackPoster) {
+        // Paritas dengan poster jalur dasar: ISOLASI VISIBILITAS (hanya target
+        // yang terlihat) agar overlay di atas video (label/tombol) tidak ikut
+        // terpanggang ke poster. Frame multi-fase tetap komposit seperti lama.
+        await page.evaluate((sel: string) => {
+          const w = window as unknown as { __probeBg?: { html: string; body: string } };
+          if (!w.__probeBg) w.__probeBg = { html: document.documentElement.style.background, body: document.body.style.background };
+          document.documentElement.style.visibility = 'hidden';
+          document.documentElement.style.background = 'transparent';
+          document.body.style.background = 'transparent';
+          const el = document.querySelector<HTMLElement>(sel);
+          if (el) el.style.visibility = 'visible';
+        }, selector);
+        await page.waitForTimeout(160);
+      }
+      try {
+        await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true });
+      } finally {
+        if (fallbackPoster) {
+          await page.evaluate((sel: string) => {
+            const w = window as unknown as { __probeBg?: { html: string; body: string } };
+            document.documentElement.style.visibility = '';
+            if (w.__probeBg) {
+              document.documentElement.style.background = w.__probeBg.html;
+              document.body.style.background = w.__probeBg.body;
+              delete w.__probeBg;
+            }
+            const el = document.querySelector<HTMLElement>(sel);
+            if (el) el.style.visibility = '';
+          }, selector).catch(() => undefined);
+        }
+      }
+      const st = await fs.stat(stepPath).catch(() => null);
+      if (st && st.size > 2_000) {
+        // Stop kanonik §12: piksel scroll aktual (bukan fraksi) —
+        // fraksi × maxScroll-runtime meleset saat dokumen bermutasi.
+        vframes.push({ progress: offsetPx, path: `assets/media/${stepName}`, size: st.size });
+        // Fallback poster: frame sah pertama = poster (hanya bila belum ada).
+        if (fallbackPoster && !item.poster) item.poster = `assets/media/${stepName}`;
+      }
+    }
+    return vframes;
   };
 
   for (const target of targets) {
@@ -634,7 +733,13 @@ export async function snapshotDynamicMedia(
         const box = el.getBoundingClientRect();
         return { x: box.x, y: box.y, width: box.width, height: box.height };
       }, selector);
-      if (!rect || rect.width < 40 || rect.height < 40) continue;
+      // STAGE112A: logo/ikon SVG ber-markup >8KB (tanpa kanal markup) boleh
+      // lebih pendek dari 40px pada satu sumbu — ambang raster svg 16px per
+      // sisi. Wordmark 176×28 polpharmabiologics elem_4 dan 113×27 14islands
+      // elem_5 sebelumnya ditolak di sini → tanpa markup DAN tanpa raster
+      // (placeholder transparan 1×1 di kandidat).
+      const minSide = target.kind === 'svg' ? 16 : 40;
+      if (!rect || rect.width < minSide || rect.height < minSide) continue;
       // Kanvas WebGL: front-buffer sering kosong setelah scan panjang —
       // goyangan scroll memicu render ulang sebelum isolasi.
       if (target.kind === 'canvas') {
@@ -736,50 +841,14 @@ export async function snapshotDynamicMedia(
         // berganti per scroll (slideshow cuberto grid↔showreel) direkam
         // sebagaimana tampilnya per stop referensi → kandidat meng-crossfade
         // antar frame deterministik (runtime data-canvas-frame).
+        // STAGE112A: pita multi-fase tetap terkurung ke 8 video pertama.
         if (
           config.denseScan &&
           (config.steps?.length ?? 0) >= 2 &&
-          settled?.settledOffsets && settled.settledOffsets.length >= 2
+          settled?.settledOffsets && settled.settledOffsets.length >= 2 &&
+          videoBandIndex(target.key) < VIDEO_FULL_BAND
         ) {
-          const vframes: Array<{ progress: number; path: string; size: number }> = [];
-          const stopByKey = new Map(settled.settledOffsets.map((s) => [s.progress, s.offsetY]));
-          for (const step of config.steps ?? []) {
-            const offsetPx = stopByKey.get(step) ?? 0;
-            if (offsetPx === undefined) continue;
-            const maxScroll = await page.evaluate(() =>
-              Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
-            );
-            await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
-            await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
-            await page.waitForTimeout(450);
-            await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
-            await page.waitForTimeout(150);
-            const vBox = await page.evaluate((sel: string) => {
-              const el = document.querySelector<HTMLElement>(sel);
-              if (!el) return null;
-              const b = el.getBoundingClientRect();
-              return { x: b.x, y: b.y, width: b.width, height: b.height };
-            }, selector);
-            if (!vBox || vBox.width < 40 || vBox.height < 40) continue;
-            // Viewport-intersection guard: clamping off-screen negative y to 0 captures
-            // unrelated sections at the top of the viewport instead of the target video.
-            if (vBox.y + vBox.height <= 20 || vBox.y >= viewport.height - 20 || vBox.x + vBox.width <= 20 || vBox.x >= viewport.width - 20) continue;
-            const vx1 = Math.max(0, Math.round(vBox.x));
-            const vy1 = Math.max(0, Math.round(vBox.y));
-            const vx2 = Math.min(viewport.width, Math.round(vBox.x + vBox.width));
-            const vy2 = Math.min(viewport.height, Math.round(vBox.y + vBox.height));
-            const vClip = { x: vx1, y: vy1, width: vx2 - vx1, height: vy2 - vy1 };
-            if (vClip.width < 40 || vClip.height < Math.max(40, Math.round(vBox.height * 0.5))) continue;
-            const stepName = `video-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
-            const stepPath = path.join(mediaDir, stepName);
-            await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true });
-            const st = await fs.stat(stepPath).catch(() => null);
-            if (st && st.size > 2_000) {
-              // Stop kanonik §12: piksel scroll aktual (bukan fraksi) —
-              // fraksi × maxScroll-runtime meleset saat dokumen bermutasi.
-              vframes.push({ progress: offsetPx, path: `assets/media/${stepName}`, size: st.size });
-            }
-          }
+          const vframes = await captureVideoStopFrames(target, safeKey, item, false);
           const vsizes = vframes.map((f) => f.size);
           if (vframes.length >= 2 && Math.max(...vsizes) - Math.min(...vsizes) > 512) {
             item.canvasFrames = vframes.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
@@ -793,8 +862,11 @@ export async function snapshotDynamicMedia(
         if (
           config.denseScan &&
           (config.steps?.length ?? 0) >= 2 &&
-          (target.kind === 'svg' ||
-            (clip.width >= viewport.width * 0.5 && clip.height >= viewport.height * 0.5))
+          // STAGE112A: SVG kecil (<40px pada satu sumbu — logo/ikon) hanya shot
+          // statis: gerbang per-stop menolaknya juga, dan melewatinya menghemat
+          // ~2 dtk/stop waktu probe.
+          ((target.kind === 'svg' && clip.width >= 40 && clip.height >= 40) ||
+            (target.kind === 'canvas' && clip.width >= viewport.width * 0.5 && clip.height >= viewport.height * 0.5))
         ) {
           // Stop svg = offset px lengan settle (actualY) — posisi fisik yang
           // PERSIS sama dengan frame referensi; fraksi generik meleset ratusan
@@ -804,11 +876,28 @@ export async function snapshotDynamicMedia(
             settled?.settledOffsets && settled.settledOffsets.length > 0
               ? settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY }))
               : (config.steps ?? []).map((s) => ({ progress: s, offsetY: null }));
-          const frames: Array<{ progress: number; path: string; size: number }> = [];
+          const frames: Array<{ progress: number; path: string; size: number; variant?: boolean }> = [];
           const baseStat = await fs.stat(shotPath).catch(() => null);
           if (baseStat && baseStat.size > 0) {
             frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
           }
+          // STAGE112A: svg ber-varian tema — tanda tangan visibilitas (urutan
+          // computed display:none seluruh simpul di dalam svg) dibaca pada keadaan
+          // s=0 dan pada tiap stop. Perubahannya adalah bukti SEMANTIK bahwa fase
+          // varian berganti (tema gelap→terang), yang tidak selalu terlihat dari
+          // ukuran byte: dua varian ber-geometri sama bisa beda < 512 byte.
+          const themedSvg = target.kind === 'svg' && themedIds.has(target.id);
+          const hiddenSignature = (): Promise<string> =>
+            page
+              .evaluate((sel: string) => {
+                const el = document.querySelector(sel);
+                if (!el) return '';
+                return Array.from(el.querySelectorAll('*'))
+                  .map((node) => (getComputedStyle(node).display === 'none' ? '1' : '0'))
+                  .join('');
+              }, selector)
+              .catch(() => '');
+          const baseSignature = themedSvg ? await hiddenSignature() : '';
           for (const stop of svgStops) {
             // STAGE99 (kontrak beku docs/STAGE99_PROGRESSIVE_SVG_FRAMES.md): frame
             // multi-phase WAJIB diambil lewat trajektori waypoint progresif (sama
@@ -857,6 +946,7 @@ export async function snapshotDynamicMedia(
             // (c) beku persis seperti lengan referensi (scroll-sampler.ts L1232–1239).
             await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
             await freezePage(page);
+            const stopSignature = themedSvg ? await hiddenSignature() : '';
             try {
             // (d) ukur kotak & screenshot terisolasi PADA fase beku (jangan settle-probe
             // prev.equals(cur) sebelum freezePage — SVG dengan marquee infinite tidak
@@ -904,16 +994,26 @@ export async function snapshotDynamicMedia(
             }
             const st = await fs.stat(stepShotPath).catch(() => null);
             if (st && st.size > 2_000) {
-              frames.push({ progress: step, path: `assets/media/${stepName}`, size: st.size });
+              frames.push({
+                progress: step,
+                path: `assets/media/${stepName}`,
+                size: st.size,
+                ...(themedSvg ? { variant: Boolean(stopSignature && baseSignature && stopSignature !== baseSignature) } : {}),
+              });
             }
             } finally {
               // (e) unfreeze sebelum stop berikutnya agar mode kembali 'free'.
               await unfreezePage(page);
             }
           }
-          // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll
+          // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll.
+          // Gate byte 512 TIDAK diubah; svg ber-varian tema boleh lolos lewat bukti
+          // semantik (computed display simpul grafis berganti antar stop).
           const sizes = frames.map((f) => f.size);
-          if (frames.length >= 2 && Math.max(...sizes) - Math.min(...sizes) > 512) {
+          if (
+            frames.length >= 2 &&
+            (Math.max(...sizes) - Math.min(...sizes) > 512 || (themedSvg && frames.some((f) => f.variant)))
+          ) {
             item.canvasFrames = frames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
           }
         }
@@ -935,6 +1035,31 @@ export async function snapshotDynamicMedia(
           if (el) el.style.visibility = '';
         }, selector)
         .catch(() => undefined);
+    } finally {
+      // STAGE112A: video yang berakhir tanpa poster (jalur dasar melewatkannya
+      // lewat `continue` — mis. tak muat utuh di viewport — atau gagal) →
+      // antre fallback per stop setelah loop utama. `finally` agar jalur
+      // `continue` di dalam try pun tercatat.
+      if (target.kind === 'video') {
+        const pendingItem = byId.get(target.id);
+        if (pendingItem && !pendingItem.poster) {
+          pendingVideoPosters.push({ target, safeKey: target.key.replace(/[^a-zA-Z0-9._-]+/g, '_'), item: pendingItem });
+        }
+      }
+    }
+  }
+
+  // STAGE112A: fallback poster video — dijalankan SEBELUM atribut data-probe-shot
+  // dibersihkan dan overlay fixed disembunyikan (kondisi sama dengan loop utama).
+  for (const pending of pendingVideoPosters) {
+    try {
+      const frames = await captureVideoStopFrames(pending.target, pending.safeKey, pending.item, true);
+      const sizes = frames.map((f) => f.size);
+      if (frames.length >= 2 && Math.max(...sizes) - Math.min(...sizes) > 512) {
+        pending.item.canvasFrames = frames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+      }
+    } catch {
+      /* fallback gagal → video tetap tanpa poster (dilaporkan apa adanya) */
     }
   }
 

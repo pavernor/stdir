@@ -111,13 +111,96 @@ export function installDomPruner(): void {
     return out;
   };
 
+  // STAGE112A — subtree NON-VISUAL: isi <style>/<script>/<noscript>/<template>
+  // tidak pernah dicat sebagai teks. `innerText` elemen yang DIRENDER memang
+  // sudah melewatkannya, tetapi (a) `textOf` jatuh ke `textContent` ketika
+  // innerText kosong, dan (b) innerText = textContent untuk elemen yang tidak
+  // dirender (display:none lewat leluhur, content-visibility, dsb.) maupun
+  // ketika CSS situs menampilkan `style`/`script`. Bukti: anchor ikon 60×60
+  // polpharmabiologics (elem_31) membawa ".glow-btn {\ncursor: pointer;…"
+  // dari <style> di dalam <svg>-nya → tingginya melar +994,63px.
+  const NON_VISUAL_TAGS = new Set(['style', 'script', 'noscript', 'template']);
+  const NON_VISUAL_SELECTOR = 'style, script, noscript, template';
+  /** `textContent` dengan subtree non-visual dibuang; <br> → newline (parity innerText). */
+  const textWithoutNonVisual = (el: Element): string => {
+    let out = '';
+    // Parity innerText: `text-transform` (diwarisi) diterapkan pada teks hasil
+    // — tanpa ini tautan ber-transform merekam "Upper copy" padahal yang
+    // dirender (dan dirender kandidat lewat typography.textTransform)
+    // "UPPER COPY" → label kontrak layout tak cocok.
+    const transformCache = new WeakMap<Element, string>();
+    const textTransformOf = (node: Element): string => {
+      let value = transformCache.get(node);
+      if (value === undefined) {
+        try {
+          value = getComputedStyle(node).textTransform || 'none';
+        } catch {
+          value = 'none';
+        }
+        transformCache.set(node, value);
+      }
+      return value;
+    };
+    const applyTransform = (text: string, owner: Element): string => {
+      const mode = textTransformOf(owner);
+      if (mode === 'uppercase') return text.toUpperCase();
+      if (mode === 'lowercase') return text.toLowerCase();
+      if (mode === 'capitalize') {
+        return text.replace(/(^|[^\p{L}\p{N}])(\p{L})/gu, (_m, lead: string, letter: string) => lead + letter.toUpperCase());
+      }
+      return text;
+    };
+    const visit = (node: Node): void => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const owner = node.parentElement;
+        out += owner ? applyTransform(node.nodeValue ?? '', owner) : (node.nodeValue ?? '');
+        return;
+      }
+      if (!(node instanceof Element)) return;
+      const tag = node.tagName.toLowerCase();
+      if (NON_VISUAL_TAGS.has(tag)) return;
+      if (tag === 'br') {
+        out += '\n';
+        return;
+      }
+      for (const child of Array.from(node.childNodes)) visit(child);
+    };
+    visit(el);
+    return out;
+  };
+  /** Benar bila `rendered` (innerText) memuat isi teks subtree non-visual → bocor. */
+  const nonVisualLeaksInto = (el: Element, rendered: string): boolean => {
+    // Case-insensitive: `text-transform` mewarisi ke teks style/script yang
+    // dirender (innerText mengembalikan bentuk ter-transformasi).
+    const haystack = rendered.replace(/\s+/g, ' ').toLowerCase();
+    if (!haystack.trim()) return false;
+    try {
+      // querySelector berhenti di temuan pertama — murah untuk subtree tanpa elemen non-visual.
+      if (!el.querySelector(NON_VISUAL_SELECTOR)) return false;
+      for (const node of Array.from(el.querySelectorAll(NON_VISUAL_SELECTOR))) {
+        const needle = (node.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (needle.length < 8) continue; // terlalu pendek untuk dibedakan dari copy asli
+        if (haystack.includes(needle.slice(0, 48))) return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+
   const textOf = (el: Element): string => {
     const ownScramble = (el.getAttribute('data-scramble-text') ?? '').replace(/\s+/g, ' ').trim();
     if (ownScramble && el.children.length === 0) return stripPrivateUse(ownScramble);
     const node = el as HTMLElement;
-    let raw = typeof node.innerText === 'string' && node.innerText.length > 0
-      ? node.innerText
-      : el.textContent ?? '';
+    // innerText dibaca SEKALI (memaksa layout) — nilai yang sama dipakai kedua jalur.
+    const rendered = typeof node.innerText === 'string' ? node.innerText : '';
+    let raw = rendered.length > 0 ? rendered : textWithoutNonVisual(el);
+    // Jalur utama: hanya bila subtree memuat elemen non-visual DAN teksnya
+    // sungguh terbawa innerText (CSS situs menampilkannya) — teks dirender
+    // dari simpul teks biasa saja. Tanpa subtree non-visual: perilaku lama persis.
+    if (rendered && el.childElementCount > 0 && nonVisualLeaksInto(el, rendered)) {
+      raw = textWithoutNonVisual(el);
+    }
     try {
       for (const sc of Array.from(el.querySelectorAll('[data-scramble-text]'))) {
         const targetText = (sc.getAttribute('data-scramble-text') ?? '').trim();
@@ -269,6 +352,43 @@ export function installDomPruner(): void {
   const altOf = (el: Element): string => {
     const alt = el.getAttribute('alt') ?? el.getAttribute('aria-label') ?? '';
     return alt.replace(/\s+/g, ' ').trim();
+  };
+
+  // STAGE112A — varian grafis <svg> yang DISEMBUNYIKAN CSS tidak ikut
+  // diserialisasi. SVG data-URI hidup di dokumen terisolasi: stylesheet situs
+  // tidak ada, sehingga `display:none` dari kelas (varian tema gelap/terang —
+  // `.is-frost` vs `.is-plain` pada latar nav polpharmabiologics) hilang dan
+  // KEDUA varian tergambar (path putih menimpa varian frost → label nav putih
+  // tak terbaca di hero). Hanya elemen GRAFIS di luar wadah definisi yang
+  // dibuang; <defs>/<symbol>/<mask>/<clipPath>/<pattern>/<filter>/… tetap utuh
+  // (referensi <use>/url() tetap valid), dan tanpa elemen tersembunyi perilaku
+  // lama identik byte-per-byte.
+  const SVG_GRAPHICS_TAGS = new Set([
+    'g', 'a', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+    'text', 'tspan', 'image', 'use', 'foreignobject', 'switch',
+  ]);
+  const SVG_DEFINITION_SELECTOR = 'defs, symbol, mask, clipPath, pattern, marker, linearGradient, radialGradient, filter, style, script';
+  /** Mengembalikan jumlah elemen grafis tersembunyi yang dibuang dari klon. */
+  const svgWithoutHiddenVariants = (live: Element, clone: Element): number => {
+    const liveNodes = Array.from(live.querySelectorAll('*'));
+    const clones = Array.from(clone.querySelectorAll('*'));
+    let removed = 0;
+    for (let index = 0; index < liveNodes.length && index < clones.length; index += 1) {
+      const node = liveNodes[index]!;
+      if (!SVG_GRAPHICS_TAGS.has(node.tagName.toLowerCase())) continue;
+      if (node.closest(SVG_DEFINITION_SELECTOR)) continue;
+      let hidden = false;
+      try {
+        hidden = getComputedStyle(node).display === 'none';
+      } catch {
+        hidden = false;
+      }
+      if (hidden) {
+        clones[index]!.remove();
+        removed += 1;
+      }
+    }
+    return removed;
   };
 
   const normalizeColor = (value: string): string => {
@@ -429,6 +549,19 @@ export function installDomPruner(): void {
     });
   };
 
+  // STAGE112A — tanda tangan tautan ikon murni: 1–4 media keturunannya semua
+  // terlihat dan berukuran ikon (8..96px per sisi). Lihat classify().
+  const ICON_MIN_PX = 8;
+  const ICON_MAX_PX = 96;
+  const isIconOnlyAction = (el: Element): boolean => {
+    const media = Array.from(el.querySelectorAll('svg, img'));
+    if (media.length === 0 || media.length > 4) return false;
+    return media.every((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width >= ICON_MIN_PX && r.height >= ICON_MIN_PX && r.width <= ICON_MAX_PX && r.height <= ICON_MAX_PX;
+    });
+  };
+
   const classify = (el: Element, tag: string): SemanticRole => {
     if (/^h[1-6]$/.test(tag)) return 'heading';
     if (tag === 'button' || tag === 'summary') return 'button';
@@ -443,6 +576,15 @@ export function installDomPruner(): void {
     // A linked card is still an action. Class hints such as `slider-item`
     // must not erase its label before the budget reservation runs.
     if (tag === 'a' && textOf(el).trim()) return 'button';
+    // STAGE112A: tautan IKON murni — tanpa teks, tanpa kelas btn, seluruh media
+    // keturunannya berukuran ikon (≤ 96px per sisi). Pola Webflow embed
+    // (`<a class="home-hero_arrow"><div class="w-embed"><svg>…<style>…</style>
+    // </svg></div></a>`, polpharmabiologics) sebelumnya HANYA lolos sebagai
+    // tombol karena teks <style> yang bocor ke innerText; setelah kebocoran
+    // ditutup ia gugur sebagai container ber-hint kelas. Ikon yang terlihat
+    // adalah bukti aksi itu sendiri. Tautan ber-gambar besar (media > 96px)
+    // TIDAK disentuh — klasifikasinya tetap seperti lama (kuota aman).
+    if (tag === 'a' && isIconOnlyAction(el)) return 'button';
 
     const kids = elementChildren(el);
     if (isSplitTextHost(el, kids) && textOf(el).trim().length > 0) return 'typography';
@@ -771,10 +913,13 @@ export function installDomPruner(): void {
       // Markup <svg> inline (ikon/wordmark): disimpan sebagai data-URI oleh
       // builder. `currentColor` dibekukan ke warna terukur — data-URI di
       // dalam <img> tidak mewarisi color halaman (ikon jadi hitam/kosong).
+      let svgHiddenVariants = 0;
       const svgMarkup = (() => {
         if (el.tagName.toLowerCase() !== 'svg') return undefined;
         try {
-          const html = el.outerHTML;
+          const clone = el.cloneNode(true) as Element;
+          svgHiddenVariants = svgWithoutHiddenVariants(el, clone);
+          const html = clone.outerHTML;
           if (html.length > 8192) return undefined; // terpotong = XML rusak
           const color = cs.color && cs.color !== 'rgba(0, 0, 0, 0)' ? cs.color : '';
           return color ? html.replace(/currentColor/g, color) : html;
@@ -786,6 +931,9 @@ export function installDomPruner(): void {
       // snapshot raster multi-fase di extractor (bukti kehadiran kanal, bukan
       // ketidakhadiran pengukuran).
       const svgRaster = svgMarkup === undefined && el.tagName.toLowerCase() === 'svg';
+      // Varian tema tersembunyi-CSS: markup hanya membawa keadaan s=0 →
+      // extractor merekam frame per stop (lihat svgThemed di types.ts).
+      const svgThemed = svgMarkup !== undefined && svgHiddenVariants > 0;
       return {
         id: '',
         tagName: el.tagName.toLowerCase(),
@@ -801,6 +949,7 @@ export function installDomPruner(): void {
         paint: paintFrame(el, cs),
         ...(svgMarkup ? { svg: svgMarkup } : {}),
         ...(svgRaster ? { svgRaster: true } : {}),
+        ...(svgThemed ? { svgThemed: true } : {}),
         // data-URI inline (ikon) dipotong longgar — memotongnya merusak URL;
         // URL http cukup 600 char.
         ...(mediaSrc && !mediaSrcIsInternalRef
@@ -1023,6 +1172,16 @@ export function installDomPruner(): void {
         // div kecil ber-background SOLID tanpa class-hint selalu gugur isKept —
         // padahal artwork hero (kotak/diamond GSAP) adalah objek yang dicat.
         const paintedSurface = r.width >= 24 && r.height >= 24 && hasPaintedBackground(el);
+        // STAGE112A: garis tipis TERCAT — hairline pemisah daftar/tabel, rule
+        // editorial (`<div aria-hidden="true" class="…_step-line">` 332×1):
+        // satu sumbu ≤ 2px, sumbu lain ≥ 40px, latar opak. Ambang permukaan
+        // 24×24 di atas menggugurkannya, sehingga pemisah hanya masuk trace
+        // bila kebetulan di-preserve rencana discovery (bukti:
+        // polpharmabiologics stop 0.50 — dua garis pemisah hilang ketika
+        // rencana discovery live berubah, 4 dari 4 seharusnya terlihat).
+        const hairlineRule =
+          (r.width >= 40 && r.height <= 2 && hasPaintedBackground(el)) ||
+          (r.height >= 40 && r.width <= 2 && hasPaintedBackground(el));
         const borderedSurface = r.width >= 24 && r.height >= 24 &&
           [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].some(w => parseFloat(w) > 0);
         // Ikon di dalam tautan (mail/telepon 24×24, sering svg atau div
@@ -1048,7 +1207,7 @@ export function installDomPruner(): void {
         if (
           preserved.has(el) ||
           webglOrHiddenMedia ||
-          ((isKept(role, tag, r, text, el) || positionLocked || bgImageCarrier || compositeSurface || paintedSurface || borderedSurface || actionIcon) && !nestedDuplicate(text, el))
+          ((isKept(role, tag, r, text, el) || positionLocked || bgImageCarrier || compositeSurface || paintedSurface || borderedSurface || hairlineRule || actionIcon) && !nestedDuplicate(text, el))
         ) {
           candidates.push({ el, depth, score: scoreOf(role, revealBox, el, cs) + (webglOrHiddenMedia || compositeSurface ? 25 : 0), data: toData(el, role, keptText, revealBox, cs, depth) });
           if (positionLocked) lockedEls.add(el);

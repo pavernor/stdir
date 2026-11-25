@@ -185,6 +185,40 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+/**
+ * STAGE112A — translasi statis milik simpul sebagaimana tertulis di
+ * `visual.transform` (matrix/matrix3d → e,f; `translate3d(x,y,z)` dari kanal
+ * ax → x,y). Ambang 0,5 px = ambang "transform sendiri" yang dipakai arm
+ * depth-1; di bawahnya offset tak terlihat dan tidak berguna menjadi layer.
+ *
+ * Mengapa penting: GSAP MENIMPA komponen translasi sebuah elemen saat track
+ * translate ada (terukur: statis `matrix(1,0,0,1,0,-450)` + track y 0→100 →
+ * render `matrix(1,0,0,1,0,50)`, bukan -400), dan `tl.set(…,0)` +
+ * `tl.progress(0)` runtime TIDAK dirender pada playhead 0. Jadi:
+ *  (1) tanpa track — inset pra-transform (rect − translasi) WAJIB
+ *      disertai transform statis, jika tidak elemen melor sebesar translasi;
+ *  (2) dengan track drift — nilai track harus relatif ke pose statis inset
+ *      (rect − translasi), bukan ke rect pasca-transform.
+ */
+export function staticTranslateOfTransform(transform: string | undefined): [number, number] | null {
+  if (!transform) return null;
+  const matrix = parseMatrix2D(transform);
+  let x: number;
+  let y: number;
+  if (matrix) {
+    x = matrix.e;
+    y = matrix.f;
+  } else {
+    const fn = /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(transform);
+    if (!fn) return null;
+    x = Number.parseFloat(fn[1]!);
+    y = Number.parseFloat(fn[2]!);
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (Math.abs(x) <= 0.5 && Math.abs(y) <= 0.5) return null;
+  return [x, y];
+}
+
 function buildPivots(points: Array<{ progress: number; value: number }>, scrollScale = 1): STDIRPivot[] {
   const sorted = [...points].sort((a, b) => a.progress - b.progress);
   const pivots: STDIRPivot[] = [];
@@ -1183,6 +1217,8 @@ function applySettledGeometryTracks(
   totalScrollHeight: number,
   viewportHeight: number,
   overridden: boolean,
+  staticTranslate: [number, number] | null = null,
+  staticSubtractedByPose = false,
 ): STDIRScrollTimeline | null {
   if (samples.length < 2 || !parent || element.pin) return timeline;
   const referenceMax = Math.max(totalScrollHeight - viewportHeight, ...samples.map((sample) => sample.scrollY), 1);
@@ -1203,8 +1239,19 @@ function applySettledGeometryTracks(
     });
   }
   const last = locals[locals.length - 1];
-  const baseX = overridden && last ? last.x : element.rect[0] - parent.rect[0];
-  const baseY = overridden && last ? last.y : element.rect[1] - parent.rect[1];
+  // STAGE112A: basis drift = pose STATIS simpul (apa yang dirender sebelum GSAP
+  // menyentuhnya), bukan rect pasca-transform. Bila inset dikurangi translasi
+  // awal matriks sendiri (arm pra-transform, default) maka pose statisnya
+  // rect − translasi; GSAP menimpa translasi statis dengan nilai track, jadi
+  // pivot = lokal − (rect − translasi) membuat render = lokal terukur.
+  // Tanpa koreksi ini footer reveal (translateY −225 → 0) menerima drift +225
+  // pada stop akhir — persis translasi yang sudah dibawa inset.
+  // Untuk simpul yang inset-nya DIKUNCI pose settle: applySettledPose hanya
+  // mengurangi translasi statis bila ia murni & konstan (`staticSubtractedByPose`).
+  const subtractX = staticTranslate && (!overridden || staticSubtractedByPose) ? staticTranslate[0] : 0;
+  const subtractY = staticTranslate && (!overridden || staticSubtractedByPose) ? staticTranslate[1] : 0;
+  const baseX = (overridden && last ? last.x : element.rect[0] - parent.rect[0]) - subtractX;
+  const baseY = (overridden && last ? last.y : element.rect[1] - parent.rect[1]) - subtractY;
   const driftX = locals.map((point) => ({ progress: point.progress, value: Math.round((point.x - baseX) * 10) / 10 }));
   const driftY = locals.map((point) => ({ progress: point.progress, value: Math.round((point.y - baseY) * 10) / 10 }));
   const varies = (points: Array<{ value: number }>): boolean =>
@@ -2466,6 +2513,14 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           ? { textAlign: element.ta }
           : undefined;
 
+    // STAGE112A: matriks awal milik elemen sendiri yang translasinya DIKURANGKAN
+    // dari inset (arm pra-transform) pada simpul TANPA `paint` (kontainer).
+    // Simpul ber-`paint` sudah membawa `paint.transform` statis; kontainer
+    // translasi-murni (translateX kolom 248px garonzi, translateY −450px
+    // pembungkus kanvas hero polpharmabiologics) sebelumnya hanya bergantung
+    // pada track scrub — yang butuh ≥2 state dan tidak dirender pada playhead 0.
+    let insetOwnTranslate: Mat2D | null = null;
+
     const nodeLayout: STDIRLayout | undefined = (() => {
       if (isPinnedFixed) {
         // Y terkunci dari bukti (pvo/states) — rect[1] hanya posisi s=0, dan
@@ -2509,6 +2564,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             : lockedY + height <= frameHeight / 2
               ? `top-[${Math.max(0, Math.round(lockedY))}px] left-[${Math.max(0, Math.round(x))}px]`
               : `bottom-[${bottom}px] right-[${right}px]`;
+        // STAGE112A: hanya cabang preX/preY yang mengurangi translasi awal — dan
+        // hanya bila TANPA clamp (inset ter-clamp ≠ rect − translasi → statis
+        // tidak boleh ditambahkan; perilaku lama dipertahankan di kasus itu).
+        if (hasOwnMatrixTranslate && !element.paint && m0Fixed
+          && preX === Math.round(x - m0Fixed.e) && preY === Math.round(y - m0Fixed.f)) {
+          insetOwnTranslate = m0Fixed;
+        }
         const isBgCanvas = isBackgroundFixedCanvasEl(element);
         const fixedZ = isBgCanvas
           ? (depth > 1 ? -1 : Math.max(0, Math.min(9, element.style?.zi ?? 0)))
@@ -2551,6 +2613,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         const layoutY = hasOwnTransform
           ? Math.max(0, layoutYRaw)
           : Math.min(Math.max(0, layoutYRaw), maxLayoutY);
+        // STAGE112A: layoutX/layoutY di sini pra-transform (mengurangi paint.offset
+        // / translasi matriks awal) → kontainer tanpa paint membutuhkan transform
+        // statis agar pose s=0 tidak melor. Hanya bila inset TIDAK ter-clamp
+        // (clamp membuat inset ≠ rect − translasi; di sana perilaku lama dipertahankan).
+        if (!element.paint && layoutX >= 0 && layoutY === layoutYRaw) insetOwnTranslate = m0;
         // Catat bila clamp dilewati karena tinggi mencurigakan.
         if (heightSuspicious && layoutYRaw > docHeight) {
           console.warn(`[build-stdir] PERINGATAN: docH=${docHeight} ≈ viewport (${viewportH}); elemen y=${layoutYRaw} TIDAK di-clamp (kemungkinan scroll-container tidak terdeteksi oleh probe)`);
@@ -2598,6 +2665,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         const m0 = firstState && firstState.s === 0 ? parseMatrix2D(firstState.t ?? null) : null;
         const layoutX = Math.round(x - (m0?.e ?? 0));
         const layoutY = Math.round(y - (m0?.f ?? 0));
+        // STAGE112A: inset pra-transform (mengurangi translasi matriks awal) —
+        // hanya bila tidak ter-clamp ke 0 (lihat cabang depth-1).
+        if (!element.paint && layoutX >= 0 && layoutY >= 0) insetOwnTranslate = m0;
 
         // Kotak yang berawal di tepi kiri tetap dijangkar kiri: kotak full-bleed
         // (100vw > lebar layout) dijangkar kanan akan keluar ke x negatif.
@@ -2633,6 +2703,14 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           width >= frameWidth * 0.8 &&
           height >= frameHeight * 0.8 &&
           element.states.some((s, i) => i > 0 && s.v === 0 && typeof s.y === 'number' && s.y >= 0 && s.y < 100);
+        // STAGE112A: salin persis kondisi pengurangan di measuredInset (arm
+        // pra-transform + state pertama s=0) agar statis dan inset seijinan.
+        if (!element.paint) {
+          insetOwnTranslate =
+            (options.measuredInset ?? 'pre-transform') === 'pre-transform' && element.states[0]?.s === 0
+              ? parseMatrix2D(element.states[0]?.t ?? null)
+              : null;
+        }
         return {
           position: 'absolute',
           inset: measuredInset(element) ?? undefined,
@@ -2947,6 +3025,17 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       // menganimasikannya ke nilai akhir. immediateRender:false di runtime
       // mencegah GSAP menimpa sebelum picu (uji fisika: hero 1,0665@f=0,10 ✓).
       if (initialTransform) visual.transform = initialTransform;
+      else if (
+        // STAGE112A: translasi-murni matriks awal yang dikurangkan dari inset.
+        // Root sticky tidak disentuh: inset-nya ditimpa `top-[kunci]` +
+        // kompensasi offsetY dari rect pasca-transform (translasi sudah
+        // tercakup di sana).
+        insetOwnTranslate &&
+        !(stickyInfo.has(element.id) && !stickyInertIds.has(element.id))
+      ) {
+        const ownTranslate = staticTranslateOfTransform(element.states[0]?.t);
+        if (ownTranslate) visual.transform = element.states[0]!.t;
+      }
       if (trigCoversOpacity) {
         const fromO = trigNowFromTo(element)?.['opacity']?.[0] ?? element.states[0]?.o;
         if (fromO !== undefined && Math.abs(fromO - 1) > 0.01) visual.opacity = fromO;
@@ -3793,6 +3882,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // disentuh (mekanismenya sudah model lain, teruji di stop 0.25).
   const settledPose = new Map<string, { x: number; y: number; w: number; h: number }>();
   const settledOverridden = new Set<string>();
+  // STAGE112A: simpul yang inset-nya dikunci ke pose settle DAN translasi
+  // statisnya dikurangkan (staticPureTranslate) — konsumen drift perlu tahu
+  // persis translasi mana yang sudah dibawa inset.
+  const settledStaticSubtracted = new Set<string>();
   const lastSample = settledSamples[settledSamples.length - 1];
   const prevSample = settledSamples[settledSamples.length - 2];
   if (settledUsable && lastSample && prevSample) {
@@ -3862,6 +3955,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         node.layout.inset = inset
           .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(adjX)}]`)
           .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(adjY)}]`);
+        if (staticPureTranslate) settledStaticSubtracted.add(node.id);
         if (node.sizing) {
           // Jangan menghidupkan kembali kunci sizing yang sengaja dihapus:
           // teks inline ber-glyph sengaja tanpa width/minHeight (tuliskan
@@ -3952,6 +4046,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         node.layout.inset = inset
           .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(childCenterX - cssSize[0] / 2)}px]`)
           .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(childCenterY - cssSize[1] / 2)}px]`);
+        // STAGE112A: inset ditulis ulang di frame pra-transform induk (pusat
+        // AABB) — pengurangan translasi statis dari applySettledPose tidak
+        // berlaku lagi di sini.
+        settledStaticSubtracted.delete(node.id);
         if (node.sizing) {
           // Ukuran CSS pra-transform: paint.size adalah pengukuran eksplisit
           // — tulis meski kunci sebelumnya dihapus (teks ber-glyph), karena
@@ -3997,6 +4095,18 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     }
   }
 
+  // STAGE112A: indeks simpul FINAL (setelah applySettledPose + blok induk
+  // berotasi) — translasi statis `visual.transform` dibaca dari sini oleh
+  // arm drift settle.
+  const nodesById = new Map<string, STDIRNode>();
+  {
+    const indexNodes = (node: STDIRNode): void => {
+      nodesById.set(node.id, node);
+      for (const child of node.children) indexNodes(child);
+    };
+    indexNodes(rootNode);
+  }
+
   for (const element of elements) {
     if (element.states.length === 0) continue;
     let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll);
@@ -4016,6 +4126,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         trace.metadata.totalScrollHeight,
         settledViewportHeight,
         settledOverridden.has(element.id),
+        // STAGE112A: drift relatif ke pose statis inset (rect − translasi
+        // statis yang dikurangkan), lihat staticTranslateOfTransform.
+        staticTranslateOfTransform(nodesById.get(element.id)?.visual?.transform),
+        settledStaticSubtracted.has(element.id),
       );
     }
     if (timeline) kinetics.push(applyMeasuredPinRange(timeline, element.pin, scrollScale));

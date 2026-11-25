@@ -26,6 +26,7 @@ import type { ProbeOutput } from '../probe/types.js';
 import { compileReact } from './react-generator.js';
 import { buildFontScaffold } from './font-scaffold.js';
 import { bundleLocalizedMedia } from './media-bundle.js';
+import { resolveSourceIdentity } from './source-url.js';
 import { produceSceneIR } from '../scene/producer.js';
 import { isBandModeSceneIR, validateSceneIR } from '../scene/validate.js';
 import { copyLocalDracoDecoders, glbUsesDraco, resolveLocalThreeDir } from '../scene/draco.js';
@@ -718,7 +719,21 @@ async function main(): Promise<void> {
   } catch { /* best effort */ }
   const manifest = {
     generatedAt: new Date().toISOString(),
-    source: { url: opts.url ?? spec.metadata?.title ?? null, trace: tracePath ?? null, spec: specPath ?? null },
+    // STAGE112A: `source.url` = URL ASLI (--url > spec.metadata.url >
+    // trace.metadata.url); judul halaman dicatat terpisah di `source.title`.
+    // Sebelumnya `opts.url ?? spec.metadata?.title` → REPORT.md mencetak
+    // judul pada baris `Source URL` untuk setiap ekspor dari trace beku.
+    source: {
+      ...resolveSourceIdentity({
+        url: opts.url,
+        specUrl: spec.metadata?.url,
+        traceUrl: traceObj?.metadata?.url,
+        title: spec.metadata?.title,
+        traceTitle: traceObj?.metadata?.title,
+      }),
+      trace: tracePath ?? null,
+      spec: specPath ?? null,
+    },
     profile: opts.profile,
     portable: opts.portable,
     responsive: opts.responsive,

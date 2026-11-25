@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, styleForTextRun } from './build-stdir.js';
+import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, staticTranslateOfTransform, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
+import { parseMatrix2D } from '../probe/matrix.js';
 import { resolveTag } from '../compiler/tailwind-mapper.js';
 import { compileReact } from '../compiler/react-generator.js';
 import type { CompactElement, CompactStyle, ProbeOutput } from '../probe/types.js';
@@ -47,6 +48,11 @@ function makeTrace(elements: CompactElement[], metadata: Partial<ProbeOutput['me
     screenshots: [],
     elements,
   };
+}
+
+/** Kotak settledGeometry (rendered + layout) untuk uji lengan settle. */
+function box4(x: number, y: number, w: number, h: number) {
+  return { rendered: [x, y, w, h] as [number, number, number, number], layout: [x, y, w, h] as [number, number, number, number] };
 }
 
 function walk(node: STDIRNode): STDIRNode[] {
@@ -2569,6 +2575,220 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.equal(bannerNode?.layout?.inset, 'left-[616px] top-[492.2px]', `inset harus pre-transform (got ${bannerNode?.layout?.inset})`);
   assert.equal(bannerNode?.visual?.transform, 'matrix(1, 0, 0, 1, -616, -266)', 'transform statis dipertahankan');
   console.log('  ✓ Test 55b: STAGE111 applySettledPose mengkompensasi translasi statis 2D murni (tidak double-apply)');
+}
+
+// ── Test 56: STAGE112A transform statis translasi-murni + basis drift settle ──
+// Akar masalah (satu kelas, dua gejala): inset mode measured adalah PRA-transform
+// (rect − translasi matriks awal elemen sendiri), tetapi untuk kontainer TANPA
+// `paint` transform statis hanya diemisikan bila punya komponen skala/rotasi.
+// Translasi-murni diserahkan ke track scrub — yang butuh ≥2 state dan (terukur)
+// tidak dirender GSAP pada playhead 0. GSAP juga MENIMPA translasi statis dengan
+// nilai track (bukan menambah), sehingga basis drift harus pose statis inset.
+// Bukti: pembungkus kanvas hero polpharmabiologics (translateY −450 → melor
+// +450px), kolom arsip garonzi1925 (translateX 248·n, 1 state → kolaps −248px),
+// footer reveal (drift +225 yang arahnya terbalik).
+{
+  const findById = (node: { id: string; children?: any[] }, id: string): any => {
+    if (node.id === id) return node;
+    for (const c of node.children ?? []) {
+      const hit = findById(c, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const insetLeft = (node: any): number => Number.parseFloat(/left-\[(-?[\d.]+)px\]/.exec(node?.layout?.inset ?? '')?.[1] ?? 'NaN');
+  const insetTop = (node: any): number => Number.parseFloat(/top-\[(-?[\d.]+)px\]/.exec(node?.layout?.inset ?? '')?.[1] ?? 'NaN');
+  const trackOf = (spec: STDIRSpec, id: string, property: string) =>
+    spec.kinetics.flatMap((tl) => tl.tracks).find((t) => t.targetId === id && t.property === property)?.pivots ?? null;
+  const valueAt = (pivots: NonNullable<ReturnType<typeof trackOf>>, progress: number): number => {
+    const pivot = pivots.reduce((best, p) => (Math.abs(p.progress - progress) < Math.abs(best.progress - progress) ? p : best), pivots[0]!);
+    return Number(pivot.value);
+  };
+  const near = (a: number, b: number, eps: number, message: string): void =>
+    assert.ok(Number.isFinite(a) && Math.abs(a - b) <= eps, `${message} | ${a} ≠ ${b} (±${eps})`);
+  // Invarian model (terukur di runtime GSAP): tanpa track translate, pose s=0
+  // simpul = inset + translasi statis = rect(anak) − rect(induk) pasca-transform.
+  const assertStaticPose = (spec: STDIRSpec, el: CompactElement, parentRect: [number, number, number, number]): void => {
+    const node = findById(spec.root, el.id);
+    const m = parseMatrix2D(node?.visual?.transform ?? null);
+    near(insetLeft(node) + (m?.e ?? 0), el.rect[0] - parentRect[0], 0.2, `${el.id}: pose statis X`);
+    near(insetTop(node) + (m?.f ?? 0), el.rect[1] - parentRect[1], 0.2, `${el.id}: pose statis Y`);
+  };
+
+  // 56p — translasi statis dari string transform.
+  assert.deepEqual(staticTranslateOfTransform('matrix(1, 0, 0, 1, 248.031, 0)'), [248.031, 0]);
+  assert.deepEqual(staticTranslateOfTransform('matrix(1, 0, 0, 1, 0, -450)'), [0, -450]);
+  assert.deepEqual(staticTranslateOfTransform('translate3d(50px, -152px, 0px)'), [50, -152]);
+  assert.deepEqual(staticTranslateOfTransform('matrix(0.707107, 0.707107, -0.707107, 0.707107, 150, 50)'), [150, 50]);
+  assert.equal(staticTranslateOfTransform('matrix(1, 0, 0, 1, 0.3, -0.2)'), null, 'sub-piksel bukan layer');
+  assert.equal(staticTranslateOfTransform('matrix(1, 0, 0, 1, 0, 0)'), null, 'identitas bukan translasi');
+  assert.equal(staticTranslateOfTransform(undefined), null);
+  console.log('  ✓ Test 56p: staticTranslateOfTransform (matrix / translate3d / ambang 0,5px)');
+
+  // 56a — pembungkus kanvas hero (polpharmabiologics elem_35/elem_36):
+  // kontainer tanpa paint, translasi KONSTAN −450; kanvas ber-paint identitas.
+  {
+    const main = element({ id: 'elem_0', tag: 'main', role: 'container', rect: [0, 0, 1425, 3000], style: {} });
+    const bg = element({ id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [0, -135, 1425, 1170], style: { pos: 'absolute' } });
+    const wrap = element({
+      id: 'elem_2', tag: 'div', role: 'container', p: 'elem_1', rect: [0, 0, 1425, 900], style: { pos: 'absolute' },
+      states: [
+        { s: 0, y: 0, v: 1, t: 'matrix(1, 0, 0, 1, 0, -450)' },
+        { s: 0.1, y: -300, v: 1, t: 'matrix(1, 0, 0, 1, 0, -450)' },
+      ],
+    });
+    const canvas = {
+      ...element({ id: 'elem_3', tag: 'canvas', p: 'elem_2', rect: [0, 0, 1425, 900], states: [{ s: 0, y: 0, v: 1 }, { s: 0.1, y: -300, v: 1 }] }),
+      paint: { size: [1425, 900] as [number, number], offset: [0, 0] as [number, number], transform: 'matrix(1, 0, 0, 1, 0, 0)', origin: '712.5px 450px' },
+    };
+    const trace = makeTrace([main, bg, wrap, canvas], { slug: 'stage112a-hero-canvas', totalScrollHeight: 3000, viewport: [1440, 900] });
+    const { spec } = buildSTDIR(trace);
+    const wrapNode = findById(spec.root, 'elem_2');
+    // inset PRA-transform (rect − translasi) …
+    assert.equal(wrapNode?.layout?.inset, 'left-[0px] top-[585px]', `inset pra-transform (got ${wrapNode?.layout?.inset})`);
+    // … dan transform statis WAJIB menyertai (sebelumnya: tidak pernah diemisikan).
+    assert.equal(wrapNode?.visual?.transform, 'matrix(1, 0, 0, 1, 0, -450)', 'kontainer translasi-murni tanpa paint membawa transform statis');
+    assertStaticPose(spec, wrap, bg.rect);
+    // Track konstan (bila ada) sepakat dengan statis — GSAP menimpa, tidak menambah.
+    const ty = trackOf(spec, 'elem_2', 'translateY');
+    if (ty) assert.ok(ty.every((pivot) => Number(pivot.value) === -450), `track translateY konstan = statis (got ${JSON.stringify(ty)})`);
+    // Kanvas (anak ber-paint identitas) mewarisi pose induk: s=0 di tepi atas viewport.
+    const canvasNode = findById(spec.root, 'elem_3');
+    assert.equal(canvasNode?.layout?.position, 'relative', 'kanvas hero tetap relative di dalam pembungkus');
+    near(bg.rect[1] + insetTop(wrapNode) - 450, canvas.rect[1], 0.2, 'kanvas: pose s=0 = rect trace (bukan +450px)');
+  }
+  console.log('  ✓ Test 56a: STAGE112A pembungkus kanvas hero translateY(−450) — inset pra-transform + transform statis (pose s=0 = rect)');
+
+  // 56b — kolom arsip horizontal (garonzi1925 elem_38/62/83): kolom ber-transform
+  // translateX(n·248) dengan SATU state (tanpa track scrub) sebelumnya kolaps ke x=0.
+  {
+    const shelf = element({ id: 'elem_10', tag: 'div', role: 'container', rect: [0, 0, 1440, 900], style: {} });
+    const cols = [0, 1, 2].map((i) => {
+      const shift = i * 248.031;
+      return element({
+        id: `elem_1${i + 1}`, tag: 'div', role: 'container', p: 'elem_10', rect: [60 + shift, 0, 248, 900], style: { pos: 'absolute' },
+        states: [{ s: 0, y: 0, v: 1, t: `matrix(1, 0, 0, 1, ${shift}, 0)` }],
+      });
+    });
+    const labels = cols.map((col, i) => element({
+      id: `elem_2${i}`, tag: 'span', role: 'typography', p: col.id, rect: [col.rect[0] + 17, 17, 61, 14], text: `( N° 00${i + 1} )`, style: {},
+    }));
+    const trace = makeTrace([shelf, ...cols, ...labels], { slug: 'stage112a-columns', totalScrollHeight: 900, viewport: [1440, 900] });
+    const { spec } = buildSTDIR(trace);
+    for (const [i, col] of cols.entries()) {
+      const node = findById(spec.root, col.id);
+      const shift = i * 248.031;
+      near(insetLeft(node), col.rect[0] - shelf.rect[0] - shift, 0.01, `${col.id}: inset kolom pra-transform`);
+      // Kolom pertama (translasi 0) tidak mendapat layer transform — hanya yang ber-translasi.
+      assert.equal(node?.visual?.transform, shift > 0.5 ? `matrix(1, 0, 0, 1, ${shift}, 0)` : undefined, `${col.id}: transform statis = translasi kolom`);
+      assertStaticPose(spec, col, shelf.rect);
+    }
+    // Satu state → tidak ada track scrub: kolom hanya hidup lewat transform statis.
+    assert.equal(spec.kinetics.length, 0, `kolom ber-state tunggal tidak membawa timeline (got ${spec.kinetics.length})`);
+    for (const label of labels) {
+      near(insetLeft(findById(spec.root, label.id)), 17, 0.01, `${label.id}: label tetap di offset lokal kolomnya`);
+    }
+  }
+  console.log('  ✓ Test 56b: STAGE112A kolom translateX(n·248) ber-state tunggal — transform statis (tidak kolaps ke x=0)');
+
+  // 56c — footer reveal (polpharmabiologics elem_478): translateY −225 → 0.
+  // Basis drift lama = rect pasca-transform → pivot [0 … +225] (footer terdorong
+  // +225px pada stop akhir). Basis benar = pose statis inset → [−225 … 0].
+  {
+    const body = element({ id: 'elem_20', tag: 'body', role: 'container', rect: [0, 0, 1440, 1800], style: {} });
+    const host = element({ id: 'elem_21', tag: 'div', role: 'container', p: 'elem_20', rect: [0, 900, 1440, 900], style: { pos: 'relative' }, states: [{ s: 1, y: 0, v: 1 }] });
+    const footer = element({
+      id: 'elem_22', tag: 'footer', role: 'container', p: 'elem_21', rect: [0, 675, 1440, 900], style: { pos: 'relative' },
+      states: [{ s: 0, y: 675, v: 0, t: 'matrix(1, 0, 0, 1, 0, -225)' }, { s: 1, y: 0, v: 1 }],
+    });
+    const link = element({ id: 'elem_23', tag: 'div', role: 'typography', p: 'elem_22', rect: [720, 921, 80, 32], text: 'About us', style: {}, states: [{ s: 0, y: 921, v: 1 }, { s: 1, y: 21, v: 1 }] });
+    const box = (x: number, y: number, w: number, h: number) => ({ rendered: [x, y, w, h] as [number, number, number, number], layout: [x, y, w, h] as [number, number, number, number] });
+    const settledGeometry = [
+      { progress: 0, scrollY: 0, boxes: { elem_21: box(0, 900, 1440, 900), elem_22: box(0, 675, 1440, 900), elem_23: box(720, 921, 80, 32) } },
+      { progress: 0.5, scrollY: 450, boxes: { elem_21: box(0, 450, 1440, 900), elem_22: box(0, 340, 1440, 900), elem_23: box(720, 586, 80, 32) } },
+      { progress: 1, scrollY: 900, boxes: { elem_21: box(0, 0, 1440, 900), elem_22: box(0, 0, 1440, 900), elem_23: box(720, 246, 80, 32) } },
+    ];
+    const trace = makeTrace([body, host, footer, link], { slug: 'stage112a-footer-reveal', totalScrollHeight: 1800, viewport: [1440, 900], settledGeometry });
+    const { spec } = buildSTDIR(trace);
+    const footerNode = findById(spec.root, 'elem_22');
+    assert.equal(footerNode?.layout?.inset, 'left-[0px] top-[0px]', `inset pra-transform (got ${footerNode?.layout?.inset})`);
+    assert.equal(footerNode?.visual?.transform, 'matrix(1, 0, 0, 1, 0, -225)', 'statis −225 menyertai inset pra-transform');
+    const ty = trackOf(spec, 'elem_22', 'translateY');
+    assert.ok(ty && ty.length >= 3, `footer membawa track drift translateY (got ${JSON.stringify(ty)})`);
+    near(Number(ty![0]!.value), -225, 0.2, 'pivot awal = translasi statis (GSAP menimpa, bukan menambah)');
+    near(Number(ty![ty!.length - 1]!.value), 0, 0.2, 'stop akhir: translateY 0 — footer TIDAK terdorong +225');
+    // Model render: pose = inset + track = lokal terukur pada setiap stop.
+    for (const [stop, local] of [[0, -225], [0.5, -110], [1, 0]] as const) {
+      near(insetTop(footerNode) + valueAt(ty!, stop), local, 0.2, `stop ${stop}: inset + track = lokal terukur`);
+    }
+  }
+  console.log('  ✓ Test 56c: STAGE112A basis drift = pose statis inset — footer reveal translateY [−225 → 0], bukan [0 → +225]');
+
+  // 56d — partikel ber-paint skala+translasi (lume-land elem_30): translasi statis
+  // (0, −40.34) dari paint.transform juga harus dikeluarkan dari basis drift.
+  {
+    const stage = element({ id: 'elem_30', tag: 'div', role: 'container', rect: [828, 139, 432, 432], style: { pos: 'relative' } });
+    const T = 'matrix(0.898138, 0, 0, 0.898138, 0, -40.3373)';
+    const particle = {
+      ...element({
+        id: 'elem_31', tag: 'div', role: 'container', p: 'elem_30', rect: [918, 396, 162, 162], style: {},
+        states: [0, 0.5, 1].map((s) => ({ s, y: 396 - s * 4000, v: 1 as const, t: T })),
+      }),
+      paint: { size: [180, 180] as [number, number], offset: [9.1676, -31.1697] as [number, number], transform: T, origin: '90px 90px' },
+    };
+    const locals: Array<[number, number, number]> = [[0, 112.6, 179.4], [0.5, 162.0, 11.3], [1, 88.6, 260.9]];
+    const settledGeometry = locals.map(([progress, lx, ly]) => {
+      const scrollY = progress * 4000;
+      return {
+        progress, scrollY,
+        boxes: {
+          elem_30: box4(828, 139 - scrollY, 432, 432),
+          elem_31: box4(828 + lx, 139 - scrollY + ly, 162, 162),
+        },
+      };
+    });
+    const trace = makeTrace([stage, particle], { slug: 'stage112a-particle', totalScrollHeight: 4900, viewport: [1440, 900], settledGeometry });
+    const { spec } = buildSTDIR(trace);
+    const node = findById(spec.root, 'elem_31');
+    assert.equal(node?.visual?.transform, T, 'statis skala+translasi tetap dari paint.transform');
+    const ty = trackOf(spec, 'elem_31', 'translateY');
+    const tx = trackOf(spec, 'elem_31', 'translateX');
+    assert.ok(ty && tx, 'partikel membawa track drift x/y');
+    // Model GSAP (terukur): skala statis dipertahankan, translasi diganti track:
+    //   AABB = inset + (paint.offset − (e,f)) + track  ≡  lokal terukur.
+    const m = parseMatrix2D(T)!;
+    for (const [progress, lx, ly] of locals) {
+      near(insetTop(node) + (particle.paint.offset[1] - m.f) + valueAt(ty!, progress), ly, 0.25, `stop ${progress}: AABB.y = lokal terukur`);
+      near(insetLeft(node) + (particle.paint.offset[0] - m.e) + valueAt(tx!, progress), lx, 0.25, `stop ${progress}: AABB.x = lokal terukur`);
+    }
+    // Tanpa koreksi basis, pivot Y meleset tepat sebesar 40,34px (−77,6 bukan −117,9).
+    near(Number(ty![0]!.value), -117.9, 0.2, 'pivot Y awal (angka terukur lume-land elem_30)');
+    near(Number(tx![0]!.value), 22.6, 0.2, 'pivot X tidak berubah bila e = 0');
+  }
+  console.log('  ✓ Test 56d: STAGE112A basis drift untuk partikel ber-paint skala+translasi (pivot = lokal − pose statis)');
+
+  // 56e — kontrol: elemen TANPA translasi awal sendiri tidak berubah sama sekali.
+  {
+    const stage = element({ id: 'elem_40', tag: 'div', role: 'container', rect: [0, 0, 1440, 2000], style: { pos: 'relative' } });
+    const card = element({ id: 'elem_41', tag: 'div', role: 'container', p: 'elem_40', rect: [100, 300, 200, 200], style: {}, states: [{ s: 0, y: 300, v: 1 }, { s: 1, y: -2000, v: 1 }] });
+    const settledGeometry = [0, 1].map((progress) => ({
+      progress, scrollY: progress * 2000,
+      boxes: {
+        elem_40: box4(0, -progress * 2000, 1440, 2000),
+        elem_41: box4(100, 300 + progress * 40 - progress * 2000, 200, 200),
+      },
+    }));
+    const trace = makeTrace([stage, card], { slug: 'stage112a-control', totalScrollHeight: 2000, viewport: [1440, 900], settledGeometry });
+    const { spec } = buildSTDIR(trace);
+    const node = findById(spec.root, 'elem_41');
+    assert.equal(node?.layout?.inset, 'left-[100px] top-[300px]', 'inset terukur apa adanya');
+    assert.equal(node?.visual?.transform, undefined, 'tanpa translasi sendiri: tidak ada transform statis baru (tidak ada layer/stacking context palsu)');
+    const ty = trackOf(spec, 'elem_41', 'translateY');
+    assert.ok(ty, 'drift tetap ada');
+    near(Number(ty![0]!.value), 0, 0.2, 'basis drift lama dipertahankan bila translasi statis = 0');
+    near(Number(ty![ty!.length - 1]!.value), 40, 0.2, 'drift akhir = pergeseran lokal terukur');
+  }
+  console.log('  ✓ Test 56e: STAGE112A kontrol — elemen tanpa translasi awal: inset/transform/track identik dengan perilaku lama');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

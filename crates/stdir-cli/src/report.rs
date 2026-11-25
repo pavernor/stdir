@@ -44,6 +44,13 @@ pub fn render_report(m: &Value) -> String {
     let gen = fmt_opt(get(m, "generatedAt"));
     let src = get(m, "source");
     let url = fmt_opt(get(src, "url"));
+    // STAGE112A: judul halaman adalah kolom TERPISAH (`source.title`) — tidak
+    // pernah menjadi pengganti URL. Baris ini hanya dicetak bila manifest
+    // membawa judul; manifest lama tanpa kolom itu tetap dirender seperti biasa.
+    let title = match get(src, "title") {
+        Value::String(s) if !s.trim().is_empty() => Some(s.clone()),
+        _ => None,
+    };
     let trace = fmt_opt(get(src, "trace"));
     let spec = fmt_opt(get(src, "spec"));
     let profile = fmt_opt(get(m, "profile"));
@@ -54,6 +61,9 @@ pub fn render_report(m: &Value) -> String {
     s.push_str("# ST-DIR Export Report\n\n");
     s.push_str(&format!("- Generated at: `{gen}`\n"));
     s.push_str(&format!("- Source URL: `{url}`\n"));
+    if let Some(t) = title {
+        s.push_str(&format!("- Title: `{t}`\n"));
+    }
     s.push_str(&format!("- Trace: `{trace}`\n"));
     s.push_str(&format!("- Spec: `{spec}`\n"));
     s.push_str(&format!("- Profile: `{profile}` · portable: `{}` · responsive: `{}` · denseRaster: `{dense}`\n", portable, responsive));
@@ -320,5 +330,39 @@ mod tests {
         let md = render_report(&m);
         assert!(t.elapsed() < std::time::Duration::from_millis(10), "harus <10ms");
         assert!(!md.is_empty());
+    }
+
+    /// STAGE112A: baris `Source URL` wajib mencetak URL asli dari manifest
+    /// (`source.url`), bukan judul halaman. Judul dicetak sebagai baris
+    /// `Title` terpisah agar informasi tidak hilang dan tidak tertukar.
+    #[test]
+    fn report_source_url_prints_manifest_url_and_title_separately() {
+        let mut m = full_pass_manifest();
+        m["source"] = json!({
+            "url": "https://www.polpharmabiologics.com/",
+            "title": "Polpharma Biologics | Global Biosimilar Developer & Manufacturer",
+            "trace": "/t/trace.json",
+            "spec": null
+        });
+        let md = render_report(&m);
+        let source_line = md.lines().find(|l| l.starts_with("- Source URL:")).expect("baris Source URL harus ada");
+        assert_eq!(
+            source_line,
+            "- Source URL: `https://www.polpharmabiologics.com/`",
+            "Source URL = URL asli dari manifest: {md}"
+        );
+        assert!(!source_line.contains("Polpharma Biologics"), "judul tidak boleh muncul di baris Source URL");
+        let title_line = md.lines().find(|l| l.starts_with("- Title:")).expect("baris Title harus ada bila manifest membawanya");
+        assert_eq!(title_line, "- Title: `Polpharma Biologics | Global Biosimilar Developer & Manufacturer`");
+        // Judul TIDAK dicetak sebagai URL ketika URL kosong (jujur: '-' bukan judul).
+        m["source"]["url"] = json!(null);
+        let md_no_url = render_report(&m);
+        let source_line = md_no_url.lines().find(|l| l.starts_with("- Source URL:")).unwrap();
+        assert_eq!(source_line, "- Source URL: `-`", "tanpa URL: tampilkan '-', jangan judul");
+        // Manifest lama tanpa `source.title`: tanpa baris Title, selebihnya identik.
+        let legacy = full_pass_manifest();
+        let md_legacy = render_report(&legacy);
+        assert!(!md_legacy.contains("- Title:"), "manifest tanpa judul tidak mencetak baris Title");
+        assert!(md_legacy.contains("- Source URL: `https://example.test/`"));
     }
 }

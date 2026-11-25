@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { coalesceTextStacks, compileReact } from './react-generator.js';
 import { collectLocalizedMediaRefs } from './media-bundle.js';
+import { resolveSourceIdentity, resolveSourceUrl } from './source-url.js';
 import type { STDIRNode, STDIRSpec } from '../dsl/types.js';
 
 console.log('[test] Starting react-generator.test.ts...');
@@ -1309,5 +1310,39 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
   assert.ok(!optOut.includes('RESPONSIVE_CSS') && !optOut.includes('stdirViewportMode'), 'responsive:false omits mobile & tablet rules');
   console.log('  ✓ Test 27: STAGE93 fluid tablet breakpoint (768px..1279px), narrow-desktop cap & 0px desktop drift verified');
 }
+
+// ── Test 28: STAGE112A `Source URL` export-manifest → REPORT.md ──────────────
+// Bukti: setiap ekspor dari trace beku (`--trace`, tanpa `--url`) menulis
+// `source.url = spec.metadata?.title`, sehingga baris `Source URL` REPORT.md
+// mencetak "Polpharma Biologics | Global Biosimilar Developer & Manufacturer"
+// padahal URL asli tersimpan di trace.metadata.url / spec.metadata.url.
+{
+  const TRACE_URL = 'https://www.polpharmabiologics.com/';
+  const PAGE_TITLE = 'Polpharma Biologics | Global Biosimilar Developer & Manufacturer';
+
+  // Ekspor dari trace beku: URL asli dari spec/trace, judul sebagai kolom terpisah.
+  const fromTrace = resolveSourceIdentity({ specUrl: TRACE_URL, traceUrl: TRACE_URL, title: PAGE_TITLE, traceTitle: PAGE_TITLE });
+  assert.equal(fromTrace.url, TRACE_URL, 'ekspor --trace: source.url = URL asli, bukan judul');
+  assert.equal(fromTrace.title, PAGE_TITLE, 'judul tetap tercatat di kolom terpisah');
+  assert.notEqual(fromTrace.url, PAGE_TITLE, 'judul tidak pernah menjadi URL');
+
+  // `--url` (probe live) menang di atas spec/trace.
+  assert.equal(resolveSourceUrl({ url: 'https://live.example/', specUrl: TRACE_URL, traceUrl: TRACE_URL }), 'https://live.example/');
+
+  // Spec tanpa metadata.url → jatuh ke URL trace; tanpa keduanya → null (jujur), bukan judul.
+  assert.equal(resolveSourceUrl({ traceUrl: TRACE_URL, title: PAGE_TITLE }), TRACE_URL, 'fallback URL trace');
+  assert.equal(resolveSourceUrl({ title: PAGE_TITLE }), null, 'tanpa URL apa pun: null — judul tidak dipakai sebagai URL');
+  assert.equal(resolveSourceUrl({ specUrl: '   ', traceUrl: '' }), null, 'string kosong/whitespace bukan URL');
+  assert.equal(resolveSourceIdentity({ url: `  ${TRACE_URL}  ` }).url, TRACE_URL, 'URL dipangkas');
+  assert.equal(resolveSourceIdentity({ specUrl: TRACE_URL }).title, null, 'tanpa judul: title null');
+  assert.equal(resolveSourceIdentity({ specUrl: TRACE_URL, traceTitle: PAGE_TITLE }).title, PAGE_TITLE, 'judul trace dipakai bila spec tidak membawanya');
+
+  // Paritas dengan kontrak pembaca REPORT.md (crates/stdir-cli/src/report.rs):
+  // `source.url` selalu URL atau null; `source.title` kolom terpisah.
+  const legacyLogic = (_optsUrl: undefined, specTitle: string | undefined) => _optsUrl ?? specTitle ?? null;
+  assert.equal(legacyLogic(undefined, PAGE_TITLE), PAGE_TITLE, 'logika lama memang mencetak judul sebagai URL (bug)');
+  assert.equal(fromTrace.url, TRACE_URL);
+}
+console.log('  ✓ Test 28: STAGE112A source.url = URL asli (--url > spec > trace); judul di kolom source.title terpisah');
 
 console.log('[test] All react-generator tests passed successfully!');

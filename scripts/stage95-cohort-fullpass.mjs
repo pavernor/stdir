@@ -15,7 +15,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 const REPO = process.cwd();
-const OUT_DIR = path.join(REPO, 'runs', 'stage95-fresh-cohort');
+// STAGE112A: dir keluaran & sumber trace dapat dialihkan lewat env agar run
+// regresi baru tidak menulis ke dir beku (default = perilaku lama persis).
+//   STAGE95_REUSE_PROBE=1 STAGE95_OUT_DIR=runs/stage112a/stage95 \
+//   STAGE95_TRACE_DIR=runs/stage95-fresh-cohort/traces node scripts/stage95-cohort-fullpass.mjs
+const OUT_DIR = process.env.STAGE95_OUT_DIR
+  ? path.resolve(process.env.STAGE95_OUT_DIR)
+  : path.join(REPO, 'runs', 'stage95-fresh-cohort');
+const TRACE_DIR = process.env.STAGE95_TRACE_DIR
+  ? path.resolve(process.env.STAGE95_TRACE_DIR)
+  : path.join(OUT_DIR, 'traces');
 const FRESH_TARGETS = [
   { slug: 'lume-land', url: 'https://lume.land/' },
   { slug: 'howvideo', url: 'https://howvideo.works/' },
@@ -189,7 +198,7 @@ try {
   // 1. Fresh probe + ×2 offline contract on the 4 upgraded cohort sites
   for (const target of FRESH_TARGETS) {
     if (FILTER && !FILTER.has(target.slug)) continue;
-    const probeDir = path.join(OUT_DIR, 'traces', target.slug);
+    const probeDir = path.join(TRACE_DIR, target.slug);
     const tracePath = path.join(probeDir, 'trace.json');
     if (!REUSE_PROBE || !fs.existsSync(tracePath)) {
       fs.rmSync(probeDir, { recursive: true, force: true });
