@@ -3,7 +3,7 @@
 **Status:** CLOSED (2026-11-25) — dieksekusi dan diverifikasi pada tree final; hasil dilaporkan apa adanya
 **Date:** 2026-11-25
 **Baseline HEAD:** `78923a6` (master, STAGE111; CI hijau `45584340738`)
-**Result HEAD:** _diisi pada commit dokumentasi lanjutan_ (lihat §5.6)
+**Result HEAD:** `33ff7d6` (kode STAGE112A; CI hijau `45638317646`) — dokumen ditutup pada commit dokumentasi lanjutan
 
 ---
 
@@ -278,7 +278,20 @@ penurunan lift di luar noise pengukuran yang juga dimiliki baseline.
 
 ### 5.6 Git & CI
 
-_CI_
+| Butir | Hasil |
+| --- | --- |
+| Commit eksplisit | `33ff7d6` — 15 berkas (11 modifikasi + `docs/`, `scripts/stage112a-*`, `src/compiler/source-url.ts`, `runs/stage112a/proof.json`); tanpa berkas tak-terlacak prasejarah yang ikut ter-commit |
+| Push | `78923a6..33ff7d6 master -> origin` |
+| GitHub Actions `.github/workflows/ci.yml` | run [`45638317646`](https://github.com/pavernor/stdir/actions/runs/45638317646) pada `33ff7d6` — **`completed / success`** |
+| Job `Typecheck & Test Suite (24 suites)` | **success** (8m9s) — typecheck, Playwright Chromium, `npm test` |
+| Job `Rust CLI (stdir-cli)` | **success** (1m10s) — `cargo test` |
+| Batasan | `runs/raw-*`, `runs/cohort75/*`, `runs/stage95-*`, `runs/stage96-*`: 0 perubahan terlacak; `stash@{0}` utuh; 0 proses `vite preview`/server lokal/browser headless tersisa |
+
+Bukti mentah: `runs/stage112a/logs/ci-run-45638317646.txt`, `ci-watch.log`.
+Struktur `runs/stage112a/`: `polpharmabiologics/` (probe live + `app/` +
+`verify2/`), `garonzi1925/` (salinan trace beku + `app/` + `verify2/`),
+`stage95/`, `stage96/`, `baseline/head-78923a6/`, `variance-two26/`, `logs/`,
+`proof.json`.
 
 ---
 
