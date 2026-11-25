@@ -3,7 +3,7 @@
 **Status:** CLOSED (2026-11-26) — dieksekusi dan diverifikasi pada tree final; hasil dilaporkan apa adanya
 **Date:** 2026-11-26
 **Baseline HEAD:** `390bfcd` (master, STAGE112A; CI hijau `45638317646`)
-**Result HEAD:** `«RESULT_HEAD»` (kode STAGE112B; CI «CI_RESULT») — dokumen ditutup pada commit dokumentasi lanjutan
+**Result HEAD:** `7ea2c36` (kode STAGE112B; CI run `45722282060` success — kedua job) — dokumen + proof ditutup pada commit dokumentasi lanjutan
 
 ---
 
@@ -145,7 +145,31 @@ umum dan diuji pada fixture sintetis.
 
 ### 5.2 Unit test regresi — gagal di baseline, lolos sesudah
 
-«UNIT_BASELINE_TABLE»
+Dijalankan dengan runner `runs/stage112b/logs/unit-on-baseline-RUNNER.py` pada worktree
+terpisah HEAD `390bfcd` (kode baseline; hanya blok yang diuji yang hidup, blok STAGE112B
+lain dinetralkan via no-op assert sehingga sintaks tetap utuh — setiap varian melewati
+gerbang sintaks esbuild). Log per blok: `runs/stage112b/logs/unit-on-baseline-*.log`.
+
+| Berkas | Blok | Gagal di baseline `390bfcd` pada |
+| --- | --- | --- |
+| `scroll-scroller.test.ts` | `scroller-pure` (`decideHorizontalOwner`) | asersi keputusan pemilik horizontal |
+| | `scroller-virtual` / `scroller-native` / `scroller-xwindow` | deteksi driver: `no vertical scroll range to calibrate` / `horizontal` undefined |
+| | `scroller-frames` / `scroller-presweep` / `scroller-sensor` / `scroller-wordmark` | frame X, kotak reveal sumbu-X, `styleHidden`, frame wordmark — semua undefined di baseline |
+| | `scroller-static-control` | **LOLOS di baseline** (kontrol negatif: halaman statis memang harus tetap static-fallback) |
+| | `scroller-direct` (berkas apa adanya) | `SyntaxError: … no export named 'decideHorizontalOwner'` |
+| `pruner-instrumented.test.ts` | `pruner-13a` / `pruner-13b` | amplop horizontal & kotak reveal sumbu-X |
+| | `pruner-14` | ikon ber-mask hilang (`items=5`) |
+| `build-stdir.test.ts` | `57a` | agregat reveal tercetak utuh (`"Close1990…"`) |
+| | `57b` / `57b-control` / `57b-time` / `57c` | `hid`, `visibility`, `agg`, presisi `ls` |
+| | `58a` / `58b` | `theme.colors.canvas`, `maskImage` di JSX |
+| | `59` | track `translateX` untuk `x-window` |
+| | `*-direct` | impor ekspor baru gagal / asersi pertama sama dengan varian |
+
+Semua blok positif gagal di baseline pada level asersi (atau impor), dan lolos pada tree
+final (`npm test` exit 0). Blok kontrol negatif (`scroller-static-control`, kontrol
+"tanpa penanda agg / tanpa `hid` / tanpa driver") memang lolos di baseline — itu yang
+diharapkan dari kontrol.
+
 
 ### 5.3 garonzi1925 (re-probe live + export ×2, `runs/stage112b/garonzi1925/`)
 
@@ -231,7 +255,15 @@ tidak bias; pada trace baru (`fs` 3 desimal) nilainya eksak — netto kohort +1,
 
 ### 5.6 Git & CI
 
-«GIT_CI_SECTION»
+- Kode: commit `7ea2c36` (19 berkas, +2713/−76), push `origin/master` (`390bfcd..7ea2c36`).
+- CI run `45722282060` (push `7ea2c36`): **success** — `Typecheck & Test Suite (24 suites)`
+  10m7s ✓ dan `Rust CLI (stdir-cli)` 57s ✓.
+- Dokumen ini + `runs/stage112b/proof.json` ditutup pada commit dokumentasi lanjutan
+  (HEAD berikutnya, CI berikutnya).
+- Worktree baseline `/tmp/opencode/s112b/baseline-wt` dihapus setelah bukti; tidak ada
+  server/browser tersisa; `stash@{0}` utuh; direktori beku (`runs/raw-*`, `cohort75`,
+  `stage95-*`, `stage96-*`, `stage112a/*`) 0 perubahan terlacak.
+
 
 Struktur `runs/stage112b/`: `garonzi1925/` & `polpharmabiologics/` (probe live + `app/`
 + `verify2/`), `stage95/`, `stage96/`, `logs/`, `proof.json`.
