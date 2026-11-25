@@ -831,6 +831,28 @@ export function installDomPruner(): void {
       return out;
     };
 
+    // STAGE112B: mask CSS data-URI (mandiri offline). Nilai computed mentah:
+    // `url("data:image/svg+xml,…")` + ukuran/posisi/pengulangan.
+    const readCssMask = (cs: CSSStyleDeclaration): NonNullable<BrowserPrunedElement['mask']> | undefined => {
+      try {
+        const webkit = (cs as CSSStyleDeclaration & { webkitMaskImage?: string }).webkitMaskImage;
+        const raw = (webkit && webkit !== 'none' ? webkit : cs.maskImage ?? '').trim();
+        // URL dikutip boleh memuat apostrof/kurung (data URI svg+xml persen).
+        const match = /^url\(\s*(["']?)(data:image\/[a-z0-9.+-]+.*?)\1\s*\)$/.exec(raw);
+        if (!match) return undefined;
+        const image = match[2]!;
+        if (image.length > 12000) return undefined;
+        return {
+          image,
+          ...(cs.maskSize && cs.maskSize !== 'auto' ? { size: cs.maskSize } : {}),
+          ...(cs.maskPosition && cs.maskPosition !== '0% 0%' ? { position: cs.maskPosition } : {}),
+          ...(cs.maskRepeat && cs.maskRepeat !== 'repeat' ? { repeat: cs.maskRepeat } : {}),
+        };
+      } catch {
+        return undefined;
+      }
+    };
+
     const paintFrame = (el: Element, cs: CSSStyleDeclaration): BrowserPrunedElement['paint'] => {
       if (el.children.length && !['img', 'svg', 'video', 'canvas'].includes(el.tagName.toLowerCase())) return undefined;
       try {
@@ -861,7 +883,16 @@ export function installDomPruner(): void {
       } catch { return undefined; }
     };
 
-    const toData = (el: Element, role: SemanticRole, text: string, r: DOMRect, cs: CSSStyleDeclaration, depth: number): BrowserPrunedElement => {
+    const toData = (
+      el: Element,
+      role: SemanticRole,
+      text: string,
+      r: DOMRect,
+      cs: CSSStyleDeclaration,
+      depth: number,
+      textIsRevealAggregate = false,
+      cssMask?: NonNullable<BrowserPrunedElement['mask']>,
+    ): BrowserPrunedElement => {
       const host = el.hasAttribute('data-media-host');
       const poster = el.hasAttribute('data-media-poster');
       const content = el.hasAttribute('data-media-content');
@@ -959,6 +990,10 @@ export function installDomPruner(): void {
         ...(linkHref ? { link: linkHref } : {}),
         parentRef: null,
         domDepth: depth,
+        // STAGE112B: teks berasal dari `data-stdir-reveal-text` (textContent
+        // gabungan sub-pohon, bukan teks milik elemen) — builder wajib tahu.
+        ...(textIsRevealAggregate ? { textAgg: true as const } : {}),
+        ...(cssMask ? { mask: cssMask } : {}),
         ...(() => {
           const runs = directRuns(el);
           return runs.length > 0 ? { runs } : {};
@@ -1126,7 +1161,19 @@ export function installDomPruner(): void {
       // Simpul eksplisit sudah ditangani lintasan eksplisit; di sini hanya
       // ditelusuri anak-anaknya.
       if (!isExplicit) {
-        const role = classify(el, tag);
+        // STAGE112B: ikon ber-mask CSS (`mask-image: url(data:…)` +
+        // `background-color: currentColor` — kit ikon Webflow/Lucide): bentuk =
+        // alfa mask, warna = latar. Sebelumnya dibuang seluruhnya karena aturan
+        // ikon hanya mengenal <img>/<svg>/background-image (chevron dropdown
+        // "Company" polpharmabiologics hilang dari kandidat). Mask data-URI juga
+        // direkam untuk elemen lain yang lolos lewat aturan lain (lebih setia).
+        const maskCss = readCssMask(cs);
+        const maskIcon =
+          Boolean(maskCss) &&
+          el.children.length === 0 &&
+          !(tag === 'img' || tag === 'svg' || tag === 'video' || tag === 'canvas') &&
+          r.width >= 8 && r.height >= 8 && r.width <= 96 && r.height <= 96;
+        const role = maskIcon ? 'media' : classify(el, tag);
         const text =
           role === 'heading' || role === 'typography' || role === 'button'
             ? textOf(el).slice(0, textCap)
@@ -1203,13 +1250,15 @@ export function installDomPruner(): void {
           if (r.width >= 8 && r.height >= 8 && !isClippedAway(el)) return r;
           return new DOMRect(parts[0], parts[1], parts[2], parts[3]);
         })();
-        const keptText = text || el.getAttribute('data-stdir-reveal-text') || '';
+        // STAGE112B: fallback agregat hanya dipakai bila teks sendiri kosong.
+        const revealText = text ? '' : el.getAttribute('data-stdir-reveal-text') || '';
+        const keptText = text || revealText;
         if (
           preserved.has(el) ||
           webglOrHiddenMedia ||
-          ((isKept(role, tag, r, text, el) || positionLocked || bgImageCarrier || compositeSurface || paintedSurface || borderedSurface || hairlineRule || actionIcon) && !nestedDuplicate(text, el))
+          ((isKept(role, tag, r, text, el) || positionLocked || bgImageCarrier || compositeSurface || paintedSurface || borderedSurface || hairlineRule || actionIcon || maskIcon) && !nestedDuplicate(text, el))
         ) {
-          candidates.push({ el, depth, score: scoreOf(role, revealBox, el, cs) + (webglOrHiddenMedia || compositeSurface ? 25 : 0), data: toData(el, role, keptText, revealBox, cs, depth) });
+          candidates.push({ el, depth, score: scoreOf(role, revealBox, el, cs) + (webglOrHiddenMedia || compositeSurface ? 25 : 0), data: toData(el, role, keptText, revealBox, cs, depth, revealText !== '', maskCss) });
           if (positionLocked) lockedEls.add(el);
         }
         if (role === 'media' && tag === 'img' && el.closest('picture')) return;

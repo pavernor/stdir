@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
 import { snapshotDynamicMedia } from './extractor.js';
+import { ownerFromEvidence } from './scroll-owner.js';
 import type { BrowserPrunedElement } from './types.js';
 
 console.log('[test] Starting pruner-instrumented.test.ts...');
@@ -731,6 +732,124 @@ try {
       assert.ok(vrule, 'garis vertikal 2×80 (rule kolom) ikut tercat');
     }
     console.log('  ✓ Test 12: STAGE112A hairline tercat (332×1, 2×80) tetap ditelusuri; garis transparan/pendek tidak');
+  }
+
+  // ── Test 13 (STAGE112B): amplop gulir horizontal, kotak reveal koordinat dokumen
+  //   pada pemilik sumbu-X, dan penanda agregat reveal (`textAgg`) ──
+  {
+    const pruneOpts = { maxElements: 80, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } };
+    const deckHtml = `
+      <!doctype html><html><body style="margin:0;height:900px;overflow:hidden">
+        <div id="deck" style="position:relative;width:1440px;height:900px;overflow:hidden">
+          <div id="track" style="position:absolute;left:0;top:0;width:3000px;height:900px">
+            <div id="col-near" style="position:absolute;left:0;top:0;width:248px;height:900px;background:#ffffff">
+              <span id="near-label" style="position:absolute;left:17px;top:17px;width:214px;height:14px">( N° 001 ) first project column</span>
+            </div>
+            <div id="col-far" style="position:absolute;left:1900px;top:0;width:248px;height:900px;background:#ffffff">
+              <span id="far-label" style="position:absolute;left:17px;top:17px;width:214px;height:14px">( N° 007 ) revealed by horizontal travel</span>
+              <p id="far-desc" style="position:absolute;left:17px;top:800px;width:214px;height:43px;margin:0">STAND CHESINI PROGETTO DI ALLESTIMENTO PADOVA ITALIA</p>
+            </div>
+          </div>
+        </div>
+      </body></html>`;
+    const load = async () => {
+      await page.setContent(deckHtml);
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+    };
+
+    // 13a — amplop: kolom di kanan luar amplop diam (x=1900 > 1,2×1440) yang baru
+    // terlihat setelah isi digeser harus ditangkap bila `transformEnvelope` sumbu-X
+    // diberikan sejauh rentang horizontal; tanpa opsi itu perilaku lama identik.
+    await load();
+    const byText = (list: BrowserPrunedElement[], t: string) => list.some((item) => (item.text ?? '').includes(t));
+    const plain = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+    assert.ok(byText(plain, 'first project column'), 'kontrol: kolom dalam viewport selalu ditangkap');
+    assert.ok(!byText(plain, 'horizontal travel'), 'tanpa amplop horizontal: kolom jauh tidak ditangkap (perilaku lama)');
+    const widened = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { ...pruneOpts, transformEnvelope: { selector: '#deck', axis: 'x' as const, delta: -1560 } },
+    );
+    assert.ok(byText(widened, 'first project column'), 'dengan amplop horizontal: kolom dalam viewport tetap');
+    assert.ok(byText(widened, 'horizontal travel'), 'kolom yang baru terlihat sepanjang rentang horizontal ikut ditangkap');
+    console.log('  ✓ Test 13a: STAGE112B amplop gulir horizontal — kolom jauh ditangkap sepanjang rentang; tanpa opsi = perilaku lama');
+
+    // 13b — pre-sweep pada pemilik sumbu-X: elemen kolom jauh ditandai collapsed dan
+    // "ter-reveal" saat kontainer sudah bergeser. Kotak reveal wajib koordinat DOKUMEN
+    // (sebelum STAGE112B: koordinat viewport saat reveal → label kolom garonzi1925
+    // Δx −383). Kontainer reveal membawa agregat textContent → ditandai textAgg.
+    await load();
+    const owner = ownerFromEvidence({ driver: 'x-container', selector: '#deck' });
+    const swept = await preSweepScrollDom(page, [0.5, 1], owner);
+    assert.equal(swept.scrollDriver, 'x-container', 'pre-sweep memakai pemilik hasil kalibrasi');
+    assert.equal(await page.evaluate(() => document.getElementById('deck')!.scrollLeft), 0, 'pre-sweep mengembalikan kontainer ke 0');
+    const items = await page.evaluate((options) => window.__PROBE__!.prune(options), pruneOpts);
+    const farLabel = items.find((item) => (item.text ?? '').trim() === '( N° 007 ) revealed by horizontal travel');
+    assert.ok(farLabel, `label kolom jauh harus bertahan lewat tanda reveal (items=${items.length})`);
+    assert.equal(farLabel!.rect.x, 1900 + 17, `kotak reveal dalam koordinat DOKUMEN (got x=${farLabel!.rect.x})`);
+    assert.equal(farLabel!.rect.y, 17, `kotak reveal: y dokumen (got ${farLabel!.rect.y})`);
+    assert.equal(farLabel!.textAgg, undefined, 'daun dengan teks sendiri bukan agregat');
+    const farCol = items.find((item) => item.rect.width === 248 && item.rect.x === 1900);
+    assert.ok(farCol, `kontainer kolom jauh dipertahankan (rects=${JSON.stringify(items.filter((i) => i.rect.width === 248).map((i) => i.rect.x))})`);
+    assert.equal(farCol!.rect.y, 0);
+    assert.equal(farCol!.textAgg, true, 'kontainer reveal: teks = agregat textContent sub-pohon → ditandai textAgg');
+    assert.ok(
+      (farCol!.text ?? '').includes('revealed by horizontal travel') && (farCol!.text ?? '').includes('STAND CHESINI'),
+      `agregat memuat teks seluruh sub-pohon (got ${JSON.stringify(farCol!.text)})`,
+    );
+    const nearCol = items.find((item) => item.rect.width === 248 && item.rect.x === 0);
+    assert.ok(nearCol, 'kontainer kolom dekat tetap ada');
+    assert.equal(nearCol!.textAgg, undefined, 'kontainer yang terlihat sejak s=0 bukan agregat reveal');
+    console.log('  ✓ Test 13b: STAGE112B pre-sweep sumbu-X — kotak reveal koordinat dokumen (x=1917), agregat kontainer ditandai textAgg');
+  }
+
+  // ── Test 14 (STAGE112B): ikon ber-mask CSS (`mask-image: url(data:…)` + warna latar) ──
+  // Aturan ikon lama hanya mengenal <img>/<svg>/background-image — chevron
+  // dropdown "Company" polpharmabiologics (div 18×18 ber-mask data-URI) hilang
+  // seluruhnya dari trace.
+  {
+    const percentMask = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z'/%3E%3C/svg%3E\")";
+    const base64Mask = 'url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCI+PHBhdGggZD0iTTQgMTJoMTZiIi8+PC9zdmc+")';
+    await page.setContent(`<!doctype html><html><head><style>
+        body { margin: 0; height: 900px; }
+        header { position: fixed; inset: 0 0 auto 0; height: 90px; display: flex; justify-content: flex-end; align-items: center; padding: 0 32px; gap: 8px; }
+        .pill { display: flex; align-items: center; gap: 4px; padding: 10px 16px; border-radius: 999px; background: rgba(255,255,255,.9); color: #005453; font: 14px sans-serif; }
+        .icon { width: 18px; height: 18px; background-color: currentColor; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; }
+        #arrow { -webkit-mask-image: ${percentMask}; }
+        #b64 { width: 20px; height: 20px; -webkit-mask-image: ${base64Mask}; }
+        #ext { -webkit-mask-image: url(https://example.com/a.svg); }
+        #big { width: 300px; height: 120px; background: #005453; -webkit-mask-image: ${percentMask}; }
+      </style></head><body>
+        <header>
+          <a class="pill" href="/x">Company<div id="arrow" class="icon" aria-hidden="true"></div><div id="b64" class="icon" aria-hidden="true"></div></a>
+          <a href="/y" style="display:flex;align-items:center;padding:10px"><div id="ext" class="icon" aria-hidden="true"></div></a>
+        </header>
+        <main><div id="big"></div><h1 style="font-size:40px">Masked icon fixture</h1></main>
+      </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const items = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 80, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const arrow = items.find((item) => item.rect.width === 18 && item.rect.height === 18 && item.mask?.image.startsWith('data:image/svg+xml,%3C'));
+    assert.ok(arrow, `ikon ber-mask (persen) harus bertahan di trace (items=${items.length})`);
+    assert.equal(arrow!.semanticRole, 'media', 'ikon ber-mask diklasifikasikan media');
+    assert.equal(arrow!.styles.bg, 'rgb(0,84,83)', 'warna ikon = latar terukur (currentColor)');
+    assert.equal(arrow!.mask!.size, 'contain');
+    assert.equal(arrow!.mask!.repeat, 'no-repeat');
+    assert.equal(arrow!.mask!.position, undefined, 'posisi bawaan 0% 0% tidak direkam');
+    const b64 = items.find((item) => item.rect.width === 20 && item.rect.height === 20);
+    assert.ok(b64?.mask?.image.startsWith('data:image/svg+xml;base64,'), 'mask base64 juga direkam');
+    const ext = items.find((item) => item.rect.width === 18 && item.rect.height === 18 && item !== arrow);
+    assert.ok(!ext?.mask, 'mask URL eksternal tidak direkam (kandidat wajib mandiri offline)');
+    const big = items.find((item) => item.rect.width === 300 && item.rect.height === 120);
+    assert.ok(big?.mask, 'elemen besar yang lolos aturan lain tetap membawa mask data-URI (lebih setia)');
+    console.log('  ✓ Test 14: STAGE112B ikon ber-mask CSS bertahan di trace (persen + base64) dengan warna latar; mask URL eksternal dilewati');
   }
 } finally {
   await browser.close();

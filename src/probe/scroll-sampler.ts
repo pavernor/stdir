@@ -11,7 +11,7 @@ import type {
   ScrollState,
   SettledGeometrySample,
 } from './types.js';
-import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
+import { isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
 import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 
@@ -297,7 +297,7 @@ export function installScrollSampler(): void {
     return cls ? `${el.tagName.toLowerCase()}.${cls}` : el.tagName.toLowerCase();
   };
 
-  bridge.prepareScroll = (): { driver: 'window' | 'container' | 'transform'; selector: string | null; verified: boolean } => {
+  bridge.prepareScroll = (): { driver: ScrollDriverKind; selector: string | null; verified: boolean } => {
     // Pemilik scroll hasil kalibrasi wheel (bila ada) SELALU menang atas
     // tebakan statis; elemen yang terlepas dari DOM dianggap tidak berlaku.
     const calibrated = bridge.scrollDriver;
@@ -306,11 +306,27 @@ export function installScrollSampler(): void {
     // elemen hasil kalibrasi dipakai apa adanya sebagai penggerak transform.
     if (calibrated?.transform && calibrated.el?.isConnected) {
       bridge.scroller = null;
+      bridge.xDriver = null;
       bridge.transformDriver = { el: calibrated.el, ...calibrated.transform };
       document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
       return { driver: 'transform', selector: describe(calibrated.el), verified: true };
     }
     bridge.transformDriver = null;
+    // STAGE112B: pemilik gulir horizontal (halaman tanpa rentang vertikal) — offset
+    // native sumbu-X: `scrollLeft` kontainer penuh/utama atau `scrollX` window.
+    // Kalibrasi dilakukan di halaman sekali-pakai (lihat calibrateHorizontalScroll)
+    // sehingga state wheel-driven halaman utama tetap murni pada posisi diam.
+    if (calibrated?.horizontal && usable) {
+      bridge.scroller = null;
+      bridge.xDriver = { el: calibrated.el };
+      document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
+      return {
+        driver: calibrated.el ? 'x-container' : 'x-window',
+        selector: calibrated.el ? describe(calibrated.el) : null,
+        verified: true,
+      };
+    }
+    bridge.xDriver = null;
     bridge.scroller = usable ? calibrated!.el : detectScroller();
     document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
     return {
@@ -341,6 +357,23 @@ export function installScrollSampler(): void {
   };
 
   bridge.scrollToProgress = (progress: number): { y: number; maxScroll: number } => {
+    // STAGE112B: gulir horizontal — offset virtual = px sepanjang sumbu-X (positif,
+    // semantik window.scrollY). Lompatan tidak dianimasi (scroll-behavior: auto).
+    const xd = bridge.xDriver;
+    if (xd) {
+      const el = xd.el;
+      const maxScroll = el
+        ? Math.max(0, el.scrollWidth - el.clientWidth)
+        : Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const y = Math.round(maxScroll * Math.min(1, Math.max(0, progress)));
+      if (el) {
+        el.style.setProperty('scroll-behavior', 'auto', 'important');
+        el.scrollLeft = y;
+      } else {
+        window.scrollTo(y, window.scrollY);
+      }
+      return { y, maxScroll };
+    }
     // STAGE107: transform-scroll — gerakkan translate elemen, bukan scrollTop/window.
     const td = bridge.transformDriver;
     if (td) {
@@ -366,6 +399,8 @@ export function installScrollSampler(): void {
   };
 
   bridge.readScrollY = (): number => {
+    const xd = bridge.xDriver;
+    if (xd) return Math.round(xd.el ? xd.el.scrollLeft : window.scrollX);
     const td = bridge.transformDriver;
     if (td) {
       const m = new DOMMatrix(getComputedStyle(td.el).transform === 'none' ? undefined : getComputedStyle(td.el).transform);
@@ -378,6 +413,17 @@ export function installScrollSampler(): void {
   };
 
   bridge.readScrollMetrics = (): { maxScroll: number; viewportHeight: number } => {
+    const xd = bridge.xDriver;
+    if (xd) {
+      // Rentang = lebar konten yang bisa digulir; "viewport" tetap tinggi jendela —
+      // dokumen virtual kandidat harus menjaga panggung 100vh tetap di layar.
+      return {
+        maxScroll: xd.el
+          ? Math.max(0, xd.el.scrollWidth - xd.el.clientWidth)
+          : Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        viewportHeight: window.innerHeight,
+      };
+    }
     const td = bridge.transformDriver;
     if (td) {
       return { maxScroll: Math.round(Math.abs(td.end - td.start)), viewportHeight: window.innerHeight };
@@ -421,6 +467,7 @@ export function installScrollSampler(): void {
             transformMatrix: null,
             isPinned: false,
             isVisible: false,
+            styleHidden: true,
             clipPath: null,
           };
         }
@@ -477,6 +524,8 @@ export function installScrollSampler(): void {
         // isPinVerified tidak diisi sampler (klaim sesaat ≠ bukti interval);
         // extractor yang menetapkannya dari kestabilan lintas lompatan.
         isVisible: visible,
+        // STAGE112B: tersembunyi gaya ≠ sekadar di luar viewport (lihat ScrollState.styleHidden).
+        styleHidden: cs.display === 'none' || cs.visibility === 'hidden',
         clipPath: cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null,
         color: normalizeSnapColor(cs.color),
         bgColor: normalizeSnapColor(cs.backgroundColor),
@@ -809,6 +858,334 @@ async function calibrateTransformScroll(
   }
 }
 
+/** Kontrak STAGE112B: rentang gulir horizontal minimum agar sebuah permukaan dianggap scrollable. */
+export const HORIZONTAL_MIN_RANGE_PX = 200;
+/** Gerak minimum (px) yang dibuktikan wheel tepercaya — paritas `decideWheelOwner`. */
+export const HORIZONTAL_MIN_MOVE_PX = 8;
+/** Kontainer "penuh/utama": minimal 50% lebar DAN 50% tinggi viewport. */
+export const HORIZONTAL_MAIN_CONTAINER_RATIO = 0.5;
+
+export interface HorizontalScrollCalibration {
+  kind: 'x-window' | 'x-container';
+  /** Selektor unik pemilik (null = window). */
+  selector: string | null;
+  /** Rentang horizontal SAAT DIAM (`scrollWidth − clientWidth`, px). */
+  range: number;
+  /** Pergeseran horizontal isi yang dibuktikan wheel tepercaya (px). */
+  movedPx: number;
+  readyAfterMs: number;
+  /** Jumlah kandidat geometris (window + kontainer penuh/utama) sebelum verifikasi. */
+  candidates: number;
+}
+
+/**
+ * Pure: putuskan pemilik horizontal dari bukti wheel.
+ *
+ * `windowMoved` = Δ`scrollX`; `candidates` = bukti per kontainer (urutan dokumen):
+ * `contentMoved` (median |Δleft| elemen isi yang bergerak ≥ ambang, dengan jumlah
+ * penggerak ≥ 10% sampel), `nativeMoved` (Δ`scrollLeft` sendiri), `range`.
+ * Window menang bila `scrollX` maju; jika tidak, kontainer TERBESAR yang isinya
+ * terbukti bergeser horizontal (bukan vertikal: `vertical` = median |Δtop|
+ * penggerak harus lebih kecil dari `contentMoved`).
+ */
+export function decideHorizontalOwner(input: {
+  windowMoved: number;
+  windowRange: number;
+  candidates: Array<{ contentMoved: number; nativeMoved: number; vertical: number; range: number }>;
+}): { kind: 'x-window' | 'x-container'; index: number; movedPx: number } | null {
+  const MIN_MOVE = HORIZONTAL_MIN_MOVE_PX;
+  if (input.windowRange >= HORIZONTAL_MIN_RANGE_PX && input.windowMoved >= MIN_MOVE) {
+    return { kind: 'x-window', index: -1, movedPx: input.windowMoved };
+  }
+  let bestIndex = -1;
+  let bestMoved = 0;
+  let bestRange = 0;
+  for (let index = 0; index < input.candidates.length; index += 1) {
+    const c = input.candidates[index]!;
+    const moved = Math.max(c.contentMoved, c.nativeMoved);
+    if (moved < MIN_MOVE) continue;
+    if (c.contentMoved >= MIN_MOVE && c.vertical >= c.contentMoved) continue; // gerak dominan vertikal
+    if (c.range < HORIZONTAL_MIN_RANGE_PX) continue;
+    if (bestIndex < 0 || c.range > bestRange) {
+      bestIndex = index;
+      bestMoved = moved;
+      bestRange = c.range;
+    }
+  }
+  return bestIndex >= 0 ? { kind: 'x-container' as const, index: bestIndex, movedPx: bestMoved } : null;
+}
+
+/** Median dari daftar angka (kosong → 0). */
+export function medianOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[mid]! : ((sorted[mid - 1]! + sorted[mid]!) / 2);
+}
+
+/**
+ * STAGE112B — kalibrasi scroll HORIZONTAL pada halaman tanpa rentang vertikal
+ * (`maxScrollY === 0`, bukan transform-scroll STAGE107).
+ *
+ * Dijalankan di HALAMAN SEKALI-PAKAI (load bersih, ditutup setelah ukur): banyak
+ * situs menerjemahkan isi kontainer dari state wheel internal (Lenis/GSAP) yang
+ * tidak bisa di-rewind — halaman utama harus tetap murni pada posisi diam.
+ *
+ * 1. Kandidat geometris: window (`scrollWidth − clientWidth ≥ 200`) dan kontainer
+ *    penuh/utama (`≥ 50%` lebar & tinggi viewport, rentang ≥ 200) yang offset
+ *    natifnya bisa ditulis programatik (`scrollLeft`; `overflow: clip|visible`
+ *    bukan scroll container → dilewati).
+ * 2. Verifikasi perilaku: isi tidak boleh auto-drift saat diam, lalu WHEEL
+ *    tepercaya (CDP) di dalam kotak kandidat harus menggeser isi kontainer itu
+ *    secara horizontal ≥ 8px dan pergeseran itu bertahan pada bacaan kedua.
+ *    Halaman 100vh statis dengan strip lebar tersembunyi (rentang ≥ 200 tetapi
+ *    tidak digulir wheel) GAGAL di sini → tetap static-fallback.
+ * 3. Rentang = `scrollWidth − clientWidth` SAAT DIAM (kontainer yang
+ *    menerjemahkan isinya bisa menyusut setelah bergerak).
+ *
+ * Offset stop kemudian ditulis natif (`scrollLeft`/`scrollX`): pada kontainer
+ * wheel-virtualisasi dengan deck berdampingan, keadaan diam pada displacement
+ * yang sama identik posisinya (terukur: kolom `[-340.3, -92.2, 155.8, …]` pada
+ * wheel-Lenis maupun `scrollLeft` 400px) — deterministik dan bisa di-rewind.
+ */
+export async function calibrateHorizontalScroll(
+  context: BrowserContext,
+  url: string,
+  tickPx = 240,
+): Promise<HorizontalScrollCalibration | null> {
+  let page: Page;
+  try {
+    page = await context.newPage();
+  } catch {
+    return null;
+  }
+  const t0 = Date.now();
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => undefined);
+    await page.waitForLoadState('load').catch(() => undefined);
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
+    await page.waitForTimeout(1200);
+    await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+    const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+
+    // (1) kandidat geometris + uji daya-gerak programatik (ditulis lalu dikembalikan).
+    const collected = await page.evaluate(
+      ({ minRange, mainRatio }) => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        // Selektor unik: id unik → `#id`; jika tidak, rantai tag:nth-child sampai leluhur unik.
+        const uniquePath = (el: Element): string | null => {
+          if (el.id && document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1) return `#${CSS.escape(el.id)}`;
+          const parts: string[] = [];
+          for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
+            if (node.id && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) {
+              parts.unshift(`#${CSS.escape(node.id)}`);
+              break;
+            }
+            const siblings = Array.from(node.parentElement?.children ?? []);
+            parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${siblings.indexOf(node) + 1})`);
+          }
+          if (parts.length === 0) return 'html';
+          const path = parts.join(' > ');
+          return document.querySelector(path) === el ? path : null;
+        };
+        type Cand = {
+          kind: 'window' | 'container';
+          el: HTMLElement | null;
+          selector: string | null;
+          range: number;
+          box: [number, number, number, number];
+        };
+        const cands: Cand[] = [];
+        const de = document.documentElement;
+        const winRange = de.scrollWidth - de.clientWidth;
+        if (winRange >= minRange) {
+          const prevX = window.scrollX;
+          window.scrollTo(Math.min(200, winRange), window.scrollY);
+          const drivable = window.scrollX !== prevX;
+          window.scrollTo(prevX, window.scrollY);
+          if (drivable) cands.push({ kind: 'window', el: null, selector: null, range: winRange, box: [0, 0, vw, vh] });
+        }
+        const mainRatioW = vw * mainRatio;
+        const mainRatioH = vh * mainRatio;
+        for (const el of [document.body, ...Array.from(document.querySelectorAll<HTMLElement>('body *'))]) {
+          if (!(el instanceof HTMLElement)) continue;
+          if (el.clientWidth < mainRatioW || el.clientHeight < mainRatioH) continue;
+          const range = el.scrollWidth - el.clientWidth;
+          if (range < minRange) continue;
+          const ov = getComputedStyle(el).overflowX;
+          if (ov !== 'auto' && ov !== 'scroll' && ov !== 'hidden' && ov !== 'overlay') continue;
+          const prev = el.scrollLeft;
+          el.scrollLeft = Math.min(200, range);
+          const drivable = el.scrollLeft !== prev;
+          el.scrollLeft = prev;
+          if (!drivable) continue;
+          const selector = uniquePath(el);
+          if (!selector) continue;
+          const r = el.getBoundingClientRect();
+          cands.push({ kind: 'container', el, selector, range, box: [r.left, r.top, r.width, r.height] });
+        }
+        // Sampel elemen isi per kandidat (identitas elemen disimpan di halaman agar
+        // bacaan sebelum/sesudah wheel membandingkan elemen yang sama).
+        const holder = (window as unknown as { __hcalib?: unknown }).__hcalib as
+          | { cands: Array<Cand & { els: Element[] }> }
+          | undefined;
+        (window as unknown as { __hcalib?: unknown }).__hcalib = { cands: [] };
+        const store = (window as unknown as { __hcalib: { cands: Array<Cand & { els: Element[] }> } }).__hcalib;
+        for (const c of cands) {
+          const all = Array.from((c.el ?? document.body).querySelectorAll('*'));
+          const sized = all.filter((n) => {
+            const r = n.getBoundingClientRect();
+            return r.width >= 1 && r.height >= 1;
+          });
+          const stride = Math.max(1, Math.ceil(sized.length / 400));
+          const els: Element[] = [];
+          for (let i = 0; i < sized.length; i += stride) els.push(sized[i]!);
+          store.cands.push({ ...c, els });
+        }
+        void holder;
+        return store.cands.map((c) => ({ kind: c.kind, selector: c.selector, range: c.range, box: c.box }));
+      },
+      { minRange: HORIZONTAL_MIN_RANGE_PX, mainRatio: HORIZONTAL_MAIN_CONTAINER_RATIO },
+    );
+    if (!collected || collected.length === 0) return null;
+
+    type Read = { windowX: number; windowY: number; lefts: number[][]; tops: number[][]; scrollLefts: number[] };
+    const read = (): Promise<Read> =>
+      page.evaluate(() => {
+        const store = (window as unknown as { __hcalib: { cands: Array<{ el: HTMLElement | null; els: Element[] }> } }).__hcalib;
+        const lefts: number[][] = [];
+        const tops: number[][] = [];
+        const scrollLefts: number[] = [];
+        for (const c of store.cands) {
+          const l: number[] = [];
+          const t: number[] = [];
+          for (const n of c.els) {
+            const r = n.getBoundingClientRect();
+            l.push(r.left);
+            t.push(r.top);
+          }
+          lefts.push(l);
+          tops.push(t);
+          scrollLefts.push(c.el ? c.el.scrollLeft : window.scrollX);
+        }
+        return { windowX: window.scrollX, windowY: window.scrollY, lefts, tops, scrollLefts };
+      });
+    const median = medianOf;
+    const movement = (base: Read, now: Read) =>
+      base.lefts.map((lefts, index) => {
+        const tops = base.tops[index] ?? [];
+        const dl: number[] = [];
+        const dt: number[] = [];
+        for (let i = 0; i < lefts.length; i += 1) {
+          const d = (now.lefts[index]?.[i] ?? 0) - (lefts[i] ?? 0);
+          if (Math.abs(d) >= HORIZONTAL_MIN_MOVE_PX) {
+            dl.push(d);
+            dt.push(Math.abs((now.tops[index]?.[i] ?? 0) - (tops[i] ?? 0)));
+          }
+        }
+        const need = Math.max(3, Math.ceil(lefts.length * 0.1));
+        const contentMoved = dl.length >= need ? Math.abs(median(dl)) : 0;
+        // Pergeseran vertikal TERBESAR di sampel: animasi entrance (panel meluncur
+        // masuk dari bawah) masih berjalan → halaman belum diam.
+        let maxTopShift = 0;
+        for (let i = 0; i < tops.length; i += 1) {
+          const shift = Math.abs((now.tops[index]?.[i] ?? 0) - (tops[i] ?? 0));
+          if (shift > maxTopShift) maxTopShift = shift;
+        }
+        return {
+          contentMoved,
+          vertical: dl.length >= need ? median(dt) : 0,
+          nativeMoved: Math.abs((now.scrollLefts[index] ?? 0) - (base.scrollLefts[index] ?? 0)),
+          range: collected[index]?.range ?? 0,
+          maxTopShift,
+        };
+      });
+    /** True bila halaman masih bergerak (entrance / auto-drift / scroll vertikal). */
+    const restless = (before: Read, after: Read): boolean =>
+      Math.abs(after.windowY - before.windowY) >= HORIZONTAL_MIN_MOVE_PX ||
+      movement(before, after).some((m) => m.contentMoved >= HORIZONTAL_MIN_MOVE_PX || m.maxTopShift >= 40);
+
+    // (1b) tunggu entrance selesai: kotak kandidat & isinya tidak lagi bergeser
+    // (2 bacaan diam berurutan; batas 10 dtk). Situs nyata meluncurkan panel
+    // horizontal masuk dari bawah selama ±2–3 dtk setelah load — wheel yang
+    // dikirim sebelum waktunya tidak direspons dan deteksi menjadi palsu-negatif.
+    const settleDeadline = Date.now() + 10000;
+    let stillReads = 0;
+    while (Date.now() < settleDeadline && stillReads < 2) {
+      const before = await read();
+      await page.waitForTimeout(450);
+      const after = await read();
+      stillReads = restless(before, after) ? 0 : stillReads + 1;
+    }
+
+    // (2a) keadaan diam: isi yang auto-drift (marquee) bukan bukti wheel.
+    const rest0 = await read();
+    await page.waitForTimeout(600);
+    const rest1 = await read();
+    if (movement(rest0, rest1).some((m) => m.contentMoved >= HORIZONTAL_MIN_MOVE_PX)) return null;
+
+    // (2b) verifikasi wheel: pointer di dalam kotak kandidat terbesar dahulu.
+    const order = collected
+      .map((c, index) => ({ index, range: c.range }))
+      .sort((a, b) => b.range - a.range || a.index - b.index)
+      .slice(0, 3);
+    let owner: ReturnType<typeof decideHorizontalOwner> = null;
+    for (const { index } of order) {
+      // Kotak dibaca ULANG saat wheel (posisi saat diam — bukan saat kandidat
+      // dikumpulkan, ketika panel entrance bisa saja masih di luar viewport).
+      const liveBox = collected[index]!.kind === 'window'
+        ? null
+        : await page.evaluate((sel: string) => {
+            const el = document.querySelector(sel);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return [r.left, r.top, r.width, r.height] as [number, number, number, number];
+          }, collected[index]!.selector!)
+            .catch((): [number, number, number, number] | null => null);
+      const box = liveBox ?? collected[index]!.box;
+      const cx = collected[index]!.kind === 'window'
+        ? viewport.width / 2
+        : Math.min(viewport.width - 8, Math.max(8, box[0] + box[2] / 2));
+      const cy = collected[index]!.kind === 'window'
+        ? viewport.height / 2
+        : Math.min(viewport.height - 8, Math.max(8, box[1] + box[3] / 2));
+      await page.mouse.move(cx, cy);
+      const base = await read();
+      // Gestur beruntun: banyak situs hanya merespons rantai event wheel.
+      for (let i = 0; i < 3; i += 1) {
+        await page.mouse.wheel(0, tickPx);
+        await page.waitForTimeout(120);
+      }
+      await page.waitForTimeout(300);
+      const early = await read();
+      await page.waitForTimeout(350);
+      const late = await read();
+      // Gerak sesaat yang snap balik (intro lock) bukan bukti.
+      if (movement(base, early).every((m) => m.contentMoved < HORIZONTAL_MIN_MOVE_PX) && Math.abs(early.windowX - base.windowX) < HORIZONTAL_MIN_MOVE_PX) continue;
+      owner = decideHorizontalOwner({
+        windowMoved: late.windowX - base.windowX,
+        windowRange: collected.find((c) => c.kind === 'window')?.range ?? 0,
+        candidates: movement(base, late),
+      });
+      if (owner) break;
+    }
+    if (!owner) return null;
+    const chosen = owner.index >= 0 ? collected[owner.index] : collected.find((c) => c.kind === 'window');
+    if (!chosen) return null;
+    return {
+      kind: owner.kind,
+      selector: chosen.selector,
+      range: Math.round(chosen.range),
+      movedPx: Math.round(owner.movedPx),
+      readyAfterMs: Date.now() - t0,
+      candidates: collected.length,
+    };
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}
+
 export async function calibrateScrollDriver(
   page: Page,
   options: { deadlineMs?: number; tickPx?: number } = {},
@@ -920,6 +1297,36 @@ export async function calibrateScrollDriver(
         evidence.method = 'wheel-verified';
         evidence.transform = { selector: t.selector, axis: t.axis, start: t.start, end: t.end };
         evidence.note = `transform-scroll ${t.selector} axis=${t.axis} range=${Math.round(Math.abs(t.end - t.start))}px start=${Math.round(t.start)} range=${t.measured ? 'measured' : 'geometry'}`;
+        return evidence;
+      }
+    }
+    // STAGE112B: sebelum static-fallback, coba gulir HORIZONTAL — halaman 100vh
+    // tanpa rentang vertikal yang isinya bergeser sumbu-X lewat wheel (arsip
+    // horizontal). Dikalibrasi di halaman sekali-pakai; halaman utama tetap murni.
+    const h = await calibrateHorizontalScroll(page.context(), page.url(), tickPx).catch(() => null);
+    if (h) {
+      // Pemilik harus ada juga di halaman utama (struktur DOM sama setelah hidrasi).
+      const resolvedH = await page
+        .evaluate((sel: string | null) => {
+          const holder = window as unknown as { __PROBE__?: { scrollDriver?: unknown } };
+          holder.__PROBE__ ??= {};
+          const el = sel ? document.querySelector(sel) : null;
+          if (sel && !(el instanceof HTMLElement)) return false;
+          holder.__PROBE__.scrollDriver = { el, horizontal: true };
+          return true;
+        }, h.selector)
+        .catch(() => false);
+      if (resolvedH) {
+        evidence.driver = h.kind;
+        evidence.selector = h.selector;
+        evidence.method = 'wheel-verified';
+        evidence.readyAfterMs = h.readyAfterMs;
+        evidence.wheelMovedPx = {
+          window: h.kind === 'x-window' ? h.movedPx : 0,
+          container: h.kind === 'x-container' ? h.movedPx : 0,
+        };
+        evidence.horizontal = { axis: 'x', range: h.range, movedPx: h.movedPx };
+        evidence.note = `horizontal-scroll ${h.selector ?? 'window'} axis=x range=${h.range}px (wheel-verified ${h.movedPx}px on a clean load; ${h.candidates} candidate(s))`;
         return evidence;
       }
     }
@@ -1323,10 +1730,16 @@ export async function captureSettledFrames(
         ? ownerFromEvidence(options.driver)
         : null;
       const tRange = tOwner?.transform ? Math.abs(tOwner.transform.end - tOwner.transform.start) : 0;
+      // STAGE112B: pemilik gulir horizontal — lompatan & offset via scrollLeft/scrollX
+      // (offset virtual positif 0 → rentang, semantik window.scrollY).
+      const xOwner = options.driver && isHorizontalOwner(options.driver) ? ownerFromEvidence(options.driver) : null;
+      const xRange = xOwner ? await readScrollMax(page, xOwner) : 0;
       if (options.expect) {
         const actual = tOwner
           ? { title: await page.title(), scrollRange: tRange }
-          : await page.evaluate((sel) => {
+          : xOwner
+            ? { title: await page.title(), scrollRange: xRange }
+            : await page.evaluate((sel) => {
               const el = sel ? document.querySelector<HTMLElement>(sel) : null;
               return {
                 title: document.title,
@@ -1342,7 +1755,43 @@ export async function captureSettledFrames(
       let offsetY = 0;
       let note: string | undefined;
       let offsetAdjusted: { target: number; actual: number } | undefined;
-      if (progress > 0) {
+      if (progress > 0 && xOwner) {
+        // STAGE112B: waypoint progresif (rezim sama dengan pemilik vertikal) lalu
+        // lompatan tunggal ke stop; offset wajib BERTAHAN.
+        const frameViewport = page.viewportSize() ?? { width: 1440, height: 900 };
+        const xMax = await readScrollMax(page, xOwner);
+        const targetDist = xMax * progress;
+        const waypoints =
+          targetDist > frameViewport.height * 3
+            ? (() => {
+                const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (frameViewport.height * 2.5))));
+                return Array.from({ length: nSteps - 1 }, (_, i) => (i + 1) / nSteps);
+              })()
+            : [0.35, 0.7];
+        const waypointWaitMs = waypoints.length > 2 ? 180 : 300;
+        const xStickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
+        let target = 0;
+        for (let attempt = 0; ; attempt += 1) {
+          const hopList = attempt === 0 ? waypoints : [0.35, 0.7];
+          for (const waypoint of hopList) {
+            await jumpToScrollProgress(page, progress * waypoint, xOwner);
+            await page.waitForTimeout(attempt === 0 ? waypointWaitMs : 300);
+          }
+          const jumped = await jumpToScrollProgress(page, progress, xOwner);
+          target = jumped.y;
+          await page.waitForTimeout(500);
+          offsetY = await readScrollOffset(page, xOwner);
+          if (Math.abs(offsetY - target) <= 4 || Date.now() > xStickDeadline) break;
+        }
+        if (Math.abs(offsetY - target) > 4) {
+          const maxNow = await readScrollMax(page, xOwner);
+          const atEnd = offsetY >= maxNow - 4;
+          note = atEnd
+            ? `offset adjusted to actual document end (target ${target}, actual ${offsetY})`
+            : `offset did not stick (target ${target}, actual ${offsetY})`;
+          if (atEnd) offsetAdjusted = { target, actual: offsetY };
+        }
+      } else if (progress > 0) {
         const jump = () =>
           tOwner
             ? jumpToScrollProgress(page, progress, tOwner)

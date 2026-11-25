@@ -330,6 +330,23 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     const inlineStyle: string[] = [];
     if (node.visual?.transform) inlineStyle.push(`transform: '${node.visual.transform.replace(/'/g, "\\'")}'`);
     if (node.visual?.opacity !== undefined) inlineStyle.push(`opacity: ${node.visual.opacity}`);
+    // STAGE112B: sub-pohon tersembunyi-gaya — node ada (kontrak layout), tidak digambar.
+    if (node.visual?.visibility === 'hidden') inlineStyle.push('visibility: "hidden"');
+    // STAGE112B: ikon ber-mask CSS — alfa `mask-image` + warna latar (prefiks
+    // WebKit untuk paritas Chrome/Safari; Tailwind tak menyediakan utilitasnya).
+    if (node.visual?.maskImage) {
+      const maskUrl = `url(${JSON.stringify(node.visual.maskImage)})`;
+      inlineStyle.push(`maskImage: ${JSON.stringify(maskUrl)}`, `WebkitMaskImage: ${JSON.stringify(maskUrl)}`);
+      if (node.visual.maskSize) {
+        inlineStyle.push(`maskSize: ${JSON.stringify(node.visual.maskSize)}`, `WebkitMaskSize: ${JSON.stringify(node.visual.maskSize)}`);
+      }
+      if (node.visual.maskPosition) {
+        inlineStyle.push(`maskPosition: ${JSON.stringify(node.visual.maskPosition)}`, `WebkitMaskPosition: ${JSON.stringify(node.visual.maskPosition)}`);
+      }
+      if (node.visual.maskRepeat) {
+        inlineStyle.push(`maskRepeat: ${JSON.stringify(node.visual.maskRepeat)}`, `WebkitMaskRepeat: ${JSON.stringify(node.visual.maskRepeat)}`);
+      }
+    }
     // Inline embed di tengah kalimat. `inline-block` HANYA untuk media / node
     // ber-transform sendiri: preflight Tailwind (`img { display: block }`)
     // memecah baris "Mistral ⚑ is #1" (kasus hero flag), dan transform CSS

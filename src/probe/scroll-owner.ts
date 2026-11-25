@@ -6,9 +6,19 @@ import type { ScrollDriverEvidence } from './types.js';
  * fresh load (time-arm), so the wheel-verified selector is the identity.
  * A container owner must never fall through to `window.scrollTo`: that writes
  * frames the user does not see.
+ *
+ * STAGE112B — sumbu X. Selain pemilik vertikal (window / kontainer) dan driver
+ * transform-scroll (STAGE107), halaman 100vh tanpa rentang gulir vertikal bisa
+ * digulir secara horizontal: `x-window` (dokumen lebih lebar dari viewport) atau
+ * `x-container` (kontainer penuh/utama dengan `scrollWidth − clientWidth ≥ 200`).
+ * Offset virtual selalu positif dan identik semantik `window.scrollY` (0 →
+ * rentang penuh), sehingga konsumen (sampler, frame settle, demo-run) bebas
+ * dari sumbu.
  */
+export type ScrollDriverKind = 'window' | 'container' | 'transform' | 'x-window' | 'x-container';
+
 export interface ScrollOwner {
-  driver: 'window' | 'container' | 'transform';
+  driver: ScrollDriverKind;
   selector: string | null;
   /** STAGE107: rentang translate elemen transform-scroll (driver 'transform'). */
   transform?: { axis: 'x' | 'y'; start: number; end: number };
@@ -16,22 +26,35 @@ export interface ScrollOwner {
 
 export const WINDOW_OWNER: ScrollOwner = { driver: 'window', selector: null };
 
+/** True bila pemilik bergulir sepanjang sumbu X (offset virtual = px horizontal). */
+export function isHorizontalOwner(owner: Pick<ScrollOwner, 'driver'>): boolean {
+  return owner.driver === 'x-window' || owner.driver === 'x-container';
+}
+
 export function ownerFromEvidence(
   evidence: Pick<ScrollDriverEvidence, 'driver' | 'selector' | 'transform'> | null | undefined,
 ): ScrollOwner {
   if (!evidence) return WINDOW_OWNER;
   if (evidence.driver === 'container') return { driver: 'container', selector: evidence.selector };
+  if (evidence.driver === 'x-window') return { driver: 'x-window', selector: null };
+  if (evidence.driver === 'x-container') return { driver: 'x-container', selector: evidence.selector };
   if (evidence.driver === 'transform' && evidence.transform) {
     return { driver: 'transform', selector: evidence.selector, transform: evidence.transform };
   }
   return WINDOW_OWNER;
 }
 
+// ── Fungsi IN-PAGE ─────────────────────────────────────────────────────────────
+// Ketiganya dikirim lewat `page.evaluate(fn, arg)`: Playwright menserialisasi
+// TUBUH fungsi saja, sehingga tidak boleh menutup variabel/modul Node apa pun
+// (helper level-modul tidak tersedia di halaman). Logika pemilih offset
+// sengaja ditulis ulang di dalam tiap fungsi.
+
 /** In-page jump. Serialized by Playwright; must not close over Node state. */
 export function scrollOwnerJump(input: {
   progress: number;
   owner: ScrollOwner;
-}): { y: number; maxScroll: number; driver: 'window' | 'container' | 'transform' } {
+}): { y: number; maxScroll: number; driver: ScrollDriverKind } {
   const owner = input.owner;
   const progress = Math.min(1, Math.max(0, input.progress));
   // STAGE107: transform-scroll — set translate pada sumbu dominan, komponen matrix
@@ -53,8 +76,9 @@ export function scrollOwnerJump(input: {
     // translate. Tanda arah hanya hidup di pemetaan matrix di atas.
     return { y: Math.round(range * progress), maxScroll: Math.round(range), driver: 'transform' };
   }
+  const horizontal = owner.driver === 'x-window' || owner.driver === 'x-container';
   let scroller: HTMLElement | null = null;
-  if (owner.driver === 'container') {
+  if (owner.driver === 'container' || owner.driver === 'x-container') {
     if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');
     const found = document.querySelector(owner.selector);
     if (!(found instanceof HTMLElement)) {
@@ -62,13 +86,30 @@ export function scrollOwnerJump(input: {
     }
     scroller = found;
   }
-  const maxScroll = scroller
-    ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-    : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  const y = Math.round(maxScroll * progress);
-  if (scroller) scroller.scrollTop = y;
-  else window.scrollTo(0, y);
-  return { y, maxScroll, driver: scroller ? 'container' : 'window' };
+  // STAGE112B: pemilik sumbu-X bergulir sepanjang lebar konten (scrollWidth −
+  // clientWidth); pemilik vertikal sepanjang tinggi (scrollHeight − clientHeight).
+  const maxScroll = horizontal
+    ? (scroller
+        ? Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+        : Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    : (scroller
+        ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        : Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+  const target = Math.round(maxScroll * progress);
+  if (horizontal) {
+    // `scroll-behavior: auto` agar lompatan tidak dianimasi (offset harus bertahan
+    // pada nilai yang diminta — sama seperti pemilik vertikal).
+    if (scroller) {
+      scroller.style.setProperty('scroll-behavior', 'auto', 'important');
+      scroller.scrollLeft = target;
+    } else {
+      window.scrollTo(target, window.scrollY);
+    }
+    return { y: target, maxScroll, driver: owner.driver };
+  }
+  if (scroller) scroller.scrollTop = target;
+  else window.scrollTo(0, target);
+  return { y: target, maxScroll, driver: scroller ? 'container' : 'window' };
 }
 
 /** In-page read of the owner's offset. Same refusal as the jump. */
@@ -82,20 +123,62 @@ export function scrollOwnerOffset(owner: ScrollOwner): number {
     const dir = Math.sign(owner.transform.end - owner.transform.start) || 1;
     return Math.round((cur - owner.transform.start) * dir) || 0; // || 0: normalisasi -0
   }
-  if (owner.driver !== 'container') return window.scrollY;
-  if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');
-  const found = document.querySelector(owner.selector);
-  if (!(found instanceof HTMLElement)) {
-    throw new Error(`scroll owner ${owner.selector} not found — refusing window.scrollTo`);
+  let scroller: HTMLElement | null = null;
+  if (owner.driver === 'container' || owner.driver === 'x-container') {
+    if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');
+    const found = document.querySelector(owner.selector);
+    if (!(found instanceof HTMLElement)) {
+      throw new Error(`scroll owner ${owner.selector} not found — refusing window.scrollTo`);
+    }
+    scroller = found;
   }
-  return found.scrollTop;
+  if (owner.driver === 'x-window' || owner.driver === 'x-container') {
+    return Math.round(scroller ? scroller.scrollLeft : window.scrollX);
+  }
+  return Math.round(scroller ? scroller.scrollTop : window.scrollY);
+}
+
+/**
+ * Metrik pemilik: rentang gulir efektif + tinggi viewport scroller. Untuk pemilik
+ * vertikal identik dengan `scrollHeight − clientHeight`; untuk pemilik X:
+ * `scrollWidth − clientWidth` (tinggi viewport tetap `clientHeight`/`innerHeight`).
+ * In-page; serialized by Playwright.
+ */
+export function scrollOwnerMetrics(owner: ScrollOwner): { maxScroll: number; viewportHeight: number } {
+  if (owner.driver === 'transform') {
+    if (!owner.selector || !owner.transform) throw new Error('transform scroll owner has no selector/range');
+    return { maxScroll: Math.round(Math.abs(owner.transform.end - owner.transform.start)), viewportHeight: window.innerHeight };
+  }
+  let scroller: HTMLElement | null = null;
+  if (owner.driver === 'container' || owner.driver === 'x-container') {
+    if (!owner.selector) throw new Error('container scroll owner has no selector — refusing window.scrollTo');
+    const found = document.querySelector(owner.selector);
+    if (!(found instanceof HTMLElement)) {
+      throw new Error(`scroll owner ${owner.selector} not found — refusing window.scrollTo`);
+    }
+    scroller = found;
+  }
+  if (owner.driver === 'x-window' || owner.driver === 'x-container') {
+    return {
+      maxScroll: scroller
+        ? Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+        : Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      viewportHeight: window.innerHeight,
+    };
+  }
+  return {
+    maxScroll: scroller
+      ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+      : Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+    viewportHeight: scroller ? scroller.clientHeight : window.innerHeight,
+  };
 }
 
 export async function jumpToScrollProgress(
   page: Page,
   progress: number,
   owner: ScrollOwner = WINDOW_OWNER,
-): Promise<{ y: number; maxScroll: number; driver: 'window' | 'container' | 'transform' }> {
+): Promise<{ y: number; maxScroll: number; driver: ScrollDriverKind }> {
   await page.evaluate('globalThis.__name ||= (f) => f');
   return page.evaluate(scrollOwnerJump, { progress, owner });
 }
@@ -103,4 +186,15 @@ export async function jumpToScrollProgress(
 export async function readScrollOffset(page: Page, owner: ScrollOwner = WINDOW_OWNER): Promise<number> {
   await page.evaluate('globalThis.__name ||= (f) => f');
   return page.evaluate(scrollOwnerOffset, owner);
+}
+
+/** Rentang gulir efektif pemilik (px) — konsumen yang menghitung fraksi stop memakai ini. */
+export async function readScrollMax(page: Page, owner: ScrollOwner = WINDOW_OWNER): Promise<number> {
+  await page.evaluate('globalThis.__name ||= (f) => f');
+  if (owner.driver === 'window') {
+    // Pemilik vertikal window: identik dengan konvensi lama (tanpa resolve selektor).
+    return page.evaluate(() => Math.max(1, document.documentElement.scrollHeight - window.innerHeight));
+  }
+  if (owner.driver === 'transform' && (!owner.selector || !owner.transform)) return 1;
+  return page.evaluate(scrollOwnerMetrics, owner).then((m) => Math.max(1, m.maxScroll), () => 1);
 }

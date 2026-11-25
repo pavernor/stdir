@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — horizontal scroll-only deck on a 100vh page</title>
+<!--
+  STAGE112B fixture: page setinggi viewport (maxScrollY = 0) yang digulir secara
+  HORIZONTAL melalui wheel vertikal. `document.documentElement.scrollHeight ===
+  window.innerHeight`, sehingga kalibrasi vertikal tidak punya apa pun untuk
+  diverifikasi — sebelum STAGE112B halaman ini jatuh ke `static-fallback` dan
+  kelima stop visual menjadi VACUOUS (frame referensi identik).
+
+  Mode (`?mode=`):
+    native  (default) — #deck adalah scroll container natif (overflow-x: auto);
+                         wheel-listener di dalamnya menulis `scrollLeft`.
+    virtual             — #deck `overflow: hidden`; wheel-listener MENERJEMAHKAN
+                         setiap kolom (clamp per kolom, pola deck ala Lenis:
+                         kolom bergeser kiri lalu "parkir" di luar layar). Tidak
+                         ada scrollLeft/window.scrollX yang berubah; offset natif
+                         tetap bisa ditulis programatik (inilah kasus nyata).
+    static              — deck lebar (rentang ≥ 200px) tetapi TANPA wheel-listener:
+                         kontrol negatif — punya rentang, bukan halaman scroll.
+
+  Track 14 kolom × 220px + 13 sela × 16px = 3288px; pada viewport 1280px
+  rentang = 2008px (≥ 200).
+-->
+<style>
+  html, body { margin: 0; height: 100vh; overflow: hidden; background: #f1efe9; font: 16px/1.4 sans-serif; color: #1b1b1b; }
+  #deck { position: relative; width: 100vw; height: 100vh; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  #deck::-webkit-scrollbar { display: none; }
+  body[data-mode="virtual"] #deck, body[data-mode="static"] #deck { overflow: hidden; }
+  #track { position: relative; display: flex; flex-direction: row; gap: 16px; padding: 0 24px; width: max-content; height: 100vh; align-items: stretch; will-change: transform; }
+  #track .col { flex: 0 0 auto; width: 220px; height: 100vh; background: #ffffff; border: 1px solid #d8d3c8; box-sizing: border-box; padding: 20px 16px; }
+  #track .col:nth-child(3n) { background: #e9f1ee; }
+  #track .col:nth-child(3n+1) { background: #f6efe2; }
+  #track .col h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #5a554d; }
+  #track .col .art { width: 100%; height: 220px; background: #1f6f66; margin-bottom: 16px; }
+  #track .col:nth-child(2n) .art { background: #c9652b; }
+  #track .col p { margin: 0; font-size: 14px; }
+</style>
+</head>
+<body data-mode="native">
+<div id="deck"><div id="track"></div></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('mode') ?? 'native';
+  document.body.dataset.mode = mode;
+  const deck = document.getElementById('deck');
+  const track = document.getElementById('track');
+  for (let i = 0; i < 14; i += 1) {
+    const d = document.createElement('div');
+    d.className = 'col';
+    d.innerHTML = '<h2>( N°' + String(i + 1).padStart(3, '0') + ' )</h2><div class="art"></div><p>Project ' + (i + 1) + ' — VERONA, ITALIA</p>';
+    track.appendChild(d);
+  }
+  const cols = Array.from(track.children);
+  if (mode === 'native') {
+    deck.addEventListener('wheel', (e) => { e.preventDefault(); deck.scrollLeft += e.deltaY; }, { passive: false });
+  } else if (mode === 'virtual') {
+    // Deck ala Lenis: setiap kolom bergeser kiri sejauh V lalu parkir di −240
+    // (di luar layar). scrollLeft/window.scrollX tidak pernah berubah.
+    // `window.__deckState.v` = jumlah wheel yang sudah diterima deck (bukti bahwa
+    // halaman utama tidak disentuh oleh kalibrasi yang memakai halaman lain).
+    const state = (window.__deckState = { v: 0 });
+    deck.addEventListener('wheel', (e) => { e.preventDefault(); state.v += e.deltaY; }, { passive: false });
+    const restX = cols.map((c) => c.getBoundingClientRect().left);
+    const render = () => {
+      const max = track.scrollWidth - deck.clientWidth;
+      state.v = Math.min(Math.max(0, state.v), max);
+      cols.forEach((c, i) => {
+        const x = Math.max(restX[i] - state.v, -240);
+        c.style.transform = `translateX(${x - restX[i]}px)`;
+      });
+      requestAnimationFrame(render);
+    };
+    requestAnimationFrame(render);
+  }
+  // mode=static: tanpa listener — strip lebar yang tidak digulir wheel.
+</script>
+</body>
+</html>

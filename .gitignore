@@ -23,6 +23,13 @@ runs/bench2/*/assets/models/
 
 # --- evaluation artifacts: summaries/aggregation tracked, per-site dirs ignored ---
 /runs/*/
+!/runs/stage112a/
+/runs/stage112a/*
+!/runs/stage112a/proof.json
+!/runs/stage112b/
+/runs/stage112b/*
+!/runs/stage112b/proof.json
+!/runs/stage112b/logs/unit-on-baseline-RUNNER.py
 !/runs/bench/
 !/runs/bench2/
 !/runs/fixtures/

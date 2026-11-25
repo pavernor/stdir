@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — currentColor SVG wordmark in a fixed nav (theme follows scroll)</title>
+<!--
+  STAGE112B fixture: wordmark SVG ber-`currentColor` (176×28 — di bawah 40px pada
+  satu sumbu) di dalam nav fixed. Warnanya mengikuti tema nav: putih di atas hero
+  gelap, hijau gelap setelah halaman digulir melewati hero. Sumber nyata:
+  polpharmabiologics elem_4 (logo 176×28, markup > 8KB → kanal raster; raster
+  statis s=0 membekukan warna putih di semua stop padahal nav sudah bertema terang).
+  Bentuk huruf = kurva anti-alias (bukan blok sejajar piksel) agar raster realistis
+  (raster blok 400 byte akan gugur di gerbang byte frame 2000).
+  `?static=1` mematikan pergantian tema → frame per-stop identik → canvasFrames
+  TIDAK terbentuk (tanda tangan cat tidak berubah; gate byte 512 utuh).
+-->
+<style>
+  html, body { margin: 0; background: #ffffff; font-family: sans-serif; }
+  header { position: fixed; inset: 0 0 auto 0; height: 90px; display: flex; align-items: center; padding: 0 32px; color: #ffffff; }
+  header.on-light { color: #005453; }
+  #hero { height: 800px; background: #005453; }
+  section { height: 800px; background: #eef3f3; color: #005453; font-size: 40px; display: flex; align-items: center; justify-content: center; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<header id="nav">
+  <svg id="mark" width="176" height="28" viewBox="0 0 176 28" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-label="Wordmark">
+    <path d="M2 4.5 A3.5 3.5 0 0 1 5.5 1 H22.5 A3.5 3.5 0 0 1 26 4.5 V23.5 A3.5 3.5 0 0 1 22.5 27 H5.5 A3.5 3.5 0 0 1 2 23.5 Z M6 8.5 A1.5 1.5 0 0 1 7.5 7 H20.5 A1.5 1.5 0 0 1 22 8.5 V19.5 A1.5 1.5 0 0 1 20.5 21 H7.5 A1.5 1.5 0 0 1 6 19.5 Z"></path>
+    <circle cx="14" cy="14" r="3.2"></circle>
+    <text x="34" y="21" font-family="Georgia, 'Times New Roman', serif" font-size="22" font-weight="700" letter-spacing="0.2">POLPHARMA</text>
+    <path d="M34 24.5 q14 -3 28 0 t28 0 t28 0 t28 0 t24 0" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"></path>
+  </svg>
+</header>
+<div id="hero"></div>
+<section>one</section>
+<section>two</section>
+<section>three</section>
+<section>four</section>
+<script>
+  const staticMode = new URLSearchParams(location.search).get('static') === '1';
+  const nav = document.getElementById('nav');
+  const update = () => { if (!staticMode) nav.classList.toggle('on-light', window.scrollY > 400); };
+  addEventListener('scroll', update, { passive: true });
+  update();
+</script>
+</body>
+</html>

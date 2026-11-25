@@ -189,7 +189,9 @@ export function mapVisual(visual: STDIRNode['visual'], theme: STDIRTheme): strin
 }
 
 export function rootClasses(theme: STDIRTheme): string[] {
-  const ground = theme.colors.ground.replace(/ /g, '_');
+  // STAGE112B: latar akar = kanvas dokumen terukur bila ada (html → body);
+  // "ground" tema hanya fallback (ia warna seksi dominan, bukan kanvas).
+  const ground = (theme.colors.canvas ?? theme.colors.ground).replace(/ /g, '_');
   const ink = theme.colors.ink.replace(/ /g, '_');
   return ['relative', 'overflow-x-clip', 'min-h-screen', 'w-full', `bg-[${ground}]`, `text-[${ink}]`];
 }

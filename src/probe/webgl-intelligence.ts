@@ -1,14 +1,14 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import type { Page } from 'playwright';
-import { jumpToScrollProgress, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
+import { jumpToScrollProgress, readScrollOffset, WINDOW_OWNER, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
 import type { RenderingParadigm } from './types.js';
 
 export interface PreSweepResult {
   preserveSelectors: string[];
   revealedTextBySelector: Record<string, string>;
   /** Owner actually jumped. Container never falls through to window.scrollTo. */
-  scrollDriver: 'window' | 'container' | 'transform';
+  scrollDriver: ScrollDriverKind;
 }
 
 export interface CanvasLayerInfo {
@@ -216,12 +216,31 @@ export async function preSweepScrollDom(
           // prune di s=0 masih punya geometri (ilustrasi celah kata + pill
           // ber-border layanan two26). Tanpa ini elemen hilang dari trace.
           if (el.getAttribute('data-stdir-collapsed') === '1' && !el.hasAttribute('data-stdir-reveal') && r.width >= 8 && r.height >= 8) {
-            const scroller = owner.driver === 'container' && owner.selector
-              ? document.querySelector(owner.selector)
-              : null;
-            const offset = scroller instanceof HTMLElement ? scroller.scrollTop : window.scrollY;
-            const y = Math.round(r.top + offset);
-            el.setAttribute('data-stdir-reveal', `${Math.round(r.left)},${y},${Math.round(r.width)},${Math.round(r.height)}`);
+            // Kotak DOKUMEN: koordinat viewport + offset gulir pemilik pada sumbu
+            // masing-masing. Untuk pemilik vertikal `left` scroll-invarian; pada
+            // pemilik sumbu-X (STAGE112B) `left` viewport bergeser sejauh offset —
+            // tanpa koreksi ini label kolom yang baru ter-render saat pre-sweep
+            // direkam di x viewport (garonzi1925: 1182 alih-alih 1565 → Δx −383).
+            const resolveOwner = () => {
+              if (owner.driver === 'container' || owner.driver === 'x-container') {
+                const found = owner.selector ? document.querySelector(owner.selector) : null;
+                return found instanceof HTMLElement ? found : null;
+              }
+              return null;
+            };
+            const offsetX = owner.driver === 'x-window'
+              ? window.scrollX
+              : owner.driver === 'x-container'
+                ? (resolveOwner()?.scrollLeft ?? 0)
+                : 0;
+            const offsetY = owner.driver === 'x-window' || owner.driver === 'x-container'
+              ? 0
+              : resolveOwner() instanceof HTMLElement
+                ? (resolveOwner() as HTMLElement).scrollTop
+                : window.scrollY;
+            const x = Math.round(r.left + offsetX);
+            const y = Math.round(r.top + offsetY);
+            el.setAttribute('data-stdir-reveal', `${x},${y},${Math.round(r.width)},${Math.round(r.height)}`);
             const revealText = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
             if (revealText) el.setAttribute('data-stdir-reveal-text', revealText.slice(0, 240));
           }

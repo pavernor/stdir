@@ -9,6 +9,12 @@ export interface STDIRTheme {
     ground: string;
     ink: string;
     accent: string;
+    /**
+     * STAGE112B: warna kanvas dokumen TERUKUR (html → body, aturan propagasi
+     * CSS) — warna akar kandidat. Absen (trace lama / kanvas tidak opak) →
+     * akar memakai `ground` (perilaku lama).
+     */
+    canvas?: string;
   };
   typography: {
     displayFamily: string;
@@ -224,6 +230,21 @@ export interface STDIRVisual {
   mixBlendMode?: string;
   /** pointer-events terukur ('none' pada layer kanvas/overlay pasif). */
   pointerEvents?: 'none' | 'auto';
+  /**
+   * STAGE112B: elemen tersembunyi GAYA pada semua sampel sweep
+   * (`visibility:hidden` / `display:none` di sumber). Node tetap dirender
+   * (kontrak layout evaluator) tetapi tidak digambar.
+   */
+  visibility?: 'hidden';
+  /**
+   * STAGE112B: ikon ber-mask CSS — `maskImage` = URL data-URI mentah (tanpa
+   * pembungkus `url()`); bentuk = alfa mask, warna = `background` (dianimasikan
+   * track backgroundColor seperti biasa).
+   */
+  maskImage?: string;
+  maskSize?: string;
+  maskPosition?: string;
+  maskRepeat?: string;
   /** Perspektif 3D CSS terukur. */
   perspective?: string;
   /** transform-style 3D CSS terukur. */
@@ -326,7 +347,13 @@ export interface STDIRSpecMetadata {
   layoutMode?: 'flow' | 'measured';
   /** STAGE108: bila driver probe = transform-scroll, spec membawa metadata ini agar
    *  runtime kandidat tahu model scroll-nya (panggung fixed + track translate). */
-  scrollDriver?: { driver: 'window' | 'container' | 'transform'; selector: string | null; transform?: { selector: string; axis: 'x' | 'y'; start: number; end: number } };
+  scrollDriver?: {
+    driver: 'window' | 'container' | 'transform' | 'x-window' | 'x-container';
+    selector: string | null;
+    transform?: { selector: string; axis: 'x' | 'y'; start: number; end: number };
+    /** STAGE112B: halaman tanpa rentang vertikal yang digulir sumbu-X (offset virtual 0 → range). */
+    horizontal?: { axis: 'x'; range: number; movedPx?: number };
+  };
 }
 
 export interface STDIRSpec {

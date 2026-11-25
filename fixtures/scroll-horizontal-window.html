@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — window horizontal scroll on a 100vh document</title>
+<!--
+  STAGE112B fixture (x-window): dokumen setinggi viewport (maxScrollY = 0) yang
+  LEBIH LEBAR dari viewport — pemilik gulirnya adalah window itu sendiri
+  (scrollX), digerakkan wheel vertikal lewat shim scrollBy(deltaY, 0).
+  `?static=1` mematikan shim (kontrol negatif).
+-->
+<style>
+  html { margin: 0; height: 100vh; overflow-x: auto; overflow-y: hidden; background: #f1efe9; font: 16px/1.4 sans-serif; color: #1b1b1b; }
+  body { margin: 0; height: 100vh; width: 3200px; display: flex; gap: 16px; padding: 0 24px; box-sizing: border-box; }
+  .col { flex: 0 0 auto; width: 220px; height: 100vh; background: #fff; border: 1px solid #d8d3c8; padding: 20px 16px; box-sizing: border-box; }
+  .col:nth-child(2n) { background: #e9f1ee; }
+</style>
+</head>
+<body>
+<script>
+  for (let i = 0; i < 13; i += 1) {
+    const d = document.createElement('div');
+    d.className = 'col';
+    d.textContent = 'Window column ' + (i + 1);
+    document.body.appendChild(d);
+  }
+  if (new URLSearchParams(location.search).get('static') !== '1') {
+    addEventListener('wheel', (e) => { e.preventDefault(); window.scrollBy(e.deltaY, 0); }, { passive: false });
+  }
+</script>
+</body>
+</html>

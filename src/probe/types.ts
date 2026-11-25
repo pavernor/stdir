@@ -1,4 +1,5 @@
 import type { InteractionPlan, InteractionRecording, TimeObservation } from './behavior-types.js';
+import type { ScrollDriverKind } from './scroll-owner.js';
 
 export type SemanticRole =
   | 'heading'
@@ -129,6 +130,13 @@ export interface ScrollState {
    */
   isPinVerified?: boolean;
   isVisible: boolean;
+  /**
+   * STAGE112B: disembunyikan GAYA pada sampel ini (`visibility: hidden` atau
+   * `display: none`). `isVisible` juga false untuk elemen di luar viewport —
+   * bit ini memisahkan "tersembunyi gaya" (konten hover-only, varian tersembunyi)
+   * dari "belum masuk viewport"; extractor meringkasnya jadi `CompactElement.hid`.
+   */
+  styleHidden?: boolean;
   /** Computed `clip-path` (null bila 'none'): kanal reveal (F5/Pilar 3). */
   clipPath?: string | null;
   /** Warna teks terukur pada sampel scroll ini (untuk deteksi inversi warna lintas seksi). */
@@ -347,6 +355,21 @@ export interface CompactElement {
   shot?: string;
   /** STAGE97: 1 = kontainer ini diikat sebagai raster `shot` (dense showcase). */
   denseRaster?: number;
+  /**
+   * STAGE112B: 1 = tersembunyi GAYA (`visibility: hidden` / `display: none`)
+   * pada SEMUA sampel scroll yang mengamatinya (≥ 2 sampel). Referensi tidak
+   * pernah menampilkan elemen ini saat diam — kandidat merendernya
+   * `visibility: hidden` (node tetap ada demi kontrak layout).
+   */
+  hid?: 1;
+  /**
+   * STAGE112B: 1 = `text` adalah agregat reveal sub-pohon (lihat
+   * BrowserPrunedElement.textAgg). Host tanpa penggal teks langsung (`runs`)
+   * yang turunannya sudah membawa teks TIDAK mencetak salinan sendiri.
+   */
+  agg?: 1;
+  /** STAGE112B: ikon ber-mask CSS (lihat BrowserPrunedElement.mask). */
+  mask?: { image: string; size?: string; position?: string; repeat?: string };
   /** Multi-phase scroll snapshots untuk `<canvas>` dinamis (WebGL/2D). */
   canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number }>;
   /** Snapshot kontainer counter/odometer (rect dokumen + file). */
@@ -506,10 +529,19 @@ export interface TraceObservability {
  * belum terbukti dapat dicapai pengguna dan harus dilaporkan UNVERIFIED.
  */
 export interface ScrollDriverEvidence {
-  driver: 'window' | 'container' | 'transform';
+  driver: ScrollDriverKind;
   /** STAGE107: bila driver 'transform' — elemen yang di-translate oleh wheel-listener
    *  pada halaman 100vh (window tidak scroll; maxScroll=0). */
   transform?: { selector: string; axis: 'x' | 'y'; start: number; end: number };
+  /**
+   * STAGE112B: bila driver 'x-window' | 'x-container' — halaman tanpa rentang gulir
+   * vertikal (maxScrollY = 0) yang digulir sepanjang sumbu X. `range` = rentang
+   * horizontal terukur SAAT DIAM (scrollWidth − clientWidth pemilik, px; kontainer
+   * yang menerjemahkan isinya bisa menyusut setelah bergerak), `movedPx` =
+   * pergeseran horizontal isi yang dibuktikan oleh wheel tepercaya. Stop
+   * `0.00..1.00` direkam sepanjang offset virtual 0 → range.
+   */
+  horizontal?: { axis: 'x'; range: number; movedPx: number };
   /** Deskriptor kontainer (null untuk window). */
   selector: string | null;
   method: 'wheel-verified' | 'static-fallback';
@@ -680,6 +712,15 @@ export interface TraceMetadata {
   source?: string;
   /** Kondisi pengukuran terukur (P0). */
   environment?: EvaluationEnvironment;
+  /**
+   * STAGE112B: warna KANVAS dokumen terukur (hex; aturan propagasi CSS — latar
+   * `html`, bila transparan maka latar `body`). Absen = tidak direkam/tidak
+   * opak → builder memakai "ground" tema (perilaku lama). Akar kandidat wajib
+   * memakai warna ini: gutter scrollbar klasik (layout 1425 vs viewport 1440)
+   * menampakkan akar, dan "ground" tema bisalah warna seksi dominan
+   * (polpharmabiologics: `#005453` padahal kanvas putih).
+   */
+  canvasBackground?: string;
   /** Deklarasi kanal yang benar-benar diamati (P1/P3). */
   observability?: TraceObservability;
   /**
@@ -830,6 +871,17 @@ export interface PruneOptions {
 }
 
 export interface BrowserPrunedElement {
+  /**
+   * STAGE112B: `text` adalah agregat `data-stdir-reveal-text` (textContent
+   * sub-pohon yang baru tampil saat pre-sweep), BUKAN teks milik elemen.
+   */
+  textAgg?: true;
+  /**
+   * STAGE112B: ikon ber-mask CSS (`mask-image: url(data:…)` + warna latar):
+   * bentuk = alfa mask, warna = `styles.bg`. Hanya mask data-URI (mandiri
+   * offline); mask URL eksternal tidak direkam.
+   */
+  mask?: { image: string; size?: string; position?: string; repeat?: string };
   paint?: PaintFrame;
   inline?: InlineSegment[];
   id: string;
@@ -903,12 +955,15 @@ export interface ProbeBridge {
   readX(): Record<string, number>;
   injectOverlay(elements?: HTMLElement[]): void;
   removeOverlay(): void;
-  prepareScroll(): { driver: 'window' | 'container' | 'transform'; selector: string | null; verified: boolean };
+  prepareScroll(): { driver: ScrollDriverKind; selector: string | null; verified: boolean };
   /** Pemilik scroll hasil kalibrasi wheel (el=null → window). STAGE107: bisa juga
-   *  elemen transform-scroll dengan metadata rentangnya. */
-  scrollDriver?: { el: HTMLElement | null; transform?: { axis: 'x' | 'y'; start: number; end: number } };
+   *  elemen transform-scroll dengan metadata rentangnya. STAGE112B: bendera
+   *  `horizontal` menandai pemilik sumbu-X (el = kontainer penuh/utama; null → window). */
+  scrollDriver?: { el: HTMLElement | null; transform?: { axis: 'x' | 'y'; start: number; end: number }; horizontal?: boolean };
   /** STAGE107: elemen transform-scroll aktif setelah prepareScroll (driver 'transform'). */
   transformDriver?: { el: HTMLElement; axis: 'x' | 'y'; start: number; end: number } | null;
+  /** STAGE112B: pemilik gulir horizontal aktif setelah prepareScroll (el=null → window). */
+  xDriver?: { el: HTMLElement | null } | null;
   /** Tanda-tangan posisi+opasitas simpul terlacak untuk uji konvergensi. */
   settleSignature(): number[];
   scrollToProgress(progress: number): { y: number; maxScroll: number };

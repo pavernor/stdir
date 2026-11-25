@@ -5,9 +5,11 @@ import path from 'node:path';
 import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, staticTranslateOfTransform, styleForTextRun } from './build-stdir.js';
 import { clipRevealScalar } from './clip.js';
 import { parseMatrix2D } from '../probe/matrix.js';
-import { resolveTag } from '../compiler/tailwind-mapper.js';
+import { resolveTag, rootClasses } from '../compiler/tailwind-mapper.js';
+import { validateSTDIR } from './validate.js';
 import { compileReact } from '../compiler/react-generator.js';
-import type { CompactElement, CompactStyle, ProbeOutput } from '../probe/types.js';
+import { toCompactElement } from '../probe/extractor.js';
+import type { BrowserPrunedElement, CompactElement, CompactStyle, ComputedStyles, DenseScrollSample, ProbeOutput } from '../probe/types.js';
 import type { STDIRNode, STDIRSpec } from './types.js';
 
 console.log('[test] Starting build-stdir.test.ts...');
@@ -2789,6 +2791,323 @@ function walk(node: STDIRNode): STDIRNode[] {
     near(Number(ty![ty!.length - 1]!.value), 40, 0.2, 'drift akhir = pergeseran lokal terukur');
   }
   console.log('  ✓ Test 56e: STAGE112A kontrol — elemen tanpa translasi awal: inset/transform/track identik dengan perilaku lama');
+}
+
+// ── Test 57: STAGE112B — agregat reveal, sub-pohon tersembunyi-gaya, presisi metrik teks ──
+{
+  const findById = (node: STDIRNode, id: string): STDIRNode | undefined => {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const visible2 = [{ s: 0, y: 0, v: 1 as const }, { s: 1, y: 0, v: 1 as const }];
+  const build = (elements: CompactElement[]) => buildSTDIR(makeTrace(elements, { totalScrollHeight: 4729, viewport: [1440, 900] }));
+
+  // 57a — kolom arsip horizontal: kontainer `data-stdir-reveal` membawa textContent
+  // GABUNGAN sub-pohon ("( N° 007 ) Close1990Stand Chesini…"). Turunan yang
+  // dipertahankan sudah membawa teksnya masing-masing; host tidak punya penggal
+  // teks langsung. Sebelum STAGE112B sisa pengurangan `ownText` tercetak sebagai
+  // judul raksasa di atas setiap kolom (garonzi1925).
+  const svg = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2261%22 height=%2290%22%3E%3Crect width=%2261%22 height=%2290%22 fill=%22%23cc4400%22/%3E%3C/svg%3E';
+  const textless = (id: string, p: string, rect: [number, number, number, number]) =>
+    element({ id, tag: 'img', role: 'media', p, src: svg, rect, states: visible2 });
+  const columnKids = [
+    // Anak tanpa teks (foto kolom) — menyurutkan kasus nyata: sintesis segmen
+    // emoji-anchor tidak berlaku, sehingga jalur lama = pengurangan `ownText`.
+    textless('q57.photo', 'q57.col', [1565, 117, 214, 173]),
+    element({ id: 'q57.label', tag: 'span', role: 'typography', p: 'q57.col', text: '( N° 007 )', rect: [1565, 17, 47, 14], states: visible2 }),
+    element({ id: 'q57.close', tag: 'button', role: 'button', p: 'q57.col', text: 'CLOSE', rect: [1565, 17, 39, 14], states: visible2 }),
+    element({ id: 'q57.closeSpan', tag: 'span', role: 'typography', p: 'q57.close', text: 'CLOSE', rect: [1565, 18, 39, 12], states: visible2 }),
+    element({ id: 'q57.year', tag: 'span', role: 'typography', p: 'q57.col', text: '1990', rect: [1565, 809, 162, 14], states: visible2 }),
+    element({ id: 'q57.desc', tag: 'p', role: 'typography', p: 'q57.col', text: 'STAND CHESINI\nPROGETTO DI ALLESTIMENTO\nPADOVA, ITALIA', rect: [1565, 840, 162, 43], states: visible2 }),
+  ];
+  const columnBase = {
+    id: 'q57.col', tag: 'div', role: 'card' as const, rect: [1548, 0, 248, 900] as [number, number, number, number],
+    style: { ov: 'hidden' as const, pos: 'absolute' as const }, states: visible2,
+    text: '( N° 007 ) Close1990Stand Chesini Progetto di Allestimento Padova, ItaliaScroll',
+  };
+  {
+    const { spec } = build([{ ...columnBase, agg: 1 }, ...columnKids]);
+    assert.equal(findById(spec.root, 'q57.col')?.content, undefined, `agregat reveal bukan salinan host (dapat ${JSON.stringify(findById(spec.root, 'q57.col')?.content)})`);
+    assert.equal(findById(spec.root, 'q57.label')?.content, '( N° 007 )', 'label tetap membawa teksnya');
+    assert.equal(findById(spec.root, 'q57.year')?.content, '1990', 'tahun tetap membawa teksnya');
+    assert.equal(findById(spec.root, 'q57.desc')?.content, 'STAND CHESINI\nPROGETTO DI ALLESTIMENTO\nPADOVA, ITALIA', 'deskripsi tetap membawa teksnya');
+    assert.ok(findById(spec.root, 'q57.label')?.layout, 'label tetap kotak absolut terukur (bukan alur inline)');
+    assert.ok(!findDuplicateTextNodes(spec).includes('q57.col'), 'gerbang provenance bersih');
+    assert.equal(validateSTDIR(spec).valid, true);
+    console.log('  ✓ Test 57a: STAGE112B agregat reveal (agg) — host tanpa penggal teks langsung tidak mencetak salinan; turunan utuh');
+  }
+  // kontrol 1 — trace TANPA penanda `agg` (probe lama): jalur lama identik.
+  {
+    const { spec } = build([columnBase, ...columnKids]);
+    assert.match(findById(spec.root, 'q57.col')?.content ?? '', /Close1990/, 'tanpa penanda agg, perilaku lama dipertahankan (trace beku tidak berubah)');
+  }
+  // kontrol 2 — host agregat yang PUNYA penggal teks langsung (`runs`): jalur ownText lama.
+  {
+    const { spec } = build([
+      { ...columnBase, agg: 1, text: 'Intro note ( N° 007 )', runs: [{ x: 1565, y: 300, w: 60, h: 14, t: 'Intro note' }] },
+      columnKids[0]!,
+      columnKids[1]!,
+    ]);
+    assert.equal(findById(spec.root, 'q57.col')?.content, 'Intro note', 'penggal langsung tetap dicetak sebagai milik host');
+  }
+  // kontrol 3 — agregat tanpa pembawa teks pada turunan: host adalah satu-satunya pembawa.
+  {
+    const { spec } = build([
+      { ...columnBase, agg: 1, text: 'Accordion body copy that only the host carries' },
+      textless('q57.icon', 'q57.col', [1565, 100, 20, 20]),
+    ]);
+    assert.equal(findById(spec.root, 'q57.col')?.content, 'Accordion body copy that only the host carries');
+    console.log('  ✓ Test 57a kontrol: tanpa agg / dengan penggal langsung / turunan tanpa teks → jalur lama tetap');
+  }
+
+  // 57b — sub-pohon TERSEMBUNYI GAYA (`hid`: visibility:hidden pada semua sampel):
+  // thumbnail hover garonzi1925 dirender tampak di semua stop padahal referensi
+  // tidak pernah memampakannya.
+  const hidden2 = [{ s: 0, y: 17, v: 0 as const }, { s: 1, y: 17, v: 0 as const }];
+  const thumb = (id: string, rect: [number, number, number, number], states: CompactElement['states']) =>
+    element({ id, tag: 'img', role: 'media', hid: 1, p: 'q57.gallery', src: svg, rect, states });
+  {
+    const { spec } = build([
+      element({ id: 'q57.gallery', tag: 'div', role: 'card', hid: 1, rect: [229, 17, 61, 440], states: hidden2 }),
+      thumb('q57.thumbA', [229, 17, 61, 90], []),       // tanpa state (tak ada kanal informasi)
+      thumb('q57.thumbB', [229, 117, 61, 90], hidden2), // v=0 di semua state
+      element({ id: 'q57.photo', tag: 'img', role: 'media', rect: [77, 117, 214, 318], src: svg, states: visible2 }),
+    ]);
+    assert.equal(findById(spec.root, 'q57.gallery')?.visual?.visibility, 'hidden', 'kontainer tersembunyi-gaya');
+    assert.equal(findById(spec.root, 'q57.thumbA')?.visual?.visibility, 'hidden', 'thumbnail tanpa state');
+    assert.equal(findById(spec.root, 'q57.thumbB')?.visual?.visibility, 'hidden', 'thumbnail v=0');
+    assert.equal(findById(spec.root, 'q57.photo')?.visual?.visibility, undefined, 'foto yang terlihat tidak tersentuh');
+    assert.ok(findById(spec.root, 'q57.thumbA'), 'simpul tetap ada (kontrak layout evaluator)');
+    const compiled = compileReact(spec);
+    assert.ok(compiled.source.includes('visibility: \"hidden\"'), `visibility hidden harus sampai ke JSX:\n${compiled.source.slice(0, 400)}`);
+    assert.equal(validateSTDIR(spec).valid, true);
+    console.log('  ✓ Test 57b: STAGE112B hid — sub-pohon tersembunyi-gaya dirender visibility:hidden (simpul tetap ada), elemen terlihat tidak tersentuh');
+  }
+  // kontrol — leluhur visibility:hidden dengan anak yang TERLIHAT (menimpa visibility): tidak disentuh.
+  {
+    const { spec } = build([
+      element({ id: 'q57.wrap', tag: 'div', role: 'card', hid: 1, rect: [300, 300, 200, 200], states: hidden2 }),
+      element({ id: 'q57.wrapKid', tag: 'span', role: 'typography', p: 'q57.wrap', text: 'Visible child', rect: [310, 310, 100, 20], states: visible2 }),
+    ]);
+    assert.equal(findById(spec.root, 'q57.wrap')?.visual?.visibility, undefined, 'pola leluhur tersembunyi + anak terlihat tidak disentuh');
+    assert.equal(findById(spec.root, 'q57.wrapKid')?.visual?.visibility, undefined);
+  }
+  // kontrol — tanpa `hid`, v=0 di semua state (di luar viewport sepanjang sampel: slide carousel) → status quo.
+  {
+    const { spec } = build([element({ id: 'q57.slide', tag: 'div', role: 'card', rect: [1500, 200, 300, 300], states: hidden2 })]);
+    assert.equal(findById(spec.root, 'q57.slide')?.visual?.visibility, undefined, 'v=0 saja (di luar viewport) bukan bukti tersembunyi gaya');
+  }
+  // kontrol — kembar terlihat pada rect sama: proxy `visibility:hidden` (data-ghost-image)
+  // adalah stand-in WebGL → jangan sembunyikan; leluhur ber-rect sama BUKAN kembar.
+  {
+    const { spec } = build([
+      element({ id: 'q57.canvas', tag: 'canvas', role: 'media', rect: [500, 200, 220, 280], states: visible2 }),
+      element({ id: 'q57.ghost', tag: 'img', role: 'media', hid: 1, src: svg, rect: [500, 200, 220, 280], states: hidden2 }),
+      element({ id: 'q57.itemWrap', tag: 'div', role: 'card', rect: [800, 100, 61, 90], states: visible2 }),
+      element({ id: 'q57.itemImg', tag: 'img', role: 'media', hid: 1, p: 'q57.itemWrap', src: svg, rect: [800, 100, 61, 90], states: hidden2 }),
+    ]);
+    assert.equal(findById(spec.root, 'q57.ghost')?.visual?.visibility, undefined, 'proxy tersembunyi dengan kembar terlihat (canvas) tetap dirender');
+    assert.equal(findById(spec.root, 'q57.itemImg')?.visual?.visibility, 'hidden', 'leluhur ber-rect sama hanya pembungkus transparan → tetap disembunyikan');
+    console.log('  ✓ Test 57b kontrol: anak terlihat / v=0 tanpa hid / kembar rect (proxy WebGL) tidak disentuh');
+  }
+  // kontrol — track WAKTU opacity "warisan" (fade entrance leluhur) tidak membuka kembali;
+  // mesin status INTERAKSI yang menguasai visibility tetap berkuasa.
+  {
+    const withTime = thumb('q57.thumbT', [229, 217, 61, 90], hidden2) as CompactElement & { tstates?: Array<{ t: number; o?: number }> };
+    withTime.tstates = [{ t: 0, o: 0 }, { t: 60, o: 0.4 }, { t: 120, o: 1 }, { t: 400, o: 1 }];
+    const timeTrace = makeTrace([withTime], { totalScrollHeight: 4729, viewport: [1440, 900], timeSampling: { windowMs: 1000, samples: 4, positions: [0], interactions: [] } });
+    const { spec } = buildSTDIR(timeTrace);
+    assert.ok((spec.timeTracks ?? []).some((track) => track.targetId === 'q57.thumbT' && track.property === 'opacity'), 'fixture: track waktu opacity terbentuk');
+    assert.equal(findById(spec.root, 'q57.thumbT')?.visual?.visibility, 'hidden', 'track waktu opacity tidak bisa membuat elemen visibility:hidden tampak di sumber');
+    const menuTrace = makeTrace([element({ id: 'q57.menu', tag: 'div', role: 'card', hid: 1, rect: [900, 60, 300, 200], states: hidden2 })], { totalScrollHeight: 4729, viewport: [1440, 900] });
+    menuTrace.interactions = [{
+      id: 'menu', scopeId: 'q57.menu', initial: 'closed', transitions: [],
+      states: {
+        closed: { 'q57.menu': { style: { visibility: 'hidden' }, attributes: {} } },
+        open: { 'q57.menu': { style: { visibility: 'visible' }, attributes: {} } },
+      },
+    }];
+    const { spec: menuSpec } = buildSTDIR(menuTrace);
+    assert.equal(findById(menuSpec.root, 'q57.menu')?.visual?.visibility, undefined, 'visibilitas milik mesin interaksi → tidak dikunci statis');
+    console.log('  ✓ Test 57b kontrol: track waktu opacity tidak membuka kembali elemen tersembunyi; mesin interaksi tetap berkuasa');
+  }
+
+  // 57c — extractor: ringkasan `hid` (≥ 8 sampel, semua style-hidden) + penanda `agg` +
+  // presisi metrik teks. Pembulatan lama: fs 1 desimal, letter-spacing −0.437 → −0.4.
+  {
+    const baseStyles: ComputedStyles = {
+      fontSize: '12px', fontWeight: '400', color: 'rgb(0, 0, 0)', bg: 'rgba(0, 0, 0, 0)', borderRadius: '0px',
+      fontFamily: 'PPNeueMontrealMono-Book', letterSpacing: '-0.437261px', textTransform: 'uppercase', textAlign: 'start',
+      fontVariation: 'normal', wordSpacing: 'normal', whiteSpace: 'break-spaces', overflowWrap: 'break-word', hyphens: 'manual', textWrap: 'pretty',
+      textStrokeWidth: '0px', textStrokeColor: 'rgb(0, 0, 0)', textFillColor: 'rgb(0, 0, 0)',
+      borderLeftWidth: '0px', borderLeftStyle: 'none', borderLeftColor: 'rgb(0, 0, 0)',
+      borderTopWidth: '0px', borderTopStyle: 'none', borderTopColor: 'rgb(0, 0, 0)',
+      backgroundImage: 'none', overflow: 'visible', lineHeight: '14.4px',
+    };
+    const item: BrowserPrunedElement = {
+      id: 'q57.p', tagName: 'p', semanticRole: 'typography', text: 'UNA BOTTEGA\nTARANTO, ITALIA',
+      rect: { x: 77, y: 854, width: 101.45, height: 28.81 }, styles: baseStyles, parentRef: null, domDepth: 3,
+    };
+    const sample = (progress: number, styleHidden: boolean): DenseScrollSample => ({
+      progress, actualY: 0, maxScroll: 0,
+      states: {
+        'q57.p': {
+          scrollProgress: progress, viewportX: 77, viewportY: 854, width: 101.45, height: 28.81, opacity: 1,
+          transformMatrix: null, isPinned: false, isVisible: !styleHidden, styleHidden, position: 'static',
+        },
+      },
+    });
+    const hiddenSamples = Array.from({ length: 10 }, (_, i) => sample(i / 9, true));
+    const compact = toCompactElement(item, hiddenSamples, 80, 'PPNeueMontrealMono-Book');
+    assert.equal(compact.hid, 1, 'tersembunyi gaya pada ≥ 8 sampel → hid');
+    assert.equal(compact.style?.fs, 12, 'font-size utuh');
+    assert.equal(compact.style?.ls, -0.437, `letter-spacing 3 desimal (got ${compact.style?.ls})`);
+    assert.equal(compact.style?.lh, 1.2, 'line-height = 14.4 / 12');
+    assert.equal(compact.agg, undefined, 'tanpa textAgg → bukan agregat');
+    assert.equal(toCompactElement(item, [sample(0, true), ...hiddenSamples.slice(0, 1)], 80, 'PPNeueMontrealMono-Book').hid, undefined, 'pengamatan < 8 sampel bukan bukti');
+    assert.equal(toCompactElement(item, [...hiddenSamples.slice(0, 9), sample(1, false)], 80, 'PPNeueMontrealMono-Book').hid, undefined, 'satu sampel terlihat → bukan tersembunyi sepanjang sweep');
+    assert.equal(toCompactElement({ ...item, textAgg: true }, hiddenSamples, 80, 'PPNeueMontrealMono-Book').agg, 1, 'textAgg → agg');
+    // Builder: titik tengah clamp mereproduksi font-size terukur pada lebar viewport probe;
+    // letter-spacing dalam em memakai nilai presisi.
+    const trace = makeTrace([compact], { totalScrollHeight: 900, viewport: [1440, 900] });
+    const { spec } = buildSTDIR(trace);
+    const typo = findById(spec.root, 'q57.p')?.typography;
+    assert.equal(typo?.fluidClamp, 'clamp(10px, 0.8333vw, 12px)', `titik tengah clamp 4 desimal (got ${typo?.fluidClamp})`);
+    assert.ok(Math.abs((typo?.letterSpacing ?? 0) - -0.0364) < 0.00005, `letter-spacing em presisi (got ${typo?.letterSpacing})`);
+    console.log('  ✓ Test 57c: STAGE112B extractor — hid (≥8 sampel), agg, dan presisi fs/ls + clamp(…0.8333vw…) mereproduksi metrik sumber');
+  }
+}
+
+// ── Test 58: STAGE112B — warna kanvas dokumen untuk akar kandidat + ikon ber-mask CSS ──
+{
+  const findById = (node: STDIRNode, id: string): STDIRNode | undefined => {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+
+  // 58a — "ground" tema = latar seksi DOMINAN (bukan kanvas). Akar kandidat yang
+  // memakai ground mengecat gutter scrollbar klasik (layout 1425 vs viewport
+  // 1440) dengan warna seksi: polpharmabiologics stop 0.25 kehilangan kanal edge
+  // (0,84) hanya karena strip #005453 15px di tepi kanan padahal kanvas putih.
+  const page = [
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1425, 16000], style: { bg: '#ffffff', c: '#ffffff', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'section', role: 'container', p: 'elem_0', rect: [0, 0, 1425, 7200], style: { bg: '#005453' } }),
+    element({ id: 'elem_2', tag: 'section', role: 'container', p: 'elem_0', rect: [0, 7200, 1425, 8800], style: { bg: '#005453' } }),
+    element({ id: 'elem_3', tag: 'h1', role: 'heading', p: 'elem_1', text: 'Biosimilarity', rect: [100, 100, 600, 60], style: { c: '#ffffff', fs: 40 } }),
+  ];
+  const trace = makeTrace(page, { totalScrollHeight: 16000, viewport: [1440, 900] });
+  {
+    const { spec } = buildSTDIR({ ...trace, metadata: { ...trace.metadata, canvasBackground: '#ffffff' } });
+    assert.equal(spec.theme.colors.ground, '#005453', 'fixture: ground = seksi gelap dominan (ink putih)');
+    assert.equal(spec.theme.colors.canvas, '#ffffff', 'kanvas dokumen terukur diturunkan ke tema');
+    assert.ok(rootClasses(spec.theme).includes('bg-[#ffffff]'), `akar kandidat = kanvas (${rootClasses(spec.theme).join(' ')})`);
+    const compiled = compileReact(spec);
+    assert.ok(
+      compiled.source.includes('data-stdir-root="true" className="relative overflow-x-clip min-h-screen w-full bg-[#ffffff]'),
+      'latar akar di JSX = kanvas',
+    );
+    assert.equal(findById(spec.root, 'elem_1')?.visual?.background, '#005453', 'seksi tetap mencatat latarnya sendiri');
+    assert.equal(findById(spec.root, 'elem_0')?.visual?.background, '#ffffff', 'body tetap membawa latarnya');
+    console.log('  ✓ Test 58a: STAGE112B akar kandidat = warna kanvas dokumen terukur (bukan ground seksi dominan)');
+  }
+  {
+    // Kontrol — trace TANPA kanvas terukur (probe lama): akar = ground (perilaku lama).
+    const { spec } = buildSTDIR(trace);
+    assert.equal(spec.theme.colors.canvas, undefined);
+    assert.ok(rootClasses(spec.theme).includes('bg-[#005453]'), 'tanpa kanvas terukur → ground (perilaku lama)');
+    console.log('  ✓ Test 58a kontrol: trace tanpa canvasBackground → akar tetap ground');
+  }
+
+  // 58b — ikon ber-mask CSS: bentuk = alfa mask, warna = latar (track backgroundColor
+  // tetap mengikuti tema nav). Chevron dropdown "Company" polpharmabiologics.
+  const maskImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z'/%3E%3C/svg%3E";
+  {
+    const { spec } = buildSTDIR(makeTrace([
+      element({ id: 'q58.link', tag: 'a', role: 'button', rect: [747, 35, 119, 20], text: 'Company', link: 'https://x.test/', style: { c: '#ffffff', fs: 14 } }),
+      element({
+        id: 'q58.icon', tag: 'div', role: 'media', rect: [828, 37, 18, 18],
+        mask: { image: maskImage, size: 'contain', repeat: 'no-repeat' },
+        style: { bg: '#ffffff' },
+        states: [{ s: 0, y: 37, v: 1 }, { s: 0.25, y: 37, v: 1, bg: '#005453' }, { s: 1, y: 37, v: 1, bg: '#005453' }],
+      }),
+    ], { totalScrollHeight: 25205, viewport: [1440, 900] }));
+    const node = findById(spec.root, 'q58.icon');
+    assert.ok(node, 'ikon ber-mask menjadi simpul');
+    assert.equal(node!.visual?.maskImage, maskImage);
+    assert.equal(node!.visual?.maskSize, 'contain');
+    assert.equal(node!.visual?.maskRepeat, 'no-repeat');
+    assert.equal(node!.visual?.background, '#ffffff');
+    assert.equal(resolveTag(node!), 'div', 'ikon ber-mask dirender sebagai elemen kotak (bukan <img>)');
+    assert.ok(
+      (spec.kinetics ?? []).some((timeline) => timeline.tracks.some((track) => track.targetId === 'q58.icon' && track.property === 'backgroundColor')),
+      'track backgroundColor: warna ikon mengikuti tema nav',
+    );
+    const compiled = compileReact(spec);
+    assert.ok(compiled.source.includes(`maskImage: ${JSON.stringify(`url(${JSON.stringify(maskImage)})`)}`), `maskImage di JSX:\n${compiled.source.slice(0, 300)}`);
+    assert.ok(compiled.source.includes('WebkitMaskImage: '), 'prefiks WebKit untuk paritas Chrome/Safari');
+    assert.ok(compiled.source.includes('maskSize: "contain"') && compiled.source.includes('WebkitMaskSize: "contain"'));
+    assert.ok(compiled.source.includes('maskRepeat: "no-repeat"'));
+    assert.equal(validateSTDIR(spec).valid, true);
+    console.log('  ✓ Test 58b: STAGE112B ikon ber-mask CSS → visual.maskImage + track backgroundColor; JSX memancangkan maskImage/WebkitMaskImage/size/repeat');
+  }
+}
+
+// ── Test 59: STAGE112B — pemilik `x-window`: elemen yang mengalir bersama window mendapat track translateX ──
+{
+  const trackOf = (spec: STDIRSpec, id: string, property: string) =>
+    (spec.kinetics ?? []).find((timeline) => timeline.tracks.some((track) => track.targetId === id && track.property === property))
+      ?.tracks.find((track) => track.targetId === id && track.property === property);
+  // Halaman 100vh (viewportY konstan) yang digulir window ke kanan: gerak X tidak
+  // tercatat di `states` (hanya `y`) dan body ikut bergulir (tak ada `lm`).
+  const states = Array.from({ length: 5 }, (_, i) => ({ s: i / 4, y: 0, v: 1 as const }));
+  const mk = (scrollDriver?: ProbeOutput['metadata']['scrollDriver']) => makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 900], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'header', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 80], style: { pos: 'fixed' }, states: states.map((st) => ({ ...st, p: 1 as const })) }),
+    element({ id: 'elem_2', tag: 'div', role: 'card', p: 'elem_0', rect: [0, 200, 220, 600], states }),
+    element({ id: 'elem_3', tag: 'div', role: 'card', p: 'elem_0', rect: [1600, 200, 220, 600], states: states.map((st, i) => ({ ...st, v: (i >= 2 ? 1 : 0) as 0 | 1 })) }),
+  ], {
+    totalScrollHeight: 900 + 1920, viewport: [1440, 900],
+    ...(scrollDriver ? { scrollDriver } : {}),
+  });
+  const xWindow: NonNullable<ProbeOutput['metadata']['scrollDriver']> = {
+    driver: 'x-window', selector: null, method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0,
+    wheelMovedPx: { window: 240, container: 0 }, windowMax: 0, horizontal: { axis: 'x', range: 1920, movedPx: 240 },
+  };
+  {
+    const { spec } = buildSTDIR(mk(xWindow));
+    assert.equal(spec.metadata?.scrollDriver?.driver, 'x-window', 'metadata driver turun ke spec');
+    for (const id of ['elem_2', 'elem_3']) {
+      const track = trackOf(spec, id, 'translateX');
+      assert.ok(track, `${id} yang mengalir bersama window harus punya track translateX`);
+      assert.deepEqual(track!.pivots, [{ progress: 0, value: 0 }, { progress: 1, value: -1920 }], `${id}: 0 → −rentang sepanjang progres`);
+    }
+    assert.equal(trackOf(spec, 'elem_1', 'translateX'), undefined, 'header terkunci (p=1 di semua state) tidak digerakkan');
+    assert.equal(trackOf(spec, 'elem_0', 'translateX'), undefined, 'akar gulir (body) sendiri tidak digeser dua kali — root panggung (data-stdir-root) yang menahan');
+    assert.equal(validateSTDIR(spec).valid, true, validateSTDIR(spec).errors.join('; '));
+    console.log('  ✓ Test 59: STAGE112B x-window — elemen yang mengalir mendapat track translateX 0 → −rentang; elemen terkunci tidak');
+  }
+  {
+    // Kontrol — trace tanpa driver x-window (termasuk x-container, yang geraknya
+    // sudah tercatat lewat `lm` kontainer): tidak ada track sintetis (perilaku lama).
+    const controls: Array<[string, ProbeOutput['metadata']['scrollDriver']]> = [
+      ['tanpa driver', undefined],
+      ['x-container', { ...xWindow, driver: 'x-container', selector: '#deck' }],
+    ];
+    for (const [label, driver] of controls) {
+      const { spec } = buildSTDIR(mk(driver));
+      assert.equal(trackOf(spec, 'elem_2', 'translateX'), undefined, `${label}: tanpa track translateX sintetis`);
+      assert.equal(trackOf(spec, 'elem_3', 'translateX'), undefined, `${label}: tanpa track translateX sintetis`);
+    }
+    console.log('  ✓ Test 59 kontrol: tanpa driver / x-container → tidak ada track sintetis (perilaku lama)');
+  }
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

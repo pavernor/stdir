@@ -2143,6 +2143,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     ?? trace.metadata.viewport?.[1]
     ?? 900;
   const theme = deriveTheme(elements, trace.metadata.dominantFontFamily ?? '', viewportWidth, capturedFamilies);
+  // STAGE112B: akar kandidat = warna KANVAS terukur (bukan "ground" tema, yang
+  // adalah latar seksi dominan). Gutter scrollbar klasik (layout 1425 vs
+  // viewport 1440) menampakkan akar: polpharmabiologics stop 0.25 kehilangan
+  // kanal edge (0,84) hanya karena strip `#005453` 15px di tepi kanan.
+  if (trace.metadata.canvasBackground) theme.colors.canvas = trace.metadata.canvasBackground;
   const canonicalFamily = (family: string): string => {
     if (!family) return theme.typography.bodyFamily;
     return capturedFamilies.find((captured) => familiesMatch(family, captured)) ?? family;
@@ -2217,6 +2222,41 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     }
   };
   for (const id of denseBoundIds) markDenseDescendants(id);
+  // STAGE112B: sub-pohon TERSEMBUNYI GAYA sepanjang sweep (`hid` = visibility
+  // hidden / display:none pada semua sampel: konten hover-only, varian
+  // tersembunyi). Sebelumnya kandidat merendernya tampak (opacity 1) — stack
+  // thumbnail hover garonzi1925 terlihat di semua stop padahal referensi
+  // tidak pernah memampakannya. Sembunyikan HANYA bila tidak ada turunan yang
+  // pernah terlihat (v=1 di state mana pun): pola leluhur `visibility:hidden`
+  // dengan anak yang menimpa `visibility:visible` tidak disentuh.
+  const styleHiddenIds = new Set<string>();
+  {
+    const subtreeEverVisible = (id: string): boolean => {
+      const el = byId.get(id);
+      if (!el) return false;
+      if (el.states.some((st) => st.v === 1)) return true;
+      return (childrenOf.get(id) ?? []).some((kid) => subtreeEverVisible(kid.id));
+    };
+    const everVisible = elements.filter((el) => el.states.some((st) => st.v === 1));
+    // Kembar terlihat pada rect yang sama (±4px per sisi) yang BUKAN leluhur:
+    // proxy `visibility:hidden` (data-ghost-image / tekstur) adalah stand-in
+    // yang kandidat butuhkan bila snapshot WebGL-nya tak terpakai — jangan
+    // sembunyikan. Leluhur ber-rect sama hanya pembungkus transparan (item
+    // galeri `div.media` di atas <img> tersembunyi) — bukan kembar.
+    const hasVisibleRectTwin = (el: CompactElement): boolean => {
+      const ancestors = new Set<string>();
+      for (let cursor = el.p; cursor; cursor = byId.get(cursor)?.p) ancestors.add(cursor);
+      return everVisible.some((o) =>
+        !ancestors.has(o.id) &&
+        Math.abs(o.rect[0] - el.rect[0]) <= 4 && Math.abs(o.rect[1] - el.rect[1]) <= 4 &&
+        Math.abs(o.rect[2] - el.rect[2]) <= 4 && Math.abs(o.rect[3] - el.rect[3]) <= 4);
+    };
+    for (const el of elements) {
+      if (el.hid !== 1) continue;
+      if (subtreeEverVisible(el.id) || hasVisibleRectTwin(el)) continue;
+      styleHiddenIds.add(el.id);
+    }
+  }
   const subtreeHasCanvas = (el: CompactElement): boolean =>
     (el.tag ?? '').toLowerCase() === 'canvas' ||
     (childrenOf.get(el.id) ?? []).some(subtreeHasCanvas);
@@ -2495,7 +2535,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             fontWeight: element.style?.fw ?? 400,
             ...(fontSize
               ? {
-                  fluidClamp: `clamp(${Math.round(fontSize * 0.8)}px, ${((fontSize / viewportWidth) * 100).toFixed(2)}vw, ${Math.round(fontSize)}px)`,
+                  // STAGE112B: titik tengah 4 desimal — pada lebar viewport probe
+                  // nilai ini HARUS mereproduksi font-size terukur (0,83vw dari
+                  // 12px/1440 = 11,952px: teks monospace di tepi lebarnya patah).
+                  fluidClamp: `clamp(${Math.round(fontSize * 0.8)}px, ${((fontSize / viewportWidth) * 100).toFixed(4)}vw, ${Math.round(fontSize)}px)`,
                 }
               : {}),
             ...(effectiveLh !== undefined ? { lineHeight: effectiveLh } : {}),
@@ -3082,6 +3125,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (denseHiddenIds.has(element.id)) {
         visual.opacity = 0;
       }
+      // STAGE112B: sub-pohon tersembunyi-gaya — simpul tetap ada (kontrak
+      // layout evaluator) tetapi tidak digambar, persis sumbernya.
+      if (styleHiddenIds.has(element.id)) {
+        visual.visibility = 'hidden';
+      }
       // Snapshot canvas & svg-raster (konten dinamis JS/chart d3): dirender
       // sebagai <img>/latar statis dari snapshot terukur, atau multi-phase
       // crossfade bila kontennya berubah melintasi scroll (`canvasFrames`).
@@ -3203,6 +3251,14 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         visual.mediaType = element.mediaType;
       }
       if (element.link) visual.link = element.link;
+      // STAGE112B: ikon ber-mask CSS (chevron dropdown, ikon kit) — bentuk dari
+      // alfa mask, warna dari latar (track backgroundColor tetap berlaku).
+      if (element.mask) {
+        visual.maskImage = element.mask.image;
+        if (element.mask.size) visual.maskSize = element.mask.size;
+        if (element.mask.position) visual.maskPosition = element.mask.position;
+        if (element.mask.repeat) visual.maskRepeat = element.mask.repeat;
+      }
       if (element.style?.of) visual.objectFit = element.style.of;
       if (element.style?.op) visual.objectPosition = element.style.op;
       if (element.poster) {
@@ -3264,10 +3320,22 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       carriedFlat.length >= 6 &&
       hostFlat.length > carriedFlat.length &&
       hostFlat.split(carriedFlat).join('') === '';
+    // STAGE112B: agregat REVEAL. Kontainer yang ditandai `data-stdir-reveal` saat
+    // pre-sweep (kolom arsip horizontal garonzi1925) membawa `textContent`
+    // gabungan sub-pohon ("( N° 007 ) Close1990Stand Chesini…") — bukti (a)/(b)
+    // gagal (duplikat bersarang button>span>div, beda case text-transform, teks
+    // tanpa spasi) sehingga sisa `ownText` tercetak sebagai judul raksasa di atas
+    // kolom. Bukti penanda: `agg` = teks bukan milik host. Tanpa penggal teks
+    // langsung (`runs`/`inline` kosong — sensor mencatat SETIAP text-node
+    // langsung berukuran >0) dan turunan terpelihara sudah membawa teks, host
+    // tidak punya salinan untuk dicetak. Host yang punya penggal langsung tetap
+    // pada jalur lama (ownText mengurangi teks anak).
+    const revealAggregate =
+      element.agg === 1 && runs.length === 0 && !(element.inline && element.inline.length > 0);
     const composedByChildren =
       hasChildText &&
       hostFlat.length > 0 &&
-      (carriedFlat === hostFlat || repeatedCarried) &&
+      (revealAggregate || carriedFlat === hostFlat || repeatedCarried) &&
       !['img', 'video', 'canvas', 'svg', 'input', 'textarea'].includes(element.tag);
     if (composedByChildren) duplicateTextSuppressed.push(element.id);
     // ── Bukti baris inline (provenance huruf, langkah 2) ────────────────────
@@ -3282,7 +3350,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // Carrier bergerak / multi-baris / ber-tautan tetap blok absolut
     // (jalur supresi) — posisi terukurnya lebih penting daripada innerText.
     const inlineGlyphProof = (() => {
-      if (!composedByChildren) return null;
+      if (!composedByChildren || revealAggregate) return null;
       const carriers = ownChildren.filter((child) => (child.text ?? '').trim());
       if (carriers.length === 0) return null;
       for (const child of carriers) {
@@ -4136,6 +4204,44 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     for (const triggerTimeline of buildTriggerTimeline(element, scrollScale)) kinetics.push(triggerTimeline);
   }
 
+  // STAGE112B: pemilik `x-window` — dokumen itu sendiri yang bergulir ke kanan.
+  // Gerak sumbu-X tidak tercatat di `states` (hanya `y`) dan `lm` memerlukan
+  // induk ter-retensi yang diam, sementara body ikut bergulir → tanpa ini
+  // kandidat diam. Elemen yang MENGALIR bersama window (anak langsung akar
+  // gulir: body/html; atau akar trace bila keduanya tidak ter-retensi) mendapat
+  // track translateX 0 → −rentang sepanjang progres — model "panggung fixed +
+  // track" STAGE108. Elemen terkunci (p=1 di semua state / position:fixed)
+  // tidak digerakkan; elemen yang sudah punya track translateX sendiri
+  // dibiarkan (dua track kanal sama saling menimpa).
+  const horizontalWindowRange = trace.metadata.scrollDriver?.driver === 'x-window'
+    ? (trace.metadata.scrollDriver.horizontal?.range ?? 0)
+    : 0;
+  if (horizontalWindowRange > 0) {
+    const scrollRoot = elements.find((el) => el.tag === 'body') ?? elements.find((el) => el.tag === 'html');
+    const isAncestorOfScrollRoot = (id: string): boolean => {
+      for (let cursor = scrollRoot?.p; cursor; cursor = byId.get(cursor)?.p) if (cursor === id) return true;
+      return false;
+    };
+    const ownsTranslateX = new Set(
+      kinetics.flatMap((timeline) => timeline.tracks.filter((track) => track.property === 'translateX').map((track) => track.targetId.replace(/__wrap$/, ''))),
+    );
+    for (const el of elements) {
+      const flows = scrollRoot
+        ? el.p === scrollRoot.id || (!el.p && el !== scrollRoot && !isAncestorOfScrollRoot(el.id))
+        : !el.p;
+      if (!flows || el.states.length === 0) continue;
+      if (el.states.every((st) => st.p === 1) || el.style?.pos === 'fixed' || pinnedEmissionIds.has(el.id) || ownsTranslateX.has(el.id)) continue;
+      const track: STDIRTrack = {
+        targetId: el.id,
+        property: 'translateX',
+        pivots: [{ progress: 0, value: 0 }, { progress: 1, value: -horizontalWindowRange }],
+      };
+      const existing = kinetics.find((timeline) => timeline.id === `tl_${el.id}`);
+      if (existing) existing.tracks.push(track);
+      else kinetics.push({ id: `tl_${el.id}`, triggerId: el.id, start: 'top bottom', end: 'bottom top', scrub: true, tracks: [track] });
+    }
+  }
+
   // Pilar 2: track yang menargetkan simpul media ter-koalesensi (atau simpul
   // shadow ter-prune) tidak boleh ikut: target tak ada di pohon → GSAP diam,
   // tetapi validasi ST-DIR gagal karena targetId tak resolve. Sanitasi di
@@ -4201,6 +4307,37 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   if (trace.interactions?.length) spec.interactions = trace.interactions;
   const timeTracks = deriveTimeTracks(trace);
   if (timeTracks.length > 0) spec.timeTracks = timeTracks;
+  // STAGE112B: mesin status INTERAKSI yang menguasai visibility/opacity sebuah
+  // simpul (atau turunannya) tetap berkuasa — jangan kunci tersembunyi secara
+  // statis (menu hover yang dibuka lewat interaksi).
+  {
+    // HANYA mesin status interaksi: track waktu (opacity/transform) tidak bisa
+    // membuat elemen `visibility:hidden` tampak di sumber — track opacity
+    // "warisan" (fade entrance leluhur) pada thumbnail tersembunyi garonzi1925
+    // dulu membuka kembali elemen yang menyembunyikannya.
+    const owned = new Set<string>();
+    for (const graph of spec.interactions ?? []) {
+      for (const state of Object.values(graph.states)) {
+        for (const [id, value] of Object.entries(state)) {
+          if ('visibility' in value.style || 'opacity' in value.style) owned.add(id);
+        }
+      }
+    }
+    if (owned.size > 0) {
+      const mark = (node: STDIRNode): boolean => {
+        let isOwned = owned.has(node.id);
+        for (const child of node.children) isOwned = mark(child) || isOwned;
+        if (isOwned) owned.add(node.id);
+        return isOwned;
+      };
+      mark(rootNode);
+      const unhide = (node: STDIRNode): void => {
+        if (node.visual?.visibility === 'hidden' && owned.has(node.id)) delete node.visual.visibility;
+        for (const child of node.children) unhide(child);
+      };
+      unhide(rootNode);
+    }
+  }
   // Interaction-owned properties and time tracks cannot also be scroll scrubs.
   const interactionProperties = new Map<string, Set<string>>();
   for (const graph of spec.interactions ?? []) for (const [id, value] of Object.entries(graph.states[graph.initial] ?? {})) {

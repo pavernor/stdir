@@ -21,6 +21,7 @@ import { chromium, type Page } from 'playwright';
 import {
   calibrateScrollDriver,
   captureSettledFrames,
+  decideHorizontalOwner,
   decideWheelOwner,
   describeDocumentMismatch,
   describeHttpFailure,
@@ -31,10 +32,11 @@ import {
   planRefineYs,
   preferContainerScroller,
   sampleScrollStates,
+  stepLabel,
 } from './scroll-sampler.js';
 import { captureScrollTime } from './early-time.js';
 import { installDomPruner } from './dom-pruner.js';
-import { jumpToScrollProgress, ownerFromEvidence } from './scroll-owner.js';
+import { isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset } from './scroll-owner.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
 import { comparePngPairInBrowser } from '../eval/visual-diff.js';
 import type { ProbeBridge, ScrollDriverEvidence, ScrollState } from './types.js';
@@ -665,6 +667,369 @@ try {
     assert.equal(at1.tx, evidence.transform!.end, 'progress 1 = clamp geometris (absolut)');
     await ctx.close();
     console.log(`  ✓ e2e STAGE108: semantik absolut — rest tx=-1200 → start=-1200, end=${Math.round(evidence.transform!.end)}, progress 0 kembali ke -1200 (tanpa lompatan)`);
+  }
+
+  // 3n. STAGE112B: gulir HORIZONTAL pada halaman tanpa rentang vertikal (maxScrollY=0).
+  // Sebelumnya halaman ini jatuh ke static-fallback dan kelima stop referensinya VACUOUS.
+  {
+    // (murni) putusan pemilik horizontal dari bukti wheel.
+    assert.deepEqual(
+      decideHorizontalOwner({ windowMoved: 0, windowRange: 0, candidates: [{ contentMoved: 120, nativeMoved: 120, vertical: 0, range: 2056 }] }),
+      { kind: 'x-container', index: 0, movedPx: 120 },
+      'isi kontainer bergeser horizontal → kontainer',
+    );
+    assert.deepEqual(
+      decideHorizontalOwner({ windowMoved: 240, windowRange: 2008, candidates: [{ contentMoved: 240, nativeMoved: 0, vertical: 0, range: 2008 }] }),
+      { kind: 'x-window', index: -1, movedPx: 240 },
+      'scrollX window maju → window',
+    );
+    assert.equal(
+      decideHorizontalOwner({ windowMoved: 0, windowRange: 0, candidates: [{ contentMoved: 100, nativeMoved: 0, vertical: 100, range: 900 }] }),
+      null,
+      'gerak dominan vertikal bukan bukti gulir horizontal',
+    );
+    assert.equal(
+      decideHorizontalOwner({ windowMoved: 0, windowRange: 0, candidates: [{ contentMoved: 100, nativeMoved: 100, vertical: 0, range: 199 }] }),
+      null,
+      'rentang < 200px bukan permukaan gulir',
+    );
+    assert.equal(
+      decideHorizontalOwner({ windowMoved: 0, windowRange: 3000, candidates: [{ contentMoved: 0, nativeMoved: 0, vertical: 0, range: 3000 }] }),
+      null,
+      'punya rentang tetapi tak digerakkan wheel → bukan pemilik',
+    );
+    assert.equal(
+      decideHorizontalOwner({
+        windowMoved: 0, windowRange: 0,
+        candidates: [{ contentMoved: 300, nativeMoved: 0, vertical: 0, range: 400 }, { contentMoved: 300, nativeMoved: 0, vertical: 0, range: 2056 }],
+      })?.index,
+      1,
+      'kontainer BERGERAK terbesar menang',
+    );
+    assert.equal(isHorizontalOwner({ driver: 'x-container' }), true);
+    assert.equal(isHorizontalOwner({ driver: 'container' }), false);
+    console.log('  ✓ STAGE112B (murni): decideHorizontalOwner — window menang bila scrollX maju; vertikal/rentang<200/tanpa gerak ditolak');
+
+    const steps = [0, 0.25, 0.5, 0.75, 1];
+    const driveStops = async (page: Page, expectedDriver: 'x-container' | 'x-window', selector: string | null) => {
+      await trackNodes(page);
+      const prepared = await page.evaluate(() => window.__PROBE__!.prepareScroll());
+      assert.deepEqual(prepared, { driver: expectedDriver, selector, verified: true });
+      const drive = async () => {
+        const ys: number[] = [];
+        for (const p of steps) {
+          const r = await page.evaluate((v) => window.__PROBE__!.scrollToProgress(v), p);
+          ys.push(await page.evaluate(() => window.__PROBE__!.readScrollY()));
+          assert.ok(Math.abs(r.y - ys.at(-1)!) <= 1, `offset harus bertahan pada nilai yang diminta (${r.y} vs ${ys.at(-1)})`);
+        }
+        const rewound = await page.evaluate(() => window.__PROBE__!.scrollToProgress(0));
+        return { ys, rewind: await page.evaluate(() => window.__PROBE__!.readScrollY()), max: rewound.maxScroll };
+      };
+      return { first: await drive(), second: await drive() };
+    };
+    const expectMonotonic = (ys: number[], max: number, label: string) => {
+      assert.ok(ys[0] === 0 && ys[4]! > ys[3]! && ys[3]! > ys[2]! && ys[2]! > ys[1]! && ys[1]! > 0, `${label}: offset virtual positif & monoton naik (${ys})`);
+      assert.ok(Math.abs(ys[4]! - max) <= 1, `${label}: stop 1 = rentang penuh (${ys[4]} vs ${max})`);
+    };
+
+    // (positif-1) deck "virtual" ala Lenis: overflow:hidden, wheel menerjemahkan kolom,
+    // scrollLeft hanya bisa ditulis programatik — kasus nyata garonzi1925.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await open(page, fixture('scroll-horizontal-100vh.html', '?mode=virtual'));
+      await page.evaluate(installScrollSampler);
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 12000 });
+      assert.equal(evidence.driver, 'x-container', `deck wheel-driven harus terdeteksi horizontal (note=${evidence.note ?? ''})`);
+      assert.equal(evidence.method, 'wheel-verified');
+      assert.equal(evidence.selector, '#deck');
+      assert.ok(evidence.horizontal && evidence.horizontal.range >= 2000, `rentang horizontal saat diam tercatat (${JSON.stringify(evidence.horizontal)})`);
+      assert.ok(evidence.horizontal!.movedPx >= 8, 'pergeseran dibuktikan wheel tepercaya');
+      // Kalibrasi memakai halaman SEKALI-PAKAI: halaman utama tetap murni pada posisi diam.
+      const pure = await page.evaluate(() => ({
+        sl: document.getElementById('deck')!.scrollLeft,
+        v: (window as unknown as { __deckState?: { v: number } }).__deckState?.v,
+        colX: Math.round(document.querySelector('#track .col')!.getBoundingClientRect().left),
+        sx: window.scrollX,
+        sy: window.scrollY,
+      }));
+      assert.deepEqual(pure, { sl: 0, v: 0, colX: 24, sx: 0, sy: 0 }, 'halaman utama tidak disentuh oleh kalibrasi');
+      // Sentinel: pemilik kontainer tidak boleh pernah memanggil window.scrollTo.
+      await page.evaluate(() => {
+        const holder = window as unknown as { __scrollToCalls?: number };
+        holder.__scrollToCalls = 0;
+        const orig = window.scrollTo.bind(window);
+        window.scrollTo = ((...args: Parameters<typeof window.scrollTo>) => {
+          holder.__scrollToCalls = (holder.__scrollToCalls ?? 0) + 1;
+          return orig(...args);
+        }) as typeof window.scrollTo;
+      });
+      const { first, second } = await driveStops(page, 'x-container', '#deck');
+      assert.deepEqual(first.ys, second.ys, '5 stop deterministik ×2');
+      expectMonotonic(first.ys, first.max, 'x-container');
+      assert.equal(first.rewind, 0, 'rewind ke posisi awal bersih');
+      assert.equal(first.max, evidence.horizontal!.range, 'maxScroll = rentang horizontal saat diam');
+      const owner = ownerFromEvidence(evidence);
+      assert.deepEqual(owner, { driver: 'x-container', selector: '#deck' });
+      const jumped = await jumpToScrollProgress(page, 0.5, owner);
+      assert.equal(jumped.driver, 'x-container');
+      assert.equal(await readScrollOffset(page, owner), jumped.y);
+      assert.equal(await readScrollMax(page, owner), evidence.horizontal!.range);
+      await assert.rejects(() => jumpToScrollProgress(page, 0.5, { driver: 'x-container', selector: '#missing' }), /refusing window\.scrollTo/);
+      // Pre-sweep + lengan waktu melompat KONTAINER, bukan window.
+      const swept = await preSweepScrollDom(page, [0.5, 1], owner);
+      assert.equal(swept.scrollDriver, 'x-container');
+      assert.equal(await page.evaluate(() => document.getElementById('deck')!.scrollLeft), 0, 'pre-sweep mengembalikan kontainer ke 0');
+      await captureScrollTime(page, [{ id: 'elem_0', selector: '#track .col', tag: 'div' }], 1, 80, owner);
+      assert.ok((await page.evaluate(() => document.getElementById('deck')!.scrollLeft)) > 200, 'lengan waktu melompat kontainer');
+      const calls = await page.evaluate(() => (window as unknown as { __scrollToCalls?: number }).__scrollToCalls ?? 0);
+      assert.equal(calls, 0, `pemilik sumbu-X kontainer tidak boleh memanggil window.scrollTo (calls=${calls})`);
+      assert.equal(await page.evaluate(() => window.scrollX + window.scrollY), 0, 'window tetap di origin');
+      await ctx.close();
+      console.log(`  ✓ e2e STAGE112B: deck virtual (ala Lenis) → x-container #deck wheel-verified (rentang ${evidence.horizontal!.range}px), halaman utama murni, 5 stop ${first.ys.join('/')} monoton det ×2, tanpa window.scrollTo`);
+    }
+
+    // (positif-2) deck scroll container natif (overflow-x:auto).
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await open(page, fixture('scroll-horizontal-100vh.html'));
+      await page.evaluate(installScrollSampler);
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 12000 });
+      assert.equal(evidence.driver, 'x-container', `deck natif harus terdeteksi (note=${evidence.note ?? ''})`);
+      assert.equal(evidence.selector, '#deck');
+      const { first, second } = await driveStops(page, 'x-container', '#deck');
+      assert.deepEqual(first.ys, second.ys);
+      expectMonotonic(first.ys, first.max, 'x-container natif');
+      await ctx.close();
+      console.log(`  ✓ e2e STAGE112B: deck natif (overflow-x:auto) → x-container, 5 stop ${first.ys.join('/')} monoton det ×2`);
+    }
+
+    // (positif-3) pemilik = window itu sendiri (dokumen lebih lebar dari viewport).
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await open(page, fixture('scroll-horizontal-window.html'));
+      await page.evaluate(installScrollSampler);
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 12000 });
+      assert.equal(evidence.driver, 'x-window', `dokumen lebar harus terdeteksi sebagai x-window (note=${evidence.note ?? ''})`);
+      assert.equal(evidence.selector, null);
+      const { first, second } = await driveStops(page, 'x-window', null);
+      assert.deepEqual(first.ys, second.ys);
+      expectMonotonic(first.ys, first.max, 'x-window');
+      assert.equal(await page.evaluate(() => window.scrollY), 0, 'sumbu Y window tidak tersentuh');
+      await ctx.close();
+      console.log(`  ✓ e2e STAGE112B: dokumen lebar → x-window, 5 stop ${first.ys.join('/')} monoton det ×2`);
+    }
+
+    // (negatif) kontrol: halaman 100vh dengan strip lebar yang TIDAK digulir wheel
+    // wajib tetap static-fallback — punya rentang ≠ halaman scroll.
+    {
+      for (const [url, label] of [
+        [fixture('scroll-horizontal-100vh.html', '?mode=static'), 'deck statis'],
+        [fixture('scroll-horizontal-window.html', '?static=1'), 'dokumen lebar statis'],
+      ] as const) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const page = await ctx.newPage();
+        await open(page, url);
+        await page.evaluate(installScrollSampler);
+        const evidence = await calibrateScrollDriver(page, { deadlineMs: 9000 });
+        assert.equal(evidence.driver, 'window', `${label}: tidak boleh terdeteksi horizontal`);
+        assert.equal(evidence.method, 'static-fallback', `${label}: tetap static-fallback`);
+        assert.equal(evidence.horizontal, undefined, `${label}: tanpa bukti horizontal`);
+        assert.match(evidence.note ?? '', /no vertical scroll range/);
+        await ctx.close();
+      }
+      console.log('  ✓ e2e STAGE112B: deck statis & dokumen lebar statis tetap static-fallback (tanpa deteksi palsu)');
+    }
+
+    // (frame referensi) 5 stop 0.00..1.00 sepanjang X pada beban bersih: stabil,
+    // non-vacuous, offset = fraksi rentang, deterministik ×2.
+    {
+      const os = await import('node:os');
+      const fse = (await import('fs-extra')).default;
+      const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'stage112b-frames-'));
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const dataUrl = (b: Buffer) => `data:image/png;base64,${b.toString('base64')}`;
+      const similarity = async (a: Buffer, b: Buffer) =>
+        (await comparePngPairInBrowser(browser, dataUrl(a), dataUrl(b))).combinedScore;
+      const url = fixture('scroll-horizontal-100vh.html', '?mode=virtual');
+      try {
+        const probePage = await context.newPage();
+        await open(probePage, url);
+        await probePage.evaluate(installScrollSampler);
+        const evidence = await calibrateScrollDriver(probePage, { deadlineMs: 12000 });
+        assert.equal(evidence.driver, 'x-container');
+        const range = evidence.horizontal!.range;
+        await probePage.close();
+        const run = async () => {
+          const dirRun = await fse.mkdtemp(path.join(os.tmpdir(), 'stage112b-frames-run-'));
+          try {
+            const { frames } = await captureSettledFrames(context, {
+              url, steps, driver: evidence, expect: { scrollRange: range }, screenshotsDirAbs: dirRun,
+              timeoutMs: 15000, similarity,
+            });
+            const shots = await Promise.all(steps.map((p) => fse.readFile(path.join(dirRun, `step_${stepLabel(p)}.png`))));
+            return { frames, shots };
+          } finally {
+            await fse.remove(dirRun);
+          }
+        };
+        const a = await run();
+        assert.equal(a.frames.length, 5);
+        for (const f of a.frames) {
+          assert.equal(f.stable, true, `stop ${f.progress} harus stable: ${JSON.stringify(f)}`);
+          assert.ok(Math.abs(f.offsetY - Math.round(range * f.progress)) <= 4, `offset stop ${f.progress} = fraksi rentang (got ${f.offsetY})`);
+        }
+        const simEnd = await similarity(a.shots[0]!, a.shots[4]!);
+        assert.ok(simEnd < 0.97, `stop 1.00 bukan frame statis (similaritas s0~s1 = ${simEnd})`);
+        const b = await run();
+        assert.deepEqual(b.frames.map((f) => f.offsetY), a.frames.map((f) => f.offsetY), 'offset deterministik ×2');
+        for (let i = 0; i < steps.length; i += 1) {
+          assert.ok((await similarity(a.shots[i]!, b.shots[i]!)) >= 0.999, `frame stop ${steps[i]} reproducible ×2`);
+        }
+        console.log(`  ✓ e2e STAGE112B: frame referensi 5/5 stable sepanjang X (offset ${a.frames.map((f) => f.offsetY).join(' → ')}; s0~s1 = ${simEnd}), deterministik ×2`);
+      } finally {
+        await context.close();
+        await fse.remove(dir);
+      }
+    }
+
+    // (pre-sweep) kotak `data-stdir-reveal` wajib koordinat DOKUMEN juga pada pemilik
+    // sumbu-X: elemen kolom jauh direkam saat kontainer sudah bergeser.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await open(page, fixture('scroll-horizontal-100vh.html', '?mode=virtual'));
+      await page.evaluate(installScrollSampler);
+      const evidence = await calibrateScrollDriver(page, { deadlineMs: 12000 });
+      assert.equal(evidence.driver, 'x-container');
+      const rest = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('#track .col h2, #track .col p')).map((el) => {
+          const r = el.getBoundingClientRect();
+          return [Math.round(r.left), Math.round(r.top)] as [number, number];
+        }),
+      );
+      const swept = await preSweepScrollDom(page, [0.5, 1], ownerFromEvidence(evidence));
+      assert.equal(rest.length, 28, 'fixture: 14 kolom × 2 daun teks');
+      const revealed = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('#track .col h2, #track .col p')).map((el) => el.getAttribute('data-stdir-reveal')),
+      );
+      const boxes = revealed.filter((v): v is string => Boolean(v));
+      assert.ok(boxes.length >= 8, `daun kolom jauh harus tercatat ter-reveal (got ${boxes.length})`);
+      let checked = 0;
+      revealed.forEach((raw, index) => {
+        if (!raw) return;
+        const [x, y] = raw.split(',').map(Number) as [number, number, number, number];
+        const [restX, restY] = rest[index]!;
+        assert.ok(Math.abs(x - restX) <= 2 && Math.abs(y - restY) <= 2, `kotak reveal harus koordinat dokumen: dapat ${x},${y} vs diam ${restX},${restY}`);
+        checked += 1;
+      });
+      assert.equal(await page.evaluate(() => document.getElementById('deck')!.scrollLeft), 0, 'pre-sweep mengembalikan kontainer ke 0');
+      await ctx.close();
+      console.log(`  ✓ e2e STAGE112B: pre-sweep merekam ${checked} kotak reveal dalam koordinat dokumen pada pemilik sumbu-X`);
+    }
+
+    // (sensor) bit styleHidden memisahkan "tersembunyi gaya" dari "di luar viewport".
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await ctx.newPage();
+      await open(page, fixture('scroll-horizontal-100vh.html', '?mode=static'));
+      await page.evaluate(installScrollSampler);
+      await page.evaluate(() => {
+        const bridge = window.__PROBE__ as ProbeBridge;
+        const host = document.createElement('div');
+        host.style.cssText = 'position:fixed;left:400px;top:400px;z-index:9999;background:#fff';
+        host.innerHTML = '<img id="hidden-thumb" style="visibility:hidden;width:40px;height:40px" alt=""><span id="shown">Shown</span>';
+        document.body.appendChild(host);
+        bridge.elements = [document.getElementById('hidden-thumb')!, document.getElementById('shown')!, document.querySelector('#track .col:last-child')!];
+        bridge.elementIds = ['hidden', 'shown', 'offscreen'];
+      });
+      const states = await page.evaluate(() => window.__PROBE__!.snapshotStates(0));
+      assert.equal(states.hidden!.isVisible, false);
+      assert.equal(states.hidden!.styleHidden, true, 'visibility:hidden → styleHidden');
+      assert.equal(states.shown!.isVisible, true);
+      assert.equal(states.shown!.styleHidden, false);
+      assert.equal(states.offscreen!.isVisible, false, 'kolom jauh di luar viewport');
+      assert.equal(states.offscreen!.styleHidden, false, 'di luar viewport ≠ tersembunyi gaya');
+      await ctx.close();
+      console.log('  ✓ e2e STAGE112B: sensor — styleHidden hanya untuk visibility:hidden, bukan elemen di luar viewport');
+    }
+
+    // (wordmark) SVG kecil ber-`currentColor` (176×28 — di bawah 40px pada satu
+    // sumbu; kanal raster karena markup > 8KB) di nav fixed: warnanya berganti
+    // tema bersama nav → wajib mendapat frame per-stop (sebelum STAGE112B
+    // gerbang 40px menolaknya: raster s=0 membekukan warna putih di semua stop).
+    {
+      const os = await import('node:os');
+      const fse = (await import('fs-extra')).default;
+      const { snapshotDynamicMedia } = await import('./extractor.js');
+      const { INSTALL_DETERMINISM_SCRIPT } = await import('./determinism.js');
+      const runCapture = async (query: string) => {
+        const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'stage112b-wordmark-'));
+        const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+        await page.addInitScript(INSTALL_DETERMINISM_SCRIPT);
+        await page.goto(fixture('scroll-svg-wordmark.html', query));
+        await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+        await page.evaluate(installDomPruner);
+        const pruned = await page.evaluate(
+          (opts) => window.__PROBE__!.prune(opts),
+          { maxElements: 200, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1280, height: 800 } },
+        );
+        const mark = pruned.find((i) => i.tagName === 'svg');
+        assert.ok(mark, 'fixture wordmark svg must be a pruned element');
+        assert.ok(mark.rect.height < 40 && mark.rect.height >= 16, `fixture: pita svg kecil 16–40px (h=${mark.rect.height})`);
+        // Di sumber nyata (polpharmabiologics elem_4) markup logo > 8KB → kanal raster.
+        (mark as unknown as { svgRaster: boolean }).svgRaster = true;
+        const maxScroll = await page.evaluate(() =>
+          Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
+        );
+        const steps = [0.25, 0.5, 0.75, 1];
+        const settledOffsets = steps.map((p) => ({ progress: p, offsetY: Math.round(maxScroll * p) }));
+        await snapshotDynamicMedia(
+          page,
+          { outDir: dir, viewport: { width: 1280, height: 800 }, denseScan: true, steps },
+          pruned,
+          undefined,
+          { settledOffsets },
+        );
+        const item = pruned.find((i) => i.id === mark.id) as unknown as { shot?: string; canvasFrames?: Array<{ progress: number; path: string }> };
+        const firstOpaque = async (rel: string) => page.evaluate(
+          (src) => new Promise<string>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              const c = document.createElement('canvas');
+              c.width = img.width;
+              c.height = img.height;
+              const ctx = c.getContext('2d')!;
+              ctx.drawImage(img, 0, 0);
+              const d = ctx.getImageData(0, 0, c.width, c.height).data;
+              for (let i = 0; i < d.length; i += 4) {
+                if (d[i + 3]! > 200) { resolve(`${d[i]},${d[i + 1]},${d[i + 2]}`); return; }
+              }
+              resolve('none');
+            };
+            img.src = src;
+          }),
+          `data:image/png;base64,${(await fse.readFile(path.join(dir, rel))).toString('base64')}`,
+        );
+        const colors = {
+          base: item.shot ? await firstOpaque(item.shot) : null,
+          stops: item.canvasFrames ? await Promise.all(item.canvasFrames.filter((f) => f.progress > 0).map((f) => firstOpaque(f.path))) : [],
+        };
+        await page.close();
+        await fse.remove(dir);
+        return { shot: Boolean(item.shot), frames: item.canvasFrames ?? [], colors };
+      };
+      const themed = await runCapture('');
+      assert.equal(themed.shot, true, 'raster statis s=0 tetap direkam');
+      assert.deepEqual(themed.frames.map((f) => f.progress), [0, 800, 1600, 2400, 3200], `frame per-stop sepanjang rentang (got ${JSON.stringify(themed.frames.map((f) => f.progress))})`);
+      assert.equal(themed.colors.base, '255,255,255', `s=0 di atas hero gelap: wordmark putih (got ${themed.colors.base})`);
+      assert.deepEqual([...new Set(themed.colors.stops)], ['0,83,83'], `stop 0.25..1.00 nav bertema terang: wordmark #005453 (got ${JSON.stringify(themed.colors.stops)})`);
+      const frozen = await runCapture('?static=1');
+      assert.equal(frozen.frames.length, 0, `tema tidak berubah → tanpa canvasFrames (gate byte 512 utuh; got ${frozen.frames.length})`);
+      console.log('  ✓ e2e STAGE112B: wordmark svg kecil ber-currentColor → frame per-stop (putih@s0 → #005453@s0.25..1); tema beku → tanpa canvasFrames');
+    }
   }
 } finally {
   await browser.close();

@@ -29,7 +29,7 @@ import {
   withOrigin,
 } from './matrix.js';
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
-import { jumpToScrollProgress, ownerFromEvidence, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
+import { jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { attachPinProgress } from './pin-progress.js';
 import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
 import type {
@@ -67,7 +67,9 @@ const TRACE_LEGEND =
   'pp=pin-local progress 0–1 (omitted outside a verified stick phase ≥80px; not a claim), ' +
   'pin=[y0,y1,s0,s1] verified stick phases (scroll px + maxScroll fraction; does not replace pvc), ' +
   'lm=[dx,dy] px local-motion residual vs retained parent (motion from wrappers pruned out of the AST; ' +
-  'singular-parent fallback is pure translation; omitted when <4px) | ' +
+  'singular-parent fallback is pure translation; omitted when <4px), ' +
+  'hid=1 style-hidden (visibility:hidden/display:none) at every sampled state, ' +
+  'agg=1 text is a reveal aggregate of the subtree (not the element\'s own copy) | ' +
   'keyframes whose only change follows normal document flow are omitted';
 
 const CONSENT_SELECTORS = [
@@ -515,9 +517,7 @@ export async function snapshotDynamicMedia(
     for (const step of config.steps ?? []) {
       const offsetPx = stopByKey.get(step) ?? 0;
       if (offsetPx === undefined) continue;
-      const maxScroll = await page.evaluate(() =>
-        Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
-      );
+      const maxScroll = await readScrollMax(page, owner);
       await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
       await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
       await page.waitForTimeout(450);
@@ -648,9 +648,7 @@ export async function snapshotDynamicMedia(
           const denseStops = settled.settledOffsets.map((st) => ({ progress: st.progress, offsetY: st.offsetY }));
           for (const stop of denseStops) {
             if (stop.progress <= 0) continue; // frame 0 sudah ada
-            const maxScroll = await page.evaluate(() =>
-              Math.max(1, document.documentElement.scrollHeight - window.innerHeight),
-            );
+            const maxScroll = await readScrollMax(page, owner);
             const fraction = Math.min(1, (stop.offsetY ?? stop.progress * maxScroll) / maxScroll);
             const targetDist = fraction * maxScroll;
             const vh = viewport.height;
@@ -859,13 +857,16 @@ export async function snapshotDynamicMedia(
         // Multi-phase capture untuk kanvas hybrid/WebGL DAN chart svg
         // scrollytelling (chart d3 berubah lintas scroll — pudding elem_148):
         // satu PNG di s=0 membekukan adegan lintas scroll.
+        // STAGE112B: pita svg kecil (16–40px pada satu sumbu — logo/ikon) kini
+        // juga mendapat frame per stop (ambang minimal sama dengan raster statis
+        // `minSide`). Wordmark ber-`currentColor` berganti tema bersama nav
+        // (gelap→terang): raster s=0 saja membekukan warna yang salah di stop
+        // lain (polpharmabiologics elem_4: logo putih di atas pil terang).
+        const bandMin = target.kind === 'svg' ? 16 : 40;
         if (
           config.denseScan &&
           (config.steps?.length ?? 0) >= 2 &&
-          // STAGE112A: SVG kecil (<40px pada satu sumbu — logo/ikon) hanya shot
-          // statis: gerbang per-stop menolaknya juga, dan melewatinya menghemat
-          // ~2 dtk/stop waktu probe.
-          ((target.kind === 'svg' && clip.width >= 40 && clip.height >= 40) ||
+          ((target.kind === 'svg' && clip.width >= bandMin && clip.height >= bandMin) ||
             (target.kind === 'canvas' && clip.width >= viewport.width * 0.5 && clip.height >= viewport.height * 0.5))
         ) {
           // Stop svg = offset px lengan settle (actualY) — posisi fisik yang
@@ -887,6 +888,25 @@ export async function snapshotDynamicMedia(
           // varian berganti (tema gelap→terang), yang tidak selalu terlihat dari
           // ukuran byte: dua varian ber-geometri sama bisa beda < 512 byte.
           const themedSvg = target.kind === 'svg' && themedIds.has(target.id);
+          // STAGE112B: tanda tangan CAT untuk pita kecil — computed fill/stroke
+          // seluruh simpul grafis + color akar. Dua raster glyph berbentuk sama
+          // bisa berbeda < 512 byte, sehingga perubahan warna (tema nav) hanya
+          // terbukti secara semantik. Pita ≥40px mempertahankan perilaku lama.
+          const smallSvg = target.kind === 'svg' && (clip.width < 40 || clip.height < 40);
+          const paintSignature = (): Promise<string> =>
+            page
+              .evaluate((sel: string) => {
+                const el = document.querySelector(sel);
+                if (!el) return '';
+                return [el, ...Array.from(el.querySelectorAll('*'))]
+                  .map((node) => {
+                    const s = getComputedStyle(node);
+                    return `${s.display === 'none' ? '1' : '0'}${s.fill}|${s.stroke}|${s.color}`;
+                  })
+                  .join(';');
+              }, selector)
+              .catch(() => '');
+          const basePaint = smallSvg ? await paintSignature() : '';
           const hiddenSignature = (): Promise<string> =>
             page
               .evaluate((sel: string) => {
@@ -907,8 +927,8 @@ export async function snapshotDynamicMedia(
             // frame 0.75 hanya beda 52 byte → dibuang gate 512 byte di bawah).
             const step = stop.offsetY !== null ? stop.offsetY : stop.progress;
             if (stop.offsetY === null && step <= 0) continue;
-            const readMax = () =>
-              page.evaluate(() => Math.max(1, document.documentElement.scrollHeight - window.innerHeight));
+            // STAGE112B: rentang efektif pemilik (sumbu-X untuk halaman horizontal).
+            const readMax = () => readScrollMax(page, owner);
             const maxScroll = await readMax();
             // (a) waypoint progresif 0 → stop dalam mode 'free' + realign bila
             // scrollHeight tumbuh saat waypoint (sama dengan scroll-sampler L1154–1208).
@@ -947,6 +967,7 @@ export async function snapshotDynamicMedia(
             await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
             await freezePage(page);
             const stopSignature = themedSvg ? await hiddenSignature() : '';
+            const stopPaint = smallSvg ? await paintSignature() : '';
             try {
             // (d) ukur kotak & screenshot terisolasi PADA fase beku (jangan settle-probe
             // prev.equals(cur) sebelum freezePage — SVG dengan marquee infinite tidak
@@ -957,14 +978,14 @@ export async function snapshotDynamicMedia(
               const b = el.getBoundingClientRect();
               return { x: b.x, y: b.y, width: b.width, height: b.height };
             }, selector);
-            if (!stepBox || stepBox.width < 40 || stepBox.height < 40) continue;
+            if (!stepBox || stepBox.width < bandMin || stepBox.height < bandMin) continue;
             if (stepBox.y + stepBox.height <= 20 || stepBox.y >= viewport.height - 20 || stepBox.x + stepBox.width <= 20 || stepBox.x >= viewport.width - 20) continue;
             const sx1 = Math.max(0, Math.round(stepBox.x));
             const sy1 = Math.max(0, Math.round(stepBox.y));
             const sx2 = Math.min(viewport.width, Math.round(stepBox.x + stepBox.width));
             const sy2 = Math.min(viewport.height, Math.round(stepBox.y + stepBox.height));
             const stepClip = { x: sx1, y: sy1, width: sx2 - sx1, height: sy2 - sy1 };
-            if (stepClip.width < 40 || stepClip.height < Math.max(40, Math.round(stepBox.height * 0.5))) continue;
+            if (stepClip.width < bandMin || stepClip.height < Math.max(bandMin, Math.round(stepBox.height * 0.5))) continue;
             const stepName = `${target.kind}-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
             const stepShotPath = path.join(mediaDir, stepName);
             const stepDirectBytes = await tryWriteCanvasDataUrl(selector, stepShotPath);
@@ -998,7 +1019,13 @@ export async function snapshotDynamicMedia(
                 progress: step,
                 path: `assets/media/${stepName}`,
                 size: st.size,
-                ...(themedSvg ? { variant: Boolean(stopSignature && baseSignature && stopSignature !== baseSignature) } : {}),
+                ...(themedSvg || smallSvg
+                  ? {
+                      variant:
+                        (themedSvg && Boolean(stopSignature && baseSignature && stopSignature !== baseSignature)) ||
+                        (smallSvg && Boolean(stopPaint && basePaint && stopPaint !== basePaint)),
+                    }
+                  : {}),
               });
             }
             } finally {
@@ -1010,10 +1037,7 @@ export async function snapshotDynamicMedia(
           // Gate byte 512 TIDAK diubah; svg ber-varian tema boleh lolos lewat bukti
           // semantik (computed display simpul grafis berganti antar stop).
           const sizes = frames.map((f) => f.size);
-          if (
-            frames.length >= 2 &&
-            (Math.max(...sizes) - Math.min(...sizes) > 512 || (themedSvg && frames.some((f) => f.variant)))
-          ) {
+          if (frames.length >= 2 && (Math.max(...sizes) - Math.min(...sizes) > 512 || frames.some((f) => f.variant))) {
             item.canvasFrames = frames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
           }
         }
@@ -1430,8 +1454,15 @@ function buildKeyframeStates(
     initialPos?: string;
     mediaHost?: boolean;
   } = {},
-): { states: CompactScrollState[]; evidence: AnchorEvidenceSpans } {
+): { states: CompactScrollState[]; evidence: AnchorEvidenceSpans; hiddenThroughout: boolean } {
   const raw = samples.map((sample) => sample.states[id] ?? null);
+  // STAGE112B: tersembunyi GAYA pada SEMUA sampel yang mengamati elemen ini
+  // (≥ 8 sampel = benar-benar disapu; pengamatan singkat — slide carousel
+  // 3 sampel — bukan bukti "tersembunyi sepanjang halaman").
+  // `v=0` saja tidak cukup: elemen di luar viewport juga v=0.
+  const observedStates = raw.filter((state): state is ScrollState => state !== null);
+  const hiddenThroughout =
+    observedStates.length >= 8 && observedStates.every((state) => state.styleHidden === true);
   const residuals = parentRef ? computeLocalMotionResidual(samples, id, parentRef) : null;
   const evidence = anchorEvidenceSpans(id, samples);
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
@@ -1558,7 +1589,7 @@ function buildKeyframeStates(
     }
     return [compact];
   });
-  return { states, evidence };
+  return { states, evidence, hiddenThroughout };
 }
 
 function pxToNumber(value: string): number | undefined {
@@ -1566,6 +1597,14 @@ function pxToNumber(value: string): number | undefined {
   if (!match) return undefined;
   const parsed = Number.parseFloat(match[1] ?? '');
   return Number.isFinite(parsed) ? Math.round(parsed * 10) / 10 : undefined;
+}
+
+/** Varian presisi 3 desimal untuk metrik teks kumulatif per karakter (STAGE112B). */
+function pxPrecise(value: string): number | undefined {
+  const match = /^(-?[\d.]+)px$/.exec((value ?? '').trim());
+  if (!match) return undefined;
+  const parsed = Number.parseFloat(match[1] ?? '');
+  return Number.isFinite(parsed) ? Math.round(parsed * 1000) / 1000 : undefined;
 }
 
 function compactColor(value: string): string | undefined {
@@ -1606,7 +1645,12 @@ export function toCompactElement(
   dominantFontFamily: string,
 ): CompactElement {
   const style: CompactStyle = {};
-  const fontSize = pxToNumber(item.styles.fontSize);
+  // STAGE112B: metrik teks yang MENUMPUK per karakter (font-size, letter-spacing,
+  // word-spacing) direkam 3 desimal. Pembulatan 0,1px `pxToNumber` cukup untuk
+  // kotak, tetapi pada baris monospace 25 karakter yang di sumber sudah tepat di
+  // tepi lebarnya, selisih 0,037px/karakter (−0.437 → −0.4) mematahkan baris
+  // (garonzi1925 elem_37/118/138: Δh +14px = satu baris ekstra).
+  const fontSize = pxPrecise(item.styles.fontSize);
   const fontWeight = Number.parseInt(item.styles.fontWeight, 10);
   const borderRadius = pxToNumber(item.styles.borderRadius);
   const mediaHost = item.semanticRole === 'media' ||
@@ -1662,8 +1706,8 @@ export function toCompactElement(
   if (item.styles.paddingBottom) style.pb = item.styles.paddingBottom;
   if (item.styles.paddingLeft) style.pl = item.styles.paddingLeft;
   if (item.styles.paddingRight) style.pr = item.styles.paddingRight;
-  const measuredLineHeight = pxToNumber(item.styles.lineHeight ?? '');
-  if (measuredLineHeight && fontSize) style.lh = measuredLineHeight / fontSize;
+  const measuredLineHeight = pxPrecise(item.styles.lineHeight ?? '');
+  if (measuredLineHeight && fontSize) style.lh = Math.round((measuredLineHeight / fontSize) * 10000) / 10000;
   else if (item.styles.lineHeight === 'normal') style.lh = 'normal';
   if (item.styles.backgroundImage && item.styles.backgroundImage !== 'none') {
     style.bgs = item.styles.backgroundSize;
@@ -1689,9 +1733,9 @@ export function toCompactElement(
     style.ff = family;
   }
   // Fase 4.6: typographic tracking/transform fidelity for glyph-box parity.
-  const letterSpacing = pxToNumber(item.styles.letterSpacing);
+  const letterSpacing = pxPrecise(item.styles.letterSpacing);
   if (letterSpacing !== undefined && letterSpacing !== 0) {
-    style.ls = Math.round(letterSpacing * 100) / 100;
+    style.ls = letterSpacing;
   }
   const transform = item.styles.textTransform;
   if (transform === 'uppercase') style.tt = 'upper';
@@ -1701,8 +1745,8 @@ export function toCompactElement(
   // lebar glyph dan titik putus baris; tanpanya teks membungkus berbeda.
   const fontVariation = (item.styles.fontVariation ?? '').trim();
   if (fontVariation && fontVariation !== 'normal') style.fvs = fontVariation.slice(0, 200);
-  const wordSpacing = pxToNumber(item.styles.wordSpacing);
-  if (wordSpacing !== undefined && wordSpacing !== 0) style.wsp = Math.round(wordSpacing * 100) / 100;
+  const wordSpacing = pxPrecise(item.styles.wordSpacing);
+  if (wordSpacing !== undefined && wordSpacing !== 0) style.wsp = wordSpacing;
   const whiteSpace = (item.styles.whiteSpace ?? '').trim();
   if (whiteSpace && whiteSpace !== 'normal') style.wspace = whiteSpace.slice(0, 20);
   const overflowWrap = (item.styles.overflowWrap ?? '').trim();
@@ -1774,6 +1818,9 @@ export function toCompactElement(
       mediaHost,
     });
     compact.states = built.states;
+    if (built.hiddenThroughout) compact.hid = 1;
+    if (item.textAgg) compact.agg = 1;
+    if (item.mask) compact.mask = item.mask;
     const pin = attachPinProgress(compact.states, samples, built.evidence.pvc);
     if (pin) compact.pin = pin;
     if (built.evidence.pvc.length > 0) compact.pvc = built.evidence.pvc;
@@ -2045,6 +2092,23 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     await page.evaluate(installSomOverlay);
     await page.evaluate(installScrollSampler);
     const environment = await captureEnvironment(page, protocol);
+    // STAGE112B: warna kanvas dokumen (html → body, aturan propagasi CSS).
+    const canvasBackground = await page
+      .evaluate(() => {
+        const toHex = (raw: string): string | null => {
+          const value = raw.trim();
+          const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/.exec(value);
+          if (!m) {
+            if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase();
+            if (/^#[0-9a-f]{3}$/i.test(value)) return '#' + value.slice(1).split('').map((ch) => ch + ch).join('').toLowerCase();
+            return null;
+          }
+          if (m[4] !== undefined && Number(m[4]) < 0.9) return null;
+          return '#' + [1, 2, 3].map((i) => Math.round(Number(m[i])).toString(16).padStart(2, '0')).join('');
+        };
+        return toHex(getComputedStyle(document.documentElement).backgroundColor) ?? toHex(getComputedStyle(document.body).backgroundColor);
+      })
+      .catch(() => null);
 
     if (discoveryPlan?.openBoxes.length) {
       const stamped = await stampOpenBoxes(page, discoveryPlan.openBoxes);
@@ -2073,6 +2137,19 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
                 selector: scrollDriver.transform.selector,
                 axis: scrollDriver.transform.axis,
                 delta: scrollDriver.transform.end - scrollDriver.transform.start,
+              },
+            }
+          : {}),
+        // STAGE112B: driver gulir horizontal — kolom yang baru terlihat setelah isi
+        // bergeser ke kiri (x > 1,2×viewport saat diam) wajib tertangkap: perluas
+        // amplop pruner sejauh rentang horizontal ke kanan (mesin yang sama dengan
+        // STAGE108; pemilik window memakai body sebagai wadah jelajah).
+        ...(scrollDriver?.horizontal
+          ? {
+              transformEnvelope: {
+                selector: scrollDriver.selector ?? 'body',
+                axis: 'x' as const,
+                delta: -scrollDriver.horizontal.range,
               },
             }
           : {}),
@@ -2417,6 +2494,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         // runtime tidak boleh mengalikan lagi (dulu 1.496 utk format dokumen).
         scrollProgressMode: 'maxScroll',
         ...(scrollDriverEvidence ? { scrollDriver: scrollDriverEvidence } : {}),
+        ...(canvasBackground ? { canvasBackground } : {}),
         scrollSettle,
         scrollSteps: visual.length > 0 ? visual.map((sample) => sample.progress) : [...config.steps],
         denseScanCount: dense.length,
