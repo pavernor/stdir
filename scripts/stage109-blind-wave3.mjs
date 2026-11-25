@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * STAGE100B — Zero-Touch Blind Held-Out Wave 2 (6 situs produksi baru)
+ * STAGE109 — Zero-Touch Blind Held-Out Wave 3 (4 situs produksi baru)
  *
  * Blind measurement ONLY: tidak mengubah src/ atau scripts/demo-run.ts.
  * Runs per situs (try/catch per situs — 1 kegagalan tidak menghentikan batch):
@@ -489,11 +489,16 @@ for (const r of results) {
 }
 const allDeterministic = results.every((r) => (r.visualContract?.runs?.length ? r.visualContract.deterministic : true) && (r.exportApp?.deterministic !== undefined ? r.exportApp.deterministic : true));
 
+let baselineHead = 'unknown';
+try {
+  baselineHead = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).stdout.trim() || 'unknown';
+} catch { /* abaikan */ }
+
 const proof = {
-  stage: 'STAGE100B',
-  kind: 'zero-touch blind held-out wave 2 — first-shot blind pass rate, tanpa perubahan kode',
+  stage: 'STAGE109',
+  kind: 'zero-touch blind held-out wave 3 — first-shot blind pass rate, tanpa perubahan kode',
   generatedAt: new Date().toISOString(),
-  baselineHead: '6ae1db4',
+  baselineHead,
   frozen: {
     minLift: 0.25,
     vacuousBaseline: 0.985,

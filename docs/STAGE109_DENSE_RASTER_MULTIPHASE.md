@@ -1,8 +1,9 @@
 # STAGE109 — Multi-Phase `denseRaster` (showcase yang berubah fase per stop, kasus clerk)
 
-**Status:** OPEN → dieksekusi dalam mode orkestrator (diputuskan sendiri, hasil dilaporkan jujur)
+**Status:** CLOSED (commit `5ae2b40`, 2026-11-25) — dieksekusi dalam mode orkestrator; hasil diverifikasi ulang dan dilaporkan jujur
 **Date:** 2026-11-25
 **Baseline HEAD:** `757c38c` (master, STAGE108 + cleanup)
+**Result HEAD:** `5ae2b40` (STAGE109 + STAGE110)
 
 ---
 
@@ -41,3 +42,27 @@
    ukur perbaikan `visual:0.00..1.00`, laporkan jujur.
 4. Zero-regression ×2 det: stage96 (4/4 + export 4/4), stage95 (6/7, 0 vacuous, 7/7 det), lift identik.
 5. Proof di `runs/stage109-dense-multiphase/proof.json`; dokumen CLOSED; commit eksplisit; push.
+
+---
+
+## 4. Hasil Aktual (Terverifikasi pada `5ae2b40`)
+
+- **STAGE109 (`denseRaster` multi-phase):**
+  - `src/probe/extractor.ts` kini merekam frame per stop untuk kontainer `dense` dengan waypoint progresif + freeze (sama seperti STAGE99) dan gate variance `> 512 byte` yang tidak diubah.
+  - `src/dsl/build-stdir.ts` mengizinkan `denseBoundIds` mengikat `canvasFrames` (Test 54a/54b).
+  - Re-probe live `clerk` (`runs/stage109-dense-multiphase/app-live`): kontainer dense terekam (`elem_74/330/392`), namun frame per stop byte-identik dengan base sehingga gate dengan benar menolak `canvasFrames` (tidak ada regresi).
+- **STAGE110 (`networkidle` per stop di lengan referensi):**
+  - `src/probe/scroll-sampler.ts`: `captureSettledFrames` menunggu `networkidle` bounded 3000ms + 350ms per stop sebelum memfoto referensi.
+  - Re-probe live `clerk` (`runs/stage110-lazy-iframe/app-live`): skor visual tidak berubah (**33/4**, `visual:0.25` lift masih `0.1836`). Panel kosong pada referensi adalah state settle bawaan situs; tidak di-patch paksa.
+- **Wave-3 blind (`runs/stage109-blind-wave3/proof.json`, 4 situs diukur lengkap, `zeroTouchDiffEmpty=true`, `det=true`):**
+  - `dixonbaxi`: **PASS 33/0/0/0**, det ×2, export PASS (`31/31` media, `0.0%` spill).
+  - `stripe`: **FAIL 34/4/0/0** (`layout:elem_2`, `layout:elem_27`, `visual:0.25`, `visual:0.50`), det ×2, export PASS (`41/41` media, `0.0%` spill).
+  - `clerk`: **FAIL 33/4/0/0** (`visual:0.00/0.25/0.50/1.00`), det ×2, export PASS (`60/60` media, `0.0%` spill).
+  - `raycast`: **FAIL 17/16/0/0** (`reference: scroll settle`, `layout:elem_5..15,17`, `visual:0.00/0.50/0.75`), det ×2, export PASS (`75/75` media, `0.0%` spill) — probe ulang berhasil penuh tanpa perlu fallback `framer.com`.
+  - Ringkasan wave-3: `visualFullPass=1/4`, `visualStops=11/20`, `exportPass=4/4`, `vacuous=0`, `unverified=0`, `deterministic=true`.
+- **Verifikasi test & zero-regression:**
+  - `npm run typecheck`: exit 0 (`tsc --noEmit` bersih).
+  - `npm test`: exit 0 (**24/24** suite di `package.json`).
+  - `cargo test`: **16/16** PASS.
+  - Zero-regression terbaru: `stage96` **4/4 PASS + export 4/4 + det ×2**; `stage95` **6/7 PASS, 0 vacuous, 7/7 det ×2** (total **10/11 PASS**; `lume-land` FAIL `42/2/0/0` akibat drift live situs yang dibuktikan A/B).
+  - CI: workflow GitHub Actions baru ditambahkan di `.github/workflows/ci.yml` (`typecheck` + `npm test` 24 suite + `cargo test`). Sebelumnya repo `pavernor/stdir` memang belum memiliki workflow CI sama sekali.
