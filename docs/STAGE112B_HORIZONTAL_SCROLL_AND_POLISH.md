@@ -258,8 +258,8 @@ tidak bias; pada trace baru (`fs` 3 desimal) nilainya eksak — netto kohort +1,
 - Kode: commit `7ea2c36` (19 berkas, +2713/−76), push `origin/master` (`390bfcd..7ea2c36`).
 - CI run `45722282060` (push `7ea2c36`): **success** — `Typecheck & Test Suite (24 suites)`
   10m7s ✓ dan `Rust CLI (stdir-cli)` 57s ✓.
-- Dokumen ini + `runs/stage112b/proof.json` ditutup pada commit dokumentasi lanjutan
-  (HEAD berikutnya, CI berikutnya).
+- Dokumen + `runs/stage112b/proof.json` ditutup pada commit `36b5b35`; runner bukti baseline
+  ikut terlacak pada `b70221d`; CI run `45725223765` (push `b70221d`) **success** — kedua job ✓.
 - Worktree baseline `/tmp/opencode/s112b/baseline-wt` dihapus setelah bukti; tidak ada
   server/browser tersisa; `stash@{0}` utuh; direktori beku (`runs/raw-*`, `cohort75`,
   `stage95-*`, `stage96-*`, `stage112a/*`) 0 perubahan terlacak.
