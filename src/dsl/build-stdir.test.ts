@@ -2,15 +2,26 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildSTDIR, findDuplicateTextNodes, findLockedCompensationTracks, staticTranslateOfTransform, styleForTextRun } from './build-stdir.js';
+import {
+  applyTransformPinType,
+  buildSTDIR,
+  findDuplicateTextNodes,
+  findLockedCompensationTracks,
+  mediaDivergesPerSample,
+  nativeStickyEvidence,
+  reconcileLockedTrackAtStops,
+  staticTranslateOfTransform,
+  styleForTextRun,
+} from './build-stdir.js';
+import { familiesMatch, resolveCapturedFamily } from './font-family.js';
 import { clipRevealScalar } from './clip.js';
 import { parseMatrix2D } from '../probe/matrix.js';
 import { resolveTag, rootClasses } from '../compiler/tailwind-mapper.js';
 import { validateSTDIR } from './validate.js';
 import { compileReact } from '../compiler/react-generator.js';
 import { toCompactElement } from '../probe/extractor.js';
-import type { BrowserPrunedElement, CompactElement, CompactStyle, ComputedStyles, DenseScrollSample, ProbeOutput } from '../probe/types.js';
-import type { STDIRNode, STDIRSpec } from './types.js';
+import type { BrowserPrunedElement, CompactElement, CompactStyle, ComputedStyles, DenseScrollSample, ProbeOutput, SettledGeometrySample } from '../probe/types.js';
+import type { STDIRNode, STDIRScrollTimeline, STDIRSpec, STDIRTrack } from './types.js';
 
 console.log('[test] Starting build-stdir.test.ts...');
 
@@ -3227,6 +3238,294 @@ function walk(node: STDIRNode): STDIRNode[] {
   assert.notEqual(findById(spec.root, 'elem_6')?.visual?.opacity, 0, 'kontrol: rect beda 5px → tidak disentuh crossfade');
   assert.notEqual(findById(spec.root, 'elem_7')?.visual?.opacity, 0, 'kontrol: rect beda 5px → tidak disentuh crossfade');
   console.log('  ✓ Test 61: STAGE113 pasangan crossfade rect-identik — kanonik pertama tampak, sisanya opacity 0 (node tetap ada); kontrol STAGE104 & rect beda tidak terpengaruh');
+}
+
+// ── Test 62: STAGE114 — tumpukan reveal (rect identik, clip beda per sampel) BUKAN duplikat hover-swap ──
+// Terukur di floema: 5 slide (elem_29/49/59/69/80 — rect [0,810,1440,1089], satu induk) digambar
+// BERSAMAAN: slide aktif penuh + slide berikutnya terungkap dari bawah lewat clip-path.
+// Coalescing STAGE104 (kesamaan rect saja) menyembunyikan 4/5 slide (opacity 0) → kandidat di
+// 0.25/0.50 hanya menampilkan slide 1 (visual 0,7426 / 0,7077; slide dipulihkan: 0,958 / 0,918).
+{
+  const findById = (node: STDIRNode, id: string): STDIRNode | undefined => {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const slide = (s: number, clip: string) => ({ s, y: 810, v: 1 as const, clip });
+  const trace = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#f2efea', c: '#241f21', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [0, 810, 1440, 1089], style: { ov: 'hidden' } }),
+    // slide aktif (clip penuh) + slide berikutnya (terungkap 40% dari bawah pada s=0.25) — keduanya terlihat.
+    element({ id: 'elem_2', tag: 'img', role: 'media', p: 'elem_1', rect: [0, 810, 1440, 1089], src: 'https://x.test/slide-1.jpg', style: {}, states: [slide(0, 'inset(0% 0px 0px)'), slide(0.25, 'inset(0% 0px 0px)')] }),
+    element({ id: 'elem_3', tag: 'img', role: 'media', p: 'elem_1', rect: [0, 810, 1440, 1089], src: 'https://x.test/slide-2.jpg', style: {}, states: [slide(0, 'inset(100% 0px 0px)'), slide(0.25, 'inset(59.8291% 0px 0px)')] }),
+    // kontrol STAGE104: hover-swap tanpa state, rect identik → tetap digabung (ottoobjects 79/80)
+    element({ id: 'elem_4', tag: 'img', role: 'media', p: 'elem_1', rect: [371, 192, 683, 536], src: 'https://x.test/room.avif', style: {}, states: [] }),
+    element({ id: 'elem_5', tag: 'img', role: 'media', p: 'elem_1', rect: [371, 192, 683, 536], src: 'https://x.test/close.avif', style: {}, states: [] }),
+    // kontrol: satu ber-state, satu tanpa state (tanpa sampel bersama) → bukti positif tidak ada → tetap digabung
+    element({ id: 'elem_6', tag: 'img', role: 'media', p: 'elem_1', rect: [871, 39515, 554, 421], src: 'https://x.test/a.png', style: {}, states: [{ s: 0, y: 39515, v: 0 as const, o: 0 }] }),
+    element({ id: 'elem_7', tag: 'img', role: 'media', p: 'elem_1', rect: [871, 39515, 554, 421], src: 'https://x.test/b.png', style: {}, states: [] }),
+  ], { url: 'https://x.test/reveal-stack' });
+  const { spec } = buildSTDIR(trace);
+  assert.equal(findById(spec.root, 'elem_2')?.visual?.opacity, undefined, 'slide aktif tetap digambar');
+  const next = findById(spec.root, 'elem_3');
+  assert.equal(next?.visual?.opacity, undefined, 'slide berikutnya TIDAK disembunyikan sebagai duplikat (paint berbeda pada sampel yang sama)');
+  assert.ok(next?.visual?.clipPath, 'clip-path reveal slide berikutnya tetap dibawa');
+  assert.equal(findById(spec.root, 'elem_5')?.visual?.opacity, 0, 'kontrol: hover-swap tanpa state tetap digabung (opacity 0)');
+  assert.equal(findById(spec.root, 'elem_7')?.visual?.opacity, 0, 'kontrol: tanpa sampel bersama → tetap digabung (bukti POSITIF diperlukan)');
+
+  // Aturan unit: hanya sampel bersama dengan paint (v, o, clip) berbeda yang membatalkan coalescing.
+  const a = element({ id: 'a', tag: 'img', rect: [0, 0, 10, 10], states: [slide(0, 'inset(0% 0px 0px)'), slide(0.5, 'inset(0% 0px 0px)')] });
+  const samePaint = element({ id: 'b', tag: 'img', rect: [0, 0, 10, 10], states: [slide(0, 'inset(0% 0px 0px)'), slide(0.5, 'inset(0% 0px 0px)')] });
+  const otherClip = element({ id: 'c', tag: 'img', rect: [0, 0, 10, 10], states: [slide(0, 'inset(100% 0px 0px)'), slide(0.5, 'inset(50% 0px 0px)')] });
+  const noShared = element({ id: 'd', tag: 'img', rect: [0, 0, 10, 10], states: [slide(0.1, 'inset(100% 0px 0px)')] });
+  const hiddenVariant = element({ id: 'e', tag: 'img', rect: [0, 0, 10, 10], states: [{ s: 0, y: 0, v: 0 as const }] });
+  assert.equal(mediaDivergesPerSample(a, samePaint), false, 'paint identik pada sampel bersama → duplikat');
+  assert.equal(mediaDivergesPerSample(a, otherClip), true, 'clip berbeda pada sampel bersama → bukan duplikat');
+  assert.equal(mediaDivergesPerSample(a, noShared), false, 'tanpa sampel bersama → bukan bukti');
+  assert.equal(mediaDivergesPerSample(a, hiddenVariant), true, 'visibilitas berbeda pada sampel bersama → bukan duplikat');
+  assert.equal(mediaDivergesPerSample(element({ id: 'f', tag: 'img', rect: [0, 0, 10, 10], states: [] }), element({ id: 'g', tag: 'img', rect: [0, 0, 10, 10], states: [] })), false, 'pasangan tanpa state → duplikat (hover-swap)');
+  console.log('  ✓ Test 62: STAGE114 tumpukan reveal tidak digabung sebagai duplikat; kontrol hover-swap / tanpa sampel bersama tetap digabung');
+}
+
+// ── Test 63: STAGE114 — sticky NATIF dari bukti CSS + fase kunci terverifikasi (panggung ber-scale) ──
+// Terukur di sondaven elem_30: `position: sticky` 1408×900 di induk 3600 px, menempel sambil
+// menskala 1→0.3. Detektor trajektori menolaknya (transform sendiri, <50 state) → keturunannya
+// di-pin GSAP masing-masing di dalam wrapper ber-transform → origin containing-block dihitung
+// dua kali (layout elem_46 +112/+610, elem_49 +1400/+1856, elem_51/52/34 +16).
+{
+  const maxScrollPx = 33203 - 900;
+  const sOf = (y: number): number => Number((y / maxScrollPx).toFixed(10));
+  const scaled = (y: number, viewportY: number, scale: number, size: [number, number], lm: [number, number]) => ({
+    s: sOf(y), y: viewportY, v: 1 as const, p: 1 as const,
+    t: `matrix(${scale}, 0, 0, ${scale}, 0, 0)`, sz: size, lm,
+  });
+  const stageStates: CompactElement['states'] = [
+    { s: 0, y: 0, v: 1 },
+    ...[163, 326, 489, 652, 815, 978, 1141, 1304, 1467].map((y) => ({ s: sOf(y), y: 0, v: 1 as const, p: 1 as const, lm: [0, y] as [number, number] })),
+    scaled(1632, 11, 0.975, [1373, 877], [18, 1641]),
+    scaled(1788, 160, 0.645, [908, 580], [250, 1953]),
+    scaled(1951, 245, 0.456, [641, 410], [383, 2201]),
+    scaled(2114, 288, 0.361, [508, 324], [450, 2407]),
+    scaled(2277, 307, 0.319, [449, 287], [480, 2589]),
+    scaled(2440, 313, 0.304, [427, 273], [490, 2758]),
+    scaled(2603, 315, 0.3, [423, 270], [493, 2923]),
+    scaled(2766, 315, 0.3, [423, 270], [493, 3015]),
+    { s: sOf(2929), y: 244, v: 1, t: 'matrix(0.3, 0, 0, 0.3, 0, 0)', sz: [422, 270], lm: [493, 3015] },
+    { s: sOf(3436), y: -1195, v: 0, t: 'matrix(0.3, 0, 0, 0.3, 0, 0)', sz: [423, 270], lm: [493, 3015] },
+  ];
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 33203], states: [baseState] });
+  const tall = element({ id: 'elem_1', tag: 'div', role: 'container', rect: [16, 0, 1408, 3600], p: 'elem_0', states: [baseState] });
+  const stage = (parentId: string): CompactElement => element({
+    id: 'elem_2', tag: 'div', role: 'container', rect: [16, 0, 1408, 900], p: parentId,
+    style: { pos: 'sticky', zi: 1 }, states: stageStates, pin: [[0, 1467, 0, 0.045], [2445, 2608, 0.076, 0.081]],
+  });
+  // Isi panggung: residual `lm`-nya artefak skala (−704/−450 = minus origin panggung), bukan gerak.
+  const content = element({ id: 'elem_3', tag: 'div', role: 'container', rect: [16, 0, 1408, 900], p: 'elem_2', states: [
+    { s: 0, y: 0, v: 1 },
+    ...[163, 489, 815, 1304].map((y) => ({ s: sOf(y), y: 0, v: 1 as const, p: 1 as const, lm: [0, y] as [number, number] })),
+    { s: sOf(1788), y: 160, v: 1, p: 1, o: 0.07, lm: [-703.9, -449.6] },
+    { s: sOf(2608), y: 315, v: 1, o: 0, lm: [-704, -450] },
+  ] });
+  const card = element({ id: 'elem_4', tag: 'div', role: 'card', rect: [16, 610, 1408, 290], p: 'elem_3', states: [
+    { s: 0, y: 610, v: 1 },
+    ...[163, 489, 815, 1304].map((y) => ({ s: sOf(y), y: 610, v: 1 as const, p: 1 as const })),
+    { s: sOf(1788), y: 553, v: 1, p: 1, lm: [0, -217] },
+    { s: sOf(2608), y: 498, v: 1, p: 1, lm: [0, -427] },
+  ] });
+  const meta: Partial<ProbeOutput['metadata']> = {
+    totalScrollHeight: 33203,
+    scrollProgressMode: 'maxScroll',
+    observability: { textAlign: 'explicit', containingBlock: 'explicit', scrollport: 'explicit' },
+    denseAdaptive: { mode: 'adaptive', fineStepPx: 25, coarseStepPx: 163, coarseSamples: 200, refineSegments: 199, fineSamplesAdded: 0, quietSegments: 0, totalSamples: 203 },
+  };
+  const byId = (spec: STDIRSpec) => new Map(walk(spec.root).map((node) => [node.id, node]));
+  const tracksOf = (spec: STDIRSpec, id: string) => spec.kinetics.flatMap((timeline) => timeline.tracks.map((track) => ({ timeline, track }))).filter(({ track }) => track.targetId.startsWith(id));
+
+  const promoted = buildSTDIR(makeTrace([body, tall, stage('elem_1'), content, card], meta)).spec;
+  const p = byId(promoted);
+  assert.equal(p.get('elem_2')?.layout?.position, 'sticky', 'sticky natif: position sticky dari bukti CSS + fase kunci');
+  assert.equal(p.get('elem_2')?.layout?.inset, 'left-[0px] top-[0px]', 'sticky natif: top = level kunci terukur');
+  assert.equal(p.get('elem_2')?.layout?.zIndex, 1, 'sticky natif: z-index terukur dipertahankan');
+  assert.equal(p.get('elem_3')?.layout?.position, 'absolute', 'keturunan sticky tetap absolute (mewarisi kekakuan leluhur)');
+  assert.equal(p.get('elem_4')?.layout?.inset, 'left-[0px] top-[610px]', 'keturunan tetap pada offset lokal terukur');
+  assert.ok(!promoted.kinetics.some((timeline) => timeline.pin), 'keturunan panggung sticky TIDAK di-pin GSAP masing-masing');
+  assert.ok(!tracksOf(promoted, 'elem_2').some(({ track }) => track.targetId.endsWith('__wrap')), 'akar sticky tanpa track wrapper (gerak kunci = CSS native)');
+  assert.ok(!tracksOf(promoted, 'elem_3').concat(tracksOf(promoted, 'elem_4')).some(({ track }) => track.targetId.endsWith('__wrap')), 'residual lm artefak skala subtree tidak dipancarkan sebagai track wrapper');
+  assert.ok(tracksOf(promoted, 'elem_2').some(({ track }) => track.property === 'scale'), 'track scale panggung tetap dipancarkan pada elemen sendiri');
+  assert.ok(tracksOf(promoted, 'elem_3').some(({ track }) => track.property === 'opacity'), 'track opacity isi tetap dipancarkan');
+  // Bukti: level kunci 0, ruang 2700 ≈ rentang kunci 2608 (toleransi satu langkah coarse 163).
+  assert.deepEqual(nativeStickyEvidence(stage('elem_1'), tall, { maxScrollPx, coarseStepPx: 163 }), { top: 0, stickStart: 0, stickEnd: 2608, room: 2700 });
+
+  // Kontrol 1 — induk ter-retensi BUKAN containing block sejati (body 33.203 px, fase kunci 2.608 px):
+  // tidak dipromosikan (sticky di body akan menempel sepanjang sisa dokumen — shopify elem_288).
+  assert.equal(nativeStickyEvidence(stage('elem_0'), body, { maxScrollPx, coarseStepPx: 163 }), null, 'ruang 32.303 ≠ rentang kunci 2.608 → induk bukan containing block');
+  const control = buildSTDIR(makeTrace([body, stage('elem_0'), content, card], meta)).spec;
+  const c = byId(control);
+  assert.notEqual(c.get('elem_2')?.layout?.position, 'sticky', 'kontrol: tanpa bukti ruang → tidak dipromosikan');
+  const nestedPins = control.kinetics.filter((timeline) => timeline.pin);
+  assert.ok(nestedPins.length > 0, 'kontrol: tanpa promosi, keturunan tetap di-pin (mekanisme lama)');
+  // Jaring pengaman: pin di dalam lapisan transform ber-track yang bukan origin viewport (x=16)
+  // memakai pinType transform — GSAP menahan lewat translate, bukan `fixed` berkoordinat viewport.
+  assert.ok(nestedPins.every((timeline) => timeline.pinType === 'transform'), `pin bersarang di lapisan ber-offset wajib pinType transform (got ${nestedPins.map((timeline) => timeline.pinType).join(',')})`);
+
+  // Kontrol 2 — opt-out deteksi sticky: perilaku lama persis.
+  const off = byId(buildSTDIR(makeTrace([body, tall, stage('elem_1'), content, card], meta), { stickySupport: 'off' }).spec);
+  assert.notEqual(off.get('elem_2')?.layout?.position, 'sticky', 'stickySupport off: tidak dipromosikan');
+
+  // Kontrol 3 — klaim CSS tanpa fase kunci terverifikasi (sticky inert: induk seg tinggi) tidak dipromosikan.
+  const shortParent = element({ id: 'elem_1', tag: 'div', role: 'container', rect: [16, 0, 1408, 900], p: 'elem_0', states: [baseState] });
+  const inert = byId(buildSTDIR(makeTrace([body, shortParent, { ...stage('elem_1'), pin: undefined }], meta)).spec);
+  assert.notEqual(inert.get('elem_2')?.layout?.position, 'sticky', 'sticky tanpa fase kunci terverifikasi → tidak dipromosikan');
+  console.log('  ✓ Test 63: STAGE114 sticky natif (CSS + fase kunci + ruang induk) — keturunan bukan pin, residual skala dibuang; kontrol ruang/off/tanpa-fase tetap lama; pin bersarang ber-offset → pinType transform');
+}
+
+// ── Test 64: STAGE114 — familiesMatch hanya untuk kualifikasi generik; identik menang atas peringkat ──
+// Terukur di sondaven: "KTF Metro Blueline" (font piksel warisan, 566/600 elemen) dicocokkan dengan
+// "KTF Metro Roman" karena berbagi token "metro" → bodyFamily salah, metrik glyph teks lengkap
+// ("PRIVACY POLICY" 102,9 px vs referensi 118,5 px; layout:elem_591 FAIL, titik pindah baris bergeser).
+{
+  const mustNot: Array<[string, string]> = [['Roboto', 'Roboto Mono'], ['Roboto Mono', 'Roboto'], ['Inter', 'Inter Tight'], ['Inter Tight', 'Inter'], ['KTF Metro Blueline', 'KTF Metro Roman'], ['KTF Metro Roman', 'KTF Metro Blueline'], ['PPNeueMontrealMono-Book', 'NeueMontreal-Bold'], ['Commit Mono Website', 'Inter Website'], ['Mdnichrometest Dark', 'Mdnichrometest'], ['Source Sans 3', 'Source Serif 4'], ['Tiempos Text', 'Tiempos Headline']];
+  const must: Array<[string, string]> = [['Inter Variable', 'Inter'], ['Inter', 'Inter Variable'], ['Inter-Variable', 'Inter Variable'], ['InterBold', 'Inter'], ['Inter', 'Inter-SemiBold'], ['NeueMontreal-Bold', 'NeueMontreal-Regular'], ['Zimula', 'Zimula']];
+  for (const [a, b] of mustNot) assert.equal(familiesMatch(a, b), false, `${a} ≠ ${b} (pembeda sub-keluarga bukan kualifikasi generik)`);
+  for (const [a, b] of must) assert.equal(familiesMatch(a, b), true, `${a} ≡ ${b} (hanya gaya/bobot/format yang berbeda)`);
+
+  // Identik ternormalisasi selalu didahulukan; kecocokan longgar tidak melompati sub-keluarga.
+  const ranked = ['PPNeueMontrealMono-Book', 'NeueMontreal-Bold', 'NeueMontreal-Regular'];
+  assert.equal(resolveCapturedFamily('NeueMontreal-Regular', ranked), 'NeueMontreal-Regular', 'identik menang atas urutan peringkat byte');
+  assert.equal(resolveCapturedFamily('NeueMontreal-Bold', ranked), 'NeueMontreal-Bold');
+  assert.equal(resolveCapturedFamily('Inter Variable', ['Inter', 'Berkeley Mono']), 'Inter', 'kualifikasi variabel generik tetap dicocokkan');
+  assert.equal(resolveCapturedFamily('KTF Metro Blueline', ['KTF Metro Roman', 'KTF Metro Blueline']), 'KTF Metro Blueline');
+  assert.equal(resolveCapturedFamily('KTF Metro Blueline', ['KTF Metro Roman']), undefined, 'tanpa kandidat sahih → nama CSS dipertahankan');
+
+  // Tema: font warisan halaman (tanpa `ff`) mengikuti bodyFamily yang kini benar.
+  const slugDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stdir-s114-fonts-'));
+  fs.mkdirSync(path.join(slugDir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(slugDir, 'assets', 'manifest.json'), JSON.stringify({
+    fonts: [
+      { family: 'KTF Metro Roman', url: 'https://x.test/KTFMetro-Roman.otf', path: 'assets/fonts/roman.otf', bytes: 78380 },
+      { family: 'KTF Metro Blueline', url: 'https://x.test/KTFMetro-Blueline.otf', path: 'assets/fonts/blueline.otf', bytes: 40496 },
+    ],
+  }));
+  const trace = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#2c2824', c: '#a89474', fs: 14.4 } }),
+    element({ id: 'elem_1', tag: 'p', role: 'typography', p: 'elem_0', rect: [256, 804, 328, 32], text: 'YOU AGREE TO OUR PRIVACY POLICY', style: { fs: 10, ls: 0.8, tt: 'upper' } }),
+    element({ id: 'elem_2', tag: 'h2', role: 'heading', p: 'elem_0', rect: [976, 128, 208, 56], text: 'UP TO 10%', style: { fs: 56, ff: 'KTF Metro Roman' } }),
+  ], { dominantFontFamily: 'KTF Metro Blueline' });
+  const { spec } = buildSTDIR(trace, { slugDir });
+  assert.equal(spec.theme.typography.bodyFamily, 'KTF Metro Blueline', 'bodyFamily = font warisan halaman (bukan keluarga yang berbagi token)');
+  assert.equal(spec.theme.typography.displayFamily, 'KTF Metro Roman', 'displayFamily = keluarga teks berukuran besar (identik)');
+  const nodes = new Map(walk(spec.root).map((node) => [node.id, node]));
+  assert.equal(nodes.get('elem_1')?.typography?.fontFamily, 'KTF Metro Blueline', 'elemen tanpa ff dirender dengan font warisan halaman');
+  assert.equal(nodes.get('elem_2')?.typography?.fontFamily, 'KTF Metro Roman', 'ff eksplisit tetap ke keluarganya sendiri');
+
+  // Kontrol — pemetaan yang SAH tidak berubah: nama variabel → berkas statis (linear.app).
+  const variableTrace = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#08090a', c: '#d0d6e0', fs: 16 } }),
+  ], { dominantFontFamily: 'Inter Variable' });
+  const variableSlug = fs.mkdtempSync(path.join(os.tmpdir(), 'stdir-s114-fonts-var-'));
+  fs.mkdirSync(path.join(variableSlug, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(variableSlug, 'assets', 'manifest.json'), JSON.stringify({ fonts: [{ family: 'Inter', url: 'https://x.test/Inter.woff2', path: 'assets/fonts/inter.woff2', bytes: 100 }] }));
+  assert.equal(buildSTDIR(variableTrace, { slugDir: variableSlug }).spec.theme.typography.bodyFamily, 'Inter', 'kontrol: kualifikasi variabel generik tetap diikat ke keluarga tertangkap');
+  console.log('  ✓ Test 64: STAGE114 familiesMatch — sub-keluarga (mono/tight/blueline/dark) tidak dicocokkan longgar; kualifikasi gaya/bobot/format tetap; identik menang; tema memakai font warisan halaman');
+}
+
+// ── Test 65: STAGE114 — track elemen terkunci-viewport diselaraskan dengan kotak settle per stop ──
+// Terukur di sondaven elem_2 (nav fixed 76 px): stop visual di luar grid coarse direkam SETELAH
+// halaman menyentuh dasar → lompatan ke atas memunculkan state hantu {s:0.25, y:0}; dekimasi 80
+// keyframe meruntuhkan plateau −76 (ramp −62/−31). Lengan settle (rezim frame referensi) mencatat
+// −76 pada 0.25/0.50/0.75 → pin parity drift 75,9 px.
+{
+  const maxScrollPx = 32303;
+  const sOf = (y: number): number => Number((y / maxScrollPx).toFixed(10));
+  const hidden = (y: number): CompactElement['states'][number] => ({ s: sOf(y), y: -76, v: 0, t: 'matrix(1, 0, 0, 1, 0, -76)', p: 1, lm: [0, y] });
+  const navStates: CompactElement['states'] = [
+    { s: 0, y: 0, v: 1 },
+    ...Array.from({ length: 49 }, (_, index) => hidden(163 * (index + 1))),
+    { s: 0.25, y: 0, v: 1, p: 1, lm: [0, 8076] }, // state hantu (nav "show on scroll-up")
+    ...Array.from({ length: 25 }, (_, index) => hidden(8313 + 163 * index)),
+    { s: 0.9991, y: 0, v: 1, t: 'matrix(1, 0, 0, 1, 0, -0.009)', p: 1, lm: [0, 32274] },
+    { s: 1, y: 0, v: 1, p: 1, lm: [0, 32303] },
+  ];
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 33203], states: [baseState] });
+  const nav = element({ id: 'elem_2', tag: 'nav', role: 'container', rect: [0, 0, 1440, 76], p: 'elem_0', style: { pos: 'fixed' }, states: navStates });
+  const stopYs = [0, 8076, 16152, 24227, 32303];
+  const box = (x: number, y: number, w: number, h: number) => ({ layout: [x, y, w, h] as [number, number, number, number], rendered: [x, y, w, h] as [number, number, number, number] });
+  const settledGeometry = [0, 0.25, 0.5, 0.75, 1].map((progress, index) => ({
+    progress, scrollY: stopYs[index]!,
+    boxes: { elem_2: box(0, index === 0 || index === 4 ? 0 : -76, 1440, 76), elem_0: box(0, -stopYs[index]!, 1440, 33203) },
+  }));
+  const { spec } = buildSTDIR(makeTrace([body, nav], { totalScrollHeight: 33203, scrollProgressMode: 'maxScroll', scrollSteps: [0, 0.25, 0.5, 0.75, 1], settledGeometry }));
+  const yTracks = spec.kinetics.flatMap((timeline) => timeline.tracks).filter((track) => track.targetId === 'elem_2' && track.property === 'translateY');
+  assert.ok(yTracks.length > 0, 'nav-hide membawa track translateY');
+  const valueAt = (pivots: STDIRSpec['kinetics'][number]['tracks'][number]['pivots'], progress: number): number => {
+    if (progress <= pivots[0]!.progress) return Number(pivots[0]!.value);
+    for (let index = 1; index < pivots.length; index += 1) {
+      const pivot = pivots[index]!;
+      const previous = pivots[index - 1]!;
+      if (progress > pivot.progress) continue;
+      const span = pivot.progress - previous.progress;
+      return span <= 0 ? Number(pivot.value) : Number(previous.value) + (Number(pivot.value) - Number(previous.value)) * ((progress - previous.progress) / span);
+    }
+    return Number(pivots[pivots.length - 1]!.value);
+  };
+  for (const track of yTracks) {
+    assert.deepEqual([0, 0.25, 0.5, 0.75, 1].map((progress) => valueAt(track.pivots, progress)), [0, -76, -76, -76, 0], 'track nav pada stop referensi = kotak settle (state hantu diganti, plateau dipulihkan)');
+  }
+
+  // Unit aturan.
+  const timeline = (pivots: Array<{ progress: number; value: number }>): STDIRScrollTimeline => ({ id: 'tl_n', triggerId: 'n', start: 'top top', end: 'bottom top', tracks: [{ targetId: 'n', property: 'translateY', pivots }] });
+  const navEl = element({ id: 'n', tag: 'nav', role: 'container', rect: [0, 0, 1440, 76] });
+  const samples = (ys: number[], scrollYs = [0, 8076, 16152, 24227, 32303]): SettledGeometrySample[] => [0, 0.25, 0.5, 0.75, 1].map((progress, index) => ({ progress, scrollY: scrollYs[index]!, boxes: { n: box(0, ys[index]!, 1440, 76) } }));
+  const pivotsOf = (result: STDIRScrollTimeline | null) => result!.tracks[0]!.pivots.map((pivot) => [pivot.progress, pivot.value]);
+  assert.deepEqual(pivotsOf(reconcileLockedTrackAtStops(timeline([{ progress: 0, value: 0 }, { progress: 0.005, value: -76 }, { progress: 1, value: -76 }]), navEl, samples([0, -76, -76, -76, -76]), maxScrollPx, 1, 900)), [[0, 0], [0.005, -76], [1, -76]], 'sudah sepakat → tidak disentuh');
+  assert.deepEqual(pivotsOf(reconcileLockedTrackAtStops(timeline([{ progress: 0, value: 0 }, { progress: 0.2473, value: -76 }, { progress: 0.25, value: 0 }, { progress: 0.2573, value: -76 }, { progress: 1, value: 0 }]), navEl, samples([0, -76, -76, -76, 0]), maxScrollPx, 1, 900)), [[0, 0], [0.2473, -76], [0.25, -76], [0.2573, -76], [0.5, -76], [0.75, -76], [1, 0]], 'pivot hantu diganti bila tetangga sepakat; stop tanpa pivot disisipkan');
+  assert.deepEqual(pivotsOf(reconcileLockedTrackAtStops(timeline([{ progress: 0, value: 0 }, { progress: 0.005, value: -76 }, { progress: 0.3885, value: -76 }, { progress: 0.9991, value: 0 }]), navEl, samples([0, -76, -76, -76, 0]), maxScrollPx, 1, 900)), [[0, 0], [0.005, -76], [0.3885, -76], [0.5, -76], [0.75, -76], [0.9991, 0]], 'plateau dipulihkan pada stop di dalam celah dekimasi');
+  assert.deepEqual(pivotsOf(reconcileLockedTrackAtStops(timeline([{ progress: 0, value: 0 }, { progress: 0.24, value: -20 }, { progress: 0.25, value: -40 }, { progress: 0.26, value: -60 }, { progress: 1, value: -76 }]), navEl, samples([0, -76, -76, -76, -76]), maxScrollPx, 1, 900)), [[0, 0], [0.24, -20], [0.25, -40], [0.26, -60], [0.5, -76], [1, -76]], 'transisi di sekitar stop (tetangga tidak sepakat) = ambigu, tidak disentuh');
+  const header = element({ id: 'n', tag: 'header', role: 'container', rect: [0, 0, 1440, 900] });
+  const farScroll = [0, 3370, 6741, 10111, 13481];
+  assert.deepEqual(pivotsOf(reconcileLockedTrackAtStops(timeline([{ progress: 0, value: 0 }, { progress: 0.067, value: -900 }, { progress: 1, value: -900 }]), header, samples([0, -2470, -5841, -9211, -12581], farScroll), 13481, 1, 900)), [[0, 0], [0.067, -900], [1, -900]], 'stop tak teramati (kedua pose di luar viewport) → tidak disentuh (header floema elem_19)');
+  console.log('  ✓ Test 65: STAGE114 track terkunci-viewport mengikuti kotak settle pada stop referensi — state hantu diganti, plateau disisipkan, transisi/stop-tak-teramati tidak disentuh');
+}
+
+// ── Test 66: STAGE114 — pin di dalam lapisan transform memakai pinType transform (jaring pengaman) ──
+// Eksperimen GSAP 3.15 (induk (16, 600), pin 'top top' +1000px, wrapper translateZ(0)):
+// `fixed` bawaan → x 16 menjadi 32 (origin leluhur dihitung dua kali) DAN pin tidak tertahan
+// (scroll 500 → y −500: `fixed` terhadap wrapper yang ikut tergulir). `transform` → x 16, y 0.
+{
+  const leaf = (id: string, inset: string): STDIRNode => ({ id, tag: 'div', kind: 'leaf', role: 'section', layout: { position: 'absolute', inset }, children: [] });
+  const wrapTrack = (id: string): STDIRTrack => ({ targetId: `${id}__wrap`, property: 'translateY', pivots: [{ progress: 0, value: 0 }, { progress: 1, value: -300 }] });
+  const pin = (triggerId: string): STDIRScrollTimeline => ({ id: `tl_${triggerId}`, triggerId, start: 'top top', end: '+=1000px', pin: true, tracks: [wrapTrack(triggerId)] });
+  const animated = (triggerId: string): STDIRScrollTimeline => ({ id: `tl_${triggerId}`, triggerId, start: 'top top', end: 'bottom top', tracks: [wrapTrack(triggerId)] });
+  const treeOf = (children: STDIRNode[]): STDIRNode => ({ id: 'root', tag: 'div', kind: 'container', role: 'section', layout: { position: 'relative' }, children });
+  const barePin: STDIRScrollTimeline = { ...pin('pinned'), tracks: [{ targetId: 'pinned', property: 'opacity', pivots: [{ progress: 0, value: 1 }, { progress: 1, value: 0 }] }] };
+
+  // (a) pin ber-wrapper di induk ber-offset → transform (origin tidak dipersoalkan: hold-nya pun rusak).
+  const wrapped = treeOf([
+    { id: 'sec', tag: 'section', kind: 'container', role: 'section', layout: { position: 'absolute', inset: 'top-[0px] left-[0px]' }, children: [leaf('pinned', 'left-[0px] top-[610px]')] },
+  ]);
+  assert.equal(applyTransformPinType([pin('pinned')], { root: wrapped })[0]!.pinType, 'transform', 'pin ber-wrapper → pinType transform');
+
+  // (b) pin tanpa wrapper di dalam leluhur ber-track (lapisan transform generator) → transform.
+  const underLayer = treeOf([
+    { id: 'stage', tag: 'div', kind: 'container', role: 'section', layout: { position: 'absolute', inset: 'left-[0px] top-[1200px]' }, children: [leaf('pinned', 'left-[0px] top-[300px]')] },
+  ]);
+  const withLayer = applyTransformPinType([animated('stage'), barePin], { root: underLayer });
+  assert.equal(withLayer[0]!.pinType, undefined, 'timeline tanpa pin tidak disentuh');
+  assert.equal(withLayer[1]!.pinType, 'transform', 'pin di dalam leluhur ber-track → pinType transform');
+
+  // (c) kontrol — tanpa lapisan transform sama sekali → perilaku lama (`fixed` native).
+  const plain = treeOf([leaf('pinned', 'left-[0px] top-[610px]')]);
+  assert.equal(applyTransformPinType([barePin], { root: plain })[0]!.pinType, undefined, 'pin tanpa wrapper/leluhur ber-track → fixed bawaan');
+
+  // (d) kontrol — pin di dalam leluhur fixed/sticky (ruang koordinat terkunci-viewport) → perilaku lama.
+  const inSticky = treeOf([
+    { id: 'sticky', tag: 'section', kind: 'container', role: 'section', layout: { position: 'sticky', inset: 'top-[0px] left-[0px]' }, children: [leaf('pinned', 'left-[0px] top-[610px]')] },
+  ]);
+  assert.equal(applyTransformPinType([animated('sticky'), pin('pinned')], { root: inSticky })[1]!.pinType, undefined, 'pin di dalam leluhur sticky → perilaku lama');
+  console.log('  ✓ Test 66: STAGE114 pinType transform untuk pin di dalam lapisan transform (wrapper sendiri / leluhur ber-track); kontrol tanpa-lapisan & di-dalam-sticky tetap lama');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

@@ -4,11 +4,11 @@ import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { parseMatrix2D, type Mat2D } from '../probe/matrix.js';
 import { applyMeasuredPinRange } from './pin-range.js';
-import type { CompactElement, CompactStyle, ProbeOutput, SettledGeometrySample } from '../probe/types.js';
+import type { CompactElement, CompactScrollState, CompactStyle, ProbeOutput, SettledGeometrySample } from '../probe/types.js';
 import { clipRevealScalar } from './clip.js';
 import { deriveObservedTimeTracks } from './observed-time.js';
 import { buildCanonicalMediaGraph } from './media-canonical.js';
-import { familiesMatch, isGenericFamily, rankCapturedFamilies } from './font-family.js';
+import { isGenericFamily, rankCapturedFamilies, resolveCapturedFamily } from './font-family.js';
 import type {
   STDIRLayout,
   STDIRNode,
@@ -466,6 +466,211 @@ export function loadCapturedFamilies(slugDir?: string): string[] {
 }
 
 /**
+ * STAGE114 — apakah dua media seganti rect BERBEDA paint pada sampel scroll yang
+ * sama? Signature paint = visibilitas + opasitas + clip-path. Dua media yang
+ * "terlihat bersamaan dengan clip berbeda" (tumpukan reveal) mengembalikan true
+ * dan tidak boleh digabung sebagai duplikat hover-swap; pasangan tanpa state,
+ * atau tanpa sampel bersama, mengembalikan false (bukti positif diperlukan).
+ */
+export function mediaDivergesPerSample(a: CompactElement, b: CompactElement): boolean {
+  const round2 = (value: number): number => Math.round(value * 100) / 100;
+  const round4 = (value: number): number => Math.round(value * 10000) / 10000;
+  const paintSignature = (state: CompactScrollState): string =>
+    `${state.v ?? 1}|${round2(state.o ?? 1)}|${String(state.clip ?? '').replace(/\s+/g, '')}`;
+  const byProgress = new Map(b.states.map((state) => [round4(state.s), state]));
+  return a.states.some((state) => {
+    const other = byProgress.get(round4(state.s));
+    return other !== undefined && paintSignature(state) !== paintSignature(other);
+  });
+}
+
+/** Minimum panjang fase kunci agar dianggap pin (kontrak sensor `pin`, px). */
+export const NATIVE_STICKY_MIN_EXTENT_PX = 80;
+
+/**
+ * STAGE114 — level kunci + bukti ruang untuk sticky NATIF (klaim CSS sensor +
+ * fase kunci terverifikasi), atau `null` bila induk ter-retensi bukan containing
+ * block yang plausibel: ruang sticky (tinggi induk − offset statis − tinggi
+ * elemen) harus ≈ rentang kunci terukur (toleransi satu langkah coarse + 8px).
+ * Induk body 54.129 px dengan fase kunci 536 px (shopify elem_288) ditolak —
+ * intermediat asli ter-prune, jadi `sticky` di body akan menempel sepanjang
+ * sisa dokumen.
+ */
+export function nativeStickyEvidence(
+  el: CompactElement,
+  parent: CompactElement,
+  scale: { maxScrollPx: number; coarseStepPx: number },
+): { top: number; stickStart: number; stickEnd: number; room: number } | null {
+  const phases = el.pin ?? [];
+  if (phases.length === 0) return null;
+  const stickStart = Math.min(...phases.map((phase) => phase[0]));
+  const stickEnd = Math.max(...phases.map((phase) => phase[1]));
+  const extent = stickEnd - stickStart;
+  if (extent < NATIVE_STICKY_MIN_EXTENT_PX) return null;
+  const staticTop = el.rect[1] - parent.rect[1];
+  const room = parent.rect[3] - staticTop - el.rect[3];
+  if (room < NATIVE_STICKY_MIN_EXTENT_PX) return null;
+  if (Math.abs(room - extent) > scale.coarseStepPx + 8) return null;
+  // Level kunci = viewport-Y saat fase kunci mulai (dari state terdekat yang
+  // masih di dalam fase); bila panggung sudah menskala saat itu, kotak dirender
+  // bergeser setengah susut tinggi (origin tengah) — kembalikan ke tepi pra-skala.
+  let top = staticTop - stickStart;
+  const inPhase = el.states
+    .filter((state) => typeof state.y === 'number')
+    .map((state) => ({ state, at: state.s * scale.maxScrollPx }))
+    .filter(({ at }) => at >= stickStart - scale.coarseStepPx && at <= stickEnd + scale.coarseStepPx)
+    .sort((a, b) => Math.abs(a.at - stickStart) - Math.abs(b.at - stickStart));
+  const startState = inPhase[0]?.state;
+  if (startState && typeof startState.y === 'number') {
+    const designH = Math.max(el.rect[3], ...el.states.map((state) => state.sz?.[1] ?? 0));
+    const shrink = startState.sz ? designH - startState.sz[1] : 0;
+    top = startState.y + shrink / 2;
+  }
+  return { top: Math.round(top), stickStart, stickEnd, room };
+}
+
+/** Toleransi (px) kotak settle vs track pada elemen terkunci-viewport. */
+export const LOCKED_TRACK_STOP_TOLERANCE_PX = 2;
+/** Radius progres (±) di sekitar sebuah stop referensi. */
+export const LOCKED_TRACK_STOP_RADIUS = 0.02;
+
+/** Nilai track linear pada sebuah progres; `null` bila pivot tak numerik. */
+function interpolatePivots(pivots: STDIRPivot[], at: number): number | null {
+  if (pivots.length === 0) return null;
+  if (at <= pivots[0]!.progress) return Number(pivots[0]!.value);
+  for (let index = 1; index < pivots.length; index += 1) {
+    const pivot = pivots[index]!;
+    const previous = pivots[index - 1]!;
+    if (at > pivot.progress) continue;
+    const span = pivot.progress - previous.progress;
+    if (span <= 0) return Number(pivot.value);
+    return Number(previous.value) + (Number(pivot.value) - Number(previous.value)) * ((at - previous.progress) / span);
+  }
+  return Number(pivots[pivots.length - 1]!.value);
+}
+
+/**
+ * STAGE114 — track translateY elemen TERKUNCI-VIEWPORT (fixed / pola hide)
+ * diselaraskan dengan kotak settle per stop. Track dibangun dari sweep dense
+ * yang bisa (a) path-dependent — stop visual di luar grid coarse direkam SETELAH
+ * halaman menyentuh dasar, lompatan ke atas memunculkan nav "show on scroll-up"
+ * (sondaven elem_2: state hantu `{s:0.25, y:0, v:1}` padahal lengan settle
+ * mencatat −76 px) — dan (b) korban dekimasi 80-keyframe yang meruntuhkan
+ * plateau (−76 px dari s=0,39 sampai 0,99 hilang → ramp linear −62/−31).
+ * Kotak settle berasal dari rezim yang SAMA dengan frame referensi (muat
+ * bersih, menurun), jadi pada stop referensi ia menang.
+ *  - pivot TEPAT di stop yang menyimpang: nilainya diganti bila tetangga
+ *    sepakat dengan settle atau berada jauh (state hantu);
+ *  - tanpa pivot dalam radius: pivot stop disisipkan (plateau dipulihkan);
+ *  - pivot lain dalam radius (transisi di sekitar stop): ambigu, tidak disentuh.
+ * Tanpa bukti penyimpangan (>2px) track dikembalikan apa adanya.
+ */
+export function reconcileLockedTrackAtStops(
+  timeline: STDIRScrollTimeline | null,
+  element: CompactElement,
+  samples: SettledGeometrySample[],
+  referenceMax: number,
+  scrollScale = 1,
+  viewportHeight = 900,
+): STDIRScrollTimeline | null {
+  if (!timeline) return timeline;
+  const usable = samples.filter(
+    (sample) =>
+      Math.abs(sample.scrollY - sample.progress * referenceMax) <= 8 &&
+      Boolean(sample.boxes[element.id]?.rendered),
+  );
+  if (usable.length < 2) return timeline;
+  const numeric = (value: number | string): number => (typeof value === 'number' ? value : Number.parseFloat(String(value)));
+  let changed = false;
+  const tracks = timeline.tracks.map((track) => {
+    if (track.targetId !== element.id || track.property !== 'translateY' || track.pivots.length < 2) return track;
+    if (track.pivots.some((pivot) => typeof pivot.value !== 'number')) return track;
+    const pivots = track.pivots.map((pivot) => ({ ...pivot }));
+    for (const sample of usable) {
+      const settled = Math.round((sample.boxes[element.id]!.rendered[1] - element.rect[1]) * 10) / 10;
+      const at = Math.round(Math.min(1, Math.max(0, sample.progress * scrollScale)) * 1000) / 1000;
+      // Stop tak teramati: elemen di luar viewport pada KEDUA pose (track maupun
+      // settle) — header yang sudah tergulir (−900 vs −2470) tak perlu diselaraskan.
+      const trackValue = interpolatePivots(pivots, at);
+      const visibleIn = (value: number): boolean => element.rect[1] + value < viewportHeight && element.rect[1] + value + element.rect[3] > 0;
+      if (trackValue !== null && !visibleIn(trackValue) && !visibleIn(settled)) continue;
+      const exactIndex = pivots.findIndex((pivot) => Math.abs(pivot.progress - at) <= 1e-3);
+      if (exactIndex >= 0) {
+        if (Math.abs(numeric(pivots[exactIndex]!.value) - settled) <= LOCKED_TRACK_STOP_TOLERANCE_PX) continue;
+        const neighborAgrees = (pivot: STDIRPivot | undefined): boolean =>
+          !pivot || Math.abs(pivot.progress - at) > LOCKED_TRACK_STOP_RADIUS || Math.abs(numeric(pivot.value) - settled) <= LOCKED_TRACK_STOP_TOLERANCE_PX;
+        if (neighborAgrees(pivots[exactIndex - 1]) && neighborAgrees(pivots[exactIndex + 1])) {
+          pivots[exactIndex] = { ...pivots[exactIndex]!, value: settled };
+          changed = true;
+        }
+        continue;
+      }
+      if (pivots.some((pivot) => Math.abs(pivot.progress - at) <= LOCKED_TRACK_STOP_RADIUS)) continue;
+      const insertAt = pivots.findIndex((pivot) => pivot.progress > at);
+      pivots.splice(insertAt < 0 ? pivots.length : insertAt, 0, { progress: at, value: settled });
+      changed = true;
+    }
+    return changed ? { ...track, pivots } : track;
+  });
+  return changed ? { ...timeline, tracks } : timeline;
+}
+
+/**
+ * STAGE114 — pin GSAP di dalam LAPISAN TRANSFORM wajib `pinType: 'transform'`.
+ *
+ * Pin GSAP bawaan (pinType `fixed` untuk scroller window) memberi elemen
+ * `position: fixed` + `top/left` KOORDINAT VIEWPORT. Generator memromosikan
+ * setiap simpul ber-track menjadi lapisan transform (`transform-gpu
+ * will-change-transform`, termasuk wrapper `__wrap`), dan CSS menjadikan
+ * leluhur ber-transform sebagai containing block `fixed` — akibatnya
+ * (terukur pada eksperimen GSAP 3.15, induk (16, 600), pin 'top top'):
+ *  1. origin leluhur dihitung DUA KALI — x 16 → 32 (sondaven: layout elem_46
+ *     +112/+610, elem_49 +1400/+1856, elem_51/52/34 +16 pada pin bersarang);
+ *  2. pin TIDAK tertahan — ia `fixed` terhadap wrapper yang ikut tergulir
+ *     (scroll 500 → y −500 alih-alih 0).
+ * `pinType: 'transform'` menahan pin lewat translate: x 16, y 0 (benar).
+ * Bunyinya hanya untuk pin yang TERBUKTI statis berada di dalam lapisan
+ * transform: punya wrapper `__wrap` sendiri, atau punya leluhur ber-track /
+ * ber-transform statis. Pin di dalam leluhur `fixed`/`sticky` (ruang koordinat
+ * terkunci-viewport) dan pin tanpa lapisan mempertahankan perilaku lama.
+ */
+export function applyTransformPinType(
+  kinetics: STDIRScrollTimeline[],
+  tree: { root: STDIRNode },
+): STDIRScrollTimeline[] {
+  const nodeById = new Map<string, STDIRNode>();
+  const parentOf = new Map<string, STDIRNode | undefined>();
+  const index = (node: STDIRNode, parent?: STDIRNode): void => {
+    nodeById.set(node.id, node);
+    parentOf.set(node.id, parent);
+    for (const child of node.children) index(child, node);
+  };
+  index(tree.root);
+  // Lapisan transform = simpul ber-track (dipromosikan generator) atau ber-transform statis.
+  const layerIds = new Set<string>();
+  for (const timeline of kinetics) {
+    for (const track of timeline.tracks) layerIds.add(track.targetId.replace(/__wrap$/, ''));
+  }
+  for (const node of nodeById.values()) if (node.visual?.transform) layerIds.add(node.id);
+  const wrapTrackIds = new Set(
+    kinetics.flatMap((timeline) => timeline.tracks.filter((track) => track.targetId.endsWith('__wrap')).map((track) => track.targetId)),
+  );
+  const insideTransformLayer = (id: string): boolean => {
+    for (let node = parentOf.get(id); node; node = parentOf.get(node.id)) {
+      const position = node.layout?.position;
+      // Ruang koordinat terkunci-viewport: pin relatif leluhur, bukan dokumen — perilaku lama.
+      if (position === 'fixed' || position === 'sticky') return false;
+      if (layerIds.has(node.id)) return true;
+    }
+    return wrapTrackIds.has(`${id}__wrap`);
+  };
+  return kinetics.map((timeline) => {
+    if (!timeline.pin) return timeline;
+    return insideTransformLayer(timeline.triggerId.replace(/__wrap$/, '')) ? { ...timeline, pinType: 'transform' } : timeline;
+  });
+}
+
+/**
  * Pure-Node PNG pixel check for cleared / alpha-lost WebGL drawing buffers
  * (`preserveDrawingBuffer: false` or `alpha: false` WebGL backing store over a light page).
  *
@@ -804,9 +1009,12 @@ function deriveTheme(
 
   // Fase 4.5 Tahap 2: bind the theme to the authentic family that was actually
   // captured (asset manifest) whenever CSS metadata is generic or missing.
+  // STAGE114: pencocokan longgar hanya untuk kualifikasi gaya/bobot/format generik
+  // (lihat familiesMatch) dan identik ternormalisasi selalu didahulukan —
+  // "KTF Metro Blueline" tidak lagi jatuh ke "KTF Metro Roman".
   const canonicalize = (name: string): string => {
     if (!name) return '';
-    const match = capturedFamilies.find((family) => familiesMatch(name, family));
+    const match = resolveCapturedFamily(name, capturedFamilies);
     return match ?? name;
   };
   const dominantCandidate = isGenericFamily(dominantFontFamily) ? '' : dominantFontFamily;
@@ -886,6 +1094,15 @@ function buildTracks(
   inertStickyIds?: Set<string>,
   pinnedEmissionIds?: Set<string>,
   transformScroll = false,
+  /**
+   * STAGE114: elemen yang residual `lm`-nya TIDAK boleh dipancarkan sebagai track
+   * wrapper — keturunan panggung sticky natif yang membawa transform non-translasi
+   * sendiri (scale). Sensor mengukur `lm` terhadap offset lokal s=0; saat panggung
+   * menskala setelah s=0, kerangka lokal semua keturunan berubah dan residualnya
+   * menjadi artefak skala, bukan gerak (terukur: sondaven elem_50 lm=(−704,−450)
+   * = minus origin panggung 1408×900).
+   */
+  unreliableLmIds?: Set<string>,
 ): STDIRScrollTimeline | null {
   // Pivot dari trace dinormalisasi ke totalScrollHeight; GSAP men-scrub atas
   // rentang scroll (totalScrollHeight - viewportHeight). Tanpa koreksi ini
@@ -1148,7 +1365,7 @@ function buildTracks(
   // hasil translate shelf) adalah gerak NYATA elemen relatif panggung fixed — pancarkan sebagai
   // track pada elemen itu sendiri (progress dokumen 0..1), tanpa menimpa scale/transform lain
   // (GSAP menggabungkan property terpisah). Supresi fixed/sticky/pinned sengaja dilewati.
-  if (hasWrapperMotion && (transformScroll || inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)))) {
+  if (hasWrapperMotion && !unreliableLmIds?.has(element.id) && (transformScroll || inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)))) {
     const wrapperTarget = inertSticky || transformScroll ? element.id : `${element.id}__wrap`;
     const wrapperY = states.map((state) => ({ progress: state.s, value: state.lm?.[1] ?? 0 }));
     if (wrapperY.some((point) => Math.abs(point.value) > 1)) {
@@ -1658,6 +1875,16 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // yang pertama — pasangan duplikat bisa muncul setelah media lain).
     const seenByParent = new Map<string, CompactElement[]>();
     const dupMediaDropped = new Set<string>();
+    // STAGE114: duplikat SAH bila EKUIVALEN per sampel. Hover-swap = dua media
+    // pada slot yang sama tanpa perbedaan paint lintas scroll. Tumpukan reveal
+    // (deck slide floema elem_29/49/59/69/80: rect [0,810,1440,1089] identik,
+    // satu induk) justru BERBEDA pada sampel yang sama — `clip-path` tiap slide
+    // berbeda pada `s` yang sama — dan digambar BERSAMAAN (slide aktif penuh +
+    // slide berikutnya terungkap dari bawah). Menggabungkannya menyembunyikan
+    // 4/5 slide (terukur: visual 0.25 0,7426 → 0,958 bila slide dipulihkan).
+    // Bukti POSITIF diperlukan: hanya sampel bersama dengan paint (v, o, clip)
+    // berbeda yang membatalkan coalescing; pasangan tanpa state atau tanpa
+    // sampel bersama tetap duplikat (perilaku STAGE104 lama, ottoobjects 79/80).
     for (const el of elements) {
       const tag = (el.tag ?? '').toLowerCase();
       if (!MEDIA_TAGS.has(tag)) continue;
@@ -1676,7 +1903,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         const sameFrames =
           (prev.canvasFrames?.length ?? 0) === (el.canvasFrames?.length ?? 0) &&
           (prev.shots?.length ?? 0) === (el.shots?.length ?? 0);
-        if (sameRect && sameFrames) { dup = true; break; }
+        if (sameRect && sameFrames && !mediaDivergesPerSample(prev, el)) { dup = true; break; }
       }
       if (dup) dupMediaDropped.add(el.id); // pertahankan kemunculan pertama sebagai kanonik
       prevs.push(el);
@@ -1905,6 +2132,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   const INLINE_TAGS = new Set(['span', 'a', 'em', 'strong', 'i', 'b', 'u', 's', 'small', 'label', 'code']);
   const stickyInfo = new Map<string, { top: number }>();
   const stickyMt = new Map<string, number>();
+  // STAGE114: akar sticky natif (bukti CSS + fase kunci terverifikasi) yang juga
+  // membawa transform non-translasi sendiri — residual `lm` seluruh subtree-nya
+  // adalah artefak skala (lihat `unreliableLmIds`).
+  const nativeScaledStickyRoots: string[] = [];
   if ((options.stickySupport ?? 'detect') === 'detect') {
     const stickyVy = (el: CompactElement, st: { lm?: [number, number]; ax?: { t?: [number, number, number] }; y?: number }): number => {
       const axt = st.ax?.t?.[1] ?? 0;
@@ -2026,6 +2257,49 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (!ys.some((y) => Math.abs(y - lockY) > 8)) continue;
       stickyInfo.set(el.id, { top: lockY });
     }
+
+    // STAGE114 — bukti sticky NATIF. Detektor trajektori di atas sengaja menolak
+    // elemen yang membawa transform sendiri dan mensyaratkan ≥50 state; keduanya
+    // bukan alasan mengabaikan klaim CSS `position: sticky` dari sensor ketika
+    // fase kunci TERVERIFIKASI (`pin`). Terukur di sondaven elem_30 (panggung hero
+    // 1408×900 di induk 3600 px, scale 1→0.3 sambil menempel): tak
+    // terdeteksi → keturunannya (elem_31/39/45/48/50) di-pin GSAP masing-masing
+    // di dalam wrapper ber-transform → origin containing-block dihitung dua kali
+    // (layout elem_46 +112/+610, elem_49 +1400/+1856, elem_51/52/34 +16).
+    // Syarat: induk ter-retensi harus plausibel containing block sejati — ruang
+    // sticky (tinggi induk − offset statis − tinggi elemen) ≈ rentang kunci
+    // terukur; induk body yang terlalu tinggi (intermediat ter-prune) ditolak.
+    const maxScrollPx = Math.max(1, (trace.metadata.totalScrollHeight ?? 0) - (trace.metadata.viewport?.[1] ?? 900));
+    const coarseStepPx = trace.metadata.denseAdaptive?.coarseStepPx ?? 100;
+    for (const el of elements) {
+      if (el.style?.pos !== 'sticky') continue;
+      if (stickyInfo.has(el.id) || fixedRootIds.has(el.id)) continue;
+      if (el.rect[2] <= 0 || el.rect[3] <= 0) continue;
+      const parentEl = el.p ? byId.get(el.p) : undefined;
+      if (!parentEl || INLINE_TAGS.has(parentEl.tag)) continue;
+      if (el.rect[1] < parentEl.rect[1] - 4) continue;
+      const siblings = childrenOf.get(el.p!) ?? [];
+      const [y0, y1] = [el.rect[1], el.rect[1] + el.rect[3]];
+      const rowSibling = siblings.some((sib) => {
+        if (sib.id === el.id) return false;
+        const [a, b] = [sib.rect[1], sib.rect[1] + sib.rect[3]];
+        const overlap = Math.min(y1, b) - Math.max(y0, a);
+        if (overlap < Math.min(el.rect[3], sib.rect[3]) * 0.5) return false;
+        return Math.abs(sib.rect[0] - el.rect[0]) > 10;
+      });
+      if (rowSibling) continue;
+      let inherited = false;
+      for (let cursor = el.p; cursor; cursor = byId.get(cursor)?.p) {
+        const anc = byId.get(cursor);
+        if (!anc) break;
+        if (stickyInfo.has(cursor) || fixedRootIds.has(cursor) || anc.states.some((st) => st.t || st.ax)) { inherited = true; break; }
+      }
+      if (inherited) continue;
+      const evidence = nativeStickyEvidence(el, parentEl, { maxScrollPx, coarseStepPx });
+      if (!evidence) continue;
+      stickyInfo.set(el.id, { top: evidence.top });
+      if (el.states.some((st) => st.t || st.ax)) nativeScaledStickyRoots.push(el.id);
+    }
     for (const id of stickyInfo.keys()) fixedRootIds.delete(id);
     // Seperti root-only pada fixed: hanya sticky TERLUAR yang diemisikan.
     // Keturunan mewarisi kekakuan dari leluhur yang menempel (semantik DOM);
@@ -2096,6 +2370,26 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (fixedRootIds.has(ancestor)) { stickyInertIds.add(id); break; }
       ancestor = byId.get(ancestor)?.p;
     }
+  }
+
+  // STAGE114: residual `lm` keturunan panggung sticky natif BER-SCALE bukan gerak.
+  // Sensor mengukur `lm` = offset lokal (anak − induk) dikurangi offset lokal s=0,
+  // tanpa menormalkan skala leluhur; saat panggung menskala setelah s=0, setiap
+  // keturunan tampak "bergeser" sebesar perubahan offset-lokal akibat skala
+  // (terukur: sondaven elem_50 lm=(−704,−450) = −origin panggung 1408×900;
+  // elem_39 lm.y=−427 = 610×0,3−610). Track wrapper dari residual itu melontarkan
+  // isi hero ratusan px di zona transisi. Kekakuan kandidat datang dari
+  // `position: sticky` natif + track scale akar, jadi residual subtree dibuang.
+  const unreliableLmIds = new Set<string>();
+  for (const rootId of nativeScaledStickyRoots) {
+    if (stickyInertIds.has(rootId)) continue;
+    const markUnreliable = (id: string): void => {
+      for (const kid of childrenOf.get(id) ?? []) {
+        unreliableLmIds.add(kid.id);
+        markUnreliable(kid.id);
+      }
+    };
+    markUnreliable(rootId);
   }
 
   // ── Koreksi `lm` KONSTAN yang track-nya pasti dibuang ────────────────────
@@ -2181,7 +2475,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   if (trace.metadata.canvasBackground) theme.colors.canvas = trace.metadata.canvasBackground;
   const canonicalFamily = (family: string): string => {
     if (!family) return theme.typography.bodyFamily;
-    return capturedFamilies.find((captured) => familiesMatch(family, captured)) ?? family;
+    // STAGE114: identik ternormalisasi menang atas kecocokan longgar (urutan
+    // peringkat byte tidak boleh melompatkan sub-keluarga: "Commit Mono Website"
+    // → "Inter Website", "NeueMontreal-Regular" → "NeueMontreal-Bold").
+    return resolveCapturedFamily(family, capturedFamilies) ?? family;
   };
   const bodyThreshold = theme.typography.typeScale.length >= 2
     ? theme.typography.typeScale[Math.max(0, Math.floor(theme.typography.typeScale.length / 2) - 1)] ?? 16
@@ -3990,6 +4287,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     .sort((a, b) => a.progress - b.progress);
   const settledViewportHeight = trace.metadata.viewport?.[1] ?? 900;
   const settledUsable = settledSamples.length >= 2;
+  // Rentang scroll acuan stop settle (sama dengan applySettledGeometryTracks).
+  const settledReferenceMax = Math.max(
+    trace.metadata.totalScrollHeight - settledViewportHeight,
+    ...settledSamples.map((sample) => sample.scrollY),
+    1,
+  );
 
   // ── Kunci geometri SETTLE: pose diam terakhir menggantikan pose masuk ──
   // Elemen ber-animasi masuk (ax) tercatat pada bbox pose masuk di s=0;
@@ -4227,7 +4530,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
 
   for (const element of elements) {
     if (element.states.length === 0) continue;
-    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll);
+    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll, unreliableLmIds);
     // Elemen yang posisi viewport-nya dimiliki CSS (root fixed/evidence,
     // root sticky, sticky inert) tidak boleh menerima drift settle: offset
     // "anak terkunci − induk menggulir" adalah kompensasi scroll, bukan gerak
@@ -4249,6 +4552,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         staticTranslateOfTransform(nodesById.get(element.id)?.visual?.transform),
         settledStaticSubtracted.has(element.id),
       );
+    } else if (settledUsable && (fixedRootIds.has(element.id) || fixedHideIds.has(element.id) || childHideIds.has(element.id))) {
+      // STAGE114: elemen terkunci-viewport — kotak settle per stop mengalahkan
+      // state sweep yang path-dependent / ter-dekimasi (lihat reconcileLockedTrackAtStops).
+      timeline = reconcileLockedTrackAtStops(timeline, element, settledSamples, settledReferenceMax, scrollScale, settledViewportHeight);
     }
     if (timeline) kinetics.push(applyMeasuredPinRange(timeline, element.pin, scrollScale));
     for (const triggerTimeline of buildTriggerTimeline(element, scrollScale)) kinetics.push(triggerTimeline);
@@ -4400,6 +4707,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     return !props?.has(track.property) && !(props?.has('transform') && /^(translate|scale|rotate|skew)/.test(track.property)) &&
       !timeTracks.some(t => t.targetId === track.targetId && t.property === track.property);
   }) })).filter(t => t.tracks.length > 0);
+  // STAGE114: pin di dalam lapisan transform yang tidak berada di origin viewport
+  // memakai `pinType: 'transform'` (setelah sanitasi track agar bukti statis
+  // dibaca dari pohon akhir).
+  spec.kinetics = applyTransformPinType(spec.kinetics, { root: rootNode });
 
   // ── Keadaan awal kanal scrub HARUS tertulis di style ─────────────────────
   // `tl.set(target, {...}, 0)` di runtime tidak dijamin ter-render pada

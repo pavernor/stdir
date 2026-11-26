@@ -205,4 +205,18 @@ const pinnedStates: CompactElement['states'] = [
   console.log('  ✓ native fixed ignores pinRange');
 }
 
+{
+  // STAGE114: pin di dalam lapisan transform memakai `pinType: 'transform'` — wajib sampai ke
+  // runtime (ScrollTrigger vars), bukan berhenti di spec.
+  const base = buildSTDIR(trace([element({ id: 'sec', states: pinnedStates, pin: [[400, 1600, 0.2, 0.8]] })])).spec;
+  const marked = { ...base, kinetics: base.kinetics.map((timeline) => (timeline.pin ? { ...timeline, pinType: 'transform' as const } : timeline)) };
+  type RuntimePin = { pin: boolean; pinType?: string };
+  const runtimePin = (JSON.parse(buildKineticsModule(marked).kineticsJson) as RuntimePin[]).find((item) => item.pin);
+  assert.equal(runtimePin?.pinType, 'transform', 'pinType transform diteruskan ke kinetics.json runtime');
+  const legacyPin = (JSON.parse(buildKineticsModule(base).kineticsJson) as RuntimePin[]).find((item) => item.pin);
+  assert.equal(legacyPin?.pinType, undefined, 'tanpa pinType di spec → fixed bawaan (tidak ada bidang di runtime)');
+  assert.ok(buildKineticsModule(marked).source.includes('pinType: timeline.pinType'), 'runtime meneruskan pinType ke ScrollTrigger');
+  console.log('  ✓ pinType transform diteruskan ke runtime ScrollTrigger');
+}
+
 console.log('[test] All pin-progress tests passed successfully!\n');

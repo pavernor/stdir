@@ -311,6 +311,14 @@ export interface STDIRScrollTimeline {
    * inside the window. Absent ⇒ pin range is the pivot extent (legacy).
    */
   pinRange?: [number, number];
+  /**
+   * STAGE114 — cara GSAP menahan pin. Bawaan `fixed` menempatkan pin dengan
+   * koordinat viewport; `transform` menahan lewat translate. `transform` wajib
+   * bila pin berada di dalam lapisan transform (wrapper `__wrap` sendiri atau
+   * leluhur ber-track): leluhur ber-transform menjadi containing block `fixed`,
+   * sehingga origin-nya terhitung dua kali dan pin ikut tergulir. Absen ⇒ `fixed`.
+   */
+  pinType?: 'fixed' | 'transform';
   anticipatePin?: number;
   scrub?: boolean | number;
   /** Transisi terpicu (bukan scrub): mainkan sekali saat ambang tercapai. */

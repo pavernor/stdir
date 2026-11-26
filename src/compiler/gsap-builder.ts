@@ -40,6 +40,8 @@ interface RuntimeTimeline {
   endProgress: number;
   pin: boolean;
   pinSpacing: boolean;
+  /** STAGE114: `transform` bila pin berada di dalam lapisan transform (wrapper sendiri / leluhur ber-track). */
+  pinType?: 'fixed' | 'transform';
   scrub: boolean | number;
   anticipatePin: number;
   isTrigger?: boolean;
@@ -91,6 +93,12 @@ function toRuntimeTimeline(timeline: STDIRScrollTimeline, fixedTriggerIds: Set<s
     // again creates a full-viewport spacer that intercepts unrelated clicks.
     pin: pinned && !fixedTriggerIds.has(timeline.triggerId),
     pinSpacing: !fixedTriggerIds.has(timeline.triggerId),
+    // STAGE114: pin di dalam lapisan transform tidak boleh memakai `position: fixed`
+    // (koordinat viewport): origin leluhur terhitung dua kali dan pin tidak
+    // tertahan — GSAP menahannya lewat translate.
+    ...(pinned && !fixedTriggerIds.has(timeline.triggerId) && timeline.pinType === 'transform'
+      ? { pinType: 'transform' as const }
+      : {}),
     scrub: timeline.scrub === true ? 0.8 : (timeline.scrub ?? 0.8),
     anticipatePin: timeline.anticipatePin ?? 1,
     ...(timeline.isTrigger ? { isTrigger: true } : {}),
@@ -118,6 +126,7 @@ type KinematicsTimeline = {
   endProgress: number;
   pin: boolean;
   pinSpacing: boolean;
+  pinType?: 'fixed' | 'transform';
   scrub: boolean | number;
   anticipatePin: number;
   isTrigger?: boolean;
@@ -143,6 +152,7 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
             : scrollSpan()),
         pin: timeline.pin,
         pinSpacing: timeline.pinSpacing,
+        ...(timeline.pinType ? { pinType: timeline.pinType } : {}),
         scrub: timeline.isTrigger ? false : (timeline.scrub === true ? 0.8 : (typeof timeline.scrub === 'number' ? timeline.scrub : 0.8)),
         anticipatePin: timeline.anticipatePin,
         ...(timeline.isTrigger ? { toggleActions: 'play none none none', once: true } : {}),

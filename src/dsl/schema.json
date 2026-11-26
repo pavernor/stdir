@@ -681,6 +681,11 @@
           "items": { "type": "number", "minimum": 0, "maximum": 1 },
           "description": "Measured stick window in track-progress units. Absent means the pin range is the pivot extent."
         },
+        "pinType": {
+          "type": "string",
+          "enum": ["fixed", "transform"],
+          "description": "How GSAP holds the pin. Absent means fixed (viewport coordinates); transform is required when the pin sits inside a transform layer (its own __wrap wrapper or a tracked ancestor)."
+        },
         "anticipatePin": {
           "type": "number"
         },
