@@ -3110,4 +3110,82 @@ function walk(node: STDIRNode): STDIRNode[] {
   }
 }
 
+// ── Test 60: STAGE113 — leluhur turunan fixed bukan lapisan transform; klip fixed terkunci-atas ──
+{
+  const findById = (node: STDIRNode, id: string): STDIRNode | undefined => {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const classOf = (source: string, id: string): string => {
+    const line = source.split('\n').find((l) => l.includes(`data-node="${id}"`));
+    assert.ok(line, `simpul ${id} ada di JSX`);
+    return /className="([^"]*)"/.exec(line!)?.[1] ?? '';
+  };
+  const lockedStates = Array.from({ length: 40 }, (_, i) => ({ s: i / 39, y: 0, v: 1 as const, p: 1 as const, pv: 1 as const }));
+  const flowStates = Array.from({ length: 6 }, (_, i) => ({ s: i / 5, y: Math.round(50 - (3000 - 900) * (i / 5)), v: 1 as const }));
+  // Body hanya punya track backgroundColor (tema seksi berganti) — bukan transform.
+  const body = element({
+    id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#000000', c: '#000000', fs: 16 },
+    states: [{ s: 0, y: 0, v: 1, bg: '#000000' }, { s: 0.5, y: 0, v: 1, bg: '#dcdcd0' }, { s: 1, y: 0, v: 1, bg: '#000000' }],
+  });
+  const navFixed = element({ id: 'elem_1', tag: 'header', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 50], style: { pos: 'fixed' }, states: lockedStates, pvo: [[0, 3000, 0, 0]] });
+  const logo = element({ id: 'elem_2', tag: 'h1', role: 'heading', p: 'elem_1', text: 'Logo', rect: [12, 10, 200, 28], style: { c: '#ffffff', fs: 20 }, states: lockedStates });
+  {
+    // 60a — terukur (shopify-winter2026): body ber-track warna + turunan fixed → kelas
+    // promosi lapisan menjadikan body containing block bagi `fixed` (nav, kanvas WebGL,
+    // daftar samping ikut tergulir `y = −scrollY`; kontrak pin gagal).
+    const { spec } = buildSTDIR(makeTrace([body, navFixed, logo], { totalScrollHeight: 3000, viewport: [1440, 900] }));
+    assert.equal(findById(spec.root, 'elem_1')?.layout?.position, 'fixed', 'fixture: nav terkunci viewport');
+    assert.ok((spec.kinetics ?? []).some((tl) => tl.tracks.some((tr) => tr.targetId === 'elem_0' && tr.property === 'backgroundColor')), 'fixture: body punya track backgroundColor');
+    assert.ok(!(spec.kinetics ?? []).some((tl) => tl.tracks.some((tr) => tr.targetId === 'elem_0' && /^translate|scale|rotate|skew/.test(tr.property))), 'fixture: body TIDAK punya track transform');
+    const cls0 = classOf(compileReact(spec).source, 'elem_0');
+    assert.ok(!cls0.includes('transform-gpu'), `leluhur turunan fixed tidak boleh jadi lapisan transform (got "${cls0}")`);
+    assert.ok(!cls0.includes('will-change-transform'), `leluhur turunan fixed tidak boleh will-change: transform (got "${cls0}")`);
+    console.log('  ✓ Test 60a: STAGE113 leluhur turunan fixed tidak diberi transform-gpu/will-change (containing block `fixed` utuh)');
+  }
+  {
+    // Kontrol — tanpa turunan fixed/sticky: promosi lapisan status quo (nol perubahan).
+    const navFlow = element({ id: 'elem_1', tag: 'header', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 50], states: flowStates });
+    const logoFlow = element({ id: 'elem_2', tag: 'h1', role: 'heading', p: 'elem_1', text: 'Logo', rect: [12, 10, 200, 28], style: { c: '#ffffff', fs: 20 }, states: flowStates.map((st) => ({ ...st, y: st.y + 10 })) });
+    const { spec } = buildSTDIR(makeTrace([body, navFlow, logoFlow], { totalScrollHeight: 3000, viewport: [1440, 900] }));
+    assert.notEqual(findById(spec.root, 'elem_1')?.layout?.position, 'fixed');
+    assert.notEqual(findById(spec.root, 'elem_2')?.layout?.position, 'fixed', 'fixture kontrol: logo in-flow');
+    assert.ok((spec.kinetics ?? []).some((tl) => tl.tracks.some((tr) => tr.targetId === 'elem_0')), 'fixture kontrol: body tetap dianimasikan (track warna)');
+    const cls0 = classOf(compileReact(spec).source, 'elem_0');
+    assert.ok(cls0.includes('transform-gpu') && cls0.includes('will-change-transform'), `kontrol: tanpa turunan fixed, promosi lapisan status quo (got "${cls0}")`);
+    const card = element({
+      id: 'elem_3', tag: 'div', role: 'card', p: 'elem_0', rect: [100, 200, 320, 240], style: { bg: '#eeeeee' },
+      states: [{ s: 0, y: 200, v: 1, t: 'matrix(1, 0, 0, 1, 0, 0)' }, { s: 0.5, y: 200, v: 1, t: 'matrix(1, 0, 0, 1, 0, 80)' }, { s: 1, y: 200, v: 1, t: 'matrix(1, 0, 0, 1, 0, 160)' }],
+    });
+    const { spec: specCard } = buildSTDIR(makeTrace([body, navFlow, card], { totalScrollHeight: 3000, viewport: [1440, 900] }));
+    const clsCard = classOf(compileReact(specCard).source, 'elem_3');
+    assert.ok(clsCard.includes('transform-gpu'), `kontrol: node ber-track translate tetap dipromosikan (got "${clsCard}")`);
+    console.log('  ✓ Test 60a kontrol: node tanpa turunan fixed tetap dipromosikan (perilaku lama)');
+  }
+  {
+    // 60b — klip kotak fixed terkunci-atas: turunan TERUKUR di luar kotak secara horizontal
+    // (kartu nav aside 288px di x=550 — shopify-winter2026 elem_27) bukti sumber tidak
+    // mengklip; klip menghilangkan elemen yang terlihat di referensi.
+    const aside = element({ id: 'elem_10', tag: 'aside', role: 'container', p: 'elem_0', rect: [0, 0, 288, 900], style: { pos: 'fixed' }, states: lockedStates, pvo: [[0, 3000, 0, 0]] });
+    const card = element({ id: 'elem_11', tag: 'h2', role: 'heading', p: 'elem_10', text: 'Card', rect: [570, 238, 165, 72], style: { fs: 32 }, states: lockedStates });
+    const { spec } = buildSTDIR(makeTrace([body, aside, card], { totalScrollHeight: 3000, viewport: [1440, 900] }));
+    const asideNode = findById(spec.root, 'elem_10');
+    assert.equal(asideNode?.layout?.position, 'fixed', 'fixture: aside terkunci viewport');
+    assert.match(asideNode?.layout?.inset ?? '', /^top-\[0px\]/, 'fixture: cabang terkunci tepi-atas');
+    assert.ok(!/overflow-hidden/.test(asideNode?.layout?.inset ?? ''), `turunan terukur di luar kotak horizontal → tanpa klip (got "${asideNode?.layout?.inset}")`);
+    assert.match(asideNode?.layout?.inset ?? '', /h-\[900px\]/, 'tinggi tetap dikunci');
+    // Kontrol: turunan di luar kotak hanya VERTIKAL (konten dokumen di bawah panggung fixed
+    // two26, panel howvideo) → klip tetap.
+    const tall = element({ id: 'elem_11', tag: 'div', role: 'container', p: 'elem_10', rect: [12, 100, 260, 1200], states: lockedStates });
+    const { spec: specTall } = buildSTDIR(makeTrace([body, aside, tall], { totalScrollHeight: 3000, viewport: [1440, 900] }));
+    const tallInset = findById(specTall.root, 'elem_10')?.layout?.inset ?? '';
+    assert.match(tallInset, /overflow-hidden/, `kontrol: luapan vertikal saja → klip tetap (got "${tallInset}")`);
+    console.log('  ✓ Test 60b: STAGE113 klip fixed terkunci-atas dilepas hanya bila turunan terukur di luar kotak horizontal');
+  }
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

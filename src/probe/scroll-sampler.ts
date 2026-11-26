@@ -40,6 +40,12 @@ export interface SampleScrollOptions {
   captureScreenshots: boolean;
   screenshotsDirAbs: string;
   screenshotsDirRel?: string;
+  /**
+   * STAGE113 (opsional): batas waktu konvergensi state per sampel dense (default
+   * 1500ms; stop visual 4000ms). Dipakai pengujian untuk membuktikan bahwa batas
+   * waktu yang habis BUKAN bukti gerak — lihat SETTLE_MIN_POLLS.
+   */
+  settleDeadlineMs?: number;
 }
 
 export interface DenseAdaptiveSummary {
@@ -93,14 +99,29 @@ export function fingerprintScrollStates(states: Record<string, ScrollState>): st
 /**
  * Plan Y offsets for adaptive dense scan: coarse grid, then fine fills only
  * inside segments marked `changed` (caller decides from fingerprints).
+ *
+ * STAGE113 — sadar-anggaran. Tanpa `maxSamples`, langkah coarse tetap
+ * `fine × multiplier` dan sweep dihentikan pemanggil begitu anggaran habis:
+ * pada dokumen yang lebih panjang dari `maxSamples × coarse` (53.229 px ÷ 100 px
+ * = 533 titik > 200) sampel coarse HANYA menutup bagian awal halaman (terukur:
+ * shopify-winter2026 berhenti di 19.409 px — 36% pertama; 64% sisanya tanpa
+ * sampel dense). Bila `maxSamples` diberikan, langkah coarse dinaikkan agar
+ * grid coarse meliputi SELURUH rentang dalam anggaran (selisih langkah dibulatkan
+ * ke atas); dokumen yang sudah muat dalam anggaran mendapat grid identik dengan
+ * perilaku lama.
  */
 export function planAdaptiveDenseYs(
   maxScroll: number,
   fineStepPx: number,
   coarseMultiplier = 4,
+  maxSamples?: number,
 ): { coarseYs: number[]; fineStepPx: number; coarseStepPx: number } {
   const fine = Math.max(8, Math.round(fineStepPx));
-  const coarse = Math.max(fine * coarseMultiplier, fine);
+  let coarse = Math.max(fine * coarseMultiplier, fine);
+  if (maxScroll > 0 && maxSamples !== undefined && maxSamples >= 2) {
+    const spanStep = Math.ceil(maxScroll / (maxSamples - 1));
+    if (spanStep > coarse) coarse = spanStep;
+  }
   if (maxScroll <= 0) return { coarseYs: [0], fineStepPx: fine, coarseStepPx: coarse };
   const coarseYs: number[] = [];
   for (let y = 0; y < maxScroll; y += coarse) coarseYs.push(y);
@@ -2162,6 +2183,111 @@ interface ConvergenceResult {
   residual: number;
   moving: number[];
   tracked: number;
+  /** Jumlah poll yang benar-benar diambil — keputusan settle butuh bukti, bukan sekadar batas waktu. */
+  polls: number;
+  /**
+   * STAGE113: alasan tidak konvergen (lihat ScrollSettleSummary.unconvergedReasons).
+   * `moving` = gerak TAK BERURAI (marquee/autoplay/loop — kandidat masker);
+   * `settling` = gerak yang MEROSOT (lerp smooth-scroll, entrance finit) — isi
+   * masih menuju diam; `signature-length` = tanda tangan tak terbaca;
+   * `poll-starved` = tutup keras habis sebelum dua poll stabil.
+   */
+  reason?: 'moving' | 'settling' | 'signature-length' | 'poll-starved';
+}
+
+/** Kontrak STAGE113: keputusan settle minimal diambil atas tiga poll (dua stabil berturut + satu). */
+export const SETTLE_MIN_POLLS = 3;
+
+/**
+ * In-page (diserialisasi Playwright — tanpa closure Node): loop konvergensi
+ * settle dengan jam FRAME halaman.
+ *
+ * STAGE113 — poll dijadwalkan di dalam halaman, bukan lewat round-trip CDP per
+ * poll. Pada halaman dengan main thread jenuh (WebGL software-rendering) tiap
+ * round-trip menunggu satu frame penuh (terukur ±0,35–1,8 dtk) dan timer in-page
+ * kelaparan oleh loop rAF (`setTimeout 60` → 1,06 dtk) — jadi jeda minimum
+ * `pollMs` dihitung pada jam dinding tetapi dijadwalkan lewat rAF: satu frame
+ * per poll, spasi antar-poll tetap ≥ `pollMs` (kriteria "diam selama ≥ pollMs"
+ * tidak berubah), tanpa biaya round-trip.
+ */
+export async function settleConvergenceProbe(input: {
+  deadlineMs: number;
+  hardCapMs: number;
+  minPolls: number;
+  pollMs: number;
+  tolerance: number;
+  mask: number[];
+}): Promise<ConvergenceResult> {
+  const bridge = (window as unknown as { __PROBE__?: { settleSignature?: () => number[] } }).__PROBE__;
+  const mask = new Set(input.mask);
+  const now = () => performance.now();
+  const read = () => (bridge?.settleSignature ? bridge.settleSignature() : []);
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const start = now();
+      let done = false;
+      let raf = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        cancelAnimationFrame(raf);
+        resolve();
+      };
+      const tick = () => {
+        if (now() - start >= ms) finish();
+        else raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      // Jaring pengaman halaman tersembunyi (rAF ditangguhkan): timer tetap hidup.
+      timer = setTimeout(finish, ms);
+    });
+  const t0 = now();
+  let prev = read();
+  let polls = 0;
+  let stable = 0;
+  let residual = Number.POSITIVE_INFINITY;
+  let firstResidual = Number.POSITIVE_INFINITY;
+  let moving: number[] = [];
+  let signatureChanged = false;
+  while (now() - t0 < input.deadlineMs || (polls < input.minPolls && now() - t0 < input.hardCapMs)) {
+    await sleep(input.pollMs);
+    const next = read();
+    polls += 1;
+    moving = [];
+    residual = 0;
+    signatureChanged = false;
+    if (next.length !== prev.length) {
+      // Tanda tangan tak bisa dibandingkan (bridge hilang / daftar elemen berubah):
+      // jadikan bacaan ini baseline baru — bukan bukti gerak.
+      signatureChanged = true;
+      residual = Number.POSITIVE_INFINITY;
+    } else {
+      for (let i = 0; i < next.length; i += 1) {
+        if (mask.has(i)) continue;
+        // Slot ganjil = opasitas (×100): 1 unit = 0.01; slot genap = px.
+        const d = Math.abs(next[i]! - prev[i]!) / (i % 2 === 1 ? 2 : 1);
+        if (d > input.tolerance) moving.push(i);
+        if (d > residual) residual = d;
+      }
+    }
+    if (residual > input.tolerance && firstResidual === Number.POSITIVE_INFINITY) firstResidual = residual;
+    stable = residual <= input.tolerance ? stable + 1 : 0;
+    prev = next;
+    if (stable >= 2) {
+      return { converged: true, waitedMs: Math.round(now() - t0), residual, moving: [], tracked: next.length, polls };
+    }
+  }
+  // Gerak yang MEROSOT ke bawah setengah dari residual pertama = isi masih mengejar
+  // offset (lerp/entrance finit) — bukan loop jam dinding; tidak boleh dimasker.
+  const decaying = Number.isFinite(firstResidual) && Number.isFinite(residual) && residual < firstResidual * 0.5;
+  const reason: ConvergenceResult['reason'] = signatureChanged
+    ? 'signature-length'
+    : residual > input.tolerance
+      ? (decaying ? 'settling' : 'moving')
+      : 'poll-starved';
+  return { converged: false, waitedMs: Math.round(now() - t0), residual, moving, tracked: prev.length, polls, reason };
 }
 
 /**
@@ -2169,40 +2295,51 @@ interface ConvergenceResult {
  * within `tolerance`), or the deadline. `mask` holds signature slots known to
  * animate on wall-clock time (marquee, autoplay) — they never converge and
  * must not hold every sample hostage.
+ *
+ * STAGE113 — batas waktu bukan bukti gerak. Pada halaman dengan main thread jenuh
+ * (WebGL software-rendering: RAF 3–4/dtk, tiap round-trip ±0,7–1,8 dtk) batas
+ * 1,5 dtk hanya cukup untuk SATU poll: halaman sudah diam (residual 0, offset
+ * on-target) tetapi tercatat "tidak konvergen" karena belum ada poll kedua
+ * (terukur: shopify-winter2026 77/204 sampel `0px residual` → `reference: scroll
+ * settle` UNVERIFIED). Keputusan kini mewajibkan ≥ `minPolls` poll (tutup keras
+ * 4× batas): halaman diam yang lambat dipoll konvergen jujur setelah dua poll
+ * stabil; halaman yang MASIH BERGERAK tetap gagal — residual > toleransi
+ * mereset rantai stabil berapa pun banyaknya poll. Tutup keras = 4× batas
+ * (sekurang-kurangnya ruang `minPolls` × 8 jeda nominal) agar halaman beku
+ * tidak menggantung.
  */
 async function waitForStateConvergence(
   page: Page,
-  options: { deadlineMs: number; pollMs?: number; tolerance?: number; mask: Set<number> },
+  options: { deadlineMs: number; pollMs?: number; tolerance?: number; mask: Set<number>; minPolls?: number },
 ): Promise<ConvergenceResult> {
   const pollMs = options.pollMs ?? 60;
   const tolerance = options.tolerance ?? 0.5;
-  const read = () => page.evaluate(() => window.__PROBE__?.settleSignature?.() ?? []);
+  const minPolls = options.minPolls ?? SETTLE_MIN_POLLS;
   const t0 = Date.now();
-  let prev = await read();
-  let stable = 0;
-  let residual = Number.POSITIVE_INFINITY;
-  let moving: number[] = [];
-  while (Date.now() - t0 < options.deadlineMs) {
-    await page.waitForTimeout(pollMs);
-    const next = await read();
-    moving = [];
-    residual = 0;
-    if (next.length !== prev.length) {
-      residual = Number.POSITIVE_INFINITY;
-    } else {
-      for (let i = 0; i < next.length; i += 1) {
-        if (options.mask.has(i)) continue;
-        // Slot ganjil = opasitas (×100): 1 unit = 0.01; slot genap = px.
-        const d = Math.abs(next[i]! - prev[i]!) / (i % 2 === 1 ? 2 : 1);
-        if (d > tolerance) moving.push(i);
-        if (d > residual) residual = d;
-      }
-    }
-    stable = residual <= tolerance ? stable + 1 : 0;
-    prev = next;
-    if (stable >= 2) return { converged: true, waitedMs: Date.now() - t0, residual, moving: [], tracked: next.length };
+  try {
+    const result = await page.evaluate(settleConvergenceProbe, {
+      deadlineMs: options.deadlineMs,
+      // Tutup keras: batas 4×, tetapi sekurang-kurangnya ruang untuk `minPolls` poll
+      // (tiap poll boleh memakan 8× jeda nominal — halaman jank).
+      hardCapMs: Math.max(options.deadlineMs * 4, options.deadlineMs + minPolls * pollMs * 8),
+      minPolls,
+      pollMs,
+      tolerance,
+      mask: [...options.mask],
+    });
+    if (result) return result;
+  } catch {
+    /* halaman navigasi / berganti dokumen di tengah poll — tanda tangan tak terbaca */
   }
-  return { converged: false, waitedMs: Date.now() - t0, residual, moving, tracked: prev.length };
+  return {
+    converged: false,
+    waitedMs: Date.now() - t0,
+    residual: Number.POSITIVE_INFINITY,
+    moving: [],
+    tracked: 0,
+    polls: 0,
+    reason: 'signature-length',
+  };
 }
 
 export async function sampleScrollStates(
@@ -2261,19 +2398,31 @@ export async function sampleScrollStates(
     }
 
     const convergence = await waitForStateConvergence(page, {
-      deadlineMs: isVisual ? 4000 : 1500,
+      deadlineMs: isVisual ? 4000 : (options.settleDeadlineMs ?? 1500),
       mask,
     });
     settle.samples += 1;
     settle.maxWaitMs = Math.max(settle.maxWaitMs, convergence.waitedMs);
+    settle.pollsMin = Math.min(settle.pollsMin ?? Number.POSITIVE_INFINITY, convergence.polls);
+    settle.pollsMax = Math.max(settle.pollsMax ?? 0, convergence.polls);
     if (convergence.converged) {
       settle.converged += 1;
     } else {
-      if (convergence.moving.length < convergence.tracked / 2) {
+      // STAGE113: hanya gerak TAK BERURAI (`moving`) yang boleh dimasker sebagai animasi
+      // jam dinding. Gerak yang merosot (`settling` = lerp/entrance) adalah bukti
+      // scroll belum berhenti — dulu slotnya ikut dimasker setelah satu kegagalan,
+      // sehingga sampel berikutnya "konvergen" padahal isi masih bergerak.
+      if (convergence.reason === 'moving' && convergence.moving.length < convergence.tracked / 2) {
         for (const slot of convergence.moving) mask.add(slot);
       }
       if (Number.isFinite(convergence.residual)) {
         settle.maxResidualPx = Math.max(settle.maxResidualPx, Math.round(convergence.residual * 10) / 10);
+      }
+      // STAGE113: alasan tidak konvergen dicatat jujur — guard settle sejati
+      // (`moving`) dibedakan dari kegagalan pembacaan tanda tangan.
+      if (convergence.reason) {
+        settle.unconvergedReasons = settle.unconvergedReasons ?? { moving: 0, settling: 0, 'signature-length': 0, 'poll-starved': 0 };
+        settle.unconvergedReasons[convergence.reason] += 1;
       }
       settle.unconvergedProgress.push(Math.round(progress * 10000) / 10000);
     }
@@ -2359,7 +2508,7 @@ export async function sampleScrollStates(
       totalSamples: dense.length,
     };
   } else {
-    const { coarseYs, fineStepPx, coarseStepPx } = planAdaptiveDenseYs(maxScroll, options.denseStepPx);
+    const { coarseYs, fineStepPx, coarseStepPx } = planAdaptiveDenseYs(maxScroll, options.denseStepPx, 4, options.maxDenseSamples);
     const coarseCaptured: { y: number; fingerprint: string }[] = [];
     for (const y of coarseYs) {
       if (dense.length >= options.maxDenseSamples) break;

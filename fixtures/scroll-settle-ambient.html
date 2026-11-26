@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — settle: ambient rAF loop, viewport-locked chrome, slow lerp</title>
+<!--
+  STAGE113 fixture for the scroll-settle detector (scroll-scroller.test.ts).
+
+  Halaman normal (3600px) dengan satu animasi AMBIEN kontinu berbasis
+  requestAnimationFrame — pola render loop WebGL/marquee situs nyata: transform
+  `.ambient` berubah setiap frame dan tidak pernah "diam". Scroll itu sendiri
+  natif (offset mencapai target seketika; residual scroll 0px).
+
+  `?lerp=slow` — konten menyusul offset scroll dengan lerp 0,02/frame (smooth
+  scroll ekstrem): rect semua elemen bergeser selama ±4 detik setelah lompatan.
+  Ini "scroll yang benar-benar belum berhenti" — settle wajib GAGAL konvergen.
+-->
+<style>
+  html, body { margin: 0; font: 16px/1.4 sans-serif; background: #f4f1ea; color: #1d1d1b; }
+  html { scrollbar-width: none; }
+  body { height: 3600px; }
+  header { position: fixed; inset: 0 0 auto 0; height: 50px; background: #14343b; color: #f4f1ea; display: flex; align-items: center; padding: 0 24px; }
+  .ambient { position: fixed; right: 40px; top: 80px; width: 48px; height: 48px; background: #e4572e; will-change: transform; }
+  #content { position: relative; }
+  section { height: 800px; padding: 90px 40px 40px; box-sizing: border-box; }
+  section:nth-child(2n) { background: #e7e1d3; }
+  h2 { margin: 0 0 16px; font-size: 40px; }
+  p { max-width: 520px; }
+</style>
+</head>
+<body>
+<header>FIXTURE — settle (ambient rAF loop)</header>
+<div class="ambient" id="ambient" aria-hidden="true"></div>
+<main id="content">
+  <section><h2>Chapter one</h2><p>Body copy for the settle fixture. The page scrolls natively while one element keeps animating on requestAnimationFrame.</p></section>
+  <section><h2>Chapter two</h2><p>Body copy for the settle fixture. The ambient square never stops; everything else is still.</p></section>
+  <section><h2>Chapter three</h2><p>Body copy for the settle fixture. With lerp=slow this content keeps catching up for seconds.</p></section>
+  <section><h2>Chapter four</h2><p>Body copy for the settle fixture. End of page.</p></section>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const ambient = document.getElementById('ambient');
+  // Animasi ambien tanpa akhir: transform berubah tiap frame (seperti render loop WebGL).
+  // Kecepatan KONSTAN (bukan sinusoid) pada sumbu Y: 4px/frame = 240px/dtk, jeda poll
+  // 60ms selalu menggeser ≥ beberapa px — elemen ini tidak pernah diam di fase mana pun
+  // (tanda tangan settle mencatat viewport-Y + opasitas tiap simpul).
+  let frame = 0;
+  const loop = () => {
+    frame += 1;
+    ambient.style.transform = `translateY(${((frame * 4) % 240) - 120}px)`;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  if (params.get('lerp') === 'slow') {
+    const content = document.getElementById('content');
+    let y = 0;
+    const tick = () => {
+      y += (window.scrollY - y) * 0.02;
+      content.style.transform = `translateY(${-y}px)`;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+</script>
+</body>
+</html>

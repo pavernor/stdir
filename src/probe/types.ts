@@ -626,6 +626,18 @@ export interface ScrollSettleSummary {
   unconvergedProgress: number[];
   /** Sampel yang offset aktualnya meleset >4px dari target. */
   offTarget?: number;
+  /**
+   * STAGE113: alasan tiap sampel tidak konvergen. `moving` = gerak TAK BERURAI
+   * (loop jam dinding — kandidat masker); `settling` = gerak yang MEROSOT
+   * (lerp/entrance: isi masih mengejar offset — guard settle sejati);
+   * `signature-length` = panjang tanda tangan berubah (bridge hilang / daftar
+   * elemen berubah); `poll-starved` = tutup keras habis sebelum dua poll stabil
+   * meski residual ≤ toleransi.
+   */
+  unconvergedReasons?: Record<'moving' | 'settling' | 'signature-length' | 'poll-starved', number>;
+  /** STAGE113: jumlah poll settle terkecil/terbesar antar sampel (bukti, bukan waktu). */
+  pollsMin?: number;
+  pollsMax?: number;
 }
 
 export interface TraceMetadata {

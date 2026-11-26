@@ -19,8 +19,10 @@ export const DETERMINISM_PUMP_FRAMES = 240;
  *   pump  — maju `frames` × 16,67 ms jam sintetis: semua callback rAF dan
  *           timer yang jatuh tempo ditembakkan berurutan — tween/lerp/morph
  *           konvergen ke keadaan akhirnya secara deterministik.
- *   freeze— semua callback rAF/timer DIBUANG dan performance.now membeku:
- *           halaman statis penuh — screenshot deterministik.
+ *   freeze— semua callback rAF/timer DITUNDA dan performance.now membeku:
+ *           halaman statis penuh — screenshot deterministik. STAGE113: yang
+ *           tertunda dihidupkan kembali oleh unfreeze() (sebelumnya dibuang →
+ *           rantai rAF situs mati permanen pada freeze pertama).
  *
  * Promise/microtask/fetch TIDAK dibungkus: hydrate/render kerangka kerja
  * tetap bekerja saat beku; hanya animasi berbasis rAF/timer yang dibekukan.
@@ -41,6 +43,17 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   const timers = new Map();
   let pausedAnims = [];
   let pausedSvgs = [];
+  // STAGE113: freeze MENUNDA, tidak membuang. rAF/timer yang diminta saat beku
+  // dihidupkan kembali saat unfreeze. Sebelumnya callback dibuang (return id
+  // tanpa antrean) sehingga rantai requestAnimationFrame(loop) situs — render
+  // WebGL, marquee, ticker GSAP — mati PERMANEN pada freeze pertama di halaman
+  // utama (terukur: shopify-winter2026, keenam frame kanvas per-stop identik =
+  // scene awal). Id sintetis diberi basis 2^31 agar tidak bertabrakan dengan id
+  // native saat dibatalkan.
+  const SYN_ID_BASE = 2147483648;
+  let frozenRaf = [];
+  let frozenTimers = [];
+  const intervalsToArm = new Set();
 
   const nativePerf = performance.now.bind(performance);
   const nativeNow = () => nativePerf();
@@ -149,12 +162,40 @@ export const INSTALL_DETERMINISM_SCRIPT = `
     pausedSvgs = [];
     virtual = nativeNow();
     mode = 'free';
+    // STAGE113: hidupkan kembali rAF/timer yang tertunda selama beku — rantai
+    // animasi situs melanjutkan persis seperti tanpa pembekuan.
+    const revivedRaf = frozenRaf;
+    frozenRaf = [];
+    for (const item of revivedRaf) {
+      nativeRAF((ts) => {
+        virtual = ts;
+        try { item.cb(ts); } catch (e) { /* lanjut */ }
+      });
+    }
+    const revivedTimers = frozenTimers;
+    frozenTimers = [];
+    for (const entry of revivedTimers) {
+      const remaining = Math.max(0, entry.delay - (virtual - entry.requestedAt));
+      nativeST(() => {
+        virtual = nativeNow();
+        try { entry.fn(); } catch (e) { /* lanjut */ }
+      }, remaining);
+    }
+    for (const id of Array.from(intervalsToArm)) {
+      intervalsToArm.delete(id);
+      const entry = timers.get(id);
+      if (entry) nativeST(() => fireDueTimers(), Math.max(1, entry.interval));
+    }
   };
 
   window.requestAnimationFrame = (cb) => {
-    if (mode === 'freeze') return rafSeq++;
+    if (mode === 'freeze') {
+      const id = SYN_ID_BASE + rafSeq++;
+      frozenRaf.push({ id, cb });
+      return id;
+    }
     if (mode === 'pump') {
-      const id = rafSeq++;
+      const id = SYN_ID_BASE + rafSeq++;
       rafQ.push({ id, cb });
       return id;
     }
@@ -165,7 +206,11 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   };
   window.setTimeout = (fn, delay = 0, ...rest) => {
     delay = Number(delay) || 0;
-    if (mode === 'freeze') return timerSeq++;
+    if (mode === 'freeze') {
+      const id = SYN_ID_BASE + timerSeq++;
+      frozenTimers.push({ id, fn: () => fn(...rest), delay, requestedAt: virtual });
+      return id;
+    }
     const id = timerSeq++;
     const call = () => fn(...rest);
     if (mode === 'pump') {
@@ -181,13 +226,32 @@ export const INSTALL_DETERMINISM_SCRIPT = `
     delay = Number(delay) || 0;
     const id = timerSeq++;
     const call = () => fn(...rest);
-    if (mode === 'freeze') return id;
+    if (mode === 'freeze') {
+      // Interval yang lahir saat beku: tercatat, dipasang natif saat unfreeze.
+      timers.set(id, { id, fn: call, due: virtual + Math.max(1, delay), interval: Math.max(1, delay) });
+      intervalsToArm.add(id);
+      return id;
+    }
     timers.set(id, { id, fn: call, due: virtual + Math.max(1, delay), interval: Math.max(1, delay) });
     if (mode === 'free') nativeST(() => fireDueTimers(), Math.max(1, delay));
     return id;
   };
-  window.clearTimeout = (id) => timers.delete(id);
-  window.clearInterval = (id) => timers.delete(id);
+  // Id sintetis (≥ 2^31) hanya hidup di penjadwal ini: pembatalannya menghapus
+  // antrean tertunda/ pompa. Id native mempertahankan perilaku lama.
+  const clearScheduled = (id) => {
+    if (typeof id !== 'number' || id < SYN_ID_BASE) return false;
+    frozenTimers = frozenTimers.filter((entry) => entry.id !== id);
+    intervalsToArm.delete(id);
+    timers.delete(id);
+    return true;
+  };
+  window.clearTimeout = (id) => { clearScheduled(id) || timers.delete(id); };
+  window.clearInterval = (id) => { clearScheduled(id) || timers.delete(id); };
+  window.cancelAnimationFrame = (id) => {
+    if (typeof id !== 'number' || id < SYN_ID_BASE) return;
+    frozenRaf = frozenRaf.filter((item) => item.id !== id);
+    rafQ = rafQ.filter((item) => item.id !== id);
+  };
   try {
     performance.now = () => (mode === 'free' ? nativeNow() : virtual);
   } catch (e) { /* beberapa engine: biarkan native */ }

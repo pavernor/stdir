@@ -254,6 +254,19 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
   const scrollRevealHiddenIds = responsive ? collectScrollRevealHiddenIds(spec) : new Set<string>();
   let wrapperCount = 0;
 
+  // STAGE113: turunan terkunci-viewport (`position: fixed`/`sticky`) hanya terkunci
+  // bila TIDAK ada leluhur yang menjadi containing block bagi mereka. Kelas
+  // `transform-gpu` (translateZ(0)) dan `will-change: transform` menciptakannya —
+  // CSS: transform pada leluhur mengubah `fixed` menjadi relatif terhadap leluhur
+  // itu. Terukur (shopify-winter2026): body hanya punya track `backgroundColor`,
+  // tetapi kelas promosi layer membuat nav, kanvas WebGL fullscreen, dan daftar
+  // samping ikut tergulir (`y = −scrollY`) → hilang di stop 0.25/0.50/0.75 dan
+  // kontrak pin gagal. Leluhur mana pun dari simpul terkunci-viewport tidak boleh
+  // dipromosikan jadi lapisan transform oleh generator.
+  const hasViewportLockedDescendant = (node: STDIRNode): boolean =>
+    node.children.some(
+      (child) => child.layout?.position === 'fixed' || child.layout?.position === 'sticky' || hasViewportLockedDescendant(child),
+    );
   const renderNode = (node: STDIRNode, depth: number, mobileOrder?: number): string => {
     const pad = '  '.repeat(depth + 2);
     const innerPad = '  '.repeat(depth + 3);
@@ -261,6 +274,7 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     const animated = spec.kinetics.some((timeline) =>
       timeline.tracks.some((track) => track.targetId === node.id),
     );
+    const promoteLayer = animated && !hasViewportLockedDescendant(node);
     // Rail #3: jalur canonical hanya aktif bila spec membawa lifecycle kanonik;
     // tanpa itu jalur legacy (P0) yang berlaku — aturan lama tidak menimpa
     // geometri graf kanonik.
@@ -289,7 +303,7 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
         ? ['overflow-hidden', ...(node.layout?.position ? [] : ['relative'])]
         : mediaClasses(tag, node.role, spec, node.visual?.objectFit, node.visual?.src)),
       ...(!measured && node.role === 'button' && node.children.length === 0 ? ['rounded-full', 'flex', 'items-center', 'justify-center'] : []),
-      ...(animated ? ['transform-gpu', 'will-change-transform'] : []),
+      ...(promoteLayer ? ['transform-gpu', 'will-change-transform'] : []),
       // Mode measured: lebar terukur otoritatif — preflight Tailwind
       // (img{max-width:100%}) akan mengempiskan media di dalam wrapper 0-lebar.
       ...(measured && node.sizing?.width ? ['max-w-none'] : []),

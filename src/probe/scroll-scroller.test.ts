@@ -35,6 +35,7 @@ import {
   stepLabel,
 } from './scroll-sampler.js';
 import { captureScrollTime } from './early-time.js';
+import { INSTALL_DETERMINISM_SCRIPT, freezePage, unfreezePage } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 import { isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset } from './scroll-owner.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
@@ -52,6 +53,19 @@ console.log('[test] Starting scroll-scroller.test.ts...');
   assert.deepEqual(planRefineYs(0, 100, 25), [25, 50, 75]);
   assert.deepEqual(planRefineYs(0, 25, 25), [], 'span ≤ fine → no refine');
   assert.deepEqual(planAdaptiveDenseYs(0, 25).coarseYs, [0]);
+  // STAGE113: grid coarse sadar-anggaran — dokumen yang lebih panjang dari anggaran
+  // (53.229px ÷ 100px = 533 titik > 200) tetap terliput SELURUHNYA dalam anggaran;
+  // dokumen yang sudah muat mendapat grid identik dengan perilaku lama.
+  {
+    const mega = planAdaptiveDenseYs(53229, 25, 4, 200);
+    assert.ok(mega.coarseYs.length <= 200, `grid coarse ≤ anggaran (got ${mega.coarseYs.length})`);
+    assert.equal(mega.coarseYs[mega.coarseYs.length - 1], 53229, 'grid menjangkau ujung dokumen');
+    assert.equal(mega.coarseStepPx, 268, 'langkah coarse dinaikkan ke ceil(53229/199)');
+    assert.ok(mega.coarseYs.every((y, i) => i === 0 || y > mega.coarseYs[i - 1]!), 'grid monoton');
+    const fits = planAdaptiveDenseYs(4000, 25, 4, 200);
+    assert.deepEqual(fits, planAdaptiveDenseYs(4000, 25), 'dokumen yang muat dalam anggaran: grid identik dengan perilaku lama');
+    assert.equal(fits.coarseStepPx, 100);
+  }
 
   const base: ScrollState = {
     scrollProgress: 0,
@@ -1029,6 +1043,150 @@ try {
       const frozen = await runCapture('?static=1');
       assert.equal(frozen.frames.length, 0, `tema tidak berubah → tanpa canvasFrames (gate byte 512 utuh; got ${frozen.frames.length})`);
       console.log('  ✓ e2e STAGE112B: wordmark svg kecil ber-currentColor → frame per-stop (putih@s0 → #005453@s0.25..1); tema beku → tanpa canvasFrames');
+    }
+
+    // 3p. STAGE113: grid coarse dense sadar-anggaran — pada halaman yang lebih panjang
+    // dari `maxDenseSamples × langkah coarse`, sweep lama berhenti di bagian awal
+    // dokumen (shopify-winter2026: 36% pertama dari 54k px). Kini sweep menjangkau
+    // ujung dokumen dalam anggaran yang sama.
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await page.setContent(`<!doctype html><html><body style="margin:0;font:16px sans-serif">
+        ${Array.from({ length: 8 }, (_, i) => `<section class="reveal" style="height:900px;padding:40px;box-sizing:border-box;background:${i % 2 ? '#e9e3d6' : '#f6f3ec'}"><h2 style="font-size:40px;margin:0">Tall chapter ${i + 1}</h2></section>`).join('')}
+      </body></html>`);
+      await page.evaluate(() => { (globalThis as unknown as { __name?: unknown }).__name = (fn: unknown) => fn; });
+      await trackNodes(page);
+      await page.evaluate(() => window.__PROBE__!.prepareScroll());
+      const sampled = await sampleScrollStates(page, {
+        steps: [0, 0.5, 1], settleMs: 0, denseScan: true, denseStepPx: 25, denseSettleMs: 0,
+        minDenseSamples: 1, maxDenseSamples: 12, captureScreenshots: false, screenshotsDirAbs: '',
+      });
+      const progress = sampled.dense.map((d) => d.progress);
+      assert.ok(progress.length <= 15, `anggaran dihormati: 12 coarse + stop visual (got ${progress.length})`);
+      assert.ok(Math.max(...progress) >= 0.99, `sweep dense menjangkau ujung dokumen (max progress ${Math.max(...progress).toFixed(3)})`);
+      const spread = progress.filter((p) => p < 1).sort((a, b) => a - b);
+      assert.ok(spread.length >= 10 && spread[Math.floor(spread.length / 2)]! > 0.4, `sampel tersebar sepanjang dokumen (median progress ${spread[Math.floor(spread.length / 2)]!.toFixed(3)})`);
+      await page.close();
+      console.log(`  ✓ e2e STAGE113: grid dense sadar-anggaran — ${progress.length} sampel menjangkau ujung dokumen (median ${spread[Math.floor(spread.length / 2)]!.toFixed(2)})`);
+    }
+
+    // 3q. STAGE113: detektor settle — batas waktu BUKAN bukti gerak.
+    //   (i) animasi ambien kontinu (rAF loop) + scroll residual 0px → konvergen jujur
+    //       (slot ambien dimasking oleh kalibrasi diam — kontrol, perilaku lama);
+    //   (ii) batas waktu yang habis sebelum dua poll stabil → TETAP konvergen setelah
+    //       ≥ SETTLE_MIN_POLLS poll (dulu: tercatat tidak konvergen dengan residual 0 —
+    //       shopify-winter2026 77/204 sampel → `reference: scroll settle` UNVERIFIED);
+    //   (iii) kontrol: konten yang BENAR-BENAR masih bergerak (lerp 0,02/frame) gagal
+    //       konvergen dengan alasan `moving`.
+    {
+      const sampleFixture = (query: string, settleDeadlineMs?: number) => {
+        const run = async () => {
+          const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+          await open(page, fixture('scroll-settle-ambient.html', query));
+          await page.evaluate(installScrollSampler);
+          await page.evaluate(() => {
+            const bridge = window.__PROBE__ as ProbeBridge;
+            bridge.elements = Array.from(document.querySelectorAll<HTMLElement>('section, .ambient'));
+            bridge.elementIds = bridge.elements.map((_, index) => `elem_${index}`);
+          });
+          await page.evaluate(() => window.__PROBE__!.prepareScroll());
+          const sampled = await sampleScrollStates(page, {
+            steps: [0, 0.5, 1], settleMs: 0, denseScan: false, denseStepPx: 100, denseSettleMs: 0,
+            minDenseSamples: 1, maxDenseSamples: 4, captureScreenshots: false, screenshotsDirAbs: '',
+            ...(settleDeadlineMs !== undefined ? { settleDeadlineMs } : {}),
+          });
+          await page.close();
+          return sampled;
+        };
+        return run;
+      };
+      const ambient = await sampleFixture('')();
+      assert.equal(ambient.settle.samples, 3);
+      assert.equal(ambient.settle.converged, 3, `ambien kontinu + residual 0px: semua sampel konvergen (${JSON.stringify(ambient.settle)})`);
+      assert.deepEqual(ambient.settle.unconvergedProgress, []);
+      assert.equal(ambient.settle.offTarget ?? 0, 0, 'offset scroll tepat sasaran (residual scroll 0px)');
+      assert.ok((ambient.settle.maskedSlots ?? 0) >= 1, 'slot ambien dimasking sebagai animasi jam dinding');
+
+      const moving = await sampleFixture('?lerp=slow')();
+      assert.ok(moving.settle.converged < moving.settle.samples, `konten yang masih bergerak wajib ada yang gagal konvergen (${JSON.stringify(moving.settle)})`);
+      assert.deepEqual(moving.settle.unconvergedProgress, [0.5, 1], `kedua sampel setelah lompatan gagal konvergen (${JSON.stringify(moving.settle.unconvergedProgress)})`);
+      const failed = moving.settle.samples - moving.settle.converged;
+      assert.equal(moving.settle.unconvergedReasons?.moving ?? 0, 0, 'lerp = gerak yang MEROSOT, bukan loop jam dinding (tidak boleh dimasker)');
+      assert.equal(moving.settle.unconvergedReasons?.settling ?? 0, failed, 'alasan kegagalan = settling (isi masih mengejar offset)');
+      assert.equal(moving.settle.maskedSlots, ambient.settle.maskedSlots, `hanya slot ambien (loop jam dinding) yang dimasker — slot konten yang mengejar offset tidak (masked=${moving.settle.maskedSlots})`);
+      assert.ok(moving.settle.maxResidualPx > 0.5, `residual gerak tercatat (${moving.settle.maxResidualPx}px/poll)`);
+      const starved = await sampleFixture('', 1)();
+      assert.equal(starved.settle.samples, 3);
+      assert.equal(starved.settle.converged, 3, `batas waktu habis bukan bukti gerak: sampel diam tetap konvergen setelah ≥3 poll (${JSON.stringify(starved.settle)})`);
+      assert.deepEqual(starved.settle.unconvergedProgress, []);
+      assert.ok((starved.settle.pollsMin ?? 0) >= 2, `konvergensi dibuktikan ≥2 poll stabil (pollsMin=${starved.settle.pollsMin})`);
+
+      console.log(`  ✓ e2e STAGE113: settle — ambien+residual 0px konvergen ${ambient.settle.converged}/3; batas 1ms tetap konvergen ${starved.settle.converged}/3 (pollsMin ${starved.settle.pollsMin}); lerp lambat gagal ${failed}/3 (settling, residual ${moving.settle.maxResidualPx}px)`);
+    }
+
+    // 3r. STAGE113: freeze MENUNDA rAF/timer, unfreeze menghidupkan kembali.
+    //   Dulu callback yang diminta saat beku dibuang → rantai requestAnimationFrame(loop)
+    //   situs mati permanen pada freeze pertama (shopify-winter2026: keenam frame kanvas
+    //   per-stop identik = scene awal).
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await ctx.addInitScript(INSTALL_DETERMINISM_SCRIPT);
+      const page = await ctx.newPage();
+      await open(page, fixture('scroll-transform-100vh.html', '?static=1'));
+      await page.evaluate(() => {
+        const w = window as unknown as { __beat?: number; __timer?: number };
+        w.__beat = 0;
+        w.__timer = 0;
+        const beat = () => { w.__beat = (w.__beat ?? 0) + 1; requestAnimationFrame(beat); };
+        requestAnimationFrame(beat);
+      });
+      await page.waitForTimeout(400);
+      const before = await page.evaluate(() => (window as unknown as { __beat?: number }).__beat ?? -1);
+      assert.ok(before >= 5, `rantai rAF hidup sebelum freeze (beat=${before})`);
+      await freezePage(page);
+      // Satu frame yang SUDAH terjadwal sebelum freeze masih boleh selesai (bukan
+      // permintaan baru) — beri kesempatan itu sebelum mengukur kebekuan.
+      await page.waitForTimeout(150);
+      const frozen = await page.evaluate(() => (window as unknown as { __beat?: number }).__beat ?? -1);
+      // rAF + timer yang diminta SAAT beku: harus tertunda, tidak dibuang.
+      await page.evaluate(() => {
+        const w = window as unknown as { __deferred?: number; __timer?: number };
+        w.__deferred = 0;
+        requestAnimationFrame(() => { w.__deferred = (w.__deferred ?? 0) + 1; });
+        setTimeout(() => { w.__timer = 41; }, 50);
+      });
+      await page.waitForTimeout(350);
+      const during = await page.evaluate(() => ({
+        beat: (window as unknown as { __beat?: number }).__beat ?? -1,
+        deferred: (window as unknown as { __deferred?: number }).__deferred ?? -1,
+        timer: (window as unknown as { __timer?: number }).__timer ?? -1,
+      }));
+      assert.equal(during.beat, frozen, 'saat beku rantai rAF tidak maju');
+      assert.equal(during.deferred, 0, 'rAF yang diminta saat beku tertunda');
+      assert.equal(during.timer, 0, 'timer yang diminta saat beku tertunda');
+      await unfreezePage(page);
+      await page.waitForTimeout(900);
+      const after = await page.evaluate(() => ({
+        beat: (window as unknown as { __beat?: number }).__beat ?? -1,
+        deferred: (window as unknown as { __deferred?: number }).__deferred ?? -1,
+        timer: (window as unknown as { __timer?: number }).__timer ?? -1,
+      }));
+      assert.ok(after.beat > during.beat + 3, `unfreeze menghidupkan kembali rantai rAF (beat ${during.beat} → ${after.beat})`);
+      assert.equal(after.deferred, 1, 'rAF tertunda dijalankan setelah unfreeze');
+      assert.equal(after.timer, 41, 'timer tertunda dijalankan setelah unfreeze');
+      // Pembatalan saat beku: callback yang di-cancel tidak dihidupkan kembali.
+      await freezePage(page);
+      await page.evaluate(() => {
+        const w = window as unknown as { __ghost?: number };
+        w.__ghost = 0;
+        const id = requestAnimationFrame(() => { w.__ghost = 1; });
+        cancelAnimationFrame(id);
+      });
+      await unfreezePage(page);
+      await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => (window as unknown as { __ghost?: number }).__ghost), 0, 'rAF yang dibatalkan saat beku tetap batal');
+      await ctx.close();
+      console.log('  ✓ e2e STAGE113: freeze menunda rAF/timer (tidak membuang) — unfreeze menghidupkan kembali; cancel saat beku tetap batal');
     }
   }
 } finally {

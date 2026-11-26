@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — scroll-driven canvas scene drawn by a live requestAnimationFrame loop</title>
+<!--
+  STAGE113 fixture: kanvas fullscreen (pola backdrop WebGL situs nyata) yang digambar
+  ulang setiap frame oleh loop requestAnimationFrame tanpa akhir; scene = fungsi posisi
+  scroll (5 bab, 800px per bab). Loop inilah yang mati permanen pada freeze pertama
+  sebelum STAGE113 (callback rAF saat beku dibuang) → setiap frame per-stop merekam
+  scene yang sama (terukur: shopify-winter2026, 6 frame identik = scene awal).
+-->
+<style>
+  html, body { margin: 0; height: 4000px; background: #ffffff; }
+  .stage { position: fixed; inset: 0; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<div class="stage"><canvas id="scene" width="1440" height="900"></canvas></div>
+<script>
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const scenes = [['#1d3557', '#e63946'], ['#2a9d8f', '#e9c46a'], ['#e76f51', '#264653'], ['#8ecae6', '#023047'], ['#ffb703', '#fb8500']];
+  // PRNG deterministik: kompleksitas gambar bertambah per scene agar ukuran PNG
+  // berbeda jauh (> 512 byte) — gate byte multi-fase tidak disentuh.
+  const rand = (seed) => { let s = seed; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
+  let frame = 0;
+  const draw = () => {
+    const idx = Math.min(scenes.length - 1, Math.floor(window.scrollY / 800));
+    const [bg, fg] = scenes[idx];
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 1440, 900);
+    const rnd = rand(idx + 1);
+    ctx.fillStyle = fg;
+    for (let i = 0; i < 12 + idx * 40; i += 1) {
+      ctx.beginPath();
+      ctx.arc(rnd() * 1440, rnd() * 900, 8 + rnd() * 70, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 160px sans-serif';
+    ctx.fillText(`CHAPTER ${idx + 1}`, 120, 480);
+    frame += 1;
+    window.__canvasFrames = frame;
+    requestAnimationFrame(draw);
+  };
+  draw();
+</script>
+</body>
+</html>

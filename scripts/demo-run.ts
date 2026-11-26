@@ -17,7 +17,7 @@ import { chromium } from 'playwright';
 import { buildFontScaffold } from '../src/compiler/font-scaffold.js';
 import type { STDIRSpec } from '../src/dsl/types.js';
 import type { ProbeOutput } from '../src/probe/types.js';
-import { verifyBehavior, type DemoCheck } from '../src/eval/demo-contract.js';
+import { evaluatePinContract, verifyBehavior, type DemoCheck, type PinStopBoxes } from '../src/eval/demo-contract.js';
 import { verifyForegroundOcclusion, verifyLayout } from '../src/eval/layout-contract.js';
 import { evaluateVisualDiff, maskDataUrlPairOnPage, summarizeSettledFrames } from '../src/eval/visual-diff.js';
 import { summarizeContract } from '../src/eval/verdict.js';
@@ -219,6 +219,10 @@ async function main(): Promise<void> {
   const positions = traceSteps.length >= 3 ? Array.from(new Set([0, ...traceSteps, 1])).sort((a, b) => a - b) : [0, 0.5, 1];
   const capturedShots: Array<{ progress: number; path: string }> = [];
   const scrollOcclusionChecks: DemoCheck[] = [];
+  // STAGE113: kotak viewport elemen ber-pin (p:1 di semua state) pada tiap stop —
+  // bukti perilaku bagi kontrak pin (lihat evaluatePinContract).
+  const pinnedIds = trace.elements.filter((el) => el.states.length > 1 && el.states.every((s) => s.p === 1)).map((el) => el.id);
+  const pinStops: PinStopBoxes[] = [];
   for (const progress of positions) {
     const refFrame = refFramesByProgress.get(progress);
     const settledScrollY = settledGeomByProgress.get(progress);
@@ -257,6 +261,20 @@ async function main(): Promise<void> {
     // salah gambar, tetapi karena salah waktu (two26 stop 0.5/0.25).
     const timeTrackTail = Math.max(0, ...(stdir.timeTracks ?? []).map(t => t.delayMs + t.durationMs));
     await page.waitForTimeout(2500 + timeTrackTail);
+    if (pinnedIds.length > 0) {
+      const boxes = await page.evaluate((ids) =>
+        Object.fromEntries(
+          ids.map((id) => {
+            const el = document.querySelector(`[data-node="${CSS.escape(id)}"]`);
+            if (!el) return [id, null];
+            const r = el.getBoundingClientRect();
+            return [id, [r.x, r.y, r.width, r.height]];
+          }),
+        ) as Record<string, [number, number, number, number] | null>,
+        pinnedIds,
+      );
+      pinStops.push({ progress, boxes });
+    }
     const shotPath = path.join(proofDir, `scroll_${progress.toFixed(2)}.png`);
     // Tunggu gambar selesai dimuat sebelum screenshot stop: cover malas yang
     // dimuat saat scroll dalam menghasilkan tangkapan hitam bila dicapture
@@ -283,6 +301,22 @@ async function main(): Promise<void> {
         height: Math.round(el.getBoundingClientRect().height),
         position: getComputedStyle(el).position,
       }));
+    // STAGE113: keadaan SETIAP simpul + leluhur terkunci-viewport terdekat —
+    // kontrak pin menerima pin lewat induk fixed/sticky (lihat evaluatePinContract).
+    const lockedSet = new Set(fixed.map((entry) => entry.node));
+    const pinNodes = Object.fromEntries(
+      Array.from(document.querySelectorAll<HTMLElement>('[data-node]')).map((el) => {
+        let lockedAncestor: string | null = null;
+        for (let cursor = el.parentElement; cursor; cursor = cursor.parentElement) {
+          const id = cursor.dataset?.node;
+          if (id && lockedSet.has(id)) {
+            lockedAncestor = id;
+            break;
+          }
+        }
+        return [el.dataset.node ?? '', { height: Math.round(el.getBoundingClientRect().height), position: getComputedStyle(el).position, lockedAncestor }];
+      }),
+    );
     const brokenImages = Array.from(document.images)
       .filter((img) => !img.complete || img.naturalWidth === 0)
       .map((img) => img.currentSrc || img.src);
@@ -294,6 +328,7 @@ async function main(): Promise<void> {
       fonts: Array.from(document.fonts).filter((face) => face.status === 'loaded').map((face) => face.family),
       canvasCount: document.querySelectorAll('canvas').length,
       fixed,
+      pinNodes,
       brokenImages,
       scrollTriggers,
     };
@@ -372,10 +407,15 @@ async function main(): Promise<void> {
   if (settle) {
     const unconverged = settle.samples - settle.converged;
     const offTarget = settle.offTarget ?? 0;
+    // STAGE113: alasan tidak konvergen ikut dilaporkan — `moving` adalah bukti
+    // gerak sejati; dua alasan lain adalah kegagalan pembacaan, bukan gerak.
+    const reasons = settle.unconvergedReasons
+      ? `; reasons moving=${settle.unconvergedReasons.moving ?? 0} settling=${settle.unconvergedReasons.settling ?? 0} signature=${settle.unconvergedReasons['signature-length'] ?? 0} poll-starved=${settle.unconvergedReasons['poll-starved'] ?? 0}`
+      : '';
     referenceChecks.push({
       name: 'reference: scroll settle',
       status: offTarget > 0 ? 'fail' : unconverged === 0 ? 'pass' : unconverged / settle.samples <= 0.05 ? 'pass' : 'unverified',
-      detail: `converged ${settle.converged}/${settle.samples}; off-target=${offTarget}; max residual=${settle.maxResidualPx}px/poll; max wait=${settle.maxWaitMs}ms; masked time-animated slots=${settle.maskedSlots}`,
+      detail: `converged ${settle.converged}/${settle.samples}; off-target=${offTarget}; max residual=${settle.maxResidualPx}px/poll; max wait=${settle.maxWaitMs}ms; masked time-animated slots=${settle.maskedSlots}${reasons}`,
     });
   }
   const frames = trace.metadata.referenceFrames;
@@ -432,16 +472,9 @@ async function main(): Promise<void> {
     status: options.offline ? blocked.length === 0 ? 'pass' : 'fail' : 'unverified',
     detail: options.offline ? blocked.join(', ') || 'external requests blocked; none needed' : 'run with --offline to verify',
   });
-  const pinned = trace.elements.filter(el => el.states.length > 1 && el.states.every(s => s.p === 1));
-  const pinFailures = pinned.filter(el => {
-    const actual = metrics.fixed.find(n => n.node === el.id);
-    return !actual || Math.abs(actual.height - el.rect[3]) > Math.max(8, el.rect[3] * 0.2);
-  });
-  checks.push({
-    name: 'pin: identity and measured height',
-    status: pinned.length === 0 ? 'not-applicable' : pinFailures.length === 0 ? 'pass' : 'fail',
-    detail: `expected=${pinned.length}; mismatched=${pinFailures.map(e => e.id).join(',') || 'none'}`,
-  });
+  // STAGE113: kontrak pin = terkunci (sendiri / lewat leluhur fixed) + tinggi terukur
+  // + paritas posisi viewport antar stop (lihat evaluatePinContract).
+  checks.push(evaluatePinContract(trace, metrics.pinNodes, pinStops));
   checks.push({
     name: 'runtime errors', status: errors.length ? 'fail' : 'pass', detail: errors.join(' | ') || 'none',
   });

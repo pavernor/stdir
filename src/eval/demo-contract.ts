@@ -405,3 +405,109 @@ export function classifyTimeMotion(trace: ProbeOutput): DemoCheck {
       (runs === 0 ? ' (run evidence missing — treat as unverified in claims)' : ''),
   };
 }
+
+/**
+ * Toleransi paritas posisi-viewport pin antar stop (px) — sama dengan kontrak
+ * layout ketat (`layout-contract.ts`: 3px per sisi untuk elemen ketat).
+ */
+export const PIN_PARITY_TOLERANCE_PX = 3;
+
+/** Keadaan satu simpul kandidat pada scroll akhir (demo-run `metrics`). */
+export interface PinCandidateNode {
+  height: number;
+  position: string;
+  /** Id leluhur `[data-node]` terdekat yang `position: fixed|sticky` (null = tidak ada). */
+  lockedAncestor: string | null;
+}
+
+/** Kotak viewport simpul kandidat pada satu stop referensi (px). */
+export interface PinStopBoxes {
+  progress: number;
+  boxes: Record<string, [number, number, number, number] | null>;
+}
+
+/**
+ * STAGE113 — kontrak pin: setiap elemen trace yang `p:1` pada SEMUA state harus
+ * terkunci-viewport di kandidat DAN mempertahankan tinggi terukurnya.
+ *
+ * Tiga bukti, tiga gagal yang berbeda:
+ *  1. TERKUNCI. `position: fixed|sticky` sendiri, ATAU berada di dalam subtree
+ *     simpul yang fixed/sticky. Turunan `absolute` di dalam induk `fixed` adalah
+ *     padanan layout yang setara (svg `position:fixed` di dalam kartu fixed —
+ *     shopify-winter2026 `elem_26`): sebelumnya ia dianggap mismatch hanya karena
+ *     bukan `fixed` sendiri, padahal bukti pin di halaman ada (lewat induknya).
+ *     Elemen yang dirender IN-FLOW (tanpa kunci sendiri maupun leluhur) tetap
+ *     GAGAL — guard pin sejati tidak dilonggarkan.
+ *  2. TINGGI. Tinggi render ≠ rect trace (±max(8, 20%)) → gagal (fixed men-stretch).
+ *  3. PARITAS POSISI ANTAR STOP (bukti perilaku, bukan sekadar klaim CSS). Kotak
+ *     viewport kandidat pada tiap stop dibandingkan dengan kotak `rendered` lengan
+ *     settle referensi pada stop itu. `position: fixed` di dalam leluhur ber-transform
+ *     tetap `fixed` menurut computed style tetapi IKUT TERGULIR (terukur:
+ *     shopify-winter2026 nav/kanvas `y = −scrollY`) — hanya bukti perilaku yang
+ *     menangkapnya. Absen (trace tanpa `settledGeometry`) → bagian ini tidak diukur.
+ */
+export function evaluatePinContract(
+  trace: ProbeOutput,
+  nodes: Record<string, PinCandidateNode | undefined>,
+  stops: PinStopBoxes[] = [],
+): DemoCheck {
+  const name = 'pin: identity and measured height';
+  const pinned = trace.elements.filter((el) => el.states.length > 1 && el.states.every((s) => s.p === 1));
+  if (pinned.length === 0) {
+    return { name, status: 'not-applicable', detail: 'no element is pinned in every sampled state' };
+  }
+  const isLockedPosition = (position: string): boolean => position === 'fixed' || position === 'sticky';
+  const referenceBoxes = new Map<string, Map<number, [number, number, number, number]>>();
+  for (const sample of trace.metadata.settledGeometry ?? []) {
+    for (const el of pinned) {
+      const rendered = sample.boxes?.[el.id]?.rendered;
+      if (!rendered) continue;
+      let byStop = referenceBoxes.get(el.id);
+      if (!byStop) referenceBoxes.set(el.id, (byStop = new Map()));
+      byStop.set(sample.progress, rendered as [number, number, number, number]);
+    }
+  }
+  let lockedViaAncestor = 0;
+  let parityCompared = 0;
+  let parityMaxDrift = 0;
+  const failures: string[] = [];
+  for (const el of pinned) {
+    const node = nodes[el.id];
+    if (!node) {
+      failures.push(`${el.id}: missing rendered node`);
+      continue;
+    }
+    const lockedSelf = isLockedPosition(node.position);
+    if (!lockedSelf && !node.lockedAncestor) {
+      failures.push(`${el.id}: rendered in flow (${node.position}, no fixed/sticky ancestor)`);
+      continue;
+    }
+    if (!lockedSelf) lockedViaAncestor += 1;
+    const heightTolerance = Math.max(8, el.rect[3] * 0.2);
+    if (Math.abs(node.height - el.rect[3]) > heightTolerance) {
+      failures.push(`${el.id}: height ${Math.round(node.height)}px vs measured ${Math.round(el.rect[3])}px`);
+      continue;
+    }
+    for (const stop of stops) {
+      const reference = referenceBoxes.get(el.id)?.get(stop.progress);
+      const candidate = stop.boxes[el.id];
+      if (!reference || !candidate) continue;
+      parityCompared += 1;
+      const drift = Math.max(
+        Math.abs(candidate[0] - reference[0]),
+        Math.abs(candidate[1] - reference[1]),
+        Math.abs(candidate[2] - reference[2]),
+        Math.abs(candidate[3] - reference[3]),
+      );
+      parityMaxDrift = Math.max(parityMaxDrift, drift);
+      if (drift > PIN_PARITY_TOLERANCE_PX) {
+        failures.push(`${el.id}@${stop.progress}: viewport box [${candidate.map((v) => Math.round(v)).join(',')}] vs reference [${reference.map((v) => Math.round(v)).join(',')}]`);
+      }
+    }
+  }
+  const detail =
+    `expected=${pinned.length}; locked-via-fixed-ancestor=${lockedViaAncestor}; ` +
+    `viewport parity ${parityCompared} box(es) across ${stops.length} stop(s), max drift ${Math.round(parityMaxDrift * 10) / 10}px (tol ${PIN_PARITY_TOLERANCE_PX}); ` +
+    `mismatched=${failures.length === 0 ? 'none' : failures.join(' | ')}`;
+  return { name, status: failures.length === 0 ? 'pass' : 'fail', detail };
+}

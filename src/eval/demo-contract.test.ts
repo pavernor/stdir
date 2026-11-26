@@ -302,4 +302,74 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
   }
 }
 
+// ── STAGE113: kontrak pin — terkunci (sendiri / lewat leluhur fixed) + tinggi + paritas antar stop ──
+{
+  // Impor lewat namespace: pada baseline (fungsi belum ada) kegagalan terjadi di level
+  // asersi, bukan SyntaxError impor.
+  const mod = (await import('./demo-contract.js')) as unknown as Record<string, unknown>;
+  const evaluatePinContract = mod.evaluatePinContract as
+    | ((trace: ProbeOutput, nodes: Record<string, { height: number; position: string; lockedAncestor: string | null } | undefined>, stops?: Array<{ progress: number; boxes: Record<string, [number, number, number, number] | null> }>) => DemoCheck)
+    | undefined;
+  assert.equal(typeof evaluatePinContract, 'function', 'evaluatePinContract harus diekspor demo-contract (kontrak pin dapat diuji terpisah dari demo-run)');
+  const pinnedStates = [{ s: 0, y: 0, v: 1 as const, p: 1 as const }, { s: 0.5, y: 0, v: 1 as const, p: 1 as const }, { s: 1, y: 0, v: 1 as const, p: 1 as const }];
+  const el = (id: string, tag: string, height: number, extra: Record<string, unknown> = {}) =>
+    ({ id, tag, role: 'container', rect: [0, 0, 1440, height], states: pinnedStates, ...extra }) as unknown as ProbeOutput['elements'][number];
+  const boxes = (navY: number) => ({
+    nav: [0, navY, 1440, 50] as [number, number, number, number],
+    card: [550, 218, 340, 464] as [number, number, number, number],
+    svgInCard: [550, 218, 340, 464] as [number, number, number, number],
+  });
+  const trace = makeTrace({}) as ProbeOutput;
+  trace.elements = [el('nav', 'div', 50), el('card', 'div', 464), el('card', 'svg', 464, { id: 'svgInCard', p: 'card' })];
+  (trace.metadata as unknown as { settledGeometry: unknown }).settledGeometry = [
+    { progress: 0, scrollY: 0, boxes: { nav: { rendered: boxes(0).nav }, card: { rendered: boxes(0).card }, svgInCard: { rendered: boxes(0).svgInCard } } },
+    { progress: 0.5, scrollY: 13307, boxes: { nav: { rendered: boxes(0).nav }, card: { rendered: boxes(0).card }, svgInCard: { rendered: boxes(0).svgInCard } } },
+    { progress: 1, scrollY: 26615, boxes: { nav: { rendered: boxes(0).nav }, card: { rendered: boxes(0).card }, svgInCard: { rendered: boxes(0).svgInCard } } },
+  ];
+  const stops = (navYAt: Record<number, number>) => [0, 0.5, 1].map((progress) => ({ progress, boxes: boxes(navYAt[progress] ?? 0) }));
+  const fixedNodes = {
+    nav: { height: 50, position: 'fixed', lockedAncestor: null },
+    card: { height: 464, position: 'fixed', lockedAncestor: null },
+    // svg `position:fixed` di sumber dirender absolut di dalam kartu fixed — padanan layout
+    // yang setara (shopify-winter2026 elem_26): pin di halaman ada lewat induknya.
+    svgInCard: { height: 464, position: 'absolute', lockedAncestor: 'card' },
+  };
+
+  const native = evaluatePinContract!(trace, fixedNodes, stops({}));
+  assert.equal(native.status, 'pass', `native fixed (sendiri / lewat leluhur) bukan mismatch: ${native.detail}`);
+  assert.match(native.detail, /locked-via-fixed-ancestor=1/);
+  assert.match(native.detail, /max drift 0px/);
+
+  const sticky = evaluatePinContract!(trace, { ...fixedNodes, nav: { height: 50, position: 'sticky', lockedAncestor: null } }, stops({}));
+  assert.equal(sticky.status, 'pass', `sticky = terkunci: ${sticky.detail}`);
+
+  // Pin in-flow yang rusak (tanpa kunci sendiri maupun leluhur) tetap GAGAL.
+  const inFlow = evaluatePinContract!(trace, { ...fixedNodes, svgInCard: { height: 464, position: 'static', lockedAncestor: null } }, stops({}));
+  assert.equal(inFlow.status, 'fail');
+  assert.match(inFlow.detail, /svgInCard: rendered in flow/);
+
+  // Leluhur ber-transform: `fixed` menurut computed style tetapi IKUT TERGULIR (RAW
+  // shopify-winter2026: nav y = −scrollY) — hanya paritas posisi antar stop yang menangkap.
+  const scrolled = evaluatePinContract!(trace, fixedNodes, stops({ 0.5: -13307, 1: -26615 }));
+  assert.equal(scrolled.status, 'fail');
+  assert.match(scrolled.detail, /nav@0\.5: viewport box/);
+  assert.doesNotMatch(scrolled.detail, /svgInCard@/, 'kartu + svg tetap di posisi (bukan sumber gagal)');
+
+  // Tinggi meregang (fixed men-stretch) tetap gagal.
+  const stretched = evaluatePinContract!(trace, { ...fixedNodes, nav: { height: 900, position: 'fixed', lockedAncestor: null } }, stops({}));
+  assert.equal(stretched.status, 'fail');
+  assert.match(stretched.detail, /nav: height 900px vs measured 50px/);
+
+  // Simpul yang hilang dari halaman → gagal.
+  const missing = evaluatePinContract!(trace, { ...fixedNodes, card: undefined, svgInCard: undefined }, stops({}));
+  assert.equal(missing.status, 'fail');
+  assert.match(missing.detail, /card: missing rendered node/);
+
+  // Tanpa elemen ber-pin → tidak berlaku.
+  const none = makeTrace({}) as ProbeOutput;
+  none.elements = [el('nav', 'div', 50, { states: [{ s: 0, y: 0, v: 1 as const }, { s: 1, y: -900, v: 1 as const }] })];
+  assert.equal(evaluatePinContract!(none, {}, []).status, 'not-applicable');
+  console.log('  ✓ STAGE113: kontrak pin — native fixed lewat leluhur PASS; in-flow / tergulir / stretch / hilang FAIL');
+}
+
 console.log('[test] All demo-contract tests passed successfully!\n');

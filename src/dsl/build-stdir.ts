@@ -2591,10 +2591,20 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // pra-transform agar translasi tidak terjumlah di atas bottom-[0px].
         const preX = m0Fixed ? Math.max(0, Math.round(x - (element.paint?.offset[0] ?? m0Fixed.e))) : 0;
         const preY = m0Fixed ? Math.max(0, Math.round(y - (element.paint?.offset[1] ?? m0Fixed.f))) : 0;
+        // STAGE113: klip kotak menjaga turunan in-flow agar tidak meluber ke bawah
+        // nav. Tetapi bila ada turunan ter-retensi yang TERUKUR di luar kotak
+        // secara HORIZONTAL, sumber asli tidak mengklip (aside 288px dengan kartu
+        // nav di x=550 — shopify-winter2026 elem_27): klip justru menghilangkan
+        // elemen yang terlihat di referensi. Bukti VERTIKAL tidak mengubah apa
+        // pun (konten dokumen di bawah panggung fixed two26, panel howvideo) —
+        // klip tetap, tinggi tetap dikunci.
+        const spillsHorizontally = (childrenOf.get(element.id) ?? []).some(
+          (kid) => kid.rect[0] < x - 1 || kid.rect[0] + kid.rect[2] > x + width + 1,
+        );
         const inset = hasOwnMatrixTranslate
           ? `top-[${preY}px] left-[${preX}px]`
           : lockedY <= 1
-            ? `top-[0px] left-[${Math.max(0, Math.round(x))}px] h-[${Math.round(height)}px] overflow-hidden`
+            ? `top-[0px] left-[${Math.max(0, Math.round(x))}px] h-[${Math.round(height)}px]${spillsHorizontally ? '' : ' overflow-hidden'}`
             // Elemen terkunci di PITA ATAS viewport (logo/nav child, APC
             // elem_2 y=31 h=41): anchor TOP, bukan bottom. `bottom-[828px]`
             // hanya benar bila containing block = viewport trace; di dalam

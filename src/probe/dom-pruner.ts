@@ -1310,6 +1310,47 @@ export function installDomPruner(): void {
         })
         .sort((a, b) => fontSizeOf(b) - fontSizeOf(a))
         .slice(0, 8);
+      // STAGE113: dokumen SANGAT panjang (> 36 viewport) — kuota editorial PER
+      // BAND (12 viewport). Reservasi display lama (8 terbesar global) habis
+      // untuk heading 193px yang sudah direservasi aturan h1–h3, sehingga
+      // naratif 43,8px tiap seksi ("Validate store changes…", 850×74) kalah
+      // anggaran oleh ratusan media/kartu (terukur: shopify-winter2026 — 54.129
+      // px, 1.516 kandidat, hanya 16/392 tipografi bertahan; naratif di stop
+      // 0.25/0.50 hilang dari kandidat). Tiap band mendapat 3 naratif display
+      // (fs ≥ 40, ≥ 40 karakter) + 4 paragraf isi terpanjang — halaman ≤ 36
+      // viewport tidak berubah sama sekali.
+      const docHeightPx = Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0);
+      const bandEditorial = docHeightPx > window.innerHeight * 36 ? (() => {
+        const bandHeight = window.innerHeight * 12;
+        const textLength = (entry: (typeof byIndex)[number]): number => (entry.candidate.data.text ?? '').trim().length;
+        const area = (entry: (typeof byIndex)[number]): number => entry.candidate.data.rect.width * entry.candidate.data.rect.height;
+        const narratives = new Map<number, (typeof byIndex)>();
+        const paragraphs = new Map<number, (typeof byIndex)>();
+        for (const entry of byIndex) {
+          if (isHeading(entry)) continue; // sudah direservasi
+          if (entry.candidate.data.semanticRole !== 'typography') continue;
+          const band = Math.floor(Math.max(0, entry.candidate.data.rect.y) / bandHeight);
+          if (fontSizeOf(entry) >= 40 && textLength(entry) >= 40) {
+            const list = narratives.get(band) ?? [];
+            list.push(entry);
+            narratives.set(band, list);
+          } else if (entry.candidate.el.tagName.toLowerCase() === 'p' && textLength(entry) >= 60) {
+            const list = paragraphs.get(band) ?? [];
+            list.push(entry);
+            paragraphs.set(band, list);
+          }
+        }
+        const picked: (typeof byIndex) = [];
+        for (const list of narratives.values()) {
+          list.sort((a, b) => fontSizeOf(b) - fontSizeOf(a) || area(b) - area(a) || a.index - b.index);
+          picked.push(...list.slice(0, 3));
+        }
+        for (const list of paragraphs.values()) {
+          list.sort((a, b) => textLength(b) - textLength(a) || a.index - b.index);
+          picked.push(...list.slice(0, 4));
+        }
+        return picked;
+      })() : [];
       const inlineParts = byIndex.filter(({ candidate: c }) =>
         displayText.some(({ candidate: parent }) => parent.el.contains(c.el) &&
           PHRASING_TAGS.has(c.el.tagName.toLowerCase())));
@@ -1432,7 +1473,7 @@ export function installDomPruner(): void {
         (c.el.contains(a.el) && c.data.rect.width * c.data.rect.height <= window.innerWidth * window.innerHeight * 0.04)));
       const reserved: (typeof byIndex)[number][] = [];
       const reservedIdx = new Set<number>();
-      for (const entry of [...lockedReserved, ...headerLandmarks, ...footerMedia, ...footerCopy, ...actionIcons, ...headings, ...displayText, ...inlineParts, ...actionParts, ...solidBgCarriers, ...bgCarriers, ...paintedDecor, ...editorialFloor]) {
+      for (const entry of [...lockedReserved, ...headerLandmarks, ...footerMedia, ...footerCopy, ...actionIcons, ...headings, ...displayText, ...bandEditorial, ...inlineParts, ...actionParts, ...solidBgCarriers, ...bgCarriers, ...paintedDecor, ...editorialFloor]) {
         if (reserved.length >= wanted) break;
         if (!reservedIdx.has(entry.index)) {
           reservedIdx.add(entry.index);

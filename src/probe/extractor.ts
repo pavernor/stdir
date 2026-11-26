@@ -313,6 +313,140 @@ async function captureFontDescriptors(
   return map;
 }
 
+/** Statistik piksel sebuah PNG (didekode di dalam halaman probe). */
+export interface PngPixelStats {
+  /** Rata-rata luma (0–255). */
+  mean: number;
+  /** Simpangan baku luma (0–255) — ≈0 berarti gambar polos. */
+  std: number;
+  /** Rata-rata alfa (0–1) — ≈0 berarti seluruhnya transparan. */
+  alphaMean: number;
+}
+
+/**
+ * STAGE113 — statistik piksel sebuah PNG tanpa dekoder Node: berkas dimuat
+ * sebagai data-URL di halaman dan dibaca lewat OffscreenCanvas. Mengembalikan
+ * null bila dekode gagal (penjaga membiarkan berkas apa adanya).
+ */
+export async function pngStatsInPage(page: Page, png: Buffer): Promise<PngPixelStats | null> {
+  try {
+    return await page.evaluate(async (dataUrl: string) => {
+      const blob = await (await fetch(dataUrl)).blob();
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0);
+      const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      let sum = 0;
+      let sum2 = 0;
+      let alpha = 0;
+      const count = bitmap.width * bitmap.height;
+      for (let i = 0; i < data.length; i += 4) {
+        const luma = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+        sum += luma;
+        sum2 += luma * luma;
+        alpha += data[i + 3]!;
+      }
+      const mean = sum / Math.max(1, count);
+      return {
+        mean,
+        std: Math.sqrt(Math.max(0, sum2 / Math.max(1, count) - mean * mean)),
+        alphaMean: alpha / (Math.max(1, count) * 255),
+      };
+    }, `data:image/png;base64,${png.toString('base64')}`);
+  } catch {
+    return null;
+  }
+}
+
+/** Luma polos (std < 2) atau nyaris transparan — tanda scene kanvas belum dirender. */
+export const CANVAS_UNIFORM_STD = 2;
+export const CANVAS_TRANSPARENT_ALPHA = 0.02;
+
+export function isCanvasFrameUnrendered(stats: PngPixelStats | null): boolean {
+  return !stats || stats.std < CANVAS_UNIFORM_STD || stats.alphaMean < CANVAS_TRANSPARENT_ALPHA;
+}
+
+export interface CanvasSettleResult {
+  settled: boolean;
+  waitedMs: number;
+  /** Keadaan terakhir masih polos/transparan (batas waktu habis sebelum scene muncul). */
+  unrendered: boolean;
+}
+
+/**
+ * Ambang perubahan scene pada statistik luma tangkapan tengah (satuan 0–255).
+ * Micro-animasi ambien (partikel, kelipan bintang) mengubah byte tiap frame
+ * tetapi menggeser mean/std < 1; pergantian scene menggesernya ≫ 1 (polos
+ * hitam → painting). Kesetaraan byte terbukti terlalu ketat: scene dengan
+ * ambien tak pernah "diam" (terukur: shopify-winter2026 `changing@13s`).
+ */
+export const CANVAS_SCENE_LUMA_DELTA = 1.5;
+
+export function isCanvasSceneChange(a: PngPixelStats | null, b: PngPixelStats | null): boolean {
+  if (!a || !b) return true;
+  return Math.abs(a.mean - b.mean) > CANVAS_SCENE_LUMA_DELTA || Math.abs(a.std - b.std) > CANVAS_SCENE_LUMA_DELTA;
+}
+
+/**
+ * STAGE113 — tunggu konten kanvas berhenti berubah SEBELUM dibekukan.
+ *
+ * Scene WebGL lazily-loaded baru muncul beberapa detik setelah lompatan scroll
+ * (terukur live di shopify-winter2026: +0,6 dtk polos/hitam, +5 dtk scene
+ * lengkap; RAF 3–4/dtk di headless). Frame per-stop yang dibekukan lebih awal
+ * merekam keadaan pra-render. Ukurannya compositors, bukan drawing buffer
+ * (`preserveDrawingBuffer:false` mengosongkan buffer setelah present):
+ * tangkapan kecil di tengah kotak kanvas; dua poll berturut tanpa pergantian
+ * scene ( statistik luma mean/std stabil, lihat isCanvasSceneChange ) dan tidak
+ * polos = diam. Halaman dengan animasi kanvas tak berujung memakai
+ * seluruh batas waktu lalu dilanjutkan apa adanya (tidak menggantung probe).
+ */
+export async function waitForCanvasSettle(
+  page: Page,
+  selector: string,
+  viewport: { width: number; height: number },
+  options: { deadlineMs?: number; pollMs?: number; minStable?: number } = {},
+): Promise<CanvasSettleResult> {
+  const deadlineMs = options.deadlineMs ?? 6000;
+  const pollMs = options.pollMs ?? 350;
+  const minStable = options.minStable ?? 2;
+  const t0 = Date.now();
+  const sample = async (): Promise<{ png: Buffer; stats: PngPixelStats | null } | null> => {
+    const box = await page
+      .evaluate((sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      }, selector)
+      .catch(() => null);
+    if (!box || box.w < 16 || box.h < 16) return null;
+    const cw = Math.max(16, Math.min(240, Math.round(box.w / 4)));
+    const ch = Math.max(16, Math.min(150, Math.round(box.h / 4)));
+    const cx = Math.min(viewport.width - cw, Math.max(0, Math.round(box.x + box.w / 2 - cw / 2)));
+    const cy = Math.min(viewport.height - ch, Math.max(0, Math.round(box.y + box.h / 2 - ch / 2)));
+    const png = await page.screenshot({ clip: { x: cx, y: cy, width: cw, height: ch } });
+    return { png, stats: await pngStatsInPage(page, png) };
+  };
+  let prev = await sample();
+  let stable = 0;
+  while (Date.now() - t0 < deadlineMs) {
+    await page.waitForTimeout(pollMs);
+    const next = await sample();
+    const unrendered = !next || isCanvasFrameUnrendered(next.stats);
+    if (next && prev && !unrendered && !isCanvasSceneChange(next.stats, prev.stats)) stable += 1;
+    else stable = 0;
+    prev = next;
+    if (stable >= minStable) return { settled: true, waitedMs: Date.now() - t0, unrendered: false };
+  }
+  return {
+    settled: false,
+    waitedMs: Date.now() - t0,
+    unrendered: !prev || isCanvasFrameUnrendered(prev.stats),
+  };
+}
+
 /**
  * Screenshot per-elemen untuk konten dinamis: canvas dilukis ulang sebagai
  * <img> statis; video tanpa poster mendapat thumbnail frame awal. Dilewati
@@ -481,6 +615,26 @@ export async function snapshotDynamicMedia(
     })
     .catch(() => undefined);
 
+  // STAGE113: `canvas.toDataURL()` pada WebGL `preserveDrawingBuffer:false` SETELAH
+  // present mengembalikan buffer KOSONG — PNG transparan 1440×900 ≈ 28 KB, jadi
+  // gerbang ukuran 10 KB lamanya menerimanya sebagai frame sah (tertutup selama
+  // ini karena loop render halaman utama mati setelah freeze pertama → buffer
+  // basi terakhir masih terbaca). Output transparan kini dianggap gagal (0)
+  // dan jalur screenshot compositors yang dipakai.
+  const directBytesIfPainted = async (outPath: string): Promise<number> => {
+    try {
+      const buf = await fs.readFile(outPath);
+      if (buf.length < 1_000) return 0;
+      const stats = await pngStatsInPage(page, buf);
+      if (stats && stats.alphaMean < CANVAS_TRANSPARENT_ALPHA) {
+        await fs.unlink(outPath).catch(() => undefined);
+        return 0;
+      }
+      return buf.length;
+    } catch {
+      return 0;
+    }
+  };
   const tryWriteCanvasDataUrl = async (sel: string, outPath: string): Promise<number> => {
     try {
       const dataUrl = await page.evaluate((s: string) => {
@@ -491,7 +645,7 @@ export async function snapshotDynamicMedia(
       const buf = Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64');
       if (buf.length < 1_000) return 0;
       await fs.writeFile(outPath, buf);
-      return buf.length;
+      return directBytesIfPainted(outPath);
     } catch {
       return 0;
     }
@@ -753,6 +907,13 @@ export async function snapshotDynamicMedia(
           window.scrollBy(0, 24);
           window.scrollBy(0, -24);
         }, selector);
+        // STAGE113: scene lazily-loaded baru muncul beberapa detik setelah kembali
+        // ke s=0 — tunggu konten kanvas berhenti berubah (dan tidak polos) sebelum
+        // snapshot dasar; lihat waitForCanvasSettle.
+        const baseSettle = await waitForCanvasSettle(page, selector, viewport);
+        if (!baseSettle.settled) {
+          console.log(`[probe] canvas settle: base shot not settled (${baseSettle.unrendered ? 'unrendered' : 'changing'}@${baseSettle.waitedMs}ms)`);
+        }
       }
       // Counter butuh waktu animasi hitung selesai (state settle).
       await page.waitForTimeout(target.kind === 'counter' ? 2200 : target.kind === 'canvas' ? 650 : 450);
@@ -878,6 +1039,8 @@ export async function snapshotDynamicMedia(
               ? settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY }))
               : (config.steps ?? []).map((s) => ({ progress: s, offsetY: null }));
           const frames: Array<{ progress: number; path: string; size: number; variant?: boolean }> = [];
+          // STAGE113: catatan settle kanvas per stop (lihat waitForCanvasSettle).
+          const canvasSettleNotes: string[] = [];
           const baseStat = await fs.stat(shotPath).catch(() => null);
           if (baseStat && baseStat.size > 0) {
             frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
@@ -963,6 +1126,14 @@ export async function snapshotDynamicMedia(
             await waitForViewportImages(page, 5000);
             await pumpUntilSynthetic(page, syntheticTargetMs(stop.progress));
             await pumpFrames(page, 60);
+            // STAGE113: scene WebGL lazily-loaded — tunggu konten kanvas berhenti
+            // berubah (dan tidak polos) sebelum dibekukan; lihat waitForCanvasSettle.
+            if (target.kind === 'canvas') {
+              const canvasSettle = await waitForCanvasSettle(page, selector, viewport);
+              if (!canvasSettle.settled) {
+                canvasSettleNotes.push(`${stop.progress}:${canvasSettle.unrendered ? 'unrendered' : 'changing'}@${canvasSettle.waitedMs}ms`);
+              }
+            }
             // (c) beku persis seperti lengan referensi (scroll-sampler.ts L1232–1239).
             await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
             await freezePage(page);
@@ -1014,7 +1185,13 @@ export async function snapshotDynamicMedia(
               }, selector);
             }
             const st = await fs.stat(stepShotPath).catch(() => null);
-            if (st && st.size > 2_000) {
+            // STAGE113: frame kanvas yang seluruhnya transparan = buffer kosong
+            // (`toDataURL` setelah present pada preserveDrawingBuffer:false, atau
+            // tangkapan terisolasi tanpa konten) — bukan bukti fase; jangan diikat.
+            const stepStats = st && st.size > 2_000 && target.kind === 'canvas'
+              ? await pngStatsInPage(page, await fs.readFile(stepShotPath))
+              : null;
+            if (st && st.size > 2_000 && !(stepStats && stepStats.alphaMean < CANVAS_TRANSPARENT_ALPHA)) {
               frames.push({
                 progress: step,
                 path: `assets/media/${stepName}`,
@@ -1032,6 +1209,9 @@ export async function snapshotDynamicMedia(
               // (e) unfreeze sebelum stop berikutnya agar mode kembali 'free'.
               await unfreezePage(page);
             }
+          }
+          if (canvasSettleNotes.length > 0) {
+            console.log(`[probe] canvas settle: ${canvasSettleNotes.length} stop(s) not settled (${canvasSettleNotes.join(', ')})`);
           }
           // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll.
           // Gate byte 512 TIDAK diubah; svg ber-varian tema boleh lolos lewat bukti

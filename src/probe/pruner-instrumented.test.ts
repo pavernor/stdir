@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
 import { snapshotDynamicMedia } from './extractor.js';
+import { INSTALL_DETERMINISM_SCRIPT } from './determinism.js';
 import { ownerFromEvidence } from './scroll-owner.js';
 import type { BrowserPrunedElement } from './types.js';
 
@@ -850,6 +853,113 @@ try {
     const big = items.find((item) => item.rect.width === 300 && item.rect.height === 120);
     assert.ok(big?.mask, 'elemen besar yang lolos aturan lain tetap membawa mask data-URI (lebih setia)');
     console.log('  ✓ Test 14: STAGE112B ikon ber-mask CSS bertahan di trace (persen + base64) dengan warna latar; mask URL eksternal dilewati');
+  }
+
+  // ── Test 15 (STAGE113): kanvas digambar loop rAF hidup → frame per-stop beda scene ──
+  // Sebelum STAGE113 `freeze()` membuang callback rAF/timer yang tertunda, sehingga
+  // rantai requestAnimationFrame(loop) situs mati permanen pada freeze pertama (snapshot
+  // dasar s=0) dan SEMUA frame per-stop membekukan scene awal (terukur:
+  // shopify-winter2026, 6 frame PNG identik = scene hero).
+  {
+    await page.addInitScript(INSTALL_DETERMINISM_SCRIPT);
+    await page.goto(pathToFileURL(path.resolve('fixtures/canvas-raf-scroll-scene.html')).href);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const canvasItems = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const scene = canvasItems.find((item) => item.tagName === 'canvas') as (BrowserPrunedElement & { shot?: string; canvasFrames?: Array<{ progress: number; path: string }> }) | undefined;
+    assert.ok(scene, 'kanvas fullscreen lolos prune');
+    // Impor dinamis: pada baseline fungsi statistik belum ada → kegagalan di level asersi.
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const pngStatsInPage = extractor.pngStatsInPage as ((page: unknown, png: Buffer) => Promise<{ mean: number; std: number; alphaMean: number } | null>) | undefined;
+    assert.equal(typeof pngStatsInPage, 'function', 'pngStatsInPage harus diekspor extractor (statistik frame kanvas dapat diuji)');
+    const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-instrumented-canvas-'));
+    try {
+      const framesBefore = await page.evaluate(() => (window as unknown as { __canvasFrames?: number }).__canvasFrames ?? -1);
+      const maxScroll = 4000 - 900;
+      const steps = [0, 0.25, 0.5, 0.75, 1];
+      await snapshotDynamicMedia(
+        page,
+        { outDir: framesDir, viewport: { width: 1440, height: 900 }, steps, denseScan: true },
+        canvasItems,
+        undefined,
+        { settledOffsets: steps.map((p) => ({ progress: p, offsetY: Math.round(maxScroll * p) })) },
+      );
+      assert.ok(scene.shot, 'snapshot dasar (s=0) tercatat');
+      assert.ok(scene.canvasFrames && scene.canvasFrames.length >= 5, `frame per-stop terbentuk (got ${JSON.stringify(scene.canvasFrames)})`);
+      const bytesOf = (progress: number): string => {
+        const frame = scene.canvasFrames!.filter((f) => f.progress === progress).at(-1)!;
+        return crypto.createHash('sha256').update(fs.readFileSync(path.join(framesDir, frame.path))).digest('hex');
+      };
+      const digests = { base: bytesOf(0), s050: bytesOf(1550), s075: bytesOf(2325), s100: bytesOf(3100) };
+      const distinct = new Set(Object.values(digests)).size;
+      assert.ok(distinct >= 4, `scene berganti antar stop (bab 1/2/3/4): ${distinct} frame berbeda dari 4 stop (${JSON.stringify(digests)})`);
+      const meanOf = async (progress: number): Promise<number> => {
+        const frame = scene.canvasFrames!.filter((f) => f.progress === progress).at(-1)!;
+        const stats = await pngStatsInPage!(page, fs.readFileSync(path.join(framesDir, frame.path)));
+        assert.ok(stats && stats.std > 10 && stats.alphaMean > 0.5, `frame @${progress} berisi gambar nyata (got ${JSON.stringify(stats)})`);
+        return Math.round(stats!.mean * 10) / 10;
+      };
+      const means = { base: await meanOf(0), s050: await meanOf(1550), s075: await meanOf(2325), s100: await meanOf(3100) };
+      assert.ok(new Set(Object.values(means)).size >= 4, `rata-rata luma tiap stop berbeda: ${JSON.stringify(means)}`);
+      // Loop rAF situs masih HIDUP setelah siklus freeze/unfreeze multi-stop.
+      await page.waitForTimeout(400);
+      const framesAfter = await page.evaluate(() => (window as unknown as { __canvasFrames?: number }).__canvasFrames ?? -1);
+      assert.ok(framesAfter > framesBefore + 60, `loop rAF situs bertahan melewati freeze/unfreeze (${framesBefore} → ${framesAfter} frame digambar)`);
+    } finally {
+      fs.rmSync(framesDir, { recursive: true, force: true });
+    }
+    console.log('  ✓ Test 15: STAGE113 kanvas ber-loop rAF hidup → frame per-stop mengikuti scene tiap stop (freeze menunda, bukan mematikan)');
+  }
+
+  // ── Test 16 (STAGE113): kuota editorial pruner per band pada dokumen sangat panjang ──
+  // Dokumen > 36 viewport: reservasi display lama (8 terbesar global) habis untuk heading
+  // besar yang sudah direservasi aturan h1–h3, sehingga naratif tiap seksi kalah anggaran
+  // (terukur: shopify-winter2026 16/392 tipografi bertahan; naratif stop 0.25/0.50 hilang).
+  {
+    const bandHtml = (bands: number) => `<!doctype html><html><body style="margin:0;font:16px sans-serif">
+      <div style="height:1000px"></div>
+      ${Array.from({ length: bands }, (_, b) => `<section style="height:11000px;overflow:hidden">
+        ${Array.from({ length: 4 }, (_, k) => `<h2 style="font-size:${120 - k * 10}px;margin:0;line-height:1">Section heading ${b}.${k} of the long document</h2>`).join('')}
+        <p class="narrative" style="font-size:44px;width:850px;margin:0;line-height:1.2">Narrative headline for band ${b}: the quick brown fox jumps over the lazy dog again and again today.</p>
+        ${Array.from({ length: 6 }, (_, k) => `<p class="copy" style="width:400px;margin:0 0 40px">Body copy paragraph ${b}.${k} ${'lorem ipsum dolor sit amet consectetur '.repeat(4)}</p>`).join('')}
+        ${Array.from({ length: 100 }, (_, k) => `<div style="display:inline-block;width:300px;height:200px;background:rgb(${(b * 60) % 255},${(k * 7) % 255},120)"></div>`).join('')}
+      </section>`).join('')}
+      </body></html>`;
+    const pruneBand = async (bands: number, maxElements: number) => {
+      await page.setContent(bandHtml(bands));
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+      const items = await page.evaluate(
+        (options) => window.__PROBE__!.prune(options),
+        { maxElements, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+      );
+      return items;
+    };
+    // 1.000 + 4 seksi × 11.000px = 45.000px = 50 viewport (> 36) → kuota per band
+    // (12 viewport = 10.800px) aktif; naratif tiap seksi (≈ +460px) jatuh di band 0..3.
+    const tall = await pruneBand(4, 60);
+    const narratives = tall.filter((item) => /^Narrative headline for band/.test(item.text ?? ''));
+    assert.equal(narratives.length, 4, `naratif display tiap band bertahan (got ${narratives.length}: ${narratives.map((n) => n.rect.y).join(',')})`);
+    assert.equal(new Set(narratives.map((n) => Math.floor(n.rect.y / 10800))).size, 4, 'naratif berasal dari empat band vertikal yang berbeda');
+    const copiesByBand = [0, 1, 2, 3].map((b) => tall.filter((item) => (item.text ?? '').startsWith(`Body copy paragraph ${b}.`)).length);
+    assert.ok(copiesByBand.every((count) => count >= 4), `≥4 paragraf isi per band bertahan (got ${JSON.stringify(copiesByBand)})`);
+    assert.equal(tall.length, 60, 'anggaran total tetap dihormati');
+    // Kontrol: dokumen ≤ 36 viewport (2 band = 21.000px) → kuota per band NONAKTIF
+    // (nol perubahan perilaku): naratif kalah anggaran seperti sebelumnya.
+    const short = await pruneBand(2, 30);
+    assert.equal(short.filter((item) => /^Narrative headline for band/.test(item.text ?? '')).length, 0, 'dokumen pendek: reservasi band tidak aktif (perilaku lama)');
+    // Kontrol: tanpa kuota band paragraf isi band jauh kalah anggaran — band 3 hanya
+    // mendapat salinan lewat kuota band.
+    assert.ok(short.filter((item) => /^Body copy paragraph 1\./.test(item.text ?? '')).length < 4, 'dokumen pendek: paragraf isi band kedua kalah anggaran (perilaku lama)');
+    assert.equal(short.length, 30);
+    console.log('  ✓ Test 16: STAGE113 kuota editorial per band pada dokumen > 36 viewport (naratif 4/4 band, 16 paragraf); dokumen pendek tidak berubah');
   }
 } finally {
   await browser.close();
