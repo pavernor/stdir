@@ -321,7 +321,7 @@ function referenceFrameAt(trace: ProbeOutput, progress: number) {
  */
 export function summarizeSettledFrames(frames: Array<{ progress: number; stable: boolean; settleClass?: string; ambientLevel?: number; ambientAmplitude?: number; offsetAdjusted?: { target: number; actual: number }; source: string; lastStability: number; threshold?: number; note?: string }>): DemoCheck {
   const unstable = frames.filter((frame) => frame.settleClass === 'unstable' || (!frame.stable && !frame.settleClass));
-  const ambient = frames.filter((frame) => frame.settleClass === 'ambient');
+  const ambient = frames.filter((frame) => frame.settleClass === 'ambient' || frame.settleClass === 'worker-canvas');
   const adjusted = frames.filter((frame) => frame.offsetAdjusted);
   const stableCount = frames.filter((frame) => frame.stable).length;
   if (frames.length === 0) {
@@ -338,8 +338,11 @@ export function summarizeSettledFrames(frames: Array<{ progress: number; stable:
     return {
       name: 'reference: frames settled',
       status: 'vacuous',
-      detail: `stable ${stableCount}/${frames.length}; ambient (terukur, vacuous jujur — R-D): ${ambient
-        .map((f) => `stop ${f.progress} level=${f.ambientLevel ?? f.lastStability} amplitudo=${f.ambientAmplitude ?? '?'}`)
+      // STAGE114A: `worker-canvas` = kanvas WebGL di-render dari Web Worker
+      // (OffscreenCanvas) yang tidak bisa di-freeze dari main thread — diperlakukan
+      // sejajar ambient (terukur, vacuous jujur), bukan unverified ambigu.
+      detail: `stable ${stableCount}/${frames.length}; ambient (terukur, vacuous jujur — R-D${ambient.some((f) => f.settleClass === 'worker-canvas') ? '/STAGE114A worker-canvas' : ''}): ${ambient
+        .map((f) => `stop ${f.progress} ${f.settleClass === 'worker-canvas' ? 'worker-canvas' : `level=${f.ambientLevel ?? f.lastStability} amplitudo=${f.ambientAmplitude ?? '?'}`}`)
         .join('; ')}${adjusted.length ? `; offset-adjusted: ${adjusted.map((f) => `stop ${f.progress} (${f.offsetAdjusted!.target}→${f.offsetAdjusted!.actual})`).join('; ')}` : ''}`,
     };
   }
@@ -420,11 +423,16 @@ export async function evaluateVisualDiff(
     const frame = referenceFrameAt(trace, step.progress);
     if (frame) {
       const movedAtCapture = frame.lastStability < frame.threshold;
+      // STAGE114A: stop berkelas `worker-canvas` (kanvas WebGL dari Web Worker yang
+      // tidak bisa di-freeze dari main thread) diperlakukan seperti ambient: frame
+      // tidak stabil secara wajar, skor mentah tetap dilaporkan, stop menjadi vacuous.
+      const workerCanvas = frame.settleClass === 'worker-canvas';
       const provisionalOnly = frame.source === 'settled-arm' && frame.stable === false && !movedAtCapture;
-      const stable = frame.source === 'settled-arm' && !movedAtCapture;
+      const stable = frame.source === 'settled-arm' && !movedAtCapture && !workerCanvas;
       step.referenceStable = stable;
       if (!stable) {
         step.referenceNote =
+          (workerCanvas ? `worker-canvas (WebGL dari Web Worker; tidak bisa di-freeze dari main thread), ` : '') +
           `${frame.source}, lastStability=${frame.lastStability} < threshold=${frame.threshold}` +
           `${frame.note ? `, ${frame.note}` : ''}`;
         decision.verdict = 'vacuous';

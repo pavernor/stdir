@@ -3528,4 +3528,42 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 66: STAGE114 pinType transform untuk pin di dalam lapisan transform (wrapper sendiri / leluhur ber-track); kontrol tanpa-lapisan & di-dalam-sticky tetap lama');
 }
 
+// ── Test 67: STAGE114A (A4) — opasitas per stop dari lengan bersih (expandedLayout) otoritatif ──
+// Terukur di floema: sweep cepat merekam elemen terlihat (elem_30 "01" o=0 pada s=0.25,
+// kartu katalog elem_42 o=0 pada s=0.5) padahal frame referensi (lengan bersih) menunjukkannya
+// terlihat — kandidat menyembunyikannya. Lengan bersih (boxSampling → expandedLayout) kini
+// menjadi otoritas pada stop yang tercatat.
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#f2efea', c: '#241f21', fs: 16 } });
+  // o=0 pada s=0.25 hasil sweep cepat, TETAPI lengan bersih mencatat opacity 1 pada 0.25.
+  const label = element({
+    id: 'elem_1', tag: 'p', role: 'typography', p: 'elem_0', rect: [32, 1309, 325, 26], text: '01',
+    states: [
+      { s: 0, y: 1309, v: 1 },
+      { s: 0.1335, y: 1309, v: 0, o: 0 },
+      { s: 0.25, y: 1309, v: 1, o: 0 }, // artefak sampling sweep cepat
+      { s: 0.5, y: 1309, v: 1 },
+    ],
+  });
+  // Kontrol: tanpa expandedLayout, perilaku lama (o=0 dipertahankan; trace pakai
+  // maxScroll agar progress tidak diskalakan).
+  const legacy = buildSTDIR(makeTrace([body, label], { scrollProgressMode: 'maxScroll' })).spec;
+  const legacyPivots = legacy.kinetics.flatMap((tl) => tl.tracks).find((t) => t.targetId === 'elem_1' && t.property === 'opacity')!.pivots;
+  assert.deepEqual(legacyPivots.map((p) => [p.progress, p.value]), [[0, 1], [0.1335, 0], [0.25, 0], [0.5, 1]], 'kontrol: tanpa lengan bersih, o=0 dipertahankan');
+
+  const expandedLayout = [{
+    progress: 0.25, scrollY: 675, boxes: {
+      elem_0: { x: 0, y: 0, w: 1440, h: 3000 },
+      elem_1: { x: 32, y: 1309, w: 325, h: 26, opacity: '1' },
+    },
+  }];
+  const fixed = buildSTDIR(makeTrace([body, label], { scrollProgressMode: 'maxScroll', expandedLayout })).spec;
+  const pivots = fixed.kinetics.flatMap((tl) => tl.tracks).find((t) => t.targetId === 'elem_1' && t.property === 'opacity')!.pivots;
+  assert.deepEqual(pivots.map((p) => [p.progress, p.value]), [[0, 1], [0.1335, 0], [0.25, 1], [0.5, 1]], 'A4: opacity pada stop lengan bersih (0.25→1) menggantikan artefak sweep (0)');
+  // Stop tanpa catatan lengan bersih tidak disentuh.
+  const offStop = pivots.find((p) => p.progress === 0.1335);
+  assert.equal(offStop?.value, 0, 'stop tanpa bukti lengan bersih tetap memakai nilai sweep');
+  console.log('  ✓ Test 67: STAGE114A A4 — opacity per stop dari lengan bersih (expandedLayout) otoritatif; kontrol tanpa data = perilaku lama');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

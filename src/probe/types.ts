@@ -572,11 +572,17 @@ export interface ReferenceFrameEvidence {
   stable: boolean;
   /** R-D: kelas settle terukur — stable / ambient (loop amplitudo rendah) /
    *  unstable. Ambient = vacuous jujur, bukan unverified ambigu. */
-  settleClass?: 'stable' | 'ambient' | 'unstable';
+  settleClass?: 'stable' | 'ambient' | 'unstable' | 'worker-canvas';
   /** R-D: level minimum 8 sampel terakhir saat berkelas ambient. */
   ambientLevel?: number;
   /** R-D: amplitudo (max−min) 8 sampel terakhir saat berkelas ambient. */
   ambientAmplitude?: number;
+  /**
+   * STAGE114A: deret skor kemiripan antar frame berurutan (1 dtk) pada stop ini,
+   * apa pun hasilnya — audit untuk mendiagnosis stop yang streak-nya patah
+   * (mis. gerak sesekali dari worker/WebGL) tanpa harus re-probe.
+   */
+  stabilitySeries?: number[];
   /** R-D sticky-offset: target gulir tak tercapai karena dokumen menyusut;
    *  stabilitas diadili di posisi aktual (ujung dokumen). */
   offsetAdjusted?: { target: number; actual: number };
@@ -695,6 +701,13 @@ export interface TraceMetadata {
   };
   scrollSteps: number[];
   denseScanCount: number;
+  /**
+   * STAGE114A: bukti render WebGL via Web Worker + OffscreenCanvas — dideteksi
+   * lewat init-script (transferControlToOffscreen + Worker yang diluncurkan).
+   * Bila ada, lengan referensi menandai stop sebagai `worker-canvas` bila kanvas
+   * tidak pernah stabil (determinisme worker tidak tercapai secara generik).
+   */
+  workerCanvas?: { workers: number; offscreenTransfers: number; canvases: number };
   /**
    * Dense scan planning audit: adaptive coarse→fine vs legacy even spacing.
    * Quiet segments = consecutive coarse fingerprints identical (no fine fill).

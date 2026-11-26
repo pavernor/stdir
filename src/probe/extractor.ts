@@ -874,7 +874,9 @@ export async function snapshotDynamicMedia(
         // dilihat lengan referensi (kontrak videoFreeze).
         await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
       }
-      const rect = await page.evaluate((sel: string) => {
+      // STAGE114A (A2): `rect` bisa di-reassign oleh blok kanvas di bawah (kotak fase
+      // beku setelah pump); deklarasi pakai let.
+      let rect = await page.evaluate((sel: string) => {
         const el = document.querySelector<HTMLElement>(sel);
         if (!el || !el.isConnected) return null;
         const cs = getComputedStyle(el);
@@ -907,12 +909,38 @@ export async function snapshotDynamicMedia(
           window.scrollBy(0, 24);
           window.scrollBy(0, -24);
         }, selector);
+        // STAGE114A (A2): snapshot DASAR memakai protokol yang sama dengan frame
+        // per-stop — pump jam sintetis ke target stop + freeze, baru ukur kotak dan
+        // tangkap. Sebelumnya: goyangan scroll + waitForCanvasSettle (deadline) tanpa
+        // pump — pada halaman dengan entrance berbasis waktu, frame stop-0 direkam
+        // pada fase yang berbeda dari frame stop lain (sondaven svg-svg-1: 718×77
+        // setengah terungkap vs s000 824×88 utuh, keduanya ber-progress 0).
+        await pumpUntilSynthetic(page, syntheticTargetMs(0));
+        await pumpFrames(page, 60);
         // STAGE113: scene lazily-loaded baru muncul beberapa detik setelah kembali
         // ke s=0 — tunggu konten kanvas berhenti berubah (dan tidak polos) sebelum
         // snapshot dasar; lihat waitForCanvasSettle.
         const baseSettle = await waitForCanvasSettle(page, selector, viewport);
         if (!baseSettle.settled) {
           console.log(`[probe] canvas settle: base shot not settled (${baseSettle.unrendered ? 'unrendered' : 'changing'}@${baseSettle.waitedMs}ms)`);
+        }
+      }
+      // STAGE114A (A2): setelah pump+freeze, re-ukur kotak SETELAH fase beku agar clip
+      // konsisten dengan frame; lalu beku persis seperti lengan referensi.
+      if (target.kind === 'canvas') {
+        await freezePage(page);
+        const frozenRect = await page.evaluate((sel: string) => {
+          const el = document.querySelector<HTMLElement>(sel);
+          if (!el || !el.isConnected) return null;
+          const b = el.getBoundingClientRect();
+          return { x: b.x, y: b.y, width: b.width, height: b.height };
+        }, selector).catch(() => null);
+        await unfreezePage(page);
+        if (frozenRect && frozenRect.width >= 40 && frozenRect.height >= 40) {
+          rect.x = frozenRect.x;
+          rect.y = frozenRect.y;
+          rect.width = frozenRect.width;
+          rect.height = frozenRect.height;
         }
       }
       // Counter butuh waktu animasi hitung selesai (state settle).
@@ -1089,7 +1117,9 @@ export async function snapshotDynamicMedia(
             // tidak terpicu sehingga fase chart tidak berubah (pudding elem_252:
             // frame 0.75 hanya beda 52 byte → dibuang gate 512 byte di bawah).
             const step = stop.offsetY !== null ? stop.offsetY : stop.progress;
-            if (stop.offsetY === null && step <= 0) continue;
+            // STAGE114A (A2): stop-0 (offsetY === 0) dilewati di loop frame — basis sudah
+            // direkam dengan protokol pump+freeze yang sama di atas.
+            if (step <= 0) continue;
             // STAGE112B: rentang efektif pemilik (sumbu-X untuk halaman horizontal).
             const readMax = () => readScrollMax(page, owner);
             const maxScroll = await readMax();
@@ -1213,12 +1243,17 @@ export async function snapshotDynamicMedia(
           if (canvasSettleNotes.length > 0) {
             console.log(`[probe] canvas settle: ${canvasSettleNotes.length} stop(s) not settled (${canvasSettleNotes.join(', ')})`);
           }
+          // STAGE114A (A2): frame stop-0 duplikat dengan basis dibuang — basis sudah
+          // direkam via protokol pump+freeze yang sama; bila nilainya identik, yang
+          // ter-pump (basis) yang dipakai. Frame stop-0 hasil loop (offsetY=0 yang
+          // tidak pernah di-skip) tidak ikut.
+          const deduped = frames.filter((frame, index) => !(frame.progress === 0 && index > 0));
           // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll.
           // Gate byte 512 TIDAK diubah; svg ber-varian tema boleh lolos lewat bukti
           // semantik (computed display simpul grafis berganti antar stop).
-          const sizes = frames.map((f) => f.size);
-          if (frames.length >= 2 && (Math.max(...sizes) - Math.min(...sizes) > 512 || frames.some((f) => f.variant))) {
-            item.canvasFrames = frames.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+          const sizes = deduped.map((f) => f.size);
+          if (deduped.length >= 2 && (Math.max(...sizes) - Math.min(...sizes) > 512 || deduped.some((f) => f.variant))) {
+            item.canvasFrames = deduped.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
           }
         }
       } else {
@@ -2093,6 +2128,21 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         '    return orig.call(this, type, attrs);',
         '  };',
         '})();',
+        // STAGE114A: deteksi render WebGL via Web Worker (OffscreenCanvas) — bukti
+        // untuk klasifikasi `worker-canvas` pada lengan referensi. Murni observasi;
+        // tidak mengubah perilaku halaman.
+        '(() => {',
+        '  const S = (globalThis.__probeWorkerCanvas = { workers: 0, offscreenTransfers: 0 });',
+        '  const OrigWorker = window.Worker;',
+        '  if (OrigWorker) {',
+        '    window.Worker = function (u, o) { S.workers += 1; return new OrigWorker(u, o); };',
+        '    window.Worker.prototype = OrigWorker.prototype;',
+        '  }',
+        '  if (HTMLCanvasElement.prototype.transferControlToOffscreen) {',
+        '    const orig = HTMLCanvasElement.prototype.transferControlToOffscreen;',
+        '    HTMLCanvasElement.prototype.transferControlToOffscreen = function (...a) { S.offscreenTransfers += 1; return orig.apply(this, a); };',
+        '  }',
+        '})();',
         INSTALL_DETERMINISM_SCRIPT,
       ].join('\n'),
     });
@@ -2570,10 +2620,27 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     //    snapshot multi-fase SVG/video — paritas piksel mutlak pada halaman yang
     //    tingginya berubah pasca-hidrasi (pudding 0.25: 8167 vs 8563px). ─────────
     let settledResult: Awaited<ReturnType<typeof captureSettledFrames>> | null = null;
+    // STAGE114A: deteksi worker-canvas (diisi bila lengan frame berjalan; lihat di bawah).
+    let workerCanvas: { workers: number; offscreenTransfers: number; canvases: number } | null = null;
     if (config.captureScreenshots && visual.length > 0) {
       const { comparePngPairOnPage, maskDataUrlPairOnPage } = await import('../eval/visual-diff.js');
       const dataUrl = (buffer: Buffer) => `data:image/png;base64,${buffer.toString('base64')}`;
       const metricsPage = await browser.newPage({ viewport: { width: 400, height: 300 } });
+      // STAGE114A: deteksi worker-canvas dari halaman utama (init-script menghitung
+      // Worker + transferControlToOffscreen). Bila terdeteksi, lengan referensi
+      // mengklasifikasikan stop tak-stabil sebagai `worker-canvas` (vacuous jujur).
+      workerCanvas = await page
+        .evaluate(() => {
+          const state = (window as unknown as { __probeWorkerCanvas?: { workers: number; offscreenTransfers: number } }).__probeWorkerCanvas;
+          if (!state) return null;
+          const canvases = document.querySelectorAll('canvas').length;
+          return { workers: state.workers, offscreenTransfers: state.offscreenTransfers, canvases };
+        })
+        .catch(() => null);
+      const workerCanvasDetected = Boolean(workerCanvas && workerCanvas.offscreenTransfers > 0 && workerCanvas.workers > 0);
+      if (workerCanvasDetected) {
+        console.log(`[probe] worker-canvas detected: workers=${workerCanvas!.workers} offscreenTransfers=${workerCanvas!.offscreenTransfers} canvases=${workerCanvas!.canvases}`);
+      }
       settledResult = await captureSettledFrames(context, {
         url: config.url,
         steps: visual.map((sample) => sample.progress),
@@ -2584,6 +2651,18 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         },
         screenshotsDirAbs,
         timeoutMs: config.timeoutMs,
+        workerCanvasDetected,
+        // STAGE114A (A4): boxSampling aktif agar lengan referensi merekam opacity
+        // per stop (metadata.expandedLayout) — otoritas bagi builder (buildTracks).
+        boxSampling: true,
+        pruneOptions: {
+          maxElements: config.maxElements,
+          minWidth: 0.5,
+          minHeight: 0.5,
+          maxTextLength: config.maxTextLength,
+          viewport: { ...config.viewport },
+          preserveSelectors: [],
+        },
         prepare: async (arm) => {
           if (config.dismissCookies) {
             await dismissConsent(arm).catch(() => null);
@@ -2720,6 +2799,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         },
         consentDismissed,
         userAgent: config.userAgent,
+        ...(workerCanvas && workerCanvas.offscreenTransfers > 0 ? { workerCanvas: { workers: workerCanvas.workers, offscreenTransfers: workerCanvas.offscreenTransfers, canvases: workerCanvas.canvases } } : {}),
         environment,
         observability: {
           textAlign: 'explicit',

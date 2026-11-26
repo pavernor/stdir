@@ -51,6 +51,19 @@
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+  // STAGE114A: `?stuck=1` — mensimulasikan kanvas WebGL yang di-render dari Web Worker
+  // (tidak bisa di-freeze dari main thread): SELURUH halaman bergerak terus menerus
+  // sehingga tidak ada stop yang pernah mencapai streak stabil 3× (lastStability < 1).
+  if (params.get('stuck') === '1') {
+    const bg = document.body;
+    let hue = 0;
+    const stuck = () => {
+      hue = (hue + 2) % 360;
+      bg.style.background = `hsl(${hue} 20% 92%)`;
+      requestAnimationFrame(stuck);
+    };
+    requestAnimationFrame(stuck);
+  }
   if (params.get('lerp') === 'slow') {
     const content = document.getElementById('content');
     let y = 0;

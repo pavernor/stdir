@@ -21,6 +21,7 @@ import {
   VACUOUS_BASELINE,
   classifyVisualStep,
   evaluateVisualDiff,
+  summarizeSettledFrames,
 } from './visual-diff.js';
 import type { ProbeOutput } from '../probe/types.js';
 
@@ -74,10 +75,10 @@ const browser = await chromium.launch({ headless: true });
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'visual-diff-test-'));
 try {
   const png = await render(browser, dir);
-  const run = async (
+  const runWithSummary = async (
     reference: Record<string, string>,
     candidate: Record<string, string>,
-    referenceFrames?: Array<{ progress: number; source: 'settled-arm' | 'sweep'; offsetY: number; stable: boolean; waitedMs: number; lastStability: number; threshold: number; note?: string }>,
+    referenceFrames?: Array<{ progress: number; source: 'settled-arm' | 'sweep'; offsetY: number; stable: boolean; waitedMs: number; lastStability: number; threshold: number; settleClass?: string; note?: string; stabilitySeries?: number[] }>,
   ) => {
     const specDir = await fs.mkdtemp(path.join(dir, 'spec-'));
     await fs.ensureDir(path.join(specDir, 'screenshots'));
@@ -91,8 +92,13 @@ try {
     }
     const trace = { screenshots, metadata: { referenceFrames } } as unknown as ProbeOutput;
     const result = await evaluateVisualDiff(browser, specDir, trace, shots);
-    return Object.fromEntries(result.checks.map((c) => [c.name, c]));
+    return { checks: Object.fromEntries(result.checks.map((c) => [c.name, c])), summary: result.report };
   };
+  const run = async (
+    reference: Record<string, string>,
+    candidate: Record<string, string>,
+    referenceFrames?: Array<{ progress: number; source: 'settled-arm' | 'sweep'; offsetY: number; stable: boolean; waitedMs: number; lastStability: number; threshold: number; note?: string }>,
+  ) => (await runWithSummary(reference, candidate, referenceFrames)).checks;
 
   // 2a. Faithful page against an informative reference → pass everywhere.
   {
@@ -181,6 +187,30 @@ try {
     const wrong = await run(ref, { '0': png.hero!, '0.5': png.galleryB!, '1': png.galleryA! }, frames);
     assert.equal(wrong['visual:0.50']!.status, 'fail', 'short-but-settled evidence must still be able to fail a wrong page');
     console.log('  ✓ short stability streak with identical final frames is provisional, not vacuous');
+  }
+
+  // 2g. STAGE114A: stop berkelas `worker-canvas` (kanvas WebGL dari Web Worker yang
+  //     tidak bisa di-freeze dari main thread) diperlakukan sejajar ambient — vacuous
+  //     jujur, bukan unverified; skor mentah tetap ada; stop stabil lain tetap dinilai.
+  {
+    const ref = { '0': png.hero!, '0.5': png.galleryA!, '1': png.galleryB! };
+    const frames = [
+      { progress: 0, source: 'settled-arm' as const, offsetY: 0, stable: false, waitedMs: 20000, lastStability: 0.8858, threshold: 0.995, settleClass: 'worker-canvas' as const, note: 'unstable via worker-rendered WebGL canvas (OffscreenCanvas worker; not freezable from main thread)', stabilitySeries: [0.9, 0.88, 0.9, 0.87, 0.89] },
+      { progress: 0.5, source: 'settled-arm' as const, offsetY: 900, stable: true, waitedMs: 1200, lastStability: 1, threshold: 0.8838 },
+      { progress: 1, source: 'settled-arm' as const, offsetY: 1800, stable: true, waitedMs: 1200, lastStability: 1, threshold: 0.8838 },
+    ];    const { checks, summary } = await runWithSummary(ref, ref, frames);
+    assert.equal(checks['visual:0.00']!.status, 'vacuous', checks['visual:0.00']!.detail);
+    assert.match(checks['visual:0.00']!.detail, /worker-canvas/);
+    assert.match(checks['visual:0.00']!.detail, /score=[\d.]+/, 'skor mentah tetap ada pada vacuous worker-canvas');
+    assert.equal(checks['visual:0.50']!.status, 'pass');
+    assert.equal(checks['visual:1.00']!.status, 'pass');
+    const settled = summarizeSettledFrames(frames);
+    assert.equal(settled.status, 'vacuous', 'frames settled: worker-canvas → vacuous (bukan unverified)');
+    assert.match(settled.detail, /worker-canvas/);
+    // Kontrol: tanpa kelas worker-canvas, perilaku lama (unverified) tetap.
+    const legacy = summarizeSettledFrames(frames.map((f) => ({ ...f, settleClass: f.settleClass === 'worker-canvas' ? 'unstable' : f.settleClass })));
+    assert.equal(legacy.status, 'unverified', 'kontrol: kelas lama tetap unverified');
+    console.log('  ✓ STAGE114A worker-canvas stop → vacuous jujur (bukan unverified); stop stabil tetap dinilai; kontrol lama utuh');
   }
   assert.ok(MIN_LIFT > 0 && MIN_LIFT < 1);
 } finally {

@@ -369,6 +369,63 @@ try {
       await context.close();
       await fse.remove(dir);
     }
+
+    // STAGE114A: worker-canvas — bila workerCanvasDetected, stop yang TIDAK stabil
+    // diklasifikasikan `worker-canvas` (vacuous jujur), lengkap dengan deret
+    // stabilitas (stabilitySeries) untuk audit; tanpa flag perilaku lama (unstable).
+    // Fixture `?stuck=1` mensimulasikan kanvas yang tidak pernah diam (loop rAF konstan)
+    // pada halaman yang DIANGGAP worker-canvas oleh probe.
+    {
+      const os = await import('node:os');
+      const fse = (await import('fs-extra')).default;
+      const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'settled-frames-wc-'));
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const dataUrl = (b: Buffer) => `data:image/png;base64,${b.toString('base64')}`;
+      const similarity = async (a: Buffer, b: Buffer) =>
+        (await comparePngPairInBrowser(browser, dataUrl(a), dataUrl(b))).combinedScore;
+      const driver: ScrollDriverEvidence = {
+        driver: 'window', selector: null, method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0,
+        wheelMovedPx: { window: 240, container: 0 }, windowMax: 3700, readySinceNavigationMs: 900,
+      };
+      try {
+        const { frames } = await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html', '?stuck=1'), steps: [0, 1], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, similarity,
+          stabilityDeadlineMs: 6000, workerCanvasDetected: true,
+        });
+        const zero = frames.find((f) => f.progress === 0)!;
+        assert.equal(zero.settleClass, 'worker-canvas', 'stop tak stabil + workerCanvasDetected → worker-canvas (bukan unstable/stable)');
+        assert.equal(zero.stable, false);
+        assert.ok(Array.isArray(zero.stabilitySeries) && zero.stabilitySeries.length >= 2, 'stabilitySeries terpersistenkan untuk audit');
+        assert.ok(zero.stabilitySeries!.every((v) => v >= 0 && v <= 1));
+        assert.match(zero.note ?? '', /worker-rendered WebGL canvas/);
+        // Stop lain pada halaman ?stuck=1 juga tidak pernah stabil (seluruh halaman
+        // bergerak) → juga worker-canvas; yang diuji di sini: stop stabil pada halaman
+        // TANPA ?stuck tetap `stable` walau workerCanvasDetected=true.
+        const one = frames.find((f) => f.progress === 1)!;
+        assert.equal(one.settleClass, 'worker-canvas', 'stop tak stabil lain pada halaman stuck juga worker-canvas');
+        // Kontrol: tanpa flag, stop tak stabil pada halaman stuck bisa menjadi
+        // `ambient` (R-D: amplitudo rendah, level tinggi) — itu klasifikasi R-D yang
+        // memang sudah ada; yang DIUJI di sini: tidak pernah menjadi `worker-canvas`
+        // tanpa flag, dan deret tetap tercatat.
+        const { frames: legacy } = await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html', '?stuck=1'), steps: [0], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, similarity, stabilityDeadlineMs: 6000,
+        });
+        assert.notEqual(legacy[0]!.settleClass, 'worker-canvas', 'kontrol: tanpa workerCanvasDetected tidak pernah worker-canvas');
+        assert.ok(legacy[0]!.settleClass === 'unstable' || legacy[0]!.settleClass === 'ambient', 'kontrol: kelas R-D lama (unstable/ambient)');
+        assert.ok(legacy[0]!.stabilitySeries!.length >= 2, 'kontrol: stabilitySeries tetap tercatat meski kelas lama');
+        // Kontrol 2: dengan flag tapi stop stabil (tanpa ?stuck) → tetap stable.
+        const { frames: okFrames } = await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html'), steps: [0], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, similarity, stabilityDeadlineMs: 6000, workerCanvasDetected: true,
+        });
+        assert.equal(okFrames[0]!.settleClass, 'stable', 'kontrol: stop stabil tidak diubah menjadi worker-canvas');
+      } finally {
+        await context.close();
+        await fse.remove(dir);
+      }
+    }
   }
   console.log('  ✓ e2e: proxy smooth-scroll → window (lock waited out, state converged)');
   console.log('  ✓ e2e: reference frames settle on a clean load, are reproducible, and report a stuck lock');

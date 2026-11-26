@@ -1103,6 +1103,11 @@ function buildTracks(
    * = minus origin panggung 1408×900).
    */
   unreliableLmIds?: Set<string>,
+  /**
+   * STAGE114A (A4): opasitas per stop dari lengan bersih (boxSampling lengan
+   * referensi → `expandedLayout`), otoritas menggantikan sweep cepat.
+   */
+  settledStopOpacity?: Map<string, Map<number, number>>,
 ): STDIRScrollTimeline | null {
   // Pivot dari trace dinormalisasi ke totalScrollHeight; GSAP men-scrub atas
   // rentang scroll (totalScrollHeight - viewportHeight). Tanpa koreksi ini
@@ -1268,8 +1273,21 @@ function buildTracks(
   // 4 timeline scrub seluruh-dokumen yang semantically salah.
   const opacityTrusted =
     states.some((state) => state.v === 1) || states.some((state) => state.p === 1);
+  // STAGE114A (A4): bila lengan bersih (expandedLayout dari boxSampling) mencatat
+  // opacity elemen pada stop referensi, nilai itu yang otoritatif — menggantikan
+  // pembacaan sweep cepat (artefak sampling: elemen terlihat di frame referensi
+  // tapi terekam o=0 pada satu sampel sweep). Hanya untuk elemen yang memang
+  // punya track opacity; sisanya perilaku lama.
+  const settledOpacity = settledStopOpacity?.get(element.id);
+  const opacityPointsFinal = settledOpacity
+    ? states.map((state, index) => {
+        const settled = settledOpacity.get(Math.round(state.s * 1000) / 1000);
+        if (settled === undefined) return { progress: state.s, value: effectiveOpacityOf(state, index) };
+        return { progress: state.s, value: settled };
+      })
+    : opacityPoints;
   if (hasOpacity && !isTransformTrigger && opacityTrusted) {
-    tracks.push({ targetId: element.id, property: 'opacity', pivots: makePivots(opacityPoints) });
+    tracks.push({ targetId: element.id, property: 'opacity', pivots: makePivots(opacityPointsFinal) });
   }
 
   // warna teks beranimasi (kanvas menggelap → teks menerang)
@@ -4287,6 +4305,20 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     .sort((a, b) => a.progress - b.progress);
   const settledViewportHeight = trace.metadata.viewport?.[1] ?? 900;
   const settledUsable = settledSamples.length >= 2;
+  // STAGE114A (A4): indeks opacity per stop dari lengan bersih (boxSampling pada
+  // lengan referensi → metadata.expandedLayout). Hanya dipakai bila ada.
+  const settledStopOpacity = new Map<string, Map<number, number>>();
+  for (const sample of trace.metadata.expandedLayout ?? []) {
+    for (const [id, box] of Object.entries(sample.boxes ?? {})) {
+      if (box.opacity === undefined) continue;
+      const value = Number.parseFloat(box.opacity);
+      if (!Number.isFinite(value)) continue;
+      const at = Math.round(sample.progress * 1000) / 1000;
+      let byStop = settledStopOpacity.get(id);
+      if (!byStop) settledStopOpacity.set(id, (byStop = new Map()));
+      byStop.set(at, value);
+    }
+  }
   // Rentang scroll acuan stop settle (sama dengan applySettledGeometryTracks).
   const settledReferenceMax = Math.max(
     trace.metadata.totalScrollHeight - settledViewportHeight,
@@ -4530,7 +4562,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
 
   for (const element of elements) {
     if (element.states.length === 0) continue;
-    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll, unreliableLmIds);
+    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll, unreliableLmIds, settledStopOpacity);
     // Elemen yang posisi viewport-nya dimiliki CSS (root fixed/evidence,
     // root sticky, sticky inert) tidak boleh menerima drift settle: offset
     // "anak terkunci − induk menggulir" adalah kompensasi scroll, bukan gerak

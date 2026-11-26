@@ -1478,6 +1478,13 @@ export interface SettledFrameOptions {
    * later stops wait against it.
    */
   parallel?: number;
+  /**
+   * STAGE114A: bila true, stop yang tidak stabil karena kanvas WebGL di-render
+   * dari Web Worker (OffscreenCanvas) diklasifikasikan `worker-canvas` (sejajar
+   * ambient — vacuous jujur), bukan `unstable` (unverified ambigu). Dipasok
+   * probe dari deteksi init-script; default false = perilaku lama.
+   */
+  workerCanvasDetected?: boolean;
 }
 
 /**
@@ -2054,10 +2061,21 @@ export async function captureSettledFrames(
       // level ≥ 0,95 — docs/STAGE76_R-D_FRAMES_SETTLED.md §2). Ambient = halaman
       // bergerak terus pada amplitudo rendah (loop): layout stabil, piksel
       // eksak mustahil — dilaporkan vacuous jujur, bukan unverified ambigu.
-      let settleClass: 'stable' | 'ambient' | 'unstable' = stable ? 'stable' : 'unstable';
+      let settleClass: 'stable' | 'ambient' | 'unstable' | 'worker-canvas' = stable ? 'stable' : 'unstable';
       let ambientLevel: number | undefined;
       let ambientAmplitude: number | undefined;
-      if (!stable && seen.length >= 8) {
+      // STAGE114A: kanvas WebGL yang di-render dari Web Worker (OffscreenCanvas)
+      // tidak bisa di-freeze dari main thread (terukur: floema elem_21 — 0 draw call
+      // di main thread, loop rAF 120/dtk + 8.500 draw/dtk di dalam worker). Bila
+      // terdeteksi dan stop tidak pernah stabil, klasifikasikan jujur sebagai
+      // `worker-canvas` (sejajar ambient: vacuous), bukan `unstable` (unverified).
+      // Ambang 0.995 tidak disentuh; frame tetap direkam apa adanya.
+      if (!stable && options.workerCanvasDetected) {
+        settleClass = 'worker-canvas';
+        // Catat juga pada note apa pun yang sudah ada (mis. ambient floor di s=0).
+        note = `${note ? `${note}; ` : ''}unstable via worker-rendered WebGL canvas (OffscreenCanvas worker; not freezable from main thread)`;
+      }
+      if (!stable && settleClass !== 'worker-canvas' && seen.length >= 8) {
         const tail = seen.slice(-8);
         const amplitude = Math.max(...tail) - Math.min(...tail);
         const level = Math.min(...tail);
@@ -2072,7 +2090,7 @@ export async function captureSettledFrames(
       if (progress === 0 && seen.length >= 3) {
         const resting = seen.slice(-3);
         ambientFloor = Math.min(0.995, Math.min(...resting) - 0.002);
-        if (!stable) note = `top frame never reached 0.995 stability; ambient floor ${Math.min(...resting).toFixed(4)} adopted`;
+        if (!stable) note = `top frame never reached 0.995 stability; ambient floor ${Math.min(...resting).toFixed(4)} adopted${settleClass === 'worker-canvas' ? '; unstable via worker-rendered WebGL canvas (OffscreenCanvas worker; not freezable from main thread)' : ''}`;
         // Stop 0 dengan floor tinggi otomatis berkelas ambient bila lolos
         // ambang frozen di atas (kasus lume-land: 0.9896, floor 0.9876).
         if (settleClass === 'unstable' && ambientLevel === undefined && Math.min(...resting) >= 0.95) {
@@ -2128,6 +2146,7 @@ export async function captureSettledFrames(
           threshold: Number((progress === 0 ? 0.995 : stabilityThreshold).toFixed(4)),
           ...(ambientLevel !== undefined ? { ambientLevel } : {}),
           ...(ambientAmplitude !== undefined ? { ambientAmplitude } : {}),
+          ...(seen.length > 0 ? { stabilitySeries: seen.map((value) => Number(value.toFixed(4))) } : {}),
           ...(offsetAdjusted ? { offsetAdjusted } : {}),
           ...(ambientMasked ? { note: `stability excludes ${videoRects.length} ambient video region(s)` } : {}),
           ...(note ? { note } : {}),
