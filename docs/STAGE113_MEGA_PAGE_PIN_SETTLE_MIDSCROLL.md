@@ -3,7 +3,7 @@
 **Status:** CLOSED (2026-11-26) — dieksekusi dan diverifikasi pada tree final; hasil dilaporkan apa adanya
 **Date:** 2026-11-26
 **Baseline HEAD:** `a073af9` (master, STAGE112B; CI hijau `45726886434`)
-**Result HEAD:** `«RESULT_HEAD»` (kode STAGE113; CI «CI_RESULT») — dokumen + proof ditutup pada commit dokumentasi lanjutan
+**Result HEAD:** `6dfc257` (kode STAGE113; CI run `45775022267` dan `45794509019` — lihat §5.6) — dokumen + proof ditutup pada commit dokumentasi lanjutan
 
 ---
 
@@ -215,7 +215,15 @@ Lift per stop (baseline → sesudah, run 1; run 2 identik kecuali noise two26 1.
 
 ### 5.6 Git & CI
 
-«GIT_CI_SECTION»
+- Kode: commit `00a20d5` (16 berkas, +1653/−50) + `6dfc257` (dokumen, runner bukti, crossfade/flicker),
+  push `origin/master` (`a073af9..6dfc257`).
+- CI: run `45775022267` (push `00a20d5`) **success** — `Typecheck & Test Suite (24 suites)` 10m8s ✓
+  dan `Rust CLI (stdir-cli)` ✓; run `45794509019` (push `6dfc257`) **success** — kedua job ✓.
+- `runs/stage113/proof.json` + runner/ringkasan bukti baseline terlacak (seperti pola STAGE112A/B).
+- Worktree baseline `/tmp/opencode/s113/baseline-wt` dihapus setelah bukti; tidak ada
+  server/browser probe tersisa; direktori beku (`runs/raw-*`, `cohort75`, `stage95-*`,
+  `stage96-*`, `stage112a/*`, `stage112b/*`) 0 perubahan terlacak.
+
 
 Struktur `runs/stage113/`: `shopify-winter2026/` (probe live + `app/` + `verify2/`),
 `spot-check/`, `stage95/`, `stage96/`, `logs/`, `proof.json`.

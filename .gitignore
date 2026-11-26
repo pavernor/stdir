@@ -31,6 +31,11 @@ runs/bench2/*/assets/models/
 !/runs/stage112b/proof.json
 !/runs/stage112b/logs/unit-on-baseline-RUNNER.py
 !/runs/stage112b/logs/unit-on-baseline-SUMMARY.txt
+!/runs/stage113/
+/runs/stage113/*
+!/runs/stage113/proof.json
+!/runs/stage113/logs/unit-on-baseline-RUNNER.py
+!/runs/stage113/logs/unit-on-baseline-SUMMARY.txt
 !/runs/bench/
 !/runs/bench2/
 !/runs/fixtures/
