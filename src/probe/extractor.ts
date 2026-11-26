@@ -1704,7 +1704,18 @@ function buildKeyframeStates(
         bgChanged ||
         sizeChanged ||
         posChanged);
-    if (becameActive || changedWhileActive) {
+    // STAGE113: transisi opacity 0↔1 yang BERULANG pada elemen yang tidak pernah
+    // benar-benar hilang (v=1 di sebagian besar sampel, e.g. crossfade/hover yang
+    // tercatat saat sweep cepat) adalah artefak sampling — bukan fase scroll.
+    // Tanpa ini builder menjadi timeline scrub opacity berkedip (0,25→1→0,5→…)
+    // dan kandidat menampilkan gambar yang di sumber sedang tersembunyi
+    // (terukur: shopify-winter2026 elem_338/341/537/566, 8 timeline). Deteksi
+    // umum: elemen dengan ≥2 transisi 0↔1 DAN mayoritas sampel terlihat.
+    const opacityFlicker =
+      state.opacity !== previous.opacity &&
+      (state.opacity < 0.05 || previous.opacity < 0.05) &&
+      raw.filter((entry) => entry && entry.isVisible).length > raw.filter((entry) => entry !== null).length / 2;
+    if (becameActive || (changedWhileActive && !opacityFlicker)) {
       kept.push(index);
       lastIndex = index;
     }

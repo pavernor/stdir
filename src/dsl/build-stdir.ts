@@ -1611,6 +1611,37 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // (node harus tetap ada untuk kontrak layout evaluator — pola counterHiddenIds).
   const dupMediaHiddenIds = new Set<string>();
 
+  // STAGE113: pasangan crossfade — dua media rect-identik (per sisi ±4px), parent
+  // sama, MASING-MASING punya ≥1 state dengan opacity < 0.05 (hidden di sebagian
+  // stop) dan ≥1 state terlihat (v=1). Keduanya dirender → gambar saling
+  // menumpuk (terukur: shopify-winter2026 elem_438/439, 442/443, 449/450 di
+  // rect 554×421/554×379; kartu "ACH payments for B2B" di stop 0.75). Aturan
+  // STAGE104 di atas hanya menggabungkan media rect-identik TANPA state
+  // (hover-swap), jadi pasangan ini lolos dan menumpuk. Kanonik = kemunculan
+  // pertama per parent+rect; sisanya disembunyikan (opacity 0, node tetap ada).
+  const crossfadePairHiddenIds = new Set<string>();
+  {
+    const MEDIA_TAGS = new Set(['img', 'video', 'picture']);
+    const seenByParentRect = new Map<string, CompactElement[]>();
+    for (const el of elements) {
+      const tag = (el.tag ?? '').toLowerCase();
+      if (!MEDIA_TAGS.has(tag)) continue;
+      if (el.link) continue;
+      if (!el.src && !el.shot && !el.poster && !(el.canvasFrames?.length)) continue;
+      const states = el.states ?? [];
+      if (states.length < 2) continue;
+      const hasHidden = states.some((st) => (st.o ?? 1) < 0.05);
+      const hasVisible = states.some((st) => st.v === 1);
+      if (!hasHidden || !hasVisible) continue;
+      const parentKey = el.p ?? '__root__';
+      const rectKey = el.rect.map((v) => Math.round(v)).join(',');
+      const prevs = seenByParentRect.get(`${parentKey}|${rectKey}`) ?? [];
+      if (prevs.length > 0) crossfadePairHiddenIds.add(el.id); // kemunculan pertama jadi kanonik
+      prevs.push(el);
+      seenByParentRect.set(`${parentKey}|${rectKey}`, prevs);
+    }
+  }
+
   // STAGE104: coalescing media duplikat rect-identik — pasangan hover-swap
   // (dua <img> berbeda, rect sama, tanpa state) bila dirender bersama menumpuk
   // menjadi satu lapisan dan bisa menutupi teks (occlusion:1.00 ottoobjects
@@ -3101,6 +3132,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         if (element.states.length >= 2 && element.states.every((st) => (st.o ?? 1) < 0.05)) {
           visual.opacity = 0;
         }
+      }
+      // STAGE113: pasangan crossfade di rect identik (kedua sisi opacity 1 di
+      // sebagian state, 0 di lainnya). Aturan STAGE104 coalescing hanya
+      // menggabungkan media rect-identik TANPA state; pasangan ini punya
+      // state → keduanya dirender dan saling menumpuk. Ambil kanonik =
+      // kemunculan pertama (DOM order), sembunyikan sisanya (opacity 0, node
+      // tetap ada untuk kontrak layout) — pola dupMediaHiddenIds.
+      if (crossfadePairHiddenIds.has(element.id)) {
+        visual.opacity = 0;
       }
       const hasFixedAncestor = (() => {
         let cur: CompactElement | undefined = element;
