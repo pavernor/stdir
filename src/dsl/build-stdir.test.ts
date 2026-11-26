@@ -3188,4 +3188,45 @@ function walk(node: STDIRNode): STDIRNode[] {
   }
 }
 
+// ── Test 61: STAGE113 — pasangan crossfade rect-identik (kedua sisi punya state, opacity bergantian) ──
+// Terukur di shopify-winter2026: kartu "ACH payments for B2B" (elem_438/439 dst., rect
+// 554×421 identik, masing-masing opacity 0 di sebagian stop) dirender berpasangan →
+// gambar tumpang-tindih di stop 0.75. Aturan STAGE104 (rect identik TANPA state) tidak
+// menangkapnya. Kanonik = kemunculan pertama per parent+rect.
+{
+  const findById = (node: STDIRNode, id: string): STDIRNode | undefined => {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const st = (s: number, o: number, v: 1 | 0) => ({ s, y: 0, v, o });
+  const trace = makeTrace([
+    element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 3000], style: { bg: '#ffffff', c: '#000000', fs: 16 } }),
+    element({ id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [288, 39495, 1152, 1630], style: { bg: '#f7f7ee' } }),
+    // pasangan crossfade di rect identik: BG (terlihat di stop awal) vs POS (terlihat di stop akhir)
+    element({ id: 'elem_2', tag: 'img', role: 'media', p: 'elem_1', rect: [302, 39515, 554, 421], src: 'https://x.test/bg.png', style: {}, states: [st(0.7, 1, 1), st(0.75, 0, 0)] }),
+    element({ id: 'elem_3', tag: 'img', role: 'media', p: 'elem_1', rect: [302, 39515, 554, 421], src: 'https://x.test/pos.png', style: {}, states: [st(0.7, 0, 0), st(0.75, 1, 1)] }),
+    // kontrol: media rect-identik TANPA state (hover-swap STAGE104) → ditangani aturan lama, bukan crossfade
+    element({ id: 'elem_4', tag: 'img', role: 'media', p: 'elem_1', rect: [871, 39515, 554, 421], src: 'https://x.test/a.png', style: {}, states: [] }),
+    element({ id: 'elem_5', tag: 'img', role: 'media', p: 'elem_1', rect: [871, 39515, 554, 421], src: 'https://x.test/b.png', style: {}, states: [] }),
+    // kontrol: pasangan opacity tapi rect BEDA > toleransi (5px) → tidak disentuh
+    element({ id: 'elem_6', tag: 'img', role: 'media', p: 'elem_1', rect: [302, 40104, 554, 321], src: 'https://x.test/c.png', style: {}, states: [st(0.7, 1, 1), st(0.75, 0, 0)] }),
+    element({ id: 'elem_7', tag: 'img', role: 'media', p: 'elem_1', rect: [307, 40104, 554, 321], src: 'https://x.test/d.png', style: {}, states: [st(0.7, 0, 0), st(0.75, 1, 1)] }),
+  ], { url: 'https://x.test/crossfade' });
+  const { spec } = buildSTDIR(trace);
+  assert.equal(findById(spec.root, 'elem_2')?.visual?.opacity, undefined, 'kemunculan pertama (BG) = kanonik, tetap tampak');
+  const second = findById(spec.root, 'elem_3');
+  assert.ok(second, 'pasangan kedua tetap ADA sebagai node (kontrak layout)');
+  assert.equal(second?.visual?.opacity, 0, 'pasangan crossfade kedua disembunyikan (opacity 0), tidak menumpuk');
+  // kontrol STAGE104 tetap bekerja: elem_5 (tanpa state, rect identik) disembunyikan oleh aturan lama
+  assert.equal(findById(spec.root, 'elem_4')?.visual?.opacity, undefined, 'kontrol: media pertama tanpa state tetap');
+  assert.equal(findById(spec.root, 'elem_5')?.visual?.opacity, 0, 'kontrol: STAGE104 coalescing tanpa state tetap bekerja');
+  assert.notEqual(findById(spec.root, 'elem_6')?.visual?.opacity, 0, 'kontrol: rect beda 5px → tidak disentuh crossfade');
+  assert.notEqual(findById(spec.root, 'elem_7')?.visual?.opacity, 0, 'kontrol: rect beda 5px → tidak disentuh crossfade');
+  console.log('  ✓ Test 61: STAGE113 pasangan crossfade rect-identik — kanonik pertama tampak, sisanya opacity 0 (node tetap ada); kontrol STAGE104 & rect beda tidak terpengaruh');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
