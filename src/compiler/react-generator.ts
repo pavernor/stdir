@@ -715,16 +715,29 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     } else if (node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2) {
       const frameLayers = node.visual.canvasFrames
         .map(
-          (frame, idx) =>
-            `${innerPad}<img data-canvas-frame=${JSON.stringify(String(frame.progress))} src=${jsxAttr(cleanSrc(frame.src))} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none" style={{ opacity: ${idx === 0 ? 1 : 0} }} />`,
+          (frame, idx) => {
+            // STAGE114 (B4): frame yang dipotong viewport (crop) dirender pada koordinat
+            // potongan relatif kotak elemen — object-position, bukan diregangkan (w-full
+            // h-full) ke seluruh kotak.
+            const cropStyle = frame.crop
+              ? ` style={{ opacity: ${idx === 0 ? 1 : 0}, objectFit: 'none', objectPosition: '${(-frame.crop.x).toFixed(1)}px ${(-frame.crop.y).toFixed(1)}px', width: '${frame.crop.width}px', height: '${frame.crop.height}px', left: '${frame.crop.x.toFixed(1)}px', top: '${frame.crop.y.toFixed(1)}px' }}`
+              : ` style={{ opacity: ${idx === 0 ? 1 : 0} }}`;
+            return `${innerPad}<img data-canvas-frame=${JSON.stringify(String(frame.progress))} src=${jsxAttr(cleanSrc(frame.src))} alt="" className="absolute${frame.crop ? '' : ' inset-0 w-full h-full'} object-cover pointer-events-none"${cropStyle} />`;
+          },
         )
         .join('\n');
       element = `${openTag(' data-canvas-frames="true"')}>\n${frameLayers}\n${pad}</${tag}>`;
     } else if (isVoidTag(tag)) {
+      const crop = node.visual?.shotCrop;
       const srcAttr = node.visual?.src
         ? ` src=${jsxAttr(cleanSrc(node.visual.src))}`
         : ` src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E"`;
-      element = `${openTag(srcAttr + altAttr)} />`;
+      // STAGE114 (B4): snapshot yang dipotong viewport dirender pada koordinat potongan
+      // (object-position negatif + ukuran potongan), bukan diregangkan ke kotak penuh.
+      const cropStyle = crop
+        ? ` style={{ objectFit: 'none', objectPosition: '${(-crop.x).toFixed(1)}px ${(-crop.y).toFixed(1)}px', width: '${crop.width}px', height: '${crop.height}px' }}`
+        : '';
+      element = `${openTag(srcAttr + altAttr + cropStyle)} />`;
     } else if (tag === 'video') {
       const src = node.visual?.src ? cleanSrc(node.visual.src) : '';
       const isMux = src.includes('stream.mux.com') || src.includes('image.mux.com');

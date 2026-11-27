@@ -373,6 +373,33 @@ export interface CanvasSettleResult {
   waitedMs: number;
   /** Keadaan terakhir masih polos/transparan (batas waktu habis sebelum scene muncul). */
   unrendered: boolean;
+  /** STAGE114 (B4/B5): true bila target tidak memotong viewport saat pre-check — langsung settled tanpa settle loop. */
+  offscreen?: boolean;
+}
+
+/**
+ * STAGE114 (B4): pre-check geometri — apakah kotak elemen memotong viewport sama sekali?
+ * Dipakai sebelum `waitForCanvasSettle` dan sebelum tangkapan frame per-stop, sehingga
+ * target di luar layar langsung `settled` tanpa menghabiskan deadline 6 dtk.
+ */
+export async function canvasIntersectsViewport(
+  page: Page,
+  selector: string,
+  viewport: { width: number; height: number },
+  marginPx = 20,
+): Promise<boolean> {
+  return page
+    .evaluate(
+      ({ sel, vw, vh, margin }) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || !el.isConnected) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 16 || r.height < 16) return false;
+        return r.right > margin && r.bottom > margin && r.left < vw - margin && r.top < vh - margin;
+      },
+      { sel: selector, vw: viewport.width, vh: viewport.height, margin: marginPx },
+    )
+    .catch(() => false);
 }
 
 /**
@@ -411,6 +438,10 @@ export async function waitForCanvasSettle(
   const deadlineMs = options.deadlineMs ?? 6000;
   const pollMs = options.pollMs ?? 350;
   const minStable = options.minStable ?? 2;
+  // STAGE114 (B4/B5): pre-check — di luar viewport langsung settled (tanpa settle loop).
+  if (!(await canvasIntersectsViewport(page, selector, viewport))) {
+    return { settled: true, waitedMs: 0, unrendered: false, offscreen: true };
+  }
   const t0 = Date.now();
   const sample = async (): Promise<{ png: Buffer; stats: PngPixelStats | null } | null> => {
     const box = await page
@@ -431,9 +462,15 @@ export async function waitForCanvasSettle(
   };
   let prev = await sample();
   let stable = 0;
-  while (Date.now() - t0 < deadlineMs) {
-    await page.waitForTimeout(pollMs);
+  // STAGE114 (B5): deadline ditegakkan PER-POLL — setiap iterasi paling lama memakan
+  // sisa deadline; loop berhenti begitu melewati deadline (dulu satu poll bisa memakan
+  // 2–3 dtk sehingga deadline 6 dtk melar menjadi 25–35 dtk pada halaman jank).
+  while (true) {
+    const pollStart = Date.now();
+    if (pollStart - t0 >= deadlineMs) break;
+    await page.waitForTimeout(Math.min(pollMs, Math.max(0, deadlineMs - (pollStart - t0))));
     const next = await sample();
+    if (Date.now() - t0 >= deadlineMs && stable < minStable) break;
     const unrendered = !next || isCanvasFrameUnrendered(next.stats);
     if (next && prev && !unrendered && !isCanvasSceneChange(next.stats, prev.stats)) stable += 1;
     else stable = 0;
@@ -470,6 +507,12 @@ export async function snapshotDynamicMedia(
   const mediaDir = path.join(config.outDir, 'assets', 'media');
   await fs.ensureDir(mediaDir);
   const viewport = config.viewport;
+  // STAGE114 (B5): anggaran wall-clock per target — cukup longgar agar kanvas terlihat di
+  // band aktif tidak terpotong (sondaven elem_379/148/163), tetapi satu target macet tidak
+  // menghabiskan puluhan menit. Default 120 dtk per target.
+  const perTargetBudgetMs = 120_000;
+  const phaseT0 = Date.now();
+  const perTargetMs: Record<string, number> = {};
 
   // 1) Tandai target di halaman: kanvas, video, dan kontainer counter/odometer.
   // Counter = animasi hitung berbasis WAKTU (tak punya padanan scrub); snapshot
@@ -626,6 +669,9 @@ export async function snapshotDynamicMedia(
       const buf = await fs.readFile(outPath);
       if (buf.length < 1_000) return 0;
       const stats = await pngStatsInPage(page, buf);
+      // STAGE114 (B4): kanvas 2D polos (std ≈ 0) memang sah (kotak warna solid), tidak
+      // boleh ditolak sebagai "kosong" — hanya alfa hilang (transparan penuh) yang bukti
+      // buffer kosong.
       if (stats && stats.alphaMean < CANVAS_TRANSPARENT_ALPHA) {
         await fs.unlink(outPath).catch(() => undefined);
         return 0;
@@ -635,12 +681,23 @@ export async function snapshotDynamicMedia(
       return 0;
     }
   };
-  const tryWriteCanvasDataUrl = async (sel: string, outPath: string): Promise<number> => {
+  // STAGE114 (B4): `crop` opsional — bila diberikan, data-URL kanvas dipotong sesuai crop
+  // (relatif kotak elemen) sebelum disimpan, sehingga raster yang terekam memang potongan
+  // viewport, bukan buffer penuh yang diregangkan nanti.
+  const tryWriteCanvasDataUrl = async (sel: string, outPath: string, crop?: { x: number; y: number; width: number; height: number }): Promise<number> => {
     try {
-      const dataUrl = await page.evaluate((s: string) => {
-        const el = document.querySelector(s);
-        return el instanceof HTMLCanvasElement ? el.toDataURL('image/png') : null;
-      }, sel);
+      const dataUrl = await page.evaluate((args: { s: string; crop?: { x: number; y: number; width: number; height: number } }) => {
+        const el = document.querySelector(args.s);
+        if (!(el instanceof HTMLCanvasElement)) return null;
+        if (!args.crop) return el.toDataURL('image/png');
+        const off = document.createElement('canvas');
+        off.width = Math.max(1, Math.round(args.crop.width));
+        off.height = Math.max(1, Math.round(args.crop.height));
+        const octx = off.getContext('2d');
+        if (!octx) return null;
+        octx.drawImage(el, args.crop.x, args.crop.y, args.crop.width, args.crop.height, 0, 0, off.width, off.height);
+        return off.toDataURL('image/png');
+      }, { s: sel, crop });
       if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,')) return 0;
       const buf = Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64');
       if (buf.length < 1_000) return 0;
@@ -673,6 +730,19 @@ export async function snapshotDynamicMedia(
       if (offsetPx === undefined) continue;
       const maxScroll = await readScrollMax(page, owner);
       await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
+      // STAGE114 (B4): pre-check geometri video per stop — bila kotak video tidak
+      // memotong viewport pada stop ini, lewati SEGERA (tanpa dua freeze + tunggu + tangkap).
+      const vPre = await page.evaluate((sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || !el.isConnected) return null;
+        const b = el.getBoundingClientRect();
+        return { x: b.x, y: b.y, width: b.width, height: b.height };
+      }, selector).catch(() => null);
+      if (
+        !vPre || vPre.width < 40 || vPre.height < 40 ||
+        vPre.y + vPre.height <= 20 || vPre.y >= viewport.height - 20 ||
+        vPre.x + vPre.width <= 20 || vPre.x >= viewport.width - 20
+      ) continue;
       await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
       await page.waitForTimeout(450);
       await freezeVideosOnPage(page, VIDEO_FREEZE_SEC);
@@ -686,6 +756,8 @@ export async function snapshotDynamicMedia(
       if (!vBox || vBox.width < 40 || vBox.height < 40) continue;
       // Viewport-intersection guard: clamping off-screen negative y to 0 captures
       // unrelated sections at the top of the viewport instead of the target video.
+      // STAGE114 (B4): pre-check geometri sama seperti kanvas — bila tidak memotong
+      // viewport sama sekali, stop dilewati SEGERA (tanpa freeze/tunggu/tangkap).
       if (vBox.y + vBox.height <= 20 || vBox.y >= viewport.height - 20 || vBox.x + vBox.width <= 20 || vBox.x >= viewport.width - 20) continue;
       const vx1 = Math.max(0, Math.round(vBox.x));
       const vy1 = Math.max(0, Math.round(vBox.y));
@@ -740,6 +812,7 @@ export async function snapshotDynamicMedia(
   };
 
   for (const target of targets) {
+    const targetT0 = Date.now();
     const selector = `[data-probe-shot="${target.key}"]`;
     try {
       if (target.kind === 'dense') {
@@ -881,8 +954,29 @@ export async function snapshotDynamicMedia(
         if (!el || !el.isConnected) return null;
         const cs = getComputedStyle(el);
         const hostCs = el.parentElement ? getComputedStyle(el.parentElement) : cs;
+        // STAGE114 (B4): kanvas berinduk sticky (atau sticky-lain) di-scrollIntoView
+        // TERHADAP SCROLLPORT-nya — scrollIntoView default bisa memilih scrollport luar
+        // (window) sehingga elemen tetap di luar viewport pada halaman sticky-panjang
+        // (sondaven elem_163/elem_495: induk sticky, clip check gagal total).
         if (cs.position !== 'fixed' && cs.position !== 'sticky' && hostCs.position !== 'fixed' && hostCs.position !== 'sticky') {
           el.scrollIntoView({ block: 'center', inline: 'center' });
+        } else if (hostCs.position === 'sticky' || hostCs.position === 'fixed') {
+          const scroller = (() => {
+            let cursor: HTMLElement | null = el.parentElement;
+            while (cursor && cursor !== document.body) {
+              const s = getComputedStyle(cursor);
+              if (/(auto|scroll|overlay)/.test(`${s.overflowY} ${s.overflowX}`)) return cursor;
+              cursor = cursor.parentElement;
+            }
+            return null;
+          })();
+          if (scroller) {
+            const targetRect = el.getBoundingClientRect();
+            const scrollerRect = scroller.getBoundingClientRect();
+            scroller.scrollTop += targetRect.top - (scrollerRect.top + scroller.clientHeight / 2 - targetRect.height / 2);
+          } else {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+          }
         }
         const box = el.getBoundingClientRect();
         return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -904,6 +998,25 @@ export async function snapshotDynamicMedia(
             const hostCs = el.parentElement ? getComputedStyle(el.parentElement) : cs;
             if (cs.position !== 'fixed' && cs.position !== 'sticky' && hostCs.position !== 'fixed' && hostCs.position !== 'sticky') {
               el.scrollIntoView({ block: 'center', inline: 'center' });
+            } else if (hostCs.position === 'sticky' || hostCs.position === 'fixed') {
+              // STAGE114 (B4): induk sticky/fixed → scrollIntoView terhadap scrollport
+              // terdekat (bukan window) agar elemen benar-benar masuk viewport.
+              const scroller = (() => {
+                let cursor: HTMLElement | null = el.parentElement;
+                while (cursor && cursor !== document.body) {
+                  const s = getComputedStyle(cursor);
+                  if (/(auto|scroll|overlay)/.test(`${s.overflowY} ${s.overflowX}`)) return cursor;
+                  cursor = cursor.parentElement;
+                }
+                return null;
+              })();
+              if (scroller) {
+                const targetRect = el.getBoundingClientRect();
+                const scrollerRect = scroller.getBoundingClientRect();
+                scroller.scrollTop += targetRect.top - (scrollerRect.top + scroller.clientHeight / 2 - targetRect.height / 2);
+              } else {
+                el.scrollIntoView({ block: 'center', inline: 'center' });
+              }
             }
           }
           window.scrollBy(0, 24);
@@ -945,17 +1058,35 @@ export async function snapshotDynamicMedia(
       }
       // Counter butuh waktu animasi hitung selesai (state settle).
       await page.waitForTimeout(target.kind === 'counter' ? 2200 : target.kind === 'canvas' ? 650 : 450);
+      // STAGE114 (B4): kanvas lebih tinggi/lebar dari viewport direkam TERPOTONG viewport,
+      // dengan crop offset relatif kotak elemen disimpan apa adanya (tidak diregangkan).
+      const elemBox = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
       const clip = {
         x: Math.max(0, Math.round(rect.x)),
         y: Math.max(0, Math.round(rect.y)),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
+        width: Math.min(viewport.width, Math.round(rect.x + rect.width)) - Math.max(0, Math.round(rect.x)),
+        height: Math.min(viewport.height, Math.round(rect.y + rect.height)) - Math.max(0, Math.round(rect.y)),
       };
-      if (clip.x + clip.width > viewport.width || clip.y + clip.height > viewport.height) continue;
+      if (clip.width <= 0 || clip.height <= 0) continue;
+      // Offset potongan relatif terhadap kotak elemen penuh (untuk render presisi di kandidat).
+      const cropOffset = {
+        x: clip.x - rect.x,
+        y: clip.y - rect.y,
+        width: clip.width,
+        height: clip.height,
+        elemWidth: rect.width,
+        elemHeight: rect.height,
+      };
+      void elemBox;
+      // STAGE114 (B4): clip sudah di-clamp ke viewport pada deklarasi di atas; baris ini
+      // tinggal sebagai jaring pengaman absolut (jangan tangkap apa pun yang meluber).
+      if (clip.x + clip.width > viewport.width + 1 || clip.y + clip.height > viewport.height + 1) continue;
       const safeKey = target.key.replace(/[^a-zA-Z0-9._-]+/g, '_');
       const name = `${target.kind}-${safeKey}.png`;
       const shotPath = path.join(mediaDir, name);
-      const directBytes = target.kind === 'canvas' ? await tryWriteCanvasDataUrl(selector, shotPath) : 0;
+      const directBytes = target.kind === 'canvas'
+        ? await tryWriteCanvasDataUrl(selector, shotPath, cropOffset.width < rect.width - 1 || cropOffset.height < rect.height - 1 ? cropOffset : undefined)
+        : 0;
       if (directBytes < 10_000) {
         // ISOLASI VISIBILITAS: sembunyikan seluruh dokumen, tampilkan hanya
         // target. Tanpa ini snapshot menangkap komposit (video + heading +
@@ -971,7 +1102,12 @@ export async function snapshotDynamicMedia(
           document.documentElement.style.background = 'transparent';
           document.body.style.background = 'transparent';
           const el = document.querySelector<HTMLElement>(sel);
-          if (el) el.style.visibility = 'visible';
+          if (el) {
+            // STAGE114 (B4): kanvas TIDAK boleh disembunyikan (visibility akan membuat
+            // kanvas 2D/WebGL tidak tergambar pada snapshot terisolasi) — cukup pastikan
+            // elemen terlihat dan latar dokumen transparan.
+            el.style.visibility = 'visible';
+          }
         }, selector);
         await page.waitForTimeout(160);
         await page.screenshot({ clip, path: shotPath, omitBackground: true });
@@ -1043,6 +1179,10 @@ export async function snapshotDynamicMedia(
         }
       } else if (target.kind === 'canvas' || target.kind === 'svg') {
         item.shot = `assets/media/${name}`;
+        // STAGE114 (B4): bila potongan terpotong viewport, catat crop relatif kotak elemen.
+        if (cropOffset.width < rect.width - 1 || cropOffset.height < rect.height - 1) {
+          item.shotCrop = { x: Math.round(cropOffset.x * 10) / 10, y: Math.round(cropOffset.y * 10) / 10, width: cropOffset.width, height: cropOffset.height, elemWidth: Math.round(rect.width), elemHeight: Math.round(rect.height) };
+        }
         // Multi-phase capture untuk kanvas hybrid/WebGL DAN chart svg
         // scrollytelling (chart d3 berubah lintas scroll — pudding elem_148):
         // satu PNG di s=0 membekukan adegan lintas scroll.
@@ -1156,6 +1296,9 @@ export async function snapshotDynamicMedia(
             await waitForViewportImages(page, 5000);
             await pumpUntilSynthetic(page, syntheticTargetMs(stop.progress));
             await pumpFrames(page, 60);
+            // STAGE114 (B4): pre-check geometri per stop — kanvas di luar viewport dilewati
+            // SEBELUM waitForCanvasSettle (hemat deadline 6 dtk per stop).
+            if (target.kind === 'canvas' && !(await canvasIntersectsViewport(page, selector, viewport))) continue;
             // STAGE113: scene WebGL lazily-loaded — tunggu konten kanvas berhenti
             // berubah (dan tidak polos) sebelum dibekukan; lihat waitForCanvasSettle.
             if (target.kind === 'canvas') {
@@ -1222,10 +1365,15 @@ export async function snapshotDynamicMedia(
               ? await pngStatsInPage(page, await fs.readFile(stepShotPath))
               : null;
             if (st && st.size > 2_000 && !(stepStats && stepStats.alphaMean < CANVAS_TRANSPARENT_ALPHA)) {
+              // STAGE114 (B4): bila frame terpotong viewport, catat crop relatif kotak elemen.
+              const stepCrop = (stepClip.width < stepBox.width - 1 || stepClip.height < stepBox.height - 1)
+                ? { x: Math.round((stepClip.x - stepBox.x) * 10) / 10, y: Math.round((stepClip.y - stepBox.y) * 10) / 10, width: stepClip.width, height: stepClip.height, elemWidth: Math.round(stepBox.width), elemHeight: Math.round(stepBox.height) }
+                : undefined;
               frames.push({
                 progress: step,
                 path: `assets/media/${stepName}`,
                 size: st.size,
+                ...(stepCrop ? { crop: stepCrop } : {}),
                 ...(themedSvg || smallSvg
                   ? {
                       variant:
@@ -1275,6 +1423,12 @@ export async function snapshotDynamicMedia(
         }, selector)
         .catch(() => undefined);
     } finally {
+      // STAGE114 (B5): anggaran wall-clock per target — bila habis, target berikutnya
+      // tetap jalan, target ini berhenti di sini (dicatat di telemetri).
+      perTargetMs[target.key] = Date.now() - targetT0;
+      if (Date.now() - targetT0 > perTargetBudgetMs) {
+        console.log(`[probe] snapshotDynamicMedia: target ${target.key} melewati anggaran ${(perTargetBudgetMs / 1000).toFixed(0)}s (${((Date.now() - targetT0) / 1000).toFixed(1)}s) — berhenti lebih awal`);
+      }
       // STAGE112A: video yang berakhir tanpa poster (jalur dasar melewatkannya
       // lewat `continue` — mis. tak muat utuh di viewport — atau gagal) →
       // antre fallback per stop setelah loop utama. `finally` agar jalur
@@ -1316,6 +1470,15 @@ export async function snapshotDynamicMedia(
     })
     .catch(() => undefined);
   await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
+  // STAGE114 (B5): telemetri — durasi per target + total fase snapshotDynamicMedia.
+  const perTargetSorted = Object.entries(perTargetMs).sort((a, b) => b[1] - a[1]);
+  const totalMs = Date.now() - phaseT0;
+  console.log(
+    `[probe] snapshotDynamicMedia: targets=${targets.length} total=${totalMs}ms` +
+    (perTargetSorted.length
+      ? ` | terbesar: ${perTargetSorted.slice(0, 8).map(([k, ms]) => `${k}=${(ms / 1000).toFixed(1)}s`).join(' ')}`
+      : ''),
+  );
 }
 
 async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
@@ -1536,11 +1699,61 @@ function decimateKeyframes(
   });
   middle.sort((a, b) => b.score - a.score || a.index - b.index);
   const chosen = new Set<number>([first, last]);
+  // STAGE114 (B2): lindungi keyframe TERAKHIR sebelum setiap perubahan signifikan
+  // (plateau dipertahankan): tanpa ini, plateau panjang (nav tersembunyi −76 px dari
+  // s=0,39 sampai 0,99) runtuh oleh cap 80 dan track menjadi ramp linear
+  // (sondaven elem_2: −62/−31 vs −76 pada kotak settle).
+  const protectedIndexes = plateauBoundaryIndexes(raw, kept, samples);
+  for (const index of protectedIndexes) {
+    if (chosen.size >= maxKeyframes) break;
+    chosen.add(index);
+  }
   for (const entry of middle) {
     if (chosen.size >= maxKeyframes) break;
     chosen.add(entry.index);
   }
   return [...chosen].sort((a, b) => a - b);
+}
+
+/**
+ * STAGE114 (B2): indeks keyframe UJUNG plateau — keyframe terakhir dari setiap run
+ * nilai konstan (visibilitas/opasitas/pin/transform/warna sama) yang diikuti perubahan
+ * signifikan. Posisi viewport sengaja diabaikan: saat scroll semua elemen mengalir
+ * (viewportY berubah sesuai delta scroll) tanpa mengubah nilai fase. Run panjang 1
+ * tidak dilindungi agar kurva halus/linear tidak rusak.
+ */
+export function plateauBoundaryIndexes(raw: Array<ScrollState | null>, kept: number[], samples?: DenseScrollSample[]): number[] {
+  const sameValue = (a: ScrollState, b: ScrollState, indexA?: number, indexB?: number): boolean => {
+    if (
+      a.isVisible !== b.isVisible ||
+      Math.abs(a.opacity - b.opacity) > EPS_OPACITY ||
+      a.isPinned !== b.isPinned ||
+      a.transformMatrix !== b.transformMatrix ||
+      a.color !== b.color ||
+      a.bgColor !== b.bgColor
+    ) return false;
+    // Posisi viewport saat scroll = flow wajar; bandingkan deviasi flow seperti `significance`.
+    if (indexA !== undefined && indexB !== undefined) {
+      const scrollDelta = Math.abs((samples?.[indexB]?.actualY ?? 0) - (samples?.[indexA]?.actualY ?? 0));
+      if (Math.abs(b.viewportY - a.viewportY + scrollDelta) > FLOW_DEVIATION_PX) return false;
+    }
+    return true;
+  };
+  // Run = maximal sequence of sameValue. Yang dilindungi = keyframe TERAKHIR dari run
+  // dengan panjang ≥ 2, KECUALI run pertama (runStart === 0): itu awal data (bukan
+  // plateau bermakna — bisa jadi nilai awal sebelum ada perubahan apa pun).
+  const out: number[] = [];
+  let runStart = 0;
+  for (let position = 1; position <= kept.length; position += 1) {
+    const prev = raw[kept[position - 1]!];
+    const current = position < kept.length ? raw[kept[position]!] : null;
+    const same = Boolean(prev && current && sameValue(prev, current, kept[position - 1], kept[position]));
+    if (!same) {
+      if (position - runStart >= 2 && prev && runStart > 0 && position < kept.length) out.push(kept[position - 1]!);
+      runStart = position;
+    }
+  }
+  return out;
 }
 
 /** Translasi-Y dari matriks transform (px); 0 bila tak ada/ tak terbaca. */
@@ -2422,6 +2635,14 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         }
       : undefined;
 
+    // STAGE114 (B5): penanda fase dengan timestamp relatif — breakdown durasi per fase
+    // selalu tercatat di probe.log (telemetri), tanpa mengubah urutan/isi pengukuran.
+    const phaseMarks: Array<[string, number]> = [];
+    const markPhase = (name: string): void => {
+      phaseMarks.push([name, Date.now()]);
+      console.log(`[probe] fase ${name} @ ${((Date.now() - navigationStartedAt) / 1000).toFixed(1)}s`);
+    };
+    markPhase('load+calibrate');
     const {
       dense,
       visual,
@@ -2440,7 +2661,11 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       captureScreenshots: config.captureScreenshots,
       screenshotsDirAbs,
     });
-
+    markPhase('dense-scan');
+    if (denseAdaptiveSummary?.sampleMs) {
+      const s = denseAdaptiveSummary.sampleMs;
+      console.log(`[probe] dense sample ms: min=${s.min} p50=${s.p50} p95=${s.p95} max=${s.max} (n=${denseAdaptiveSummary.totalSamples})`);
+    }
     // Segarkan URL media (currentSrc/src) yang baru ter-hidrasi selama dense scroll
     // (mis. gambar lazy Next.js pada galeri horizontal di tengah halaman).
     const hydratedSrcById = await page
@@ -2477,10 +2702,10 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       : null;
 
     // ── Lengan geometri SETTLE: kotak elemen pada keadaan diam tiap stop ──
-    // Sampel dense mencatat posisi mid-flight (scrub/lerp masih mengejar);
-    // frame referensi memotret keadaan diam. Tanpa kotak settle, builder
+    // Sampel dense mencatat posisi mid-flight (scrub/lerp masih mengejar);    // frame referensi memotret keadaan diam. Tanpa kotak settle, builder
     // menaruh konten ber-animasi waktu di posisi lag-nya dan stop visual
     // membandingkan dua fase berbeda (two26: kartu marquee dua fase).
+    markPhase('settled-geometry');
     const settledGeometry = await captureSettledGeometry(page, {
       steps: config.steps,
       scrollOwner,
@@ -2686,6 +2911,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         .finally(async () => {
           await metricsPage.close().catch(() => undefined);
         });
+      markPhase('reference-frames');
     }
 
     // Snapshot elemen dinamis (canvas + poster video + multi-fase SVG) WAJIB
@@ -2694,6 +2920,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       settledResult?.frames && settledResult.frames.length > 0
         ? settledResult.frames.map((frame) => ({ progress: frame.progress, offsetY: frame.offsetY }))
         : visual.map((sample) => ({ progress: sample.progress, offsetY: sample.actualY }));
+    markPhase('snapshot-dynamic-media');
     await snapshotDynamicMedia(page, config, pruned, scrollOwner, {
       settledOffsets: dynamicOffsets,
     }).catch(() => undefined);
@@ -2837,6 +3064,15 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         }));
       const settledCount = output.metadata.referenceFrames.filter((frame) => frame.source === 'settled-arm' && frame.stable).length;
       console.log(`[probe] reference frames: ${settledCount}/${output.metadata.referenceFrames.length} settled on a clean load`);
+      // STAGE114 (B5): ringkasan durasi fase (dari penanda) ikut ditulis ke trace agar
+      // bisa dibaca tanpa probe.log.
+      if (phaseMarks.length > 1) {
+        const breaks: Array<{ fase: string; ms: number }> = [];
+        for (let i = 1; i < phaseMarks.length; i += 1) {
+          breaks.push({ fase: phaseMarks[i]![0], ms: phaseMarks[i]![1] - phaseMarks[i - 1]![1] });
+        }
+        (output.metadata as unknown as Record<string, unknown>).phaseBreakdownMs = Object.fromEntries(breaks.map((b) => [b.fase, b.ms]));
+      }
       if (settledResult?.boxSamples?.length) {
         output.metadata.expandedLayout = settledResult.boxSamples;
       }

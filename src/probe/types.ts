@@ -353,6 +353,12 @@ export interface CompactElement {
   runs?: Array<{ x: number; y: number; w: number; h: number; t: string }>;
   /** Snapshot lokal (canvas/poster): path relatif `assets/media/….png`. */
   shot?: string;
+  /**
+   * STAGE114 (B4): bila raster `shot` dipotong viewport (kanvas lebih tinggi/lebar dari
+   * viewport), offset & dimensi potongan relatif terhadap kotak elemen penuh — kandidat
+   * me-render pada koordinat/ukuran potongan, tidak diregangkan.
+   */
+  shotCrop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number };
   /** STAGE97: 1 = kontainer ini diikat sebagai raster `shot` (dense showcase). */
   denseRaster?: number;
   /**
@@ -371,7 +377,7 @@ export interface CompactElement {
   /** STAGE112B: ikon ber-mask CSS (lihat BrowserPrunedElement.mask). */
   mask?: { image: string; size?: string; position?: string; repeat?: string };
   /** Multi-phase scroll snapshots untuk `<canvas>` dinamis (WebGL/2D). */
-  canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number }>;
+  canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number; crop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number } }>;
   /** Snapshot kontainer counter/odometer (rect dokumen + file). */
   shots?: Array<{ x: number; y: number; w: number; h: number; path: string }>;
   style?: CompactStyle;
@@ -933,8 +939,14 @@ export interface BrowserPrunedElement {
   link?: string;
   /** Snapshot lokal elemen dinamis (canvas / poster video): path relatif `assets/media/….png`. */
   shot?: string;
+  /**
+   * STAGE114 (B4): bila raster `shot`/`canvasFrames` dipotong viewport (kanvas lebih
+   * tinggi/lebar dari viewport), offset & dimensi potongan relatif terhadap kotak elemen
+   * penuh — kandidat me-render raster pada koordinat/ukuran potongan, tidak diregangkan.
+   */
+  shotCrop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number };
   /** Multi-phase scroll snapshots untuk `<canvas>` dinamis. */
-  canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number }>;
+  canvasFrames?: Array<{ progress: number; path: string; meanLuminance?: number; crop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number } }>;
   /** Snapshot kontainer counter/odometer (animasi waktu): rect dokumen + file. */
   shots?: Array<{ x: number; y: number; w: number; h: number; path: string }>;
   /** Markup <svg> inline (ikon/wordmark) dengan currentColor dibekukan. */

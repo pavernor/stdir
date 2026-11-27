@@ -57,6 +57,16 @@ export interface DenseAdaptiveSummary {
   fineSamplesAdded: number;
   quietSegments: number;
   totalSamples: number;
+  /** STAGE114 (B5): statistik durasi per sampel dense (ms) — telemetri, tanpa memangkas akurasi. */
+  sampleMs?: { min: number; p50: number; p95: number; max: number };
+}
+
+/** Kuantil sederhana dari deret durasi (tanpa dependensi eksternal). */
+export function durationStats(values: number[]): { min: number; p50: number; p95: number; max: number } | undefined {
+  if (values.length === 0) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  const pick = (q: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(q * sorted.length)))]!;
+  return { min: sorted[0]!, p50: pick(0.5), p95: pick(0.95), max: sorted[sorted.length - 1]! };
 }
 
 export interface SamplingResult {
@@ -2528,10 +2538,24 @@ export async function sampleScrollStates(
     };
   } else {
     const { coarseYs, fineStepPx, coarseStepPx } = planAdaptiveDenseYs(maxScroll, options.denseStepPx, 4, options.maxDenseSamples);
+    // STAGE114 (B2): stop visual digabungkan ke grid coarse MENAIK sejak awal, sehingga
+    // tidak ada lompatan mundur di akhir sweep (stop 0.25/0.5/0.75 yang tidak tepat di
+    // grid coarse dulu direkam SETELAH menyentuh dasar halaman — lompatan ke atas memicu
+    // nav "show on scroll-up" dan state hantu arah-scroll: sondaven elem_2 {s:0.25,y:0}).
+    const visualProgresses = options.captureScreenshots ? [...options.steps].sort((a, b) => a - b) : [];
+    const coarseSet = new Set(coarseYs);
+    for (const step of visualProgresses) {
+      const y = Math.round(step * maxScroll);
+      if (!coarseSet.has(y)) coarseYs.push(y);
+    }
+    coarseYs.sort((a, b) => a - b);
     const coarseCaptured: { y: number; fingerprint: string }[] = [];
+    const sampleDurations: number[] = [];
     for (const y of coarseYs) {
       if (dense.length >= options.maxDenseSamples) break;
+      const startedAt = Date.now();
       coarseCaptured.push({ y, fingerprint: await captureAt(yToProgress(y)) });
+      sampleDurations.push(Date.now() - startedAt);
     }
 
     let refineSegments = 0;
@@ -2550,15 +2574,21 @@ export async function sampleScrollStates(
       for (const y of planRefineYs(fromY, toY, fineStepPx)) {
         if (dense.length >= options.maxDenseSamples) break;
         const before = dense.length;
+        const startedAt = Date.now();
         await captureAt(yToProgress(y));
+        sampleDurations.push(Date.now() - startedAt);
         if (dense.length > before) fineSamplesAdded += 1;
       }
     }
 
-    // Visual stops are evidence anchors — always capture even if coarse skipped them.
+    // STAGE114 (B2): stop visual adalah jangkar bukti — selalu direkam (sudah ada di grid
+    // coarse; baris ini hanya jaring pengaman untuk mode tanpa denseScan atau saat
+    // coarse dibatasi anggaran).
     for (const step of options.steps) {
       if (captured.has(step.toFixed(6))) continue;
+      const startedAt = Date.now();
       await captureAt(step);
+      sampleDurations.push(Date.now() - startedAt);
     }
 
     denseAdaptive = {
@@ -2570,6 +2600,7 @@ export async function sampleScrollStates(
       fineSamplesAdded,
       quietSegments,
       totalSamples: dense.length,
+      ...(durationStats(sampleDurations) ? { sampleMs: durationStats(sampleDurations) } : {}),
     };
   }
 

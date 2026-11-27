@@ -195,6 +195,12 @@ export interface STDIRVisual {
    *  melar mengikuti rasio intrinsik berkas (COMPOUND_MEDIA_COLLISION). */
   aspectRatio?: string;
   src?: string;
+  /**
+   * STAGE114 (B4): bila raster `src` (snapshot canvas) dipotong viewport, offset potongan
+   * relatif kotak elemen penuh — kandidat me-render pada koordinat/ukuran potongan,
+   * tidak meregangkan raster ke seluruh kotak.
+   */
+  shotCrop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number };
   mediaType?: string;
   poster?: string;
   /** Anchor tujuan terukur — rekonstruksi tetap menautkan ke halaman asli. */
@@ -250,7 +256,13 @@ export interface STDIRVisual {
   /** transform-style 3D CSS terukur. */
   transformStyle?: 'preserve-3d';
   /** Multi-phase scroll snapshots untuk `<canvas>` dinamis (crossfade terhadap scroll). */
-  canvasFrames?: Array<{ progress: number; src: string }>;
+  /**
+   * STAGE114 (B4): `crop` ada bila raster frame dipotong viewport (kanvas lebih
+   * tinggi/lebar dari viewport): offset potongan relatif kotak elemen penuh. Kandidat
+   * me-render frame pada koordinat/ukuran potongan (object-position), bukan meregangkan
+   * raster ke seluruh kotak.
+   */
+  canvasFrames?: Array<{ progress: number; src: string; crop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number } }>;
 }
 
 export interface STDIRTransitionTrigger {

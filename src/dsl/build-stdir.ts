@@ -3513,6 +3513,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           });
         if (!skipClearedCanvas) {
           visual.src = localizeMediaUrl(element.shot);
+          // STAGE114 (B4): crop dipertahankan apa adanya ke visual (diteruskan ke generator).
+          if (element.shotCrop) visual.shotCrop = element.shotCrop;
         }
       }
       // STAGE109: kontainer denseRaster (showcase) boleh juga multi-phase — kontennya bisa
@@ -3534,7 +3536,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         };
         const frames = element.canvasFrames
           .filter((frame) => frameInViewport(frame.progress))
-          .map((frame) => ({ progress: frame.progress, src: localizeMediaUrl(frame.path) }))
+          .map((frame) => ({
+            progress: frame.progress,
+            src: localizeMediaUrl(frame.path),
+            // STAGE114 (B4): crop frame dipertahankan apa adanya.
+            ...(frame.crop ? { crop: frame.crop } : {}),
+          }))
           .filter((frame) => Boolean(frame.src));
         if (frames.length >= 2) {
           visual.canvasFrames = frames;

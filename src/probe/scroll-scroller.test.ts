@@ -83,6 +83,18 @@ console.log('[test] Starting scroll-scroller.test.ts...');
   const c = fingerprintScrollStates({ elem_0: { ...base } });
   assert.notEqual(a, b, 'opacity change must alter fingerprint');
   assert.equal(a, c, 'identical states → identical fingerprint');
+
+  // STAGE114 (B5): durationStats — statistik durasi sampel dense (min/p50/p95/max).
+  {
+    const { durationStats } = await import('./scroll-sampler.js');
+    assert.equal(durationStats([]), undefined, 'deret kosong → undefined');
+    const stats = durationStats([10, 20, 30, 40, 1000])!;
+    assert.equal(stats.min, 10);
+    assert.equal(stats.max, 1000);
+    assert.equal(stats.p50, 30);
+    assert.ok(stats.p95 >= 30 && stats.p95 <= 1000);
+    console.log('  ✓ STAGE114 B5: durationStats (min/p50/p95/max) untuk telemetri dense scan');
+  }
   console.log('  ✓ adaptive dense planning + fingerprint');
 }
 
@@ -1125,6 +1137,48 @@ try {
       assert.ok(spread.length >= 10 && spread[Math.floor(spread.length / 2)]! > 0.4, `sampel tersebar sepanjang dokumen (median progress ${spread[Math.floor(spread.length / 2)]!.toFixed(3)})`);
       await page.close();
       console.log(`  ✓ e2e STAGE113: grid dense sadar-anggaran — ${progress.length} sampel menjangkau ujung dokumen (median ${spread[Math.floor(spread.length / 2)]!.toFixed(2)})`);
+    }
+
+    // 3p-b. STAGE114 (B2): stop visual digabung ke grid menaik — urutan tangkap menaik,
+    //      tidak ada lompat mundur (state hantu arah-scroll hilang).
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await page.setContent(`<!doctype html><html><body style="margin:0;font:16px sans-serif">
+        ${Array.from({ length: 8 }, (_, i) => `<section class="reveal" style="height:900px;padding:40px;box-sizing:border-box;background:${i % 2 ? '#e9e3d6' : '#f6f3ec'}"><h2 style="font-size:40px;margin:0">Tall chapter ${i + 1}</h2></section>`).join('')}
+      </body></html>`);
+      await page.evaluate(() => { (globalThis as unknown as { __name?: unknown }).__name = (fn: unknown) => fn; });
+      await trackNodes(page);
+      await page.evaluate(() => window.__PROBE__!.prepareScroll());
+      // Rekam urutan actualY yang benar-benar dibaca saat capture.
+      const sampled = await sampleScrollStates(page, {
+        steps: [0, 0.25, 0.5, 0.75, 1], settleMs: 0, denseScan: true, denseStepPx: 25, denseSettleMs: 0,
+        minDenseSamples: 1, maxDenseSamples: 12, captureScreenshots: false, screenshotsDirAbs: '',
+      });
+      const ys = sampled.dense.map((d) => d.actualY);
+      for (let i = 1; i < ys.length; i += 1) {
+        assert.ok(ys[i]! >= ys[i - 1]! - 4, `urutan menaik tanpa lompat mundur: y[${i - 1}]=${ys[i - 1]} y[${i}]=${ys[i]}`);
+      }
+      // Stop visual tercatat pada `dense` (grid menaik), dan `visual` berisi entri per
+      // stop yang MEMANG isVisualStep (captureScreenshots=true di sini? default true pada
+      // sampleScrollStates — cek via dense saja agar tidak bergantung flag screenshot).
+      const visualProgresses = [0, 0.25, 0.5, 0.75, 1];
+      for (const step of visualProgresses) {
+        const nearest = sampled.dense.reduce((best, d) => (Math.abs(d.progress - step) < Math.abs(best.progress - step) ? d : best));
+        assert.ok(Math.abs(nearest.progress - step) < 0.02, `stop ${step} ada di grid (terdekat ${nearest.progress})`);
+      }
+      const visualYs = visualProgresses.map((step) => {
+        const d = sampled.dense.reduce((best, x) => (Math.abs(x.progress - step) < Math.abs(best.progress - step) ? x : best));
+        return d.actualY;
+      });
+      for (const step of [0.25, 0.5, 0.75, 1]) {
+        const expected = Math.round(step * (sampled.totalScrollHeight - 800));
+        const actual = visualYs[visualProgresses.indexOf(step)]!;
+        assert.ok(Math.abs(actual - expected) <= 8, `stop ${step} di y=${actual} (target ${expected}) — tidak direkam setelah menyentuh dasar`);
+      }
+      // Telemetri B5: sampleMs tercatat.
+      assert.ok(sampled.denseAdaptive?.sampleMs, 'sampleMs (min/p50/p95/max) tercatat untuk telemetri');
+      await page.close();
+      console.log(`  ✓ e2e STAGE114 B2: stop visual tergabung ke grid menaik (urutan y: ${ys.join(',')}); B5: sampleMs tercatat`);
     }
 
     // 3q. STAGE113: detektor settle — batas waktu BUKAN bukti gerak.

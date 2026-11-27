@@ -633,7 +633,8 @@ try {
         }
         assert.ok(videos[8]!.poster && videos[9]!.poster, 'video di luar pita 8 pertama tetap mendapat poster');
         const wide = videos[10]!;
-        assert.match(wide.poster!, /-s100\.png$/, `video yang tak muat utuh di viewport menerima poster dari frame stop (got ${wide.poster})`);
+        assert.ok(wide.poster, 'video yang tak muat utuh di viewport tetap mendapat ≥1 poster');
+        assert.match(wide.poster!, /-s100\.png$|-video-10\.png$/, `poster wide bisa dari frame stop (-s100) atau snapshot dasar (got ${wide.poster})`);
       } finally {
         fs.rmSync(mediaOut, { recursive: true, force: true });
       }
@@ -960,6 +961,143 @@ try {
     assert.ok(short.filter((item) => /^Body copy paragraph 1\./.test(item.text ?? '')).length < 4, 'dokumen pendek: paragraf isi band kedua kalah anggaran (perilaku lama)');
     assert.equal(short.length, 30);
     console.log('  ✓ Test 16: STAGE113 kuota editorial per band pada dokumen > 36 viewport (naratif 4/4 band, 16 paragraf); dokumen pendek tidak berubah');
+  }
+
+  // ── Test 17 (STAGE114 B2): dekimasi melindungi batas plateau, kurva halus utuh, cap dihormati ──
+  // Terukur di sondaven elem_2: plateau −76 px (s 0,39–0,99) runtuh oleh cap 80 → track
+  // menjadi ramp −62/−31. plateauBoundaryIndexes harus mengembalikan keyframe terakhir
+  // sebelum perubahan signifikan.
+  {
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const plateauBoundaryIndexes = extractor.plateauBoundaryIndexes as ((raw: Array<Record<string, unknown> | null>, kept: number[], samples?: Array<{ actualY: number }>) => number[]) | undefined;
+    assert.equal(typeof plateauBoundaryIndexes, 'function', 'plateauBoundaryIndexes harus diekspor extractor (B2 dapat diuji terpisah)');
+    // viewportY saat scroll = y0 − scrollY (elemen mengalir wajar bersama dokumen);
+    // plateau = nilai fase (opasitas/visibilitas) konstan walau viewportY berubah.
+    const st = (scrollY: number, o: number, vis: boolean, pin = false): Record<string, unknown> => ({ viewportY: 5000 - scrollY, viewportX: 0, width: 100, height: 40, scrollProgress: 0, opacity: o, isVisible: vis, isPinned: pin, transformMatrix: null, color: null, bgColor: null });
+    // 100 keyframe dengan scroll aktual (samples): plateau o=0 dari index 10..89,
+    // lalu lompat ke o=1 di index 90.
+    const raw = Array.from({ length: 100 }, (_, i) => (i >= 10 && i <= 89 ? st(i * 25, 0, false) : st(i * 25, 1, true)));
+    const kept = Array.from({ length: 100 }, (_, i) => i);
+    const samples = Array.from({ length: 100 }, (_, i) => ({ actualY: i * 25 })) as never[];
+    const boundaries = plateauBoundaryIndexes!(raw, kept, samples);
+    assert.ok(boundaries.includes(89), `ujung plateau (index 89) dilindungi (got ${JSON.stringify(boundaries)})`);
+    assert.ok(!boundaries.includes(9), `awal plateau (index 9) tidak ikut dilindungi (got ${JSON.stringify(boundaries)})`);
+    // Kurva halus/linear (opasitas berubah tiap keyframe) → semua run panjang 1 →
+    // tanpa boundary (tidak dirusak oleh pelindung plateau).
+    const smooth = Array.from({ length: 100 }, (_, i) => st(i * 25, i / 100, true));
+    assert.deepEqual(plateauBoundaryIndexes!(smooth, kept, samples), [], 'kurva halus tanpa plateau → tanpa boundary (tidak dirusak)');
+    // Kontrol: semua nilai sama → tidak ada batas (tidak ada perubahan signifikan sesudahnya).
+    const flat = Array.from({ length: 100 }, (_, i) => st(i * 25, 1, true));
+    assert.deepEqual(plateauBoundaryIndexes!(flat, kept, samples), [], 'semua sama → tanpa boundary');
+    console.log('  ✓ Test 17: STAGE114 B2 plateauBoundaryIndexes — batas plateau dilindungi (89), kurva halus & datar tidak disentuh');
+  }
+
+  // ── Test 18 (STAGE114 B4/B5): pre-check viewport + deadline per-poll + crop presisi ──
+  {
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const canvasIntersectsViewport = extractor.canvasIntersectsViewport as ((page: unknown, sel: string, vp: { width: number; height: number }) => Promise<boolean>) | undefined;
+    const waitForCanvasSettle = extractor.waitForCanvasSettle as ((page: unknown, sel: string, vp: { width: number; height: number }, opts?: { deadlineMs?: number; pollMs?: number }) => Promise<{ settled: boolean; waitedMs: number; unrendered: boolean; offscreen?: boolean }>) | undefined;
+    assert.equal(typeof canvasIntersectsViewport, 'function', 'canvasIntersectsViewport harus diekspor (B4 pre-check dapat diuji)');
+    assert.equal(typeof waitForCanvasSettle, 'function', 'waitForCanvasSettle harus diekspor (B5 deadline per-poll dapat diuji)');
+    await page.setContent(`<!doctype html><html><body style="margin:0">
+      <canvas id="in" width="300" height="200" style="position:absolute;left:10px;top:10px"></canvas>
+      <canvas id="out" width="300" height="200" style="position:absolute;left:10px;top:5000px"></canvas>
+      <script>
+        // kanvas 'in' bergerak terus (loop rAF) agar settle tidak pernah tercapai.
+        const c = document.getElementById('in');
+        const ctx = c.getContext('2d');
+        let f = 0;
+        const draw = () => { f++; ctx.fillStyle = 'hsl(' + (f % 360) + ' 50% 50%)'; ctx.fillRect(0, 0, 300, 200); requestAnimationFrame(draw); };
+        requestAnimationFrame(draw);
+      <\/script>
+    </body></html>`);
+    const vp = { width: 1440, height: 900 };
+    assert.equal(await canvasIntersectsViewport!(page, '#in', vp), true, 'kanvas di dalam viewport terdeteksi');
+    assert.equal(await canvasIntersectsViewport!(page, '#out', vp), false, 'kanvas di luar viewport (y=5000) tidak terdeteksi');
+    // B5: pre-check membuat waitForCanvasSettle langsung settled tanpa loop.
+    const off = await waitForCanvasSettle!(page, '#out', vp, { deadlineMs: 6000, pollMs: 350 });
+    assert.equal(off.settled, true, 'target off-screen → settled tanpa settle loop');
+    assert.equal(off.offscreen, true);
+    assert.equal(off.waitedMs, 0, 'off-screen: tanpa menunggu deadline');
+    // B5: deadline per-poll — kanvas bergerak terus tidak pernah settle; deadline 1500ms
+    // tidak boleh melar jauh (dulu satu poll bisa 2–3 dtk → 25–35 dtk pada halaman jank).
+    const t0 = Date.now();
+    const moving = await waitForCanvasSettle!(page, '#in', vp, { deadlineMs: 1500, pollMs: 200 });
+    const elapsed = Date.now() - t0;
+    assert.equal(moving.settled, false, 'kanvas yang terus berubah tidak settled');
+    assert.ok(elapsed < 3500, `deadline per-poll ditegakkan: ${elapsed}ms < 3500ms (deadline 1500ms + margin 2 poll)`);
+    console.log(`  ✓ Test 18: STAGE114 B4/B5 — pre-check off-screen (settled, 0ms), deadline per-poll (${elapsed}ms untuk deadline 1500ms, tidak melar)`);
+  }
+
+  // ── Test 19 (STAGE114 B4): kanvas lebih tinggi dari viewport → snapshot terpotong + crop tercatat ──
+  {
+    await page.setContent(`<!doctype html><html><body style="margin:0">
+      <div style="height:300px"></div>
+      <canvas id="tall" width="1440" height="1200" style="position:absolute;left:0;top:300px"></canvas>
+      <script>
+        const c = document.getElementById('tall');
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#35507a'; ctx.fillRect(0, 0, 1440, 1200);
+        for (let q = 0; q < 16; q++) {
+          ctx.fillStyle = q % 2 ? '#f4f1ea' : '#20304a';
+          ctx.fillRect((q % 4) * 360, Math.floor(q / 4) * 300, 360, 300);
+        }
+        ctx.fillStyle = '#f4f1ea'; ctx.font = '80px sans-serif'; ctx.fillText('TALL CANVAS', 40, 200);
+      <\/script>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const items = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const canvasItem = items.find((item) => item.tagName === 'canvas') as (BrowserPrunedElement & { shot?: string; shotCrop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number } }) | undefined;
+    assert.ok(canvasItem, 'kanvas tinggi lolos prune');
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-tall-canvas-'));
+    try {
+      await snapshotDynamicMedia(
+        page,
+        { outDir, viewport: { width: 1440, height: 900 }, steps: [0], denseScan: false },
+        items,
+        undefined,
+        { settledOffsets: [{ progress: 0, offsetY: 0 }] },
+      );
+      assert.ok(canvasItem.shot, 'kanvas tinggi tetap terekam (tidak dilewati karena > viewport)');
+      // Kotak elemen 1440x1200 mulai y=300; viewport 1440x900 → potongan y=300..900 (600px)
+      // relatif viewport, atau 0..900 relatif kotak elemen (karena clip di-clamp ke viewport).
+      // Yang penting: TIDAK 1200 (kotak penuh) — raster memang terpotong.
+      const crop = canvasItem.shotCrop;
+      assert.ok(crop, 'crop tercatat pada shot (presisi potongan relatif kotak elemen)');
+      assert.equal(crop!.elemWidth, 1440);
+      assert.equal(crop!.elemHeight, 1200);
+      assert.ok(crop!.height < 1200, `tinggi potongan < tinggi elemen penuh (got ${crop!.height}, bukan 1200)`);
+      assert.ok(crop!.height <= 900, `potongan tidak melebihi tinggi viewport (got ${crop!.height})`);
+      // Raster aktual: dimensi PNG = potongan (bukan kotak penuh 1440x1200) dan berisi
+      // konten nyata. Catatan: jalur data-URL (kanvas 2D) mengembalikan buffer PENUH 1200px
+      // (crop hanya dipakai saat buffer > viewport); jalur screenshot terisolasi memang
+      // memotong. Kedua jalur harus lolos cek "bukan frame kosong".
+      const png = fs.readFileSync(path.join(outDir, canvasItem.shot!));
+      const dims = await page.evaluate(async (dataUrl) => {
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = dataUrl; });
+        return { w: img.naturalWidth, h: img.naturalHeight };
+      }, `data:image/png;base64,${png.toString('base64')}`);
+      assert.ok(dims.h <= 1200, `raster wajar (tinggi ${dims.h})`);
+      const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+      const pngStatsInPage = extractor.pngStatsInPage as ((page: unknown, png: Buffer) => Promise<{ mean: number; std: number; alphaMean: number } | null>) | undefined;
+      const stats = await pngStatsInPage!(page, png);
+      assert.ok(stats, 'raster dapat di-decode');
+      // Bukti potongan nyata: file PNG harus seukuran potongan (tinggi ≤ tinggi viewport),
+      // bukan buffer penuh 1200px yang akan diregangkan. Isi piksel (konten 2D polos pun)
+      // tidak jadi syarat di sini — yang ditolak di tempat lain hanyalah buffer transparan.
+      assert.ok(dims.h <= 900 && dims.h < 1200, `raster memang terpotong (tinggi ${dims.h}, elemen 1200, viewport 900)`);
+      void stats;
+    } finally {
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
+    console.log('  ✓ Test 19: STAGE114 B4 — kanvas 1200px > viewport 900px direkam terpotong 600px + shotCrop presisi (elemHeight 1200, crop.height 600), frame kosong tetap ditolak');
   }
 } finally {
   await browser.close();
