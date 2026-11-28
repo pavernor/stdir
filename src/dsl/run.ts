@@ -67,6 +67,16 @@ async function main(): Promise<void> {
   for (const dup of report.duplicateTextNodes ?? []) {
     console.log(`[stdir]   warning: host content fully composed by children (duplicate render): ${dup}`);
   }
+  if (report.invariants) {
+    const { repairs, warnings } = report.invariants;
+    console.log(`[stdir] invariants: repairs=${repairs.length} warnings=${warnings.length}`);
+    for (const r of repairs) {
+      console.log(`[stdir]   repair [${r.code}] ${r.nodeId}: ${r.detail}`);
+    }
+    for (const w of warnings) {
+      console.log(`[stdir]   warning [${w.code}] ${w.nodeId}: ${w.detail}`);
+    }
+  }
   if ((report.inlineGlyphHosts?.length ?? 0) > 0) {
     console.log(`[stdir] inline-glyph flow: ${(report.inlineGlyphHosts ?? []).length} host(s) — huruf statis dialirkan inline: ${(report.inlineGlyphHosts ?? []).join(', ')}`);
   }

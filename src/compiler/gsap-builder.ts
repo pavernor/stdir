@@ -254,7 +254,7 @@ export function buildKineticsModule(spec: STDIRSpec) {
     '',
     'gsap.registerPlugin(ScrollTrigger);',
     '',
-    'const KINETICS = KINETICS_RAW as unknown as KinematicsTimeline[];',
+    'export const KINETICS = KINETICS_RAW as unknown as KinematicsTimeline[];',
     '',
     RUNTIME_SOURCE,
   ].join('\n');

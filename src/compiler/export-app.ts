@@ -459,6 +459,7 @@ async function main(): Promise<void> {
   let spec: STDIRSpec;
   let slugDir: string;
   let traceObj: ProbeOutput | undefined;
+  let builtInvariants: ReturnType<typeof buildSTDIR>['report']['invariants'];
   if (specPath) {
     spec = await fs.readJson(specPath);
     slugDir = path.dirname(specPath);
@@ -472,6 +473,7 @@ async function main(): Promise<void> {
       throw new Error(`Invalid ST-DIR built from trace: ${built.report.validation.errors.join('; ')}`);
     }
     spec = built.spec;
+    builtInvariants = built.report.invariants;
     specPath = path.join(outDir, '.stdir.json');
     await fs.writeJson(specPath, spec, { spaces: 2 });
   }
@@ -743,6 +745,7 @@ async function main(): Promise<void> {
       ? { mode: sceneMode, anchors: spec.scene.anchors.length, assetsCopied: sceneAssetsCopied, fallbackReason: sceneFallbackReason ?? null }
       : null,
     denseRaster: denseRasterCount,
+    invariants: builtInvariants ?? null,
     mediaAudit,
     deadUpstreamMedia,
     fonts: { captured: fontResult.fontCount, fallbacks: fontResult.fallbackCount, families: fontResult.families },
@@ -760,6 +763,12 @@ async function main(): Promise<void> {
   console.log(`[export] media   : ${mediaAudit.copied}/${mediaAudit.referenced} copied (missing=${mediaAudit.missing.length})`);
   console.log(`[export] fonts   : captured=${fontResult.fontCount} fallbacks=${fontResult.fallbackCount}`);
   console.log(`[export] scene   : ${sceneMode ? `${sceneMode} (assets=${sceneAssetsCopied}${sceneFallbackReason ? `, fallback=${sceneFallbackReason}` : ''})` : 'none'}`);
+  if (builtInvariants) {
+    console.log(
+      `[export] invar   : repairs=${builtInvariants.repairs.length} warnings=${builtInvariants.warnings.length} ` +
+      `dupText=${builtInvariants.duplicateTextNodes.length} lockedComp=${builtInvariants.lockedCompensationTracks.length}`,
+    );
+  }
   console.log(`[export] mobile  : responsive=${opts.responsive}`);
   if (offlineVerification) {
     const t768 = offlineVerification.run1.tablet768;

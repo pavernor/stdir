@@ -130,6 +130,44 @@ pub fn render_report(m: &Value) -> String {
     ));
     s.push('\n');
 
+    // Post-build invariants (STAGE116) — dicetak bila manifest membawanya.
+    let inv = get(m, "invariants");
+    if !inv.is_null() {
+        let repairs = get(inv, "repairs").as_array();
+        let warnings = get(inv, "warnings").as_array();
+        let dup_text = get(inv, "duplicateTextNodes").as_array().map(|a| a.len()).unwrap_or(0);
+        let locked_comp = get(inv, "lockedCompensationTracks").as_array().map(|a| a.len()).unwrap_or(0);
+        s.push_str("## Post-Build Invariants\n\n");
+        s.push_str(&format!(
+            "- repairs: **{}** · warnings: **{}** · duplicateTextNodes: **{}** · lockedCompensationTracks: **{}**\n",
+            repairs.map(|a| a.len()).unwrap_or(0),
+            warnings.map(|a| a.len()).unwrap_or(0),
+            dup_text,
+            locked_comp
+        ));
+        if let Some(list) = repairs {
+            for item in list.iter().take(20) {
+                s.push_str(&format!(
+                    "  - repair `[{}]` `{}`: {}\n",
+                    fmt_opt(get(item, "code")),
+                    fmt_opt(get(item, "nodeId")),
+                    fmt_opt(get(item, "detail"))
+                ));
+            }
+        }
+        if let Some(list) = warnings {
+            for item in list.iter().take(20) {
+                s.push_str(&format!(
+                    "  - warning `[{}]` `{}`: {}\n",
+                    fmt_opt(get(item, "code")),
+                    fmt_opt(get(item, "nodeId")),
+                    fmt_opt(get(item, "detail"))
+                ));
+            }
+        }
+        s.push('\n');
+    }
+
     // Offline multi-viewport verification
     s.push_str("## Offline multi-viewport verification (`--verify-offline`, ×2 deterministik)\n\n");
     let ov = get(m, "offlineVerification");
@@ -364,5 +402,28 @@ mod tests {
         let md_legacy = render_report(&legacy);
         assert!(!md_legacy.contains("- Title:"), "manifest tanpa judul tidak mencetak baris Title");
         assert!(md_legacy.contains("- Source URL: `https://example.test/`"));
+    }
+
+    #[test]
+    fn report_invariants_section_renders_repairs_and_warnings() {
+        let legacy = full_pass_manifest();
+        assert!(!render_report(&legacy).contains("## Post-Build Invariants"));
+
+        let mut m = full_pass_manifest();
+        m["invariants"] = json!({
+            "repairs": [
+                { "code": "I4_SETTLED_TIME_TRACK_CONFLICT", "nodeId": "elem_2", "detail": "dropped one-shot timeTrack translateY" }
+            ],
+            "warnings": [
+                { "code": "I5_RELATIVE_MEDIA_URL", "nodeId": "elem_9", "detail": "bare relative visual.src=\"media/x.jpg\"" }
+            ],
+            "duplicateTextNodes": [],
+            "lockedCompensationTracks": []
+        });
+        let md = render_report(&m);
+        assert!(md.contains("## Post-Build Invariants"), "{md}");
+        assert!(md.contains("repairs: **1** · warnings: **1**"), "{md}");
+        assert!(md.contains("I4_SETTLED_TIME_TRACK_CONFLICT"), "{md}");
+        assert!(md.contains("I5_RELATIVE_MEDIA_URL"), "{md}");
     }
 }
