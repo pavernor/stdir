@@ -140,7 +140,19 @@ export async function verifyForegroundOcclusion(
         const node = document.querySelector<HTMLElement>(`[data-node="${CSS.escape(id)}"]`);
         if (!node) continue;
         const cs = getComputedStyle(node);
-        if (cs.display === 'none' || cs.visibility === 'hidden' || Number.parseFloat(cs.opacity || '1') < 0.5) {
+        let effNodeOpacity = Number.parseFloat(cs.opacity || '1');
+        let nodeAnc: HTMLElement | null = node.parentElement;
+        while (nodeAnc && nodeAnc !== document.body && effNodeOpacity >= 0.5) {
+          const acs = getComputedStyle(nodeAnc);
+          if (acs.display === 'none' || acs.visibility === 'hidden') {
+            effNodeOpacity = 0;
+            break;
+          }
+          const aop = Number.parseFloat(acs.opacity || '1');
+          if (Number.isFinite(aop) && aop < 1) effNodeOpacity *= aop;
+          nodeAnc = nodeAnc.parentElement;
+        }
+        if (cs.display === 'none' || cs.visibility === 'hidden' || effNodeOpacity < 0.5) {
           continue;
         }
         if ((node.innerText || node.textContent || '').trim().length === 0) continue;

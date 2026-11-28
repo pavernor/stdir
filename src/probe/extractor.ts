@@ -12,6 +12,7 @@ import {
   parseMatrixNumbers,
   sampleHorizontalPass,
   sampleScrollStates,
+  waitForSplashPreloader,
   waitForViewportImages,
 } from './scroll-sampler.js';
 import { captureAssets } from './assets.js';
@@ -202,12 +203,22 @@ async function dismissConsent(page: Page): Promise<{ label: string; reason: stri
         el.click();
         return { label: labelOf(el).slice(0, 60) || el.tagName.toLowerCase(), reason };
       };
-      const inConsentSurface = (el: HTMLElement): boolean =>
-        Boolean(
+      const inConsentSurface = (el: HTMLElement): boolean => {
+        if (
           el.closest(
-            'dialog, [role="dialog"], [class*="cookie" i], [id*="cookie" i], [class*="consent" i], [id*="consent" i], [class*="gdpr" i], [id*="gdpr" i], [class*="cmp" i], [id*="cmp" i]',
-          ),
-        );
+            '[class*="cookie" i], [id*="cookie" i], [class*="consent" i], [id*="consent" i], [class*="gdpr" i], [id*="gdpr" i], [class*="cmp" i], [id*="cmp" i]',
+          )
+        ) {
+          return true;
+        }
+        // STAGE115: `dialog` / `[role="dialog"]` generik (mis. lightbox cerita/galeri
+        // `aria-label="Story"` dengan tombol `Close`) BUKAN banner consent kecuali
+        // permukaan dialog itu sendiri membawa kata kunci cookie/consent/GDPR/privasi.
+        const dlg = el.closest('dialog, [role="dialog"]') as HTMLElement | null;
+        if (!dlg) return false;
+        const meta = `${dlg.id} ${dlg.className?.toString?.() ?? ''} ${dlg.getAttribute('aria-label') ?? ''} ${(dlg.innerText || '').slice(0, 1200)}`;
+        return /(cookie|consent|gdpr|privacy|persetujuan|privasi|cmp|onetrust|didomi|axeptio|cookiebot)/i.test(meta);
+      };
 
       for (const selector of selectors) {
         const el = document.querySelector<HTMLElement>(selector);
@@ -531,7 +542,19 @@ export async function snapshotDynamicMedia(
   config: { outDir: string; viewport: { width: number; height: number }; denseScan?: boolean; steps?: number[] },
   pruned: import('./types.js').BrowserPrunedElement[],
   owner: ScrollOwner = WINDOW_OWNER,
-  settled?: { settledOffsets?: Array<{ progress: number; offsetY: number }> },
+  settled?: {
+    settledOffsets?: Array<{ progress: number; offsetY: number }>;
+    /** STAGE115: opsi lengan bersih untuk menyinkronkan fase jam sintetis s=0
+     *  pada kanvas WebGL beranimasi waktu kontinu (`baseSettle = changing`). */
+    cleanBaseArm?: {
+      url: string;
+      timeoutMs: number;
+      readyAfterNavMs: number;
+      scrollRange?: number;
+      prepare?: (arm: Page) => Promise<void>;
+      beforeFreeze?: (arm: Page) => Promise<void>;
+    };
+  },
 ): Promise<void> {
   const mediaDir = path.join(config.outDir, 'assets', 'media');
   await fs.ensureDir(mediaDir);
@@ -1019,6 +1042,7 @@ export async function snapshotDynamicMedia(
       if (!rect || rect.width < minSide || rect.height < minSide) continue;
       // Kanvas WebGL: front-buffer sering kosong setelah scan panjang —
       // goyangan scroll memicu render ulang sebelum isolasi.
+      let baseCanvasNeedsCleanArm = false;
       if (target.kind === 'canvas') {
         await page.evaluate((sel: string) => {
           const el = document.querySelector<HTMLElement>(sel);
@@ -1064,6 +1088,9 @@ export async function snapshotDynamicMedia(
         // snapshot dasar; lihat waitForCanvasSettle.
         const baseSettle = await waitForCanvasSettle(page, selector, viewport);
         if (!baseSettle.settled) {
+          baseCanvasNeedsCleanArm =
+            !baseSettle.unrendered ||
+            (rect.width >= viewport.width * 0.5 && rect.height >= viewport.height * 0.5);
           console.log(`[probe] canvas settle: base shot not settled (${baseSettle.unrendered ? 'unrendered' : 'changing'}@${baseSettle.waitedMs}ms)`);
         }
       }
@@ -1113,9 +1140,83 @@ export async function snapshotDynamicMedia(
       const safeKey = target.key.replace(/[^a-zA-Z0-9._-]+/g, '_');
       const name = `${target.kind}-${safeKey}.png`;
       const shotPath = path.join(mediaDir, name);
-      const directBytes = target.kind === 'canvas'
-        ? await tryWriteCanvasDataUrl(selector, shotPath, cropOffset.width < rect.width - 1 || cropOffset.height < rect.height - 1 ? cropOffset : undefined)
-        : 0;
+      // STAGE115: kanvas WebGL beranimasi waktu kontinu pada s=0 (`changing`)
+      // berputar terus sepanjang fase probe (~190 dtk pada main page), sehingga
+      // fasenya berbeda jauh dari `step_0.0.png` yang dibekukan pada muatan segar
+      // di `syntheticTargetMs(0)`. Bila `cleanBaseArm` tersedia, tangkap shot s=0
+      // terisolasi di lengan segar berprotokol jam sintetis identik (tetap beku!).
+      let cleanArmCaptured = false;
+      if (target.kind === 'canvas' && baseCanvasNeedsCleanArm && settled?.cleanBaseArm) {
+        const armCfg = settled.cleanBaseArm;
+        const arm = await page.context().newPage().catch(() => null);
+        if (arm) {
+          try {
+            const navStart = Date.now();
+            await arm.goto(armCfg.url, { waitUntil: 'domcontentloaded', timeout: armCfg.timeoutMs });
+            await arm.waitForLoadState('load').catch(() => undefined);
+            await arm.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
+            await arm.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
+            if (armCfg.prepare) await armCfg.prepare(arm);
+            await arm.waitForTimeout(Math.max(0, armCfg.readyAfterNavMs + 1000 - (Date.now() - navStart)));
+            await waitForSplashPreloader(arm, 6000, armCfg.scrollRange);
+            await waitForViewportImages(arm, 5000);
+            await arm.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => undefined);
+            await arm.waitForTimeout(350);
+            await waitForSplashPreloader(arm, 4000, armCfg.scrollRange);
+            await pumpUntilSynthetic(arm, syntheticTargetMs(0));
+            if (armCfg.beforeFreeze) await armCfg.beforeFreeze(arm);
+            await freezeVideosOnPage(arm, VIDEO_FREEZE_SEC);
+            await freezePage(arm);
+            const armClip = await arm.evaluate((want: { x: number; y: number; w: number; h: number; vw: number; vh: number }) => {
+              const canvases = Array.from(document.querySelectorAll<HTMLCanvasElement>('canvas'));
+              let best: HTMLCanvasElement | null = null;
+              let bestErr = Infinity;
+              for (const c of canvases) {
+                const r = c.getBoundingClientRect();
+                if (r.width < 40 || r.height < 40) continue;
+                const err =
+                  Math.abs(r.x - want.x) +
+                  Math.abs(r.y - want.y) +
+                  Math.abs(r.width - want.w) +
+                  Math.abs(r.height - want.h);
+                if (err < bestErr) {
+                  bestErr = err;
+                  best = c;
+                }
+              }
+              if (!best || bestErr > 80) return null;
+              const r = best.getBoundingClientRect();
+              const x1 = Math.max(0, Math.round(r.x));
+              const y1 = Math.max(0, Math.round(r.y));
+              const x2 = Math.min(want.vw, Math.round(r.x + r.width));
+              const y2 = Math.min(want.vh, Math.round(r.y + r.height));
+              if (x2 - x1 < 40 || y2 - y1 < 40) return null;
+              document.documentElement.style.visibility = 'hidden';
+              document.documentElement.style.background = 'transparent';
+              document.body.style.background = 'transparent';
+              best.style.visibility = 'visible';
+              return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+            }, { x: rect.x, y: rect.y, w: rect.width, h: rect.height, vw: viewport.width, vh: viewport.height });
+            if (armClip) {
+              await arm.screenshot({ clip: armClip, path: shotPath, omitBackground: true, animations: 'allow', timeout: 60_000 });
+              const st = await fs.stat(shotPath).catch(() => null);
+              if (st && st.size >= 10_000) {
+                cleanArmCaptured = true;
+                console.log(`[probe] canvas clean-arm s=0: ${target.key} captured phase-locked (${st.size}B)`);
+              }
+            }
+          } catch {
+            /* fallback ke tangkapan halaman utama bila lengan bersih gagal */
+          } finally {
+            await arm.close().catch(() => undefined);
+          }
+        }
+      }
+      const directBytes = cleanArmCaptured
+        ? 10_000
+        : target.kind === 'canvas'
+          ? await tryWriteCanvasDataUrl(selector, shotPath, cropOffset.width < rect.width - 1 || cropOffset.height < rect.height - 1 ? cropOffset : undefined)
+          : 0;
       if (directBytes < 10_000) {
         // ISOLASI VISIBILITAS: sembunyikan seluruh dokumen, tampilkan hanya
         // target. Tanpa ini snapshot menangkap komposit (video + heading +
@@ -1625,6 +1726,11 @@ export async function hideConsentResidue(page: Page): Promise<number> {
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const cs = getComputedStyle(el);
       if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+      // STAGE115: jangan pernah menyembunyikan kontainer gulir utama aplikasi
+      // (mis. <section id="matrix" style="position:fixed; overflow:auto; scrollHeight:4160">
+      // yang kebetulan memiliki tautan "Privacy" di footer-nya) atau <main>.
+      if (el.tagName === 'MAIN') continue;
+      if (el.scrollHeight > window.innerHeight * 1.35 && /(auto|scroll|overlay)/.test(cs.overflowY)) continue;
       const r = el.getBoundingClientRect();
       const area = r.width * r.height;
       const viewportArea = window.innerWidth * window.innerHeight;
@@ -1632,7 +1738,20 @@ export async function hideConsentResidue(page: Page): Promise<number> {
       const consentText = /(cookie|consent|privacy|gdpr|persetujuan|kebijakan privasi|here are our cookies|review your cookies)/.test(text);
       if (!consentText) continue;
       const z = Number.parseInt(cs.zIndex, 10);
-      const bigOverlay = area >= viewportArea * 0.35 && (!Number.isFinite(z) || z >= 50);
+      const explicitConsentPhrase = /(cookie|consent|gdpr|persetujuan|here are our cookies|review your cookies|continuing to use|agree to (?:our|the) (?:privacy|terms|cookie))/.test(text);
+      const consentMarked =
+        el.getAttribute('role') === 'dialog' ||
+        el.tagName === 'DIALOG' ||
+        /(cookie|consent|gdpr|cmp|privacy-banner|onetrust|didomi|axeptio|cookiebot)/i.test(
+          `${el.id} ${el.className?.toString?.() ?? ''} ${el.getAttribute('aria-label') ?? ''}`,
+        );
+      // STAGE115: overlay besar hanya dianggap residu consent bila membawa frasa
+      // persetujuan eksplisit atau atribut dialog/consent (bukan kata "privacy"
+      // tunggal di dalam shell halaman penuh).
+      const bigOverlay =
+        area >= viewportArea * 0.35 &&
+        (!Number.isFinite(z) || z >= 50) &&
+        (explicitConsentPhrase || consentMarked);
       // Dialog consent modern (axeptio) sering KECIL: fixed + teks cookie +
       // punya tombol. Tanpa kelas ini dialog ikut ter-bake ke trace dan
       // menjadi overlay statis di halaman rekonstruksi.
@@ -1640,10 +1759,9 @@ export async function hideConsentResidue(page: Page): Promise<number> {
       // <button>) dengan frasa persetujuan eksplisit ("continuing to use", "agree to",
       // "cookie", "consent", "gdpr"); syarat frasa persetujuan melindungi navbar/footer
       // biasa yang hanya membawa tautan "Privacy Policy".
-      const explicitConsentPhrase = /(cookie|consent|gdpr|persetujuan|here are our cookies|review your cookies|continuing to use|agree to (?:our|the) (?:privacy|terms|cookie))/.test(text);
       const smallDialog = area >= viewportArea * 0.04 && area <= viewportArea * 0.9 &&
         (
-          el.querySelector('button, [role="button"]') !== null ||
+          ((explicitConsentPhrase || consentMarked) && el.querySelector('button, [role="button"]') !== null) ||
           /here are our cookies/i.test(text) ||
           (explicitConsentPhrase && el.querySelector('a') !== null)
         );
@@ -1966,6 +2084,22 @@ function buildKeyframeStates(
   const observedStates = raw.filter((state): state is ScrollState => state !== null);
   const hiddenThroughout =
     observedStates.length >= 8 && observedStates.every((state) => state.styleHidden === true);
+  // STAGE115: elemen yang berubah `visibility: hidden ↔ visible` selama scroll
+  // (mis. reveal-footer yang hidden di s=0..0.95 lalu visible di s=1) memiliki
+  // opasitas visual efektif 0 saat `styleHidden === true`, sehingga tidak bocor
+  // sebagai target oklusi atau lapis tampak sebelum terungkap.
+  if (
+    !hiddenThroughout &&
+    observedStates.some((state) => state.styleHidden === true) &&
+    observedStates.some((state) => state.styleHidden === false)
+  ) {
+    for (let i = 0; i < raw.length; i += 1) {
+      const st = raw[i];
+      if (st && st.styleHidden && st.opacity > 0) {
+        raw[i] = { ...st, opacity: 0 };
+      }
+    }
+  }
   const residuals = parentRef ? computeLocalMotionResidual(samples, id, parentRef) : null;
   const evidence = anchorEvidenceSpans(id, samples);
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
@@ -3014,6 +3148,24 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     markPhase('snapshot-dynamic-media');
     await snapshotDynamicMedia(page, config, pruned, scrollOwner, {
       settledOffsets: dynamicOffsets,
+      cleanBaseArm: {
+        url: config.url,
+        timeoutMs: config.timeoutMs,
+        readyAfterNavMs: scrollDriver?.readySinceNavigationMs ?? 0,
+        scrollRange: Math.max(0, Math.round(totalScrollHeight) - config.viewport.height),
+        prepare: async (arm) => {
+          if (config.dismissCookies) {
+            await dismissConsent(arm).catch(() => null);
+            await hideConsentResidue(arm).catch(() => 0);
+          }
+          await freezeVideosOnPage(arm, VIDEO_FREEZE_SEC);
+        },
+        beforeFreeze: async (arm) => {
+          if (config.dismissCookies) {
+            await hideConsentResidue(arm).catch(() => 0);
+          }
+        },
+      },
     }).catch(() => undefined);
 
     const elements = pruned.map((item) =>

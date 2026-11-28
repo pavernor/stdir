@@ -397,7 +397,7 @@ export function installDomPruner(): void {
     return value.replace(/,\s+/g, ',');
   };
 
-  const computeStyles = (cs: CSSStyleDeclaration): ComputedStyles => ({
+  const computeStyles = (cs: CSSStyleDeclaration, host?: Element): ComputedStyles => ({
     verticalAlign: cs.verticalAlign,
     fontKerning: cs.fontKerning,
     // Glyph alternat (Inter cv11/ss03 dsb.) mengubah lebar teks beberapa
@@ -450,7 +450,25 @@ export function installDomPruner(): void {
     borderTopWidth: cs.borderTopWidth || '0px',
     borderTopStyle: cs.borderTopStyle || 'none',
     borderTopColor: normalizeColor(cs.borderTopColor),
-    backgroundImage: cs.backgroundImage || 'none',
+    backgroundImage: (() => {
+      const ownBgi = cs.backgroundImage || 'none';
+      if (ownBgi !== 'none') return ownBgi;
+      // STAGE115: teks gradien SplitText (`h2` ber `-webkit-text-fill-color: transparent`
+      // yang span anaknya di-collapse; gradien `linear-gradient` + `background-clip: text`
+      // tinggal di `<span class="title-word">` anak). Angkat `backgroundImage` agar host
+      // hasil collapse tidak merender teks 100% transparan tak terlihat.
+      const tfc = ((cs as CSSStyleDeclaration & { webkitTextFillColor?: string }).webkitTextFillColor || cs.color || '').trim();
+      if (!host || (!/^rgba\(0,\s*0,\s*0,\s*0\)$/.test(tfc) && tfc !== 'transparent')) return ownBgi;
+      const spans = Array.from(host.querySelectorAll('span')).slice(0, 12);
+      for (const sp of spans) {
+        const scs = getComputedStyle(sp);
+        const bgc = scs.backgroundClip || (scs as CSSStyleDeclaration & { webkitBackgroundClip?: string }).webkitBackgroundClip || '';
+        if (bgc.includes('text') && scs.backgroundImage && scs.backgroundImage !== 'none') {
+          return scs.backgroundImage;
+        }
+      }
+      return ownBgi;
+    })(),
     overflow: `${cs.overflowX} ${cs.overflowY}`,
     position: cs.position || 'static',
     zIndex: cs.zIndex || 'auto',
@@ -976,7 +994,7 @@ export function installDomPruner(): void {
           width: roundInt(r.width),
           height: roundInt(r.height),
         },
-        styles: computeStyles(cs),
+        styles: computeStyles(cs, el),
         paint: paintFrame(el, cs),
         ...(svgMarkup ? { svg: svgMarkup } : {}),
         ...(svgRaster ? { svgRaster: true } : {}),
@@ -1114,7 +1132,25 @@ export function installDomPruner(): void {
           tag === 'canvas' ||
           hasWebglProxyAttr(el));
       const scrollRevealed = el.hasAttribute('data-stdir-reveal');
-      if (!preservedHiddenSized && !scrollRevealed && !webglOrHiddenMedia && !isRenderable(cs, r, options.minWidth, options.minHeight, travelMinX, travelMaxX) && !rollCarrier(el)) {
+      // STAGE115: kontainer reveal yang tersembunyi di s=0 (`visibility:hidden`, mis.
+      // footer fixed ber-clip-path `inset(900px 0 0 0)` + latar berwarna) tetapi
+      // menyimpan media/keturunan `[data-stdir-reveal]` TIDAK boleh dibuang sambil
+      // tetap menurunkan anak-anaknya — membuang induknya melepaskan klip & latar
+      // sehingga anak-anaknya melayang menimpa stop lain sementara latarnya hilang.
+      const hiddenRevealHost =
+        !isExplicit &&
+        cs.display !== 'none' &&
+        cs.visibility === 'hidden' &&
+        r.width >= 40 &&
+        r.height >= 40 &&
+        ((cs.clipPath && cs.clipPath !== 'none') ||
+          hasPaintedBackground(el) ||
+          cs.position === 'fixed' ||
+          cs.position === 'sticky' ||
+          tag === 'footer' ||
+          tag === 'section') &&
+        el.querySelector('img[src], canvas, [data-ghost-image], [data-webgl], [data-sampler], [data-three], [data-stdir-reveal]') !== null;
+      if (!preservedHiddenSized && !scrollRevealed && !webglOrHiddenMedia && !hiddenRevealHost && !isRenderable(cs, r, options.minWidth, options.minHeight, travelMinX, travelMaxX) && !rollCarrier(el)) {
         // Wrapper animasi ber-data-node (mode measured) bisa 0×0 karena semua
         // anaknya out-of-flow absolute. Tetap turun: simpul yang dimodelkan di
         // dalamnya (media/tombol) adalah objek penilaian evaluator.

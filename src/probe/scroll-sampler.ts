@@ -287,12 +287,47 @@ export function installScrollSampler(): void {
     // pengguna). Aturan statis ini hanya fallback; pemilik scroll ditetapkan
     // secara perilaku oleh calibrateScrollDriver (bridge.scrollDriver).
 
+    const isCoveredByModal = (el: HTMLElement): boolean => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pts: Array<[number, number]> = [
+        [vw / 2, vh / 2],
+        [vw / 2, vh * 0.8],
+        [8, vh / 2],
+      ];
+      let sawModal = false;
+      for (const [px, py] of pts) {
+        const hit = document.elementFromPoint(px, py);
+        if (!hit || el === hit || el.contains(hit)) return false;
+        // Cek apakah elemen penutup adalah overlay fixed penuh-viewport di luar `el`.
+        let cur: Element | null = hit;
+        let hitInModal = false;
+        while (cur && cur !== document.body) {
+          const hcs = getComputedStyle(cur);
+          if (hcs.position === 'fixed') {
+            const hr = cur.getBoundingClientRect();
+            if (hr.width >= vw * 0.8 && hr.height >= vh * 0.8 && !el.contains(cur)) {
+              hitInModal = true;
+              break;
+            }
+          }
+          cur = cur.parentElement;
+        }
+        if (!hitInModal) return false;
+        sawModal = true;
+      }
+      return sawModal;
+    };
     const candidates: Array<{ el: HTMLElement; delta: number }> = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const cs = getComputedStyle(el);
-      if (el.clientHeight < window.innerHeight * 0.6) continue;
+      // STAGE115: kontainer tersembunyi (visibility:hidden / display:none / opacity:0)
+      // atau yang 100% tertutup modal fixed penuh-viewport tidak dapat digulir pengguna.
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) continue;
+      if (el.clientHeight < window.innerHeight * 0.6 || el.clientWidth < window.innerWidth * 0.5) continue;
       const delta = el.scrollHeight - el.clientHeight;
       if (delta <= 200) continue;
+      if (isCoveredByModal(el)) continue;
       if (/(auto|scroll|overlay)/.test(cs.overflowY)) {
         candidates.push({ el, delta });
       } else if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') {
@@ -401,7 +436,7 @@ export function installScrollSampler(): void {
         el.style.setProperty('scroll-behavior', 'auto', 'important');
         el.scrollLeft = y;
       } else {
-        window.scrollTo(y, window.scrollY);
+        window.scrollTo({ left: y, top: window.scrollY, behavior: 'instant' as ScrollBehavior });
       }
       return { y, maxScroll };
     }
@@ -422,9 +457,10 @@ export function installScrollSampler(): void {
       : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const y = Math.round(maxScroll * progress);
     if (scroller) {
+      scroller.style.setProperty('scroll-behavior', 'auto', 'important');
       scroller.scrollTop = y;
     } else {
-      window.scrollTo(0, y);
+      window.scrollTo({ left: 0, top: y, behavior: 'instant' as ScrollBehavior });
     }
     return { y, maxScroll };
   };
@@ -1032,9 +1068,9 @@ export async function calibrateHorizontalScroll(
         const winRange = de.scrollWidth - de.clientWidth;
         if (winRange >= minRange) {
           const prevX = window.scrollX;
-          window.scrollTo(Math.min(200, winRange), window.scrollY);
+          window.scrollTo({ left: Math.min(200, winRange), top: window.scrollY, behavior: 'instant' as ScrollBehavior });
           const drivable = window.scrollX !== prevX;
-          window.scrollTo(prevX, window.scrollY);
+          window.scrollTo({ left: prevX, top: window.scrollY, behavior: 'instant' as ScrollBehavior });
           if (drivable) cands.push({ kind: 'window', el: null, selector: null, range: winRange, box: [0, 0, vw, vh] });
         }
         const mainRatioW = vw * mainRatio;
@@ -1237,11 +1273,47 @@ export async function calibrateScrollDriver(
       holder.__PROBE__ ??= {};
       const tops = new Map<HTMLElement, number>();
       let largest = 0;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const probePts: Array<[number, number]> = [
+        [vw / 2, vh / 2],
+        [vw / 2, vh * 0.8],
+        [8, vh / 2],
+      ];
+      const isCoveredByModal = (el: HTMLElement): boolean => {
+        let sawModal = false;
+        for (const [px, py] of probePts) {
+          const hit = document.elementFromPoint(px, py);
+          if (!hit || el === hit || el.contains(hit)) return false;
+          let cur: Element | null = hit;
+          let hitInModal = false;
+          while (cur && cur !== document.body) {
+            const hcs = getComputedStyle(cur);
+            if (hcs.position === 'fixed') {
+              const hr = cur.getBoundingClientRect();
+              if (hr.width >= vw * 0.8 && hr.height >= vh * 0.8 && !el.contains(cur)) {
+                hitInModal = true;
+                break;
+              }
+            }
+            cur = cur.parentElement;
+          }
+          if (!hitInModal) return false;
+          sawModal = true;
+        }
+        return sawModal;
+      };
       for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-        if (el.clientHeight < window.innerHeight * 0.6) continue;
+        if (el.clientHeight < window.innerHeight * 0.6 || el.clientWidth < window.innerWidth * 0.5) continue;
         const delta = el.scrollHeight - el.clientHeight;
         if (delta <= 200) continue;
-        if (!/(auto|scroll|overlay|hidden)/.test(getComputedStyle(el).overflowY)) continue;
+        const cs = getComputedStyle(el);
+        // STAGE115: kontainer tersembunyi (mis. drawer visibility:hidden) atau yang
+        // tertutup penuh oleh modal fixed penuh-viewport tidak dapat digulir pengguna —
+        // kecualikan agar tidak menyabotase kalibrasi wheel.
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) continue;
+        if (!/(auto|scroll|overlay|hidden)/.test(cs.overflowY)) continue;
+        if (isCoveredByModal(el)) continue;
         tops.set(el, el.scrollTop);
         if (delta > largest) largest = delta;
       }
@@ -1417,13 +1489,32 @@ export async function calibrateScrollDriver(
         holder.__PROBE__.scrollDriver = { el: owner === 'container' ? holder.__scrollCalibMoved ?? null : null };
       }
       for (const el of holder.__scrollCalib?.tops.keys() ?? []) {
-        if (el.isConnected && el.scrollTop !== 0) el.scrollTop = 0;
+        if (el.isConnected && el.scrollTop !== 0) {
+          el.style.setProperty('scroll-behavior', 'auto', 'important');
+          el.scrollTop = 0;
+        }
       }
-      window.scrollTo(0, 0);
+      // STAGE115: situs ber-CSS `html { scroll-behavior: smooth }` menganimasikan
+      // `window.scrollTo(0, 0)` secara asinkron sehingga `prune()` pasca-kalibrasi
+      // membaca `body.rect.y = -wheelMovedPx`. Gunakan `behavior: 'instant'`.
+      window.scrollTo({ left: 0, top: 0, behavior: 'instant' as ScrollBehavior });
       delete holder.__scrollCalib;
     },
     { verified: evidence.method === 'wheel-verified', owner: evidence.driver },
   );
+  // Pastikan gulir benar-benar kembali ke 0 (maks 300ms bila smooth-scroller JS
+  // masih mendorong 1 frame pasca-wheel).
+  const rewindDeadline = Date.now() + 300;
+  while (Date.now() < rewindDeadline) {
+    const stuckY = await page
+      .evaluate(() => Math.round(window.scrollY))
+      .catch(() => 0);
+    if (Math.abs(stuckY) <= 1) break;
+    await page
+      .evaluate(() => window.scrollTo({ left: 0, top: 0, behavior: 'instant' as ScrollBehavior }))
+      .catch(() => undefined);
+    await page.waitForTimeout(50);
+  }
   await page.mouse.move(0, 0);
   return evidence;
 }
@@ -1608,7 +1699,7 @@ export async function captureSettledGeometry(
  * GSAP studio sites) to finish animating out before scrolling or freezing rAF/timers.
  * Returns immediately (~1ms) on pages without an opaque fullscreen fixed overlay.
  */
-async function waitForSplashPreloader(page: Page, maxWaitMs = 6000, expectedScrollRange?: number): Promise<void> {
+export async function waitForSplashPreloader(page: Page, maxWaitMs = 6000, expectedScrollRange?: number): Promise<void> {
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
     const hasSplash = await page
@@ -1844,8 +1935,12 @@ export async function captureSettledFrames(
                     ? Math.max(0, el.scrollHeight - el.clientHeight)
                     : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
                   const target = Math.round(max * p);
-                  if (el) el.scrollTop = target;
-                  else window.scrollTo(0, target);
+                  if (el) {
+                    el.style.setProperty('scroll-behavior', 'auto', 'important');
+                    el.scrollTop = target;
+                  } else {
+                    window.scrollTo({ left: 0, top: target, behavior: 'instant' as ScrollBehavior });
+                  }
                   return { target, actual: Math.round(el ? el.scrollTop : window.scrollY) };
                 },
                 { sel: selector, p: progress },
@@ -1867,8 +1962,12 @@ export async function captureSettledFrames(
                     ? Math.max(0, el.scrollHeight - el.clientHeight)
                     : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
                   const target = Math.round(max * p);
-                  if (el) el.scrollTop = target;
-                  else window.scrollTo(0, target);
+                  if (el) {
+                    el.style.setProperty('scroll-behavior', 'auto', 'important');
+                    el.scrollTop = target;
+                  } else {
+                    window.scrollTo({ left: 0, top: target, behavior: 'instant' as ScrollBehavior });
+                  }
                 },
                 { sel: selector, p: fraction },
               );
@@ -2149,12 +2248,13 @@ export async function captureSettledFrames(
               if (!el || !id || !el.isConnected) continue;
               const r = el.getBoundingClientRect();
               const cs = getComputedStyle(el);
+              const effOp = cs.display === 'none' || cs.visibility === 'hidden' ? '0' : cs.opacity;
               out[id] = {
                 x: Math.round((r.x + window.scrollX) * 10) / 10,
                 y: Math.round((r.y + window.scrollY) * 10) / 10,
                 w: Math.round(r.width * 10) / 10,
                 h: Math.round(r.height * 10) / 10,
-                ...(cs.opacity && cs.opacity !== '1' ? { opacity: cs.opacity } : {}),
+                ...(effOp && effOp !== '1' ? { opacity: effOp } : {}),
                 ...(cs.display && cs.display !== 'inline' && cs.display !== 'block' ? { display: cs.display } : {}),
               };
             }

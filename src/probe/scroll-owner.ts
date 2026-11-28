@@ -103,12 +103,16 @@ export function scrollOwnerJump(input: {
       scroller.style.setProperty('scroll-behavior', 'auto', 'important');
       scroller.scrollLeft = target;
     } else {
-      window.scrollTo(target, window.scrollY);
+      window.scrollTo({ left: target, top: window.scrollY, behavior: 'instant' as ScrollBehavior });
     }
     return { y: target, maxScroll, driver: owner.driver };
   }
-  if (scroller) scroller.scrollTop = target;
-  else window.scrollTo(0, target);
+  if (scroller) {
+    scroller.style.setProperty('scroll-behavior', 'auto', 'important');
+    scroller.scrollTop = target;
+  } else {
+    window.scrollTo({ left: 0, top: target, behavior: 'instant' as ScrollBehavior });
+  }
   return { y: target, maxScroll, driver: scroller ? 'container' : 'window' };
 }
 

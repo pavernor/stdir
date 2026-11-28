@@ -2599,7 +2599,10 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     };
     for (const el of elements) {
       if (el.hid !== 1) continue;
-      if (subtreeEverVisible(el.id) || hasVisibleRectTwin(el)) continue;
+      // STAGE115: `<canvas>` tersembunyi sepanjang halaman (`hid: 1`) BUKAN proxy
+      // tekstur `<img>` untuk WebGL — jangan dikecualikan hanya karena berbagi
+      // kotak 100vw×100vh dengan `<main>`/`<section>` terlihat.
+      if (subtreeEverVisible(el.id) || (el.tag !== 'canvas' && hasVisibleRectTwin(el))) continue;
       styleHiddenIds.add(el.id);
     }
   }
@@ -2915,14 +2918,22 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // Y terkunci dari bukti (pvo/states) — rect[1] hanya posisi s=0, dan
         // untuk elemen yang terkunci DI LUAR viewport (menu tertutup, logo
         // tersembunyi) nilainya berbeda (rect −259 vs lock −260, dst.).
+        // STAGE115: bila `element.paint` membawa offset translasi non-nol,
+        // `visual.transform` akan SELALU mengemisikan `element.paint.transform` —
+        // kurangkan `paint.offset` dari inset meski `evidenceFixedY` aktif agar
+        // translasi tidak terjumlah dua kali (studioblunt elem_108: [8,40] vs [4,20]).
+        const hasPaintTranslate = Boolean(
+          element.paint &&
+            (Math.abs(element.paint.offset[0]) > 1 || Math.abs(element.paint.offset[1]) > 1),
+        );
         const m0Fixed =
-          !evidenceFixedY.has(element.id) &&
+          (!evidenceFixedY.has(element.id) || hasPaintTranslate) &&
           (!fixedSubtreeIds.has(element.id) || (cbAwareActive && fixedRootIds.has(element.id))) &&
           element.states[0]?.s === 0
             ? parseMatrix2D(element.states[0]?.t ?? null)
             : null;
         const hasOwnMatrixTranslate = Boolean(
-          m0Fixed && (Math.abs(m0Fixed.e) > 1 || Math.abs(m0Fixed.f) > 1),
+          hasPaintTranslate || (m0Fixed && (Math.abs(m0Fixed.e) > 1 || Math.abs(m0Fixed.f) > 1)),
         );
         const lockedY = evidenceFixedY.get(element.id) ?? y;
         const right = Math.max(0, Math.round(frameWidth - (x + width)));
@@ -2935,8 +2946,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // Bila elemen fixed digerakkan oleh matriks transform-nya sendiri
         // (mis. elem_196 ber-translateY 16965→710), jangkarkan di titik asal
         // pra-transform agar translasi tidak terjumlah di atas bottom-[0px].
-        const preX = m0Fixed ? Math.max(0, Math.round(x - (element.paint?.offset[0] ?? m0Fixed.e))) : 0;
-        const preY = m0Fixed ? Math.max(0, Math.round(y - (element.paint?.offset[1] ?? m0Fixed.f))) : 0;
+        const preX = hasPaintTranslate || m0Fixed ? Math.max(0, Math.round(x - (element.paint?.offset[0] ?? m0Fixed?.e ?? 0))) : 0;
+        const preY = hasPaintTranslate || m0Fixed ? Math.max(0, Math.round(lockedY - (element.paint?.offset[1] ?? m0Fixed?.f ?? 0))) : 0;
         // STAGE113: klip kotak menjaga turunan in-flow agar tidak meluber ke bawah
         // nav. Tetapi bila ada turunan ter-retensi yang TERUKUR di luar kotak
         // secara HORIZONTAL, sumber asli tidak mengklip (aside 288px dengan kartu
@@ -2949,8 +2960,13 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         );
         const inset = hasOwnMatrixTranslate
           ? `top-[${preY}px] left-[${preX}px]`
-          : lockedY <= 1
-            ? `top-[0px] left-[${Math.max(0, Math.round(x))}px] h-[${Math.round(height)}px]${spillsHorizontally ? '' : ' overflow-hidden'}`
+          : lockedY < -1
+            // STAGE115: elemen fixed yang memang terkunci di koordinat negatif (mis.
+            // kursor kustom ber-margin negatif pada [-38, -38]) tidak boleh di-clamp
+            // ke top-[0px] left-[0px] (drift pin 38px).
+            ? `top-[${Math.round(lockedY)}px] left-[${Math.round(x)}px] h-[${Math.round(height)}px]${spillsHorizontally ? '' : ' overflow-hidden'}`
+            : lockedY <= 1
+              ? `top-[0px] left-[${Math.max(0, Math.round(x))}px] h-[${Math.round(height)}px]${spillsHorizontally ? '' : ' overflow-hidden'}`
             // Elemen terkunci di PITA ATAS viewport (logo/nav child, APC
             // elem_2 y=31 h=41): anchor TOP, bukan bottom. `bottom-[828px]`
             // hanya benar bila containing block = viewport trace; di dalam
@@ -3325,7 +3341,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (element.style?.tsw && element.style.tsc) {
         visual.textStroke = `${element.style.tsw}px ${element.style.tsc}`;
       }
-      if (element.style?.tfc === 'transparent') visual.textFill = 'transparent';
+      // STAGE115: `-webkit-text-fill-color: transparent` hanya valid bila disertai
+      // `textStroke` (teks outline) ATAU `backgroundImage` (teks gradien `background-clip: text`).
+      // Tanpa keduanya, browser merender teks 100% tak terlihat.
+      if (element.style?.tfc === 'transparent' && (visual.textStroke || element.style?.bgi)) {
+        visual.textFill = 'transparent';
+      }
       // Kotak media terukur: kunci rasio agar <img> tidak melar mengikuti
       // rasio intrinsik berkas (superhuge: box 481×414 → render 481×1562).
       if (
@@ -3357,11 +3378,17 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         let resolved: string;
         try { resolved = new URL(url, trace.metadata.url).href; } catch { return url; }
         const exact = capturedMedia.get(url) ?? capturedMedia.get(url.split('?')[0] ?? url);
-        const byOrigin =
-          !exact && siteOrigin && url.startsWith('/')
-            ? capturedMedia.get(siteOrigin + url) ??
-              capturedMedia.get((siteOrigin + url).split('?')[0] ?? '')
-            : undefined;
+        // STAGE115: situs SPA dengan `<base href="/">` di rute dalam (mis. `/story/slug`)
+        // sering menulis atribut relatif `media/t/foo.jpg` yang di browser resolve ke
+        // `${siteOrigin}/media/t/foo.jpg`, bukan `${siteOrigin}/story/media/t/foo.jpg`.
+        const originCandidate =
+          !exact && siteOrigin && !/^https?:|^\/\//i.test(url)
+            ? `${siteOrigin}${url.startsWith('/') ? url : `/${url}`}`
+            : null;
+        const byOrigin = originCandidate
+          ? capturedMedia.get(originCandidate) ??
+            capturedMedia.get(originCandidate.split('?')[0] ?? '')
+          : undefined;
         const base = capturedMedia.get(resolved) ?? exact ?? byOrigin;
         if (base) return `/assets/media/${base}`;
         if (capturedMediaByHash.size > 0 && /^https?:/i.test(resolved)) {
@@ -3930,6 +3957,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       const segments: Array<{ text?: string; childId?: string; br?: boolean }> = [];
       let prevRawEnd = 0;
       let flatCursor = 0;
+      const hostFs = element.style?.fs ?? 16;
+      const colGapThreshold = Math.max(24, hostFs * 2);
+      let prevAnchorRect: [number, number, number, number] | null = null;
       for (const span of spans) {
         const flatStart = textFlat.indexOf(span.anchor.token, flatCursor);
         if (flatStart < 0) return null;
@@ -3938,6 +3968,19 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // Celah raw sejak akhir anchor sebelumnya (spasi antar kata WAJIB
         // terbawa — tanpa ini kata-kata bergabung: 'Digitaldesign').
         const gap = text.slice(prevRawEnd, rawStart);
+        // STAGE115: dua anak sebaris TANPA teks host di antaranya (gap hanya spasi/kosong)
+        // namun terpisah celah piksel besar (> 2em, mis. tabel 4-kolom "Collaborator" …
+        // 122px … "Nama" … "↗") adalah baris kolom grid/flex, BUKAN prosa inline.
+        const currRect = span.anchor.child.rect;
+        if (
+          prevAnchorRect &&
+          gap.trim().length === 0 &&
+          Math.abs(currRect[1] - prevAnchorRect[1]) <= Math.max(6, hostFs * 0.5) &&
+          currRect[0] - (prevAnchorRect[0] + prevAnchorRect[2]) > colGapThreshold
+        ) {
+          return null;
+        }
+        prevAnchorRect = currRect;
         if (gap.length > 0) {
           segments.push({ text: gap.replace(/\n{2,}/g, '\n') });
         }
@@ -4161,11 +4204,45 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           const longest = runs.sort((a, b) => b.len - a.len)[0];
           if (longest && longest.len >= 4) runRelease = longest.s * maxScroll;
         }
-        const releaseScroll = Math.max(my1, runRelease);
+        let releaseScroll = Math.max(my1, runRelease);
         const parentEl = childEl.p ? byId.get(childEl.p) : undefined;
         const topInset = stickyInfo.get(child.id)?.top;
         const insetTopMatch = /top-\[(-?[\d.]+)px\]/.exec(child.layout.inset ?? '');
         const top = topInset ?? (insetTopMatch ? Number.parseFloat(insetTopMatch[1]!) : 0);
+        // STAGE115: akhir pin hasil dense-scan terkuantisasi pada langkah kasar (~250px
+        // pada halaman 50k px). Bila `settledGeometry` merekam elemen sticky (atau anak
+        // langsungnya yang ikut terpin) sudah terlepas (renderedY < top - 4) pada stop
+        // sesudah `releaseScroll`, hitung titik lepas presisi `scrollY + (renderedY - top)`
+        // agar slot sticky tidak meleset satu langkah kasar di akhir dokumen.
+        const settledForSlot = trace.metadata.settledGeometry ?? [];
+        if (settledForSlot.length > 0 && releaseScroll < maxScroll - 4) {
+          const probeIds = [
+            child.id,
+            ...(child.children ?? []).slice(0, 4).map((grand) => grand.id),
+          ];
+          const stepSlack = Math.max(200, (maxScroll / Math.max(1, trace.metadata.denseScanCount || 200)) * 2.5);
+          for (const stop of settledForSlot) {
+            if (stop.scrollY <= releaseScroll + 4) continue;
+            let exact: number | null = null;
+            for (const pid of probeIds) {
+              const box = stop.boxes?.[pid]?.rendered;
+              if (!box) continue;
+              const elRef = byId.get(pid);
+              const expectedTop = elRef ? top + (elRef.rect[1] - childEl.rect[1]) : top;
+              if (box[1] < expectedTop - 4) {
+                const candidateRelease = stop.scrollY + (box[1] - expectedTop);
+                if (candidateRelease > 0 && Math.abs(candidateRelease - releaseScroll) <= stepSlack) {
+                  exact = candidateRelease;
+                  break;
+                }
+              }
+            }
+            if (exact !== null) {
+              releaseScroll = exact;
+              break;
+            }
+          }
+        }
         const h = childEl.rect[3];
         const parentTop = parentEl ? parentEl.rect[1] : 0;
         const slotBottomAbs = releaseScroll + top + h;

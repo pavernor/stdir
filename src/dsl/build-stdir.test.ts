@@ -3619,4 +3619,185 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 68: timeTrack satu-kali yang bertentangan dengan settledGeometry pasca-trigger dibuang agar scroll-track tetap otoritatif; kontrol entrance satu-kali utuh');
 }
 
+// ── Test 69 (STAGE115): wrapPinSlots menyelaraskan akhir pin terkuantisasi dense-scan
+// terhadap settledGeometry pasca-lepas (premotio elem_54__slot: 49092 → 49238px) ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 50734], style: { bg: '#f5f5f7', c: '#111', fs: 16 } });
+  const main = element({ id: 'elem_1', tag: 'main', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 50734] });
+  const stage = element({
+    id: 'elem_54', tag: 'div', role: 'container', p: 'elem_1', rect: [0, 0, 1440, 900], style: { pos: 'sticky' },
+    pin: [[0, 37376, 0, 0.75], [37399, 48192, 0.75, 0.967]],
+    states: [
+      ...Array.from({ length: 16 }, (_, i) => ({ s: (i * 0.967) / 15, y: 0, v: 1 as const, p: 1 as const })),
+      { s: 0.972, y: -105, v: 1 as const, p: 1 as const },
+      { s: 0.985, y: -750, v: 1 as const },
+      { s: 1.0, y: -1496, v: 1 as const },
+    ],
+  });
+  const canvas = element({
+    id: 'elem_55', tag: 'canvas', role: 'media', p: 'elem_54', rect: [0, 0, 1440, 900], style: { pos: 'fixed', zi: -1 },
+    pin: [[0, 37376, 0, 0.75], [37399, 48192, 0.75, 0.967]],
+    states: [
+      { s: 0, y: 0, v: 1, p: 1 },
+      { s: 0.75, y: 0, v: 1, p: 1 },
+      { s: 0.972, y: -105, v: 1, p: 1 },
+    ],
+  });
+  const settledGeometry = [
+    { progress: 0, scrollY: 0, boxes: { elem_54: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, 0, 1440, 900] as [number, number, number, number] }, elem_55: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, 0, 1440, 900] as [number, number, number, number] } } },
+    { progress: 1, scrollY: 49834, boxes: { elem_54: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, -1495.9, 1440, 900] as [number, number, number, number] }, elem_55: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, -1495.9, 1440, 900] as [number, number, number, number] } } },
+  ];
+  const trace = makeTrace([body, main, stage, canvas], { totalScrollHeight: 50734, denseScanCount: 203, scrollProgressMode: 'maxScroll', settledGeometry });
+  const built = buildSTDIR(trace).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const slot = findNode(built.root, 'elem_54__slot');
+  assert.ok(slot, 'elem_54__slot harus terbentuk');
+  // 49834 + (-1495.9) + 900 = 49238.1 → 49238px (bukan 48192 + 900 = 49092px).
+  assert.equal(slot!.sizing?.minHeight, '49238px', `slotH diselaraskan ke settledGeometry @1.0 (got ${slot!.sizing?.minHeight})`);
+  console.log('  ✓ Test 69: STAGE115 — wrapPinSlots menyelaraskan releaseScroll terkuantisasi terhadap settledGeometry pasca-lepas (49238px vs 49092px)');
+}
+
+// ── Test 70 (STAGE115): elemen fixed ber-evidenceFixedY + paint.offset non-nol
+// tidak boleh menjumlahkan translasi dua kali pada inset + visual.transform ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#fff', c: '#000', fs: 14 } });
+  const cursor = element({
+    id: 'elem_108', tag: 'div', role: 'container', p: 'elem_0', rect: [4, 20, 40, 40],
+    style: { pos: 'fixed', zi: 300 },
+    paint: { transform: 'matrix(1, 0, 0, 1, 4, 20)', origin: '20px 20px', offset: [4, 20], size: [40, 40] },
+    pin: [[0, 3100, 0, 1]],
+    states: [
+      { s: 0, y: 20, v: 1, p: 1, t: 'matrix(1, 0, 0, 1, 4, 20)' },
+      { s: 0.5, y: 20, v: 1, p: 1, t: 'matrix(1, 0, 0, 1, 4, 20)' },
+      { s: 1, y: 20, v: 1, p: 1, t: 'matrix(1, 0, 0, 1, 4, 20)' },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, cursor], { totalScrollHeight: 4000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const node = findNode(built.root, 'elem_108');
+  assert.ok(node, 'elem_108 ditemukan');
+  assert.equal(node!.layout?.inset, 'top-[0px] left-[0px]', `inset dikurangi paint.offset agar tidak dobel (got ${node!.layout?.inset})`);
+  assert.equal(node!.visual?.transform, 'matrix(1, 0, 0, 1, 4, 20)', 'visual.transform tetap utuh');
+  console.log('  ✓ Test 70: STAGE115 — elemen fixed ber-paint.offset tidak menggandakan translasi pada inset + visual.transform');
+}
+
+// ── Test 71 (STAGE115): elemen fixed terkunci di koordinat negatif ([-38,-38])
+// mempertahankan inset negatif alih-alih di-clamp ke top-[0px] left-[0px] ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#201e1c', c: '#fff', fs: 16 } });
+  const cursor = element({
+    id: 'elem_297', tag: 'div', role: 'card', p: 'elem_0', rect: [-38, -38, 77, 77],
+    style: { pos: 'fixed', zi: 70, bg: '#201e1ce6' },
+    pin: [[0, 3100, 0, 1]],
+    states: [
+      { s: 0, y: -38, v: 1, o: 0, p: 1 },
+      { s: 0.5, y: -38, v: 1, o: 0, p: 1 },
+      { s: 1, y: -38, v: 1, o: 0, p: 1 },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, cursor], { totalScrollHeight: 4000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const node = findNode(built.root, 'elem_297');
+  assert.ok(node?.layout?.inset?.includes('top-[-38px]') && node?.layout?.inset?.includes('left-[-38px]'), `koordinat negatif dipertahankan (got ${node?.layout?.inset})`);
+  console.log('  ✓ Test 71: STAGE115 — elemen fixed di koordinat negatif mempertahankan top-[-38px] left-[-38px]');
+}
+
+// ── Test 72 (STAGE115): baris multi-kolom dengan celah horizontal besar antar anak
+// sebaris tidak disintesis menjadi contentSegments inline (posisi absolut kolom utuh) ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], style: { bg: '#eee', c: '#111', fs: 14 } });
+  const row = element({ id: 'elem_266', tag: 'div', role: 'container', p: 'elem_0', rect: [965, 513, 459, 30], text: 'A\nCollaborator\nAlbert Kozikowski – Freelancer\n↗', style: { fs: 14 } });
+  const col1 = element({ id: 'elem_267', tag: 'span', role: 'typography', p: 'elem_266', rect: [1092, 513, 85, 14], text: 'Collaborator', style: { fs: 14 } });
+  const col2 = element({ id: 'elem_268', tag: 'span', role: 'typography', p: 'elem_266', rect: [1299, 513, 92, 14], text: 'Albert Kozikowski – Freelancer', style: { fs: 14 } });
+  const col3 = element({ id: 'elem_269', tag: 'a', role: 'button', p: 'elem_266', rect: [1415, 513, 9, 14], text: '↗', style: { fs: 14 } });
+  const built = buildSTDIR(makeTrace([body, row, col1, col2, col3], { totalScrollHeight: 2000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const rowNode = findNode(built.root, 'elem_266');
+  const linkNode = findNode(built.root, 'elem_269');
+  assert.equal(rowNode?.contentSegments, undefined, 'baris 4-kolom bercelah 122px tidak disintesis jadi contentSegments');
+  assert.ok(linkNode?.layout?.inset?.includes('left-[450px]'), `kolom ↗ mempertahankan posisi absolut left-[450px] (got ${linkNode?.layout?.inset})`);
+  console.log('  ✓ Test 72: STAGE115 — baris multi-kolom bercelah besar tidak disintesis jadi prosa inline (posisi absolut kolom utuh)');
+}
+
+// ── Test 73 (STAGE115): tfc:'transparent' hanya dipancarkan bila disertai textStroke atau bgi ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], style: { bg: '#201e1c', c: '#f4f1ed', fs: 16 } });
+  const hBare = element({ id: 'elem_1', tag: 'h2', role: 'heading', p: 'elem_0', rect: [100, 200, 600, 120], text: 'BARE', style: { fs: 96, tfc: 'transparent' } });
+  const hGrad = element({ id: 'elem_2', tag: 'h2', role: 'heading', p: 'elem_0', rect: [100, 400, 600, 120], text: 'GRAD', style: { fs: 96, tfc: 'transparent', bgi: 'linear-gradient(135deg, rgb(211, 179, 147), rgb(255, 255, 255))' } });
+  const built = buildSTDIR(makeTrace([body, hBare, hGrad], { totalScrollHeight: 2000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  assert.equal(findNode(built.root, 'elem_1')?.visual?.textFill, undefined, 'tfc:transparent tanpa stroke/bgi tidak dipancarkan (mencegah teks tak terlihat)');
+  assert.equal(findNode(built.root, 'elem_2')?.visual?.textFill, 'transparent', 'tfc:transparent dengan bgi tetap dipancarkan (gradien background-clip:text)');
+  assert.ok(findNode(built.root, 'elem_2')?.visual?.backgroundImage?.includes('linear-gradient'), 'backgroundImage gradien dipertahankan');
+  console.log('  ✓ Test 73: STAGE115 — tfc:transparent tanpa stroke/bgi ditahan agar teks tidak lenyap; dengan bgi gradien dipertahankan');
+}
+
+// ── Test 74 (STAGE115): <canvas> ber-hid:1 (visibility:hidden sepanjang halaman)
+// tetap disembunyikan meski berbagi kotak 1440×900 dengan <section> terlihat ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 900], style: { bg: '#e7e5e1', c: '#111', fs: 14 } });
+  const sec = element({ id: 'elem_1', tag: 'section', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 900], states: [{ s: 0, y: 0, v: 1 }, { s: 1, y: 0, v: 1 }] });
+  const hiddenCanvas = element({
+    id: 'elem_2', tag: 'canvas', role: 'media', p: 'elem_0', rect: [0, 0, 1440, 900],
+    style: { pos: 'fixed', zi: -1 }, hid: 1, shot: 'assets/media/canvas-1.png',
+    states: [{ s: 0, y: 0, v: 0, p: 1 }, { s: 1, y: 0, v: 0, p: 1 }],
+  });
+  const built = buildSTDIR(makeTrace([body, sec, hiddenCanvas], { totalScrollHeight: 900, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  assert.equal(findNode(built.root, 'elem_2')?.visual?.visibility, 'hidden', 'canvas hid:1 tidak dibuka oleh kembar rect <section> terlihat');
+  console.log('  ✓ Test 74: STAGE115 — canvas hid:1 tetap visibility:hidden walau berbagi kotak 1440×900 dengan section terlihat');
+}
+
+// ── Test 75 (STAGE115): localizeMediaUrl melokalkan URL relatif tanpa '/' awal pada rute dalam (<base href="/">) ──
+{
+  const tmpSlug = fs.mkdtempSync(path.join(os.tmpdir(), 'stdir-t75-'));
+  try {
+    fs.mkdirSync(path.join(tmpSlug, 'assets'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpSlug, 'assets', 'manifest.json'),
+      JSON.stringify({ media: [{ url: 'https://example.com/media/t/mco-02.jpg', path: 'assets/media/abc123_mco-02.jpg' }] }),
+    );
+    const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 900], style: { bg: '#fff', c: '#111', fs: 14 } });
+    const img = element({ id: 'elem_1', tag: 'img', role: 'media', p: 'elem_0', rect: [100, 100, 300, 400], src: 'media/t/mco-02.jpg' });
+    const trace = makeTrace([body, img], {
+      url: 'https://example.com/story/melvaer-co',
+      totalScrollHeight: 900,
+    });
+    const built = buildSTDIR(trace, { slugDir: tmpSlug }).spec;
+    const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+      if (n.id === id) return n;
+      for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+      return null;
+    };
+    assert.equal(findNode(built.root, 'elem_1')?.visual?.src, '/assets/media/abc123_mco-02.jpg', 'URL relatif pada rute /story/ dilokalkan via siteOrigin');
+    console.log('  ✓ Test 75: STAGE115 — localizeMediaUrl melokalkan URL relatif tanpa leading slash pada rute dalam (<base href="/">)');
+  } finally {
+    fs.rmSync(tmpSlug, { recursive: true, force: true });
+  }
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

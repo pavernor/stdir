@@ -400,7 +400,7 @@ export async function captureBandFrames(
         .catch(() => false);
       if (!marked) continue;
       // Lompat tunggal ke offset §12 px (jalur = lengan referensi).
-      await p2.evaluate((y) => window.scrollTo(0, y), stop.offsetY);
+      await p2.evaluate((y) => window.scrollTo({ left: 0, top: y, behavior: 'instant' as ScrollBehavior }), stop.offsetY);
       // Pompa hingga MENGOSENKAN: morph d3/transisi selesai mencapai
       // keadaan akhirnya sebelum pembekuan (varian muat tak lagi memengaruhi
       // bingkai — d3/transisi berbasis rAF berjalan pada frame pompa).

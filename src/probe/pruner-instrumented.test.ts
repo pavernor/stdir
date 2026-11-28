@@ -1251,6 +1251,116 @@ try {
     assert.throws(() => resolveGpuAngleArgs('bogus', ''), /Invalid gpuAngle/);
     console.log('  ✓ Test 23: resolveGpuAngleArgs — opt-in gl-egl/vulkan, fallback env, default kosong, backend tak sah ditolak');
   }
+
+  // ── Test 24 (STAGE115): hideConsentResidue melindungi shell aplikasi fixed scrollable
+  // yang kebetulan memiliki kata "Privacy" di footer, namun tetap menyembunyikan modal cookie ──
+  {
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const hideConsentResidue = extractor.hideConsentResidue as ((page: unknown) => Promise<number>);
+    await page.setContent(`<!doctype html><html><body style="margin:0;overflow:hidden;height:900px">
+      <section id="matrix" style="position:fixed;inset:0;overflow:auto;height:900px">
+        <div style="height:4000px">Portfolio items... <a href="/privacy">Privacy</a></div>
+      </section>
+      <div id="real-cookie-modal" role="dialog" style="position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.6)">
+        <p>We use cookies to improve your experience.</p>
+        <button>Accept</button>
+      </div>
+    </body></html>`);
+    const hidden = await hideConsentResidue(page);
+    const state = await page.evaluate(() => ({
+      matrixDisplay: getComputedStyle(document.getElementById('matrix')!).display,
+      cookieDisplay: getComputedStyle(document.getElementById('real-cookie-modal')!).display,
+    }));
+    assert.equal(hidden, 1, `hanya modal cookie nyata yang disembunyikan (hidden=${hidden})`);
+    assert.notEqual(state.matrixDisplay, 'none', 'shell aplikasi fixed scrollable (#matrix) tidak boleh disembunyikan');
+    assert.equal(state.cookieDisplay, 'none', 'modal cookie nyata tetap disembunyikan');
+    console.log('  ✓ Test 24: STAGE115 — hideConsentResidue melindungi shell aplikasi fixed scrollable dan hanya menyembunyikan modal consent nyata');
+  }
+
+  // ── Test 25 (STAGE115): calibrateScrollDriver (a) rewind instant pada html scroll-behavior:smooth
+  // sehingga scrollY kembali ke 0; (b) mengabaikan kontainer visibility:hidden (#about) ──
+  {
+    const { calibrateScrollDriver } = await import('./scroll-sampler.js');
+    // (a) html { scroll-behavior: smooth } → rewind harus kembali ke 0 (bukan tertinggal 240px).
+    await page.setContent(`<!doctype html><html style="scroll-behavior:smooth"><body style="margin:0;height:4000px">
+      <div style="height:4000px;background:linear-gradient(#eee,#333)"></div>
+    </body></html>`);
+    const evSmooth = await calibrateScrollDriver(page, { deadlineMs: 4000 });
+    const yAfterSmooth = await page.evaluate(() => Math.round(window.scrollY));
+    assert.equal(evSmooth.driver, 'window', 'smooth-scroll window driver terdeteksi');
+    assert.equal(evSmooth.method, 'wheel-verified', 'wheel-verified');
+    assert.ok(yAfterSmooth <= 1, `scrollY kembali ke 0 pasca-kalibrasi pada scroll-behavior:smooth (got ${yAfterSmooth})`);
+
+    // (b) kontainer visibility:hidden lebih tinggi (#about 6938px) tidak mengalahkan #matrix visible (4000px).
+    await page.setContent(`<!doctype html><html><body style="margin:0;overflow:hidden;height:900px">
+      <section id="about" style="position:fixed;inset:0;overflow:auto;visibility:hidden;z-index:1">
+        <div style="height:6938px">Hidden drawer</div>
+      </section>
+      <section id="matrix" style="position:fixed;inset:0;overflow:auto;visibility:visible;z-index:2">
+        <div style="height:4000px">Visible main container</div>
+      </section>
+    </body></html>`);
+    const evVis = await calibrateScrollDriver(page, { deadlineMs: 4000 });
+    assert.equal(evVis.driver, 'container', 'driver kontainer terdeteksi');
+    assert.equal(evVis.selector, '#matrix', `kontainer visible #matrix dipilih, bukan #about hidden (got ${evVis.selector})`);
+    console.log('  ✓ Test 25: STAGE115 — calibrateScrollDriver rewind instant pada scroll-behavior:smooth & mengabaikan kontainer visibility:hidden');
+  }
+
+  // ── Test 26 (STAGE115): dom-pruner mempertahankan kontainer reveal visibility:hidden
+  // yang ber-clip-path/bg/fixed dan membungkus media/anak (artocea footer#contact) ──
+  {
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:2000px;background:#201e1c">
+      <div style="height:2000px">
+        <footer id="contact" style="position:fixed;inset:0;width:1440px;height:900px;background:#ff933c;visibility:hidden;clip-path:inset(900px 0px 0px)">
+          <a href="#" style="display:inline-block;margin:200px"><img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><rect width='24' height='24' fill='black'/></svg>" width="24" height="24" /><span>Start</span></a>
+        </footer>
+      </div>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const items = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const footer = items.find((item) => item.tagName === 'footer');
+    const img = items.find((item) => item.tagName === 'img');
+    assert.ok(footer, 'footer reveal ber-visibility:hidden + clip-path + bg tetap dipertahankan di trace');
+    assert.ok(img, 'media di dalam footer tetap dipertahankan');
+    const byId = new Map(items.map((it) => [it.id, it]));
+    let cur: string | null = img!.parentRef;
+    let underFooter = false;
+    while (cur) {
+      if (cur === footer!.id) { underFooter = true; break; }
+      cur = byId.get(cur)?.parentRef ?? null;
+    }
+    assert.ok(underFooter, 'media tetap menjadi turunan footer (tidak dilepas keluar dari kontainer clip-path)');
+    console.log('  ✓ Test 26: STAGE115 — dom-pruner mempertahankan kontainer reveal visibility:hidden ber-clip-path/bg agar anak tetap terklip');
+  }
+
+  // ── Test 27 (STAGE115): heading SplitText ber-textFill:transparent mengangkat
+  // background-image gradien dari span anak ber-background-clip:text ──
+  {
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:#201e1c">
+      <h2 id="grad-h2" style="font-size:80px;color:transparent;-webkit-text-fill-color:transparent">
+        <span class="word" style="background-image:linear-gradient(135deg, rgb(211, 179, 147), rgb(255, 255, 255));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">HUMAN</span>
+        <span class="word" style="background-image:linear-gradient(135deg, rgb(211, 179, 147), rgb(255, 255, 255));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">THINKING</span>
+      </h2>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const items = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const h2 = items.find((item) => item.tagName === 'h2');
+    assert.ok(h2, 'h2 lolos prune');
+    assert.ok(h2!.styles.backgroundImage?.includes('linear-gradient'), `h2 mengangkat gradien background-clip:text dari span anak (got ${h2!.styles.backgroundImage})`);
+    console.log('  ✓ Test 27: STAGE115 — heading SplitText textFill:transparent mengangkat linear-gradient background-clip:text dari span anak');
+  }
 } finally {
   await browser.close();
 }

@@ -134,6 +134,26 @@ export async function preSweepScrollDom(
         el.setAttribute('data-stdir-collapsed', '1');
         shapeMarked += 1;
       }
+      // STAGE115: teks yang `visibility: hidden` di s=0 (mis. seksi testimonial
+      // jauh di bawah lipatan yang baru diset `visibility: visible` saat scroll
+      // masuk viewport) ditandai `data-stdir-hidden-top="1"`. Selama pre-sweep,
+      // hanya yang BENAR-BENAR berubah menjadi `visibility: visible` yang diberi
+      // `data-stdir-reveal` (drawer yang tetap hidden sepanjang halaman tidak disentuh).
+      const hiddenLeafQuota = 256;
+      let hiddenMarked = 0;
+      for (const el of Array.from(document.querySelectorAll('body *'))) {
+        if (hiddenMarked >= hiddenLeafQuota) break;
+        if (isSvgNs(el) || el.hasAttribute('data-stdir-collapsed')) continue;
+        if (el.children.length > 0) continue;
+        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (text.length < 4 || text.length > 400) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility !== 'hidden') continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8) continue;
+        el.setAttribute('data-stdir-hidden-top', '1');
+        hiddenMarked += 1;
+      }
     });
 
     const initialEmptyTextPaths = await page.evaluate(() => {
@@ -215,7 +235,9 @@ export async function preSweepScrollDom(
           // ber-paint) yang kini ter-render: rekam kotak dokumennya supaya
           // prune di s=0 masih punya geometri (ilustrasi celah kata + pill
           // ber-border layanan two26). Tanpa ini elemen hilang dari trace.
-          if (el.getAttribute('data-stdir-collapsed') === '1' && !el.hasAttribute('data-stdir-reveal') && r.width >= 8 && r.height >= 8) {
+          const wasCollapsed = el.getAttribute('data-stdir-collapsed') === '1';
+          const wasHiddenTop = el.getAttribute('data-stdir-hidden-top') === '1' && cs.visibility === 'visible';
+          if ((wasCollapsed || wasHiddenTop) && !el.hasAttribute('data-stdir-reveal') && r.width >= 8 && r.height >= 8) {
             // Kotak DOKUMEN: koordinat viewport + offset gulir pemilik pada sumbu
             // masing-masing. Untuk pemilik vertikal `left` scroll-invarian; pada
             // pemilik sumbu-X (STAGE112B) `left` viewport bergeser sejauh offset —
