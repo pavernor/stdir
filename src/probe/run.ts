@@ -171,6 +171,12 @@ async function runSingle(options: CliOptions): Promise<number> {
   console.log(
     `[probe] payload : ~${result.metadata.estimatedTokens} tokens, consent=${result.metadata.consentDismissed ?? 'none'}`,
   );
+  if (result.contract) {
+    console.log(
+      `[probe] contract: ${result.contract.valid ? 'VALID' : 'INVALID'} ` +
+        `(errors=${result.contract.errors.length}, warnings=${result.contract.warnings.length})`,
+    );
+  }
   console.log(`[probe] trace   : ${result.tracePath}`);
   return 0;
 }

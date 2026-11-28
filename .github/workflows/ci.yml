@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   typecheck-and-tests:
-    name: Typecheck & Test Suite (25 suites)
+    name: Typecheck & Test Suite (26 suites)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

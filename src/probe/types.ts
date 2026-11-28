@@ -1,4 +1,5 @@
 import type { InteractionPlan, InteractionRecording, TimeObservation } from './behavior-types.js';
+import type { ProbeContractResult } from './trace-contract.js';
 import type { ScrollDriverKind } from './scroll-owner.js';
 
 export type SemanticRole =
@@ -884,6 +885,8 @@ export interface ProbeRunResult extends ProbeOutput {
   outDir: string;
   tracePath: string;
   denseSamples: DenseScrollSample[];
+  /** STAGE117: hasil validasi kontrak hulu (Probe → DSL) atas trace yang dihasilkan. */
+  contract?: ProbeContractResult;
 }
 
 export interface PruneOptions {

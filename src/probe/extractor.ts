@@ -32,6 +32,7 @@ import {
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
 import { jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { attachPinProgress } from './pin-progress.js';
+import { validateProbeTrace } from './trace-contract.js';
 import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
 import type {
   BrowserPrunedElement,
@@ -3324,13 +3325,26 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
 
     const tracePath = path.join(config.outDir, 'trace.json');
     await fs.writeJson(tracePath, output, { spaces: 2 });
+    const contract = validateProbeTrace(output);
+    if (!contract.valid || contract.warnings.length > 0) {
+      console.log(
+        `[probe] contract: ${contract.valid ? 'VALID' : 'INVALID'} ` +
+          `(errors=${contract.errors.length}, warnings=${contract.warnings.length})`,
+      );
+      for (const issue of contract.errors.slice(0, 5)) {
+        console.log(`[probe]   error   [${issue.code}]${issue.elementId ? ` ${issue.elementId}` : ''}: ${issue.detail}`);
+      }
+      for (const issue of contract.warnings.slice(0, 5)) {
+        console.log(`[probe]   warning [${issue.code}]${issue.elementId ? ` ${issue.elementId}` : ''}: ${issue.detail}`);
+      }
+    }
     // Ekspor trajektori dense opsional: konsumen di luar proses probe (agent
     // mandiri) membutuhkan sampel dense untuk channel kinematik evaluator v3.
     if (config.exportDense) {
       await fs.writeJson(path.join(config.outDir, 'dense.json'), dense, { spaces: 0 });
     }
 
-    return { ...output, outDir: config.outDir, tracePath, denseSamples: dense };
+    return { ...output, outDir: config.outDir, tracePath, denseSamples: dense, contract };
   } finally {
     activeBrowsers.delete(browser);
     await browser.close().catch(() => undefined);
