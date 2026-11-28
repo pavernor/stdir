@@ -15,6 +15,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { buildFontScaffold } from '../src/compiler/font-scaffold.js';
+import { resolveGpuAngleArgs } from '../src/probe/extractor.js';
 import type { STDIRSpec } from '../src/dsl/types.js';
 import type { ProbeOutput } from '../src/probe/types.js';
 import { evaluatePinContract, verifyBehavior, type DemoCheck, type PinStopBoxes } from '../src/eval/demo-contract.js';
@@ -164,13 +165,15 @@ async function main(): Promise<void> {
   //    Chrome vs 312px di chromium bawaan → Δx −20 pada anchor inline
   //    Brittany). Verifikasi di binary lain mengukur halaman melawan font
   //    yang berbeda dari referensinya sendiri.
+  const angleArgs = resolveGpuAngleArgs();
+  const angleLaunch = angleArgs.length > 0 ? { args: angleArgs } : {};
   let browser;
   try {
-    browser = await chromium.launch({ headless: true, ...(options.channel ? { channel: options.channel } : {}) });
+    browser = await chromium.launch({ headless: true, ...(options.channel ? { channel: options.channel } : {}), ...angleLaunch });
   } catch (error) {
     if (!options.channel) throw error;
     console.warn(`[demo] channel "${options.channel}" unavailable (${error instanceof Error ? error.message.slice(0, 120) : String(error)}); falling back to bundled chromium — visual/layout deltas may shift against a chrome-channel reference`);
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, ...angleLaunch });
   }
   const viewport = { width: stdir.metadata?.viewport?.[0] ?? 1440, height: stdir.metadata?.viewport?.[1] ?? 900 };
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });

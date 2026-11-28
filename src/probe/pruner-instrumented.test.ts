@@ -1237,6 +1237,20 @@ try {
     assert.ok(typeof seenOpts[0]!.timeout === 'number' && seenOpts[0]!.timeout >= 15_000, `waitForCanvasSettle meneruskan timeout eksplisit >= 15s (got ${seenOpts[0]!.timeout})`);
     console.log('  ✓ Test 22: STAGE114 Wave 4 — waitForCanvasSettle mengisolasi timeout screenshot (settled=false, unrendered=true) dengan animations: allow & timeout >= 15s');
   }
+
+  // ── Test 23: resolveGpuAngleArgs — opt-in GPU ANGLE (default/auto kosong, gl-egl/vulkan valid, invalid ditolak) ──
+  {
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const resolveGpuAngleArgs = extractor.resolveGpuAngleArgs as ((explicit?: string | null, envOverride?: string) => string[]);
+    assert.equal(typeof resolveGpuAngleArgs, 'function', 'resolveGpuAngleArgs harus diekspor extractor');
+    assert.deepEqual(resolveGpuAngleArgs(null, ''), [], 'kosong → perilaku bawaan tanpa flag ANGLE');
+    assert.deepEqual(resolveGpuAngleArgs('default', ''), [], 'default → tanpa flag ANGLE');
+    assert.deepEqual(resolveGpuAngleArgs('gl-egl', ''), ['--use-gl=angle', '--use-angle=gl-egl']);
+    assert.deepEqual(resolveGpuAngleArgs(null, 'gl-egl'), ['--use-gl=angle', '--use-angle=gl-egl'], 'fallback env STDIR_GPU_ANGLE bekerja');
+    assert.deepEqual(resolveGpuAngleArgs('vulkan', ''), ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan']);
+    assert.throws(() => resolveGpuAngleArgs('bogus', ''), /Invalid gpuAngle/);
+    console.log('  ✓ Test 23: resolveGpuAngleArgs — opt-in gl-egl/vulkan, fallback env, default kosong, backend tak sah ditolak');
+  }
 } finally {
   await browser.close();
 }

@@ -21,6 +21,7 @@ import fs from 'fs-extra';
 import { Command } from 'commander';
 import { chromium } from 'playwright';
 import { buildSTDIR } from '../dsl/build-stdir.js';
+import { resolveGpuAngleArgs } from '../probe/extractor.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { ProbeOutput } from '../probe/types.js';
 import { compileReact } from './react-generator.js';
@@ -171,7 +172,8 @@ async function verifyOfflineApp(options: {
     cwd: options.appDir,
     stdio: 'ignore',
   });
-  const browser = await chromium.launch({ headless: true });
+  const angleArgs = resolveGpuAngleArgs();
+  const browser = await chromium.launch({ headless: true, ...(angleArgs.length > 0 ? { args: angleArgs } : {}) });
   try {
     await waitServer(baseUrl);
 

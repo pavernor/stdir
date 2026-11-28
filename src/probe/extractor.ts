@@ -122,6 +122,21 @@ export function slugifyUrl(url: string): string {
   }
 }
 
+const VALID_GPU_ANGLE_BACKENDS = new Set(['gl-egl', 'vulkan', 'gl', 'd3d11', 'metal', 'swiftshader']);
+
+/** Resolusi argumen ANGLE WebGL opt-in (CLI `--gpu-angle` atau env `STDIR_GPU_ANGLE`).
+ *  Bila kosong / 'default' / 'auto' → `[]` (perilaku bawaan CI & non-GPU tetap utuh). */
+export function resolveGpuAngleArgs(explicit?: string | null, envOverride?: string): string[] {
+  const raw = (explicit ?? envOverride ?? process.env.STDIR_GPU_ANGLE ?? '').trim().toLowerCase();
+  if (!raw || raw === 'default' || raw === 'auto') return [];
+  if (!VALID_GPU_ANGLE_BACKENDS.has(raw)) {
+    throw new Error(`Invalid gpuAngle "${raw}" (supported: ${[...VALID_GPU_ANGLE_BACKENDS].join(', ')})`);
+  }
+  return raw === 'vulkan'
+    ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan']
+    : ['--use-gl=angle', `--use-angle=${raw}`];
+}
+
 export function createConfig(partial: Partial<ProbeConfig> & { url: string }): ProbeConfig {
   const steps =
     partial.steps && partial.steps.length > 0
@@ -152,6 +167,7 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     captureScreenshots: partial.captureScreenshots ?? true,
     headless: partial.headless ?? true,
     channel: partial.channel ?? null,
+    gpuAngle: partial.gpuAngle ?? null,
     deviceScaleFactor: partial.deviceScaleFactor ?? 1,
     dismissCookies: partial.dismissCookies ?? true,
     userAgent: partial.userAgent ?? DEFAULT_USER_AGENT,
@@ -2369,7 +2385,11 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
   // Playwright menambahkan --hide-scrollbars secara default pada headless;
   // referensi dengan gutter scrollbar (innerWidth > clientWidth) hanya bisa
   // direproduksi bila flag itu dilepas (P0: lebar layout harus identik).
-  const gpuArgs = ['--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist'];
+  const angleArgs = resolveGpuAngleArgs(config.gpuAngle);
+  if (angleArgs.length > 0) {
+    console.log(`[probe] gpu-angle: ${angleArgs.join(' ')}`);
+  }
+  const gpuArgs = ['--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist', ...angleArgs];
   const browser = await chromium.launch({
     headless: config.headless,
     channel: config.channel ?? undefined,

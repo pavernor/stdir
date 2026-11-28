@@ -57,6 +57,7 @@ interface CliOptions {
   gateThreshold: number;
   headful: boolean;
   channel?: string;
+  gpuAngle?: string;
   dismissCookies: boolean;
   exportDense: boolean;
 }
@@ -96,6 +97,7 @@ program
   .option('--gate-threshold <value>', 'Δrep acceptance threshold for the replicate gate', (value) => Number.parseFloat(value), DEFAULT_THRESHOLD)
   .option('--headful', 'run with a visible browser window', false)
   .option('--channel <name>', 'browser channel with proprietary codecs (e.g. chrome, msedge)')
+  .option('--gpu-angle <backend>', 'opt-in WebGL ANGLE backend (gl-egl, vulkan, gl, swiftshader; also via STDIR_GPU_ANGLE)')
   .option('--no-dismiss-cookies', 'skip automatic cookie/consent dismissal')
   .option('--export-dense', 'write dense trajectory samples to dense.json (external evaluators)', false);
 
@@ -135,6 +137,7 @@ function commonOverrides(options: CliOptions) {
     maxKeyframes: Number.isFinite(options.maxKeyframes) ? options.maxKeyframes : 80,
     headless: !options.headful,
     channel: options.channel && options.channel.length > 0 ? options.channel : null,
+    gpuAngle: options.gpuAngle && options.gpuAngle.length > 0 ? options.gpuAngle : null,
     dismissCookies: options.dismissCookies,
     exportDense: options.exportDense,
   };

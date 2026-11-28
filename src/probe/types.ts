@@ -852,6 +852,8 @@ export interface ProbeConfig {
   captureScreenshots: boolean;
   headless: boolean;
   channel: string | null;
+  /** Backend ANGLE WebGL opt-in (mis. 'gl-egl', 'vulkan'; fallback env STDIR_GPU_ANGLE). Default null = perilaku bawaan. */
+  gpuAngle?: string | null;
   deviceScaleFactor: number;
   dismissCookies: boolean;
   userAgent: string;
