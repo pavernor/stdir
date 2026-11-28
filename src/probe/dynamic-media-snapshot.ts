@@ -97,6 +97,13 @@ export async function canvasIntersectsViewport(
       ({ sel, vw, vh, margin }) => {
         const el = document.querySelector<HTMLElement>(sel);
         if (!el || !el.isConnected) return false;
+        // STAGE119: kanvas tersembunyi gaya (`visibility:hidden`, `display:none`,
+        // `opacity:0`) tidak pernah dilukis ke viewport — lewati segera tanpa
+        // membakar deadline settle 6 dtk × N stop (hemat 18–30 dtk per kanvas).
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number.parseFloat(cs.opacity) <= 0.01) {
+          return false;
+        }
         const r = el.getBoundingClientRect();
         if (r.width < 16 || r.height < 16) return false;
         return r.right > margin && r.bottom > margin && r.left < vw - margin && r.top < vh - margin;

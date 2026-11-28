@@ -261,12 +261,14 @@ const FIXTURE_DEEP_ROUTE_HTML = `<!doctype html>
   <base href="/" />
   <title>Fixture Deep Route Base Href</title>
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; min-height: 1800px; background: #f8fafc; color: #0f172a; font-family: sans-serif; }
-    .stage { position: relative; width: 1440px; height: 1800px; }
+    :root { --brand-primary: #e11d48; --brand-ink: #0f172a; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #f8fafc; color: #0f172a; font-family: sans-serif; }
+    .stage { position: relative; width: 1440px; height: 900px; }
     canvas#bg-hidden { position: fixed; top: 0; left: 0; width: 1440px; height: 900px; visibility: hidden; pointer-events: none; z-index: 1; }
     .pill { position: fixed; top: 0; left: 0; transform: translate3d(4px, 20px, 0); width: 96px; height: 40px; background: #0f172a; color: #ffffff; display: flex; align-items: center; justify-content: center; border-radius: 20px; z-index: 30; }
     .story-card { position: absolute; top: 140px; left: 120px; width: 640px; padding: 32px; background: #ffffff; border: 1px solid #cbd5e1; z-index: 10; }
     .story-card img { display: block; width: 320px; height: 200px; }
+    .brand-mark { display: block; width: 48px; height: 48px; margin-bottom: 12px; }
   </style>
 </head>
 <body>
@@ -274,6 +276,12 @@ const FIXTURE_DEEP_ROUTE_HTML = `<!doctype html>
   <div class="pill">CLOSE</div>
   <main class="stage">
     <article class="story-card">
+      <svg class="brand-mark" viewBox="0 0 48 48" width="48" height="48" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="g1"><stop offset="0%" stop-color="var(--brand-primary)" /><stop offset="100%" stop-color="var(--brand-ink)" /></radialGradient>
+        </defs>
+        <circle cx="24" cy="24" r="20" fill="var(--brand-primary)" stroke="var(--brand-ink)" stroke-width="2" />
+      </svg>
       <h1>Deep Route Story</h1>
       <img src="media/card.svg" alt="Story Card" />
     </article>
@@ -401,11 +409,28 @@ try {
     pass('Fixture 1 (Lenis body height:100%): window scroll-owner advances cleanly, 0 contract errors, valid STDIR');
   }
 
-  // Fixture 2: Deep route <base href="/"> + hidden canvas + fixed transformed pill
+  // Fixture 2: True non-scrollable 100vh SPA on deep route <base href="/"> +
+  // hidden canvas (STAGE119: hid=1 on 3-sample 100vh + skipped in canvas snapshot) +
+  // inline SVG CSS custom properties (`var(--brand-primary)`) + fixed transformed pill
   {
+    const t0 = Date.now();
     const probed = await runProbe(fastProbeOpts(`${baseUrl}/story/melvaer-co`, 'deep-route'));
+    const elapsedMs = Date.now() - t0;
     assert.ok(probed.contract, 'runProbe must attach contract result');
     assert.equal(probed.contract.valid, true, `deep-route contract errors: ${JSON.stringify(probed.contract.errors)}`);
+
+    // STAGE119: CSS custom properties inside inline <svg> must be resolved to concrete colors.
+    const svgEl = probed.elements.find((e) => e.tag === 'svg');
+    assert.ok(svgEl?.svg, 'inline SVG logo must be retained');
+    assert.ok(!svgEl.svg.includes('var(--'), `inline SVG must not leak unresolved CSS vars: ${svgEl.svg}`);
+    assert.ok(svgEl.svg.includes('rgb(225, 29, 72)') || svgEl.svg.includes('#e11d48'), `expected resolved --brand-primary in SVG: ${svgEl.svg}`);
+
+    // STAGE119: hidden <canvas> on true 100vh non-scrollable page must get hid=1
+    // and must NOT burn snapshotDynamicMedia capturing bogus canvasFrames.
+    const hiddenCanvasEl = probed.elements.find((e) => e.tag === 'canvas');
+    assert.ok(hiddenCanvasEl, 'hidden canvas retained in trace');
+    assert.equal(hiddenCanvasEl.hid, 1, 'hidden canvas on 100vh non-scrollable SPA must receive hid=1');
+    assert.equal(hiddenCanvasEl.canvasFrames, undefined, 'hidden canvas must not capture multi-phase canvasFrames');
 
     const { spec, report } = buildSTDIR(probed, { slugDir: probed.outDir });
     assert.equal(report.validation.valid, true, `deep-route STDIR invalid: ${JSON.stringify(report.validation.errors)}`);
@@ -418,9 +443,8 @@ try {
     assert.ok(imgNode?.visual?.src?.startsWith('/assets/media/'), `expected localized /assets/media/ src, got ${imgNode?.visual?.src}`);
 
     const canvasNode = findNode(spec.root, (n) => n.tag === 'canvas');
-    if (canvasNode) {
-      assert.equal(canvasNode.visual?.visibility, 'hidden', 'hidden canvas must stay visibility:hidden (I2)');
-    }
+    assert.ok(canvasNode, 'canvas node present in STDIR');
+    assert.equal(canvasNode.visual?.visibility, 'hidden', 'hidden canvas must stay visibility:hidden (I2)');
 
     const pillNode = findNode(spec.root, (n) => (n.content ?? '').includes('CLOSE'));
     assert.ok(pillNode, 'fixed CLOSE pill must be retained');
@@ -430,7 +454,7 @@ try {
         `fixed transformed pill must subtract (4,20) to pre-transform inset (0,0), got ${pillNode.layout.inset}`,
       );
     }
-    pass('Fixture 2 (deep route <base href="/"> + hidden canvas + fixed pill): localized media, I2 & I3 hold end-to-end');
+    pass(`Fixture 2 (100vh SPA <base href="/"> + hidden canvas [${elapsedMs}ms] + SVG var() + fixed pill): all contracts hold end-to-end`);
   }
 
   // Fixture 3: bare text-fill:transparent vs gradient, negative fixed cursor, wide column links

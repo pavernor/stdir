@@ -226,20 +226,37 @@ async function main(): Promise<void> {
   // bukti perilaku bagi kontrak pin (lihat evaluatePinContract).
   const pinnedIds = trace.elements.filter((el) => el.states.length > 1 && el.states.every((s) => s.p === 1)).map((el) => el.id);
   const pinStops: PinStopBoxes[] = [];
+  // STAGE119: bila tinggi dokumen antara lengan referensi bersih (`referenceFrames`)
+  // dan pasca-sweep (`settledGeometry`) terbukti menyimpang di ujung halaman (>10px
+  // atau `offsetAdjusted`), koordinat kandidat berada pada ruang pasca-sweep —
+  // selaraskan stop tengah yang menyimpang >2px ke `settledScrollY` agar tidak
+  // menggeser seluruh viewport sebesar delta tinggi lazy (lume-land s=0.50: Δ=11px).
+  // Situs bertinggi stabil (|ref - sg| <= 1px) tidak tersentuh (0px delta).
+  const terminalRefFrame =
+    refFramesByProgress.get(1) ??
+    [...refFramesByProgress.entries()].find(([p]) => p >= 0.999)?.[1];
+  const terminalSettledY =
+    settledGeomByProgress.get(1) ??
+    [...settledGeomByProgress.entries()].find(([p]) => p >= 0.999)?.[1];
+  const pageHeightDiverged =
+    Boolean(terminalRefFrame?.offsetAdjusted) ||
+    (terminalRefFrame?.offsetY !== undefined &&
+      terminalSettledY !== undefined &&
+      Math.abs(terminalRefFrame.offsetY - terminalSettledY) > 10);
   for (const progress of positions) {
     const refFrame = refFramesByProgress.get(progress);
     const settledScrollY = settledGeomByProgress.get(progress);
-    // Coordinate-system parity (STAGE89/STAGE91):
+    // Coordinate-system parity (STAGE89/STAGE91/STAGE119):
     // Candidate DOM coordinates come from the post-sweep (`settledGeometry`) pass.
     // 1. At terminal stop (progress >= 0.999), if the reference arm clamped
     //    (`offsetAdjusted`) or lazy DOM growth shifted document end between
     //    clean-load `referenceFrames` and post-sweep `settledGeometry` (> 10px),
     //    align to `settledScrollY ?? maxScroll` (without overshooting on
     //    height-stable sites where refFrame.offsetY === settledScrollY).
-    // 2. At intermediate stops, when lazy DOM growth shifted a stop by > half a
-    //    viewport, scroll the post-sweep candidate DOM to its measured
-    //    `settledScrollY` so the matching chapter is in view (zero delta on
-    //    height-stable sites where |ref - settled| <= 12px).
+    // 2. At intermediate stops, align to `settledScrollY` when lazy DOM growth
+    //    shifted a stop by > half a viewport OR when terminal height already
+    //    proved clean-load vs post-sweep divergence (`pageHeightDiverged`) and
+    //    this stop diverged by > 2px.
     const terminalDiverged =
       progress >= 0.999 &&
       (Boolean(refFrame?.offsetAdjusted) ||
@@ -250,7 +267,8 @@ async function main(): Promise<void> {
       progress < 0.999 &&
       refFrame?.offsetY !== undefined &&
       settledScrollY !== undefined &&
-      Math.abs(refFrame.offsetY - settledScrollY) > viewport.height * 0.5;
+      (Math.abs(refFrame.offsetY - settledScrollY) > viewport.height * 0.5 ||
+        (pageHeightDiverged && Math.abs(refFrame.offsetY - settledScrollY) > 2));
     const scrollTarget = terminalDiverged
       ? (settledScrollY ?? maxScroll)
       : intermediateDiverged

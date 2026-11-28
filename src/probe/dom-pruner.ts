@@ -967,6 +967,36 @@ export function installDomPruner(): void {
         if (el.tagName.toLowerCase() !== 'svg') return undefined;
         try {
           const clone = el.cloneNode(true) as Element;
+          // STAGE119: inline-kan CSS custom properties (`var(--...)`) pada atribut
+          // presentasi SVG (`fill`, `stroke`, `stop-color`, `color`) sebelum sub-pohon
+          // varian dihapus. SVG di dalam `<img src="data:image/svg+xml,...">` adalah
+          // dokumen terisolasi yang tidak mewarisi variabel `:root` halaman — tanpa
+          // resolusi ini logo ber-design-token (mis. lume elem_9) merender transparan.
+          const rawOuter = clone.outerHTML;
+          if (rawOuter.includes('var(--')) {
+            const origNodes: Element[] = [el, ...Array.from(el.querySelectorAll('*'))];
+            const cloneNodes: Element[] = [clone, ...Array.from(clone.querySelectorAll('*'))];
+            const attrs = ['fill', 'stroke', 'stop-color', 'color'] as const;
+            const limit = Math.min(origNodes.length, cloneNodes.length);
+            for (let idx = 0; idx < limit; idx += 1) {
+              const origN = origNodes[idx]!;
+              const cloneN = cloneNodes[idx]!;
+              let nodeCs: CSSStyleDeclaration | null = null;
+              for (const attr of attrs) {
+                const rawVal = cloneN.getAttribute(attr);
+                if (!rawVal || !rawVal.includes('var(--')) continue;
+                nodeCs = nodeCs ?? getComputedStyle(origN);
+                let resolved = nodeCs.getPropertyValue(attr).trim();
+                if (!resolved || resolved.includes('var(')) {
+                  const varMatch = /var\(\s*(--[^,)\s]+)/.exec(rawVal);
+                  if (varMatch) resolved = nodeCs.getPropertyValue(varMatch[1]!).trim();
+                }
+                if (resolved && !resolved.includes('var(')) {
+                  cloneN.setAttribute(attr, resolved);
+                }
+              }
+            }
+          }
           svgHiddenVariants = svgWithoutHiddenVariants(el, clone);
           const html = clone.outerHTML;
           if (html.length > 8192) return undefined; // terpotong = XML rusak

@@ -335,8 +335,17 @@ function buildKeyframeStates(
   // 3 sampel — bukan bukti "tersembunyi sepanjang halaman").
   // `v=0` saja tidak cukup: elemen di luar viewport juga v=0.
   const observedStates = raw.filter((state): state is ScrollState => state !== null);
+  // STAGE119: pada halaman SPA 100vh non-scrollable murni (`maxScroll <= 1` di
+  // seluruh sweep, ≥3 sampel lengkap dan semuanya mengamati elemen ini), semua
+  // sampel yang mungkin sudah teramati — `styleHidden` konsisten = `hid: 1`.
+  // Pengamatan parsial / 2 sampel (Test 57c) tetap ditolak.
+  const allNonScrollable =
+    samples.length >= 3 &&
+    observedStates.length === samples.length &&
+    samples.every((sample) => sample.maxScroll <= 1);
   const hiddenThroughout =
-    observedStates.length >= 8 && observedStates.every((state) => state.styleHidden === true);
+    (observedStates.length >= 8 || allNonScrollable) &&
+    observedStates.every((state) => state.styleHidden === true);
   // STAGE115: elemen yang berubah `visibility: hidden ↔ visible` selama scroll
   // (mis. reveal-footer yang hidden di s=0..0.95 lalu visible di s=1) memiliki
   // opasitas visual efektif 0 saat `styleHidden === true`, sehingga tidak bocor
