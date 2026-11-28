@@ -1099,6 +1099,144 @@ try {
     }
     console.log('  ✓ Test 19: STAGE114 B4 — kanvas 1200px > viewport 900px direkam terpotong 600px + shotCrop presisi (elemHeight 1200, crop.height 600), frame kosong tetap ditolak');
   }
+
+  // ── Test 20 (STAGE114 Wave 4): kanvas tinggi (> viewport) — (a) shot dasar transparan
+  // dipromosikan dari frame stop tercat + shotCrop presisi; (b) multi-fase mempertahankan
+  // crop per-stop pada canvasFrames ──
+  {
+    const runTallCanvas = async (blankAtZero: boolean) => {
+      await page.setContent(`<!doctype html><html><body style="margin:0;height:2600px">
+        <canvas id="tall-w4" width="1440" height="1200" style="position:absolute;left:0;top:0"></canvas>
+        <script>
+          (() => {
+            const cv = document.getElementById('tall-w4');
+            const ctx = cv.getContext('2d');
+            const blankAtZero = ${blankAtZero ? 'true' : 'false'};
+            const paint = () => {
+              ctx.clearRect(0, 0, 1440, 1200);
+              if (window.scrollY > 150) {
+                ctx.fillStyle = '#20304a';
+                ctx.fillRect(0, 0, 1440, 1200);
+                for (let y = 0; y < 1200; y += 24) {
+                  for (let x = 0; x < 1440; x += 24) {
+                    ctx.fillStyle = ((x + y) / 24) % 2 === 0 ? '#e8dcc8' : '#35507a';
+                    ctx.fillRect(x, y, 16, 16);
+                  }
+                }
+              } else if (!blankAtZero) {
+                ctx.fillStyle = '#182438';
+                ctx.fillRect(0, 0, 1440, 1200);
+                ctx.fillStyle = '#f4f1ea';
+                ctx.fillRect(100, 100, 500, 300);
+              }
+            };
+            paint();
+            window.addEventListener('scroll', paint, { passive: true });
+          })();
+        <\/script>
+      </body></html>`);
+      await page.evaluate(() => {
+        (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+      });
+      await page.evaluate(installDomPruner);
+      const items = await page.evaluate(
+        (options) => window.__PROBE__!.prune(options),
+        { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+      );
+      const canvasItem = items.find((item) => item.tagName === 'canvas') as (BrowserPrunedElement & {
+        shot?: string;
+        shotCrop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number };
+        canvasFrames?: Array<{ progress: number; path: string; crop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number } }>;
+      }) | undefined;
+      assert.ok(canvasItem, 'kanvas tall-w4 lolos prune');
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-tall-w4-'));
+      try {
+        await snapshotDynamicMedia(
+          page,
+          { outDir, viewport: { width: 1440, height: 900 }, steps: [0, 0.25], denseScan: true },
+          items,
+          undefined,
+          { settledOffsets: [{ progress: 0, offsetY: 0 }, { progress: 0.25, offsetY: 300 }] },
+        );
+        const shotPath = canvasItem.shot ? path.join(outDir, canvasItem.shot) : null;
+        const shotBuf = shotPath && fs.existsSync(shotPath) ? fs.readFileSync(shotPath) : null;
+        const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+        const pngStatsInPage = extractor.pngStatsInPage as ((p: unknown, png: Buffer) => Promise<{ mean: number; std: number; alphaMean: number } | null>);
+        const shotStats = shotBuf ? await pngStatsInPage(page, shotBuf) : null;
+        return { item: canvasItem, shotStats };
+      } finally {
+        fs.rmSync(outDir, { recursive: true, force: true });
+      }
+    };
+
+    // (a) s=0 transparan, s=0.25 tercat → shot kanonik dipromosikan dari frame stop tercat.
+    const promoted = await runTallCanvas(true);
+    assert.ok(promoted.item.shot && promoted.item.shot.includes('-s'), `shot dasar transparan harus dipromosikan ke frame stop tercat (got ${promoted.item.shot})`);
+    assert.ok(promoted.shotStats && promoted.shotStats.alphaMean > 0.5, `shot hasil promosi berisi piksel nyata (got ${JSON.stringify(promoted.shotStats)})`);
+    assert.ok(promoted.item.shotCrop && promoted.item.shotCrop.height <= 900 && promoted.item.shotCrop.elemHeight === 1200, `shotCrop presisi pasca-promosi (got ${JSON.stringify(promoted.item.shotCrop)})`);
+
+    // (b) s=0 dan s=0.25 keduanya tercat & berbeda → canvasFrames terbentuk & mempertahankan crop.
+    const multi = await runTallCanvas(false);
+    assert.ok(multi.item.canvasFrames && multi.item.canvasFrames.length >= 2, `canvasFrames multi-fase terbentuk (got ${JSON.stringify(multi.item.canvasFrames)})`);
+    assert.ok(multi.item.canvasFrames!.every((f) => f.crop && f.crop.height <= 900 && f.crop.elemHeight === 1200), `crop pada setiap canvasFrame dipertahankan (got ${JSON.stringify(multi.item.canvasFrames)})`);
+    console.log('  ✓ Test 20: STAGE114 Wave 4 — promosi shot dasar transparan ke frame stop tercat + crop dipertahankan pada canvasFrames');
+  }
+
+  // ── Test 21 (STAGE114 Wave 4): hideConsentResidue menyembunyikan banner consent
+  // berbasis <a> dengan frasa persetujuan eksplisit, tanpa menyentuh footer fixed biasa ──
+  {
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const hideConsentResidue = extractor.hideConsentResidue as ((page: unknown) => Promise<number>) | undefined;
+    assert.equal(typeof hideConsentResidue, 'function', 'hideConsentResidue harus diekspor untuk uji regresi');
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:2000px">
+      <div id="cookie-anchor" style="position:fixed;left:0;bottom:0;width:1440px;height:172px;z-index:99;background:#fff">
+        <div>BY CONTINUING TO USE THIS WEBSITE, YOU AGREE TO OUR <a href="/privacy">PRIVACY POLICY</a></div>
+        <a href="#">OK</a>
+      </div>
+      <footer id="normal-footer" style="position:fixed;left:0;top:0;width:1440px;height:80px;z-index:10;background:#111;color:#fff">
+        <span>© 2026 Studio</span>
+        <a href="/privacy">Privacy Policy</a>
+      </footer>
+    </body></html>`);
+    const hidden = await hideConsentResidue!(page);
+    assert.equal(hidden, 1, `hanya banner consent eksplisit yang disembunyikan (hidden=${hidden})`);
+    const state = await page.evaluate(() => ({
+      cookieDisplay: getComputedStyle(document.getElementById('cookie-anchor')!).display,
+      footerDisplay: getComputedStyle(document.getElementById('normal-footer')!).display,
+    }));
+    assert.equal(state.cookieDisplay, 'none', 'banner consent berbasis <a> disembunyikan');
+    assert.notEqual(state.footerDisplay, 'none', 'kontrol: bar fixed biasa dengan tautan Privacy Policy tidak disentuh');
+    console.log('  ✓ Test 21: STAGE114 Wave 4 — hideConsentResidue menangani banner consent <a> eksplisit tanpa menyentuh bar fixed biasa');
+  }
+
+  // ── Test 22 (STAGE114 Wave 4): waitForCanvasSettle mengisolasi timeout screenshot
+  // (tidak melempar ke catch luar yang menjatuhkan target kanvas) + meneruskan timeout >= 15s ──
+  {
+    const extractor = (await import('./extractor.js')) as unknown as Record<string, unknown>;
+    const waitForCanvasSettle = extractor.waitForCanvasSettle as (
+      page: unknown,
+      sel: string,
+      vp: { width: number; height: number },
+      opts?: { deadlineMs?: number; pollMs?: number },
+    ) => Promise<{ settled: boolean; waitedMs: number; unrendered: boolean }>;
+    await page.setContent(`<!doctype html><html><body style="margin:0"><canvas id="stuck-shot" width="400" height="300" style="position:absolute;left:0;top:0"></canvas></body></html>`);
+    const seenOpts: Array<Record<string, unknown>> = [];
+    const flakyPage = Object.assign(Object.create(page), {
+      evaluate: page.evaluate.bind(page),
+      waitForTimeout: page.waitForTimeout.bind(page),
+      screenshot: async (opts: Record<string, unknown> = {}) => {
+        seenOpts.push(opts);
+        throw new Error('page.screenshot: Timeout 15000ms exceeded.');
+      },
+    });
+    const res = await waitForCanvasSettle(flakyPage, '#stuck-shot', { width: 1440, height: 900 }, { deadlineMs: 500, pollMs: 100 });
+    assert.equal(res.settled, false, 'timeout screenshot dikembalikan gracefully sebagai settled=false (tidak melempar error)');
+    assert.equal(res.unrendered, true, 'timeout screenshot ditandai unrendered=true');
+    assert.ok(seenOpts.length >= 1, 'screenshot benar-benar dipanggil');
+    assert.equal(seenOpts[0]!.animations, 'allow', 'waitForCanvasSettle meneruskan animations: allow');
+    assert.ok(typeof seenOpts[0]!.timeout === 'number' && seenOpts[0]!.timeout >= 15_000, `waitForCanvasSettle meneruskan timeout eksplisit >= 15s (got ${seenOpts[0]!.timeout})`);
+    console.log('  ✓ Test 22: STAGE114 Wave 4 — waitForCanvasSettle mengisolasi timeout screenshot (settled=false, unrendered=true) dengan animations: allow & timeout >= 15s');
+  }
 } finally {
   await browser.close();
 }

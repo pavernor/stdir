@@ -438,6 +438,73 @@ try {
         await fse.remove(dir);
       }
     }
+
+    // STAGE114 Wave 4 (S5): deadline starvation pada poll lambat — ambang 0.995 dan
+    // syarat streak >= 3 tetap utuh, tetapi streak aktif (streak > 0) yang terpotong
+    // deadlineMs karena overhead screenshot/similarity diizinkan menyelesaikan poll
+    // tersisa hingga streak=3 (dibatasi 2× deadlineMs). Kontrol negatif: halaman
+    // bergerak (streak=0) atau streak terputus ([1.0, 0.85]) tetap keluar tepat di
+    // deadlineMs tanpa tambahan poll.
+    {
+      const os = await import('node:os');
+      const fse = (await import('fs-extra')).default;
+      const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'settled-frames-s5-'));
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const driver: ScrollDriverEvidence = {
+        driver: 'window', selector: null, method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0,
+        wheelMovedPx: { window: 240, container: 0 }, windowMax: 3700, readySinceNavigationMs: 0,
+      };
+      const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      const shotTimeouts: number[] = [];
+      context.on('page', (p) => {
+        const orig = p.screenshot.bind(p);
+        p.screenshot = (async (opts?: Parameters<typeof p.screenshot>[0]) => {
+          if (opts && typeof opts.timeout === 'number') shotTimeouts.push(opts.timeout);
+          return orig(opts);
+        }) as typeof p.screenshot;
+      });
+      try {
+        // (positif) poll lambat (~2,1 dtk/poll) + deadline 3,2 dtk: pada baseline
+        // loop habis di poll ke-2 (seen=[1,1], stable=false); dengan ekstensi streak
+        // aktif, poll ke-3 dijalankan dan mencapai streak=3 (stable=true).
+        const { frames: starved } = await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html'), steps: [0], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, stabilityDeadlineMs: 3200,
+          similarity: async () => { await delay(1000); return 1.0; },
+        });
+        assert.equal(starved[0]!.stable, true, `poll lambat dengan streak aktif wajib mencapai stable=true (got ${JSON.stringify(starved[0])})`);
+        assert.equal(starved[0]!.settleClass, 'stable');
+        assert.deepEqual(starved[0]!.stabilitySeries, [1, 1, 1], `3 poll berturut >= 0.995 (got ${JSON.stringify(starved[0]!.stabilitySeries)})`);
+        assert.ok(shotTimeouts.length >= 4 && shotTimeouts.every((t) => t >= 45_000), `captureSettledFrames wajib meneruskan timeout screenshot >= 45s agar tidak tercekik default context 15s (got ${JSON.stringify(shotTimeouts)})`);
+
+        // (kontrol negatif 1) halaman terus bergerak (0.85 < 0.995, streak=0):
+        // tidak mendapat ekstensi → berhenti di 2 poll.
+        const { frames: moving } = await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html'), steps: [0], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, stabilityDeadlineMs: 3200,
+          similarity: async () => { await delay(1000); return 0.85; },
+        });
+        assert.equal(moving[0]!.stable, false);
+        assert.equal(moving[0]!.settleClass, 'unstable');
+        assert.equal(moving[0]!.stabilitySeries?.length, 2, `kontrol moving (streak=0) keluar di deadlineMs tanpa ekstensi (got ${JSON.stringify(moving[0]!.stabilitySeries)})`);
+
+        // (kontrol negatif 2) streak terputus ([1.0, 0.85] → streak kembali 0):
+        // tidak mendapat ekstensi → berhenti di 2 poll, bukan stable.
+        let calls = 0;
+        const { frames: broken } = await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html'), steps: [0], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, stabilityDeadlineMs: 3200,
+          similarity: async () => { await delay(1000); calls += 1; return calls === 1 ? 1.0 : calls === 2 ? 0.85 : 1.0; },
+        });
+        assert.equal(broken[0]!.stable, false);
+        assert.equal(broken[0]!.settleClass, 'unstable');
+        assert.deepEqual(broken[0]!.stabilitySeries, [1, 0.85], `kontrol streak terputus keluar tanpa ekstensi (got ${JSON.stringify(broken[0]!.stabilitySeries)})`);
+        console.log('  ✓ e2e STAGE114 Wave 4 (S5): poll lambat streak aktif → stable [1,1,1]; kontrol moving & streak-putus berhenti di deadlineMs');
+      } finally {
+        await context.close();
+        await fse.remove(dir);
+      }
+    }
   }
   console.log('  ✓ e2e: proxy smooth-scroll → window (lock waited out, state converged)');
   console.log('  ✓ e2e: reference frames settle on a clean load, are reproducible, and report a stuck lock');

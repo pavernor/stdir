@@ -429,6 +429,8 @@ export function isCanvasSceneChange(a: PngPixelStats | null, b: PngPixelStats | 
  * polos = diam. Halaman dengan animasi kanvas tak berujung memakai
  * seluruh batas waktu lalu dilanjutkan apa adanya (tidak menggantung probe).
  */
+const SCREENSHOT_TIMEOUT_MS = 60_000;
+
 export async function waitForCanvasSettle(
   page: Page,
   selector: string,
@@ -443,6 +445,7 @@ export async function waitForCanvasSettle(
     return { settled: true, waitedMs: 0, unrendered: false, offscreen: true };
   }
   const t0 = Date.now();
+  const sampleTimeoutMs = Math.max(15_000, Math.min(SCREENSHOT_TIMEOUT_MS, deadlineMs * 4));
   const sample = async (): Promise<{ png: Buffer; stats: PngPixelStats | null } | null> => {
     const box = await page
       .evaluate((sel: string) => {
@@ -457,8 +460,18 @@ export async function waitForCanvasSettle(
     const ch = Math.max(16, Math.min(150, Math.round(box.h / 4)));
     const cx = Math.min(viewport.width - cw, Math.max(0, Math.round(box.x + box.w / 2 - cw / 2)));
     const cy = Math.min(viewport.height - ch, Math.max(0, Math.round(box.y + box.h / 2 - ch / 2)));
-    const png = await page.screenshot({ clip: { x: cx, y: cy, width: cw, height: ch } });
-    return { png, stats: await pngStatsInPage(page, png) };
+    // STAGE114 Wave 4: isolasi timeout/galat screenshot pada waitForCanvasSettle agar
+    // target kanvas tidak jatuh ke catch luar tanpa log (context default timeout = 15s).
+    try {
+      const png = await page.screenshot({
+        clip: { x: cx, y: cy, width: cw, height: ch },
+        animations: 'allow',
+        timeout: sampleTimeoutMs,
+      });
+      return { png, stats: await pngStatsInPage(page, png) };
+    } catch {
+      return null;
+    }
   };
   let prev = await sample();
   let stable = 0;
@@ -783,7 +796,7 @@ export async function snapshotDynamicMedia(
         await page.waitForTimeout(160);
       }
       try {
-        await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true });
+        await page.screenshot({ clip: vClip, path: stepPath, omitBackground: true, animations: 'allow', timeout: SCREENSHOT_TIMEOUT_MS });
       } finally {
         if (fallbackPoster) {
           await page.evaluate((sel: string) => {
@@ -848,7 +861,7 @@ export async function snapshotDynamicMedia(
             if (clip.width >= 100 && clip.height >= 60) {
               const name = `${target.key}.png`; // dense-<idx>.png
               const shotPath = path.join(mediaDir, name);
-              await page.screenshot({ clip, path: shotPath, omitBackground: true });
+              await page.screenshot({ clip, path: shotPath, omitBackground: true, animations: 'allow', timeout: SCREENSHOT_TIMEOUT_MS });
               const st = await fs.stat(shotPath).catch(() => null);
               if (st && st.size > 2_000) {
                 const item = byId.get(target.id);
@@ -916,7 +929,7 @@ export async function snapshotDynamicMedia(
               const stepPx = Math.round(stop.offsetY ?? stop.progress * maxScroll);
               const stepName = `${target.key}-s${stepPx}.png`;
               const stepPath = path.join(mediaDir, stepName);
-              await page.screenshot({ clip: stepClip, path: stepPath, omitBackground: true });
+              await page.screenshot({ clip: stepClip, path: stepPath, omitBackground: true, animations: 'allow', timeout: SCREENSHOT_TIMEOUT_MS });
               const st = await fs.stat(stepPath).catch(() => null);
               if (st && st.size > 2_000) {
                 denseFrames.push({ progress: stepPx, path: `assets/media/${stepName}`, size: st.size });
@@ -1110,34 +1123,54 @@ export async function snapshotDynamicMedia(
           }
         }, selector);
         await page.waitForTimeout(160);
-        await page.screenshot({ clip, path: shotPath, omitBackground: true });
+        await page.screenshot({ clip, path: shotPath, omitBackground: true, animations: 'allow', timeout: 60_000 });
         // Kanvas kosong (buffer basi) → PNG nyaris transparan & kecil: retry
         // sekali dengan goyangan lebih besar.
         if (target.kind === 'canvas' && (await fs.stat(shotPath)).size < 12_000) {
-          await page.evaluate((sel: string) => {
-            const el = document.querySelector<HTMLElement>(sel);
-            el?.scrollIntoView({ block: 'center', inline: 'center' });
-            window.scrollBy(0, 120);
-            window.scrollBy(0, -120);
-          }, selector);
-          await page.waitForTimeout(900);
-          const rebound = await page.evaluate((sel: string) => {
-            const el = document.querySelector<HTMLElement>(sel);
-            if (!el) return null;
-            const box = el.getBoundingClientRect();
-            return { x: box.x, y: box.y, width: box.width, height: box.height };
-          }, selector);
-          if (rebound && rebound.width >= 40 && rebound.height >= 40) {
-            await page.screenshot({
-              clip: {
-                x: Math.max(0, Math.round(rebound.x)),
-                y: Math.max(0, Math.round(rebound.y)),
-                width: Math.round(rebound.width),
-                height: Math.round(rebound.height),
-              },
-              path: shotPath,
-              omitBackground: true,
-            });
+          try {
+            await page.evaluate((sel: string) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              el?.scrollIntoView({ block: 'center', inline: 'center' });
+              window.scrollBy(0, 120);
+              window.scrollBy(0, -120);
+            }, selector);
+            await page.waitForTimeout(900);
+            const rebound = await page.evaluate((sel: string) => {
+              const el = document.querySelector<HTMLElement>(sel);
+              if (!el) return null;
+              const box = el.getBoundingClientRect();
+              return { x: box.x, y: box.y, width: box.width, height: box.height };
+            }, selector);
+            if (rebound && rebound.width >= 40 && rebound.height >= 40) {
+              // STAGE114 Wave 4: clamp clip retry ke batas viewport dan isolasi error retry
+              // agar timeout/gagal retry tidak menjatuhkan target & loop canvasFrames per-stop.
+              const rx1 = Math.max(0, Math.round(rebound.x));
+              const ry1 = Math.max(0, Math.round(rebound.y));
+              const rx2 = Math.min(viewport.width, Math.round(rebound.x + rebound.width));
+              const ry2 = Math.min(viewport.height, Math.round(rebound.y + rebound.height));
+              const rClip = { x: rx1, y: ry1, width: rx2 - rx1, height: ry2 - ry1 };
+              if (rClip.width >= 40 && rClip.height >= 40) {
+                await page.screenshot({
+                  clip: rClip,
+                  path: shotPath,
+                  omitBackground: true,
+                  animations: 'allow',
+                  timeout: 60_000,
+                });
+                rect.x = rebound.x;
+                rect.y = rebound.y;
+                rect.width = rebound.width;
+                rect.height = rebound.height;
+                cropOffset.x = rClip.x - rebound.x;
+                cropOffset.y = rClip.y - rebound.y;
+                cropOffset.width = rClip.width;
+                cropOffset.height = rClip.height;
+                cropOffset.elemWidth = rebound.width;
+                cropOffset.elemHeight = rebound.height;
+              }
+            }
+          } catch {
+            /* gagal retry tidak boleh membatalkan shot awal maupun loop canvasFrames */
           }
         }
         await page.evaluate((sel: string) => {
@@ -1206,12 +1239,16 @@ export async function snapshotDynamicMedia(
             settled?.settledOffsets && settled.settledOffsets.length > 0
               ? settled.settledOffsets.map((stop) => ({ progress: stop.progress, offsetY: stop.offsetY }))
               : (config.steps ?? []).map((s) => ({ progress: s, offsetY: null }));
-          const frames: Array<{ progress: number; path: string; size: number; variant?: boolean }> = [];
+          const frames: Array<{ progress: number; path: string; size: number; variant?: boolean; crop?: { x: number; y: number; width: number; height: number; elemWidth: number; elemHeight: number } }> = [];
           // STAGE113: catatan settle kanvas per stop (lihat waitForCanvasSettle).
           const canvasSettleNotes: string[] = [];
           const baseStat = await fs.stat(shotPath).catch(() => null);
-          if (baseStat && baseStat.size > 0) {
-            frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size });
+          const baseStats = baseStat && baseStat.size > 0 && target.kind === 'canvas'
+            ? await pngStatsInPage(page, await fs.readFile(shotPath)).catch(() => null)
+            : null;
+          const baseTransparent = Boolean(baseStats && baseStats.alphaMean < CANVAS_TRANSPARENT_ALPHA);
+          if (baseStat && baseStat.size > 0 && !baseTransparent) {
+            frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size, ...(item.shotCrop ? { crop: item.shotCrop } : {}) });
           }
           // STAGE112A: svg ber-varian tema — tanda tangan visibilitas (urutan
           // computed display:none seluruh simpul di dalam svg) dibaca pada keadaan
@@ -1332,7 +1369,12 @@ export async function snapshotDynamicMedia(
             if (stepClip.width < bandMin || stepClip.height < Math.max(bandMin, Math.round(stepBox.height * 0.5))) continue;
             const stepName = `${target.kind}-${safeKey}-s${String(Math.round(step * 100)).padStart(3, '0')}.png`;
             const stepShotPath = path.join(mediaDir, stepName);
-            const stepDirectBytes = await tryWriteCanvasDataUrl(selector, stepShotPath);
+            const stepCrop = (stepClip.width < stepBox.width - 1 || stepClip.height < stepBox.height - 1)
+              ? { x: Math.round((stepClip.x - stepBox.x) * 10) / 10, y: Math.round((stepClip.y - stepBox.y) * 10) / 10, width: stepClip.width, height: stepClip.height, elemWidth: Math.round(stepBox.width), elemHeight: Math.round(stepBox.height) }
+              : undefined;
+            const stepDirectBytes = target.kind === 'canvas'
+              ? await tryWriteCanvasDataUrl(selector, stepShotPath, stepCrop)
+              : 0;
             if (stepDirectBytes < 10_000) {
               await page.evaluate((sel: string) => {
                 const w = window as unknown as { __probeBg?: { html: string; body: string } };
@@ -1344,7 +1386,7 @@ export async function snapshotDynamicMedia(
                 if (el) el.style.visibility = 'visible';
               }, selector);
               await page.waitForTimeout(100);
-              await page.screenshot({ clip: stepClip, path: stepShotPath, omitBackground: true });
+              await page.screenshot({ clip: stepClip, path: stepShotPath, omitBackground: true, animations: 'allow', timeout: 60_000 });
               await page.evaluate((sel: string) => {
                 const w = window as unknown as { __probeBg?: { html: string; body: string } };
                 document.documentElement.style.visibility = '';
@@ -1365,10 +1407,6 @@ export async function snapshotDynamicMedia(
               ? await pngStatsInPage(page, await fs.readFile(stepShotPath))
               : null;
             if (st && st.size > 2_000 && !(stepStats && stepStats.alphaMean < CANVAS_TRANSPARENT_ALPHA)) {
-              // STAGE114 (B4): bila frame terpotong viewport, catat crop relatif kotak elemen.
-              const stepCrop = (stepClip.width < stepBox.width - 1 || stepClip.height < stepBox.height - 1)
-                ? { x: Math.round((stepClip.x - stepBox.x) * 10) / 10, y: Math.round((stepClip.y - stepBox.y) * 10) / 10, width: stepClip.width, height: stepClip.height, elemWidth: Math.round(stepBox.width), elemHeight: Math.round(stepBox.height) }
-                : undefined;
               frames.push({
                 progress: step,
                 path: `assets/media/${stepName}`,
@@ -1396,12 +1434,24 @@ export async function snapshotDynamicMedia(
           // ter-pump (basis) yang dipakai. Frame stop-0 hasil loop (offsetY=0 yang
           // tidak pernah di-skip) tidak ikut.
           const deduped = frames.filter((frame, index) => !(frame.progress === 0 && index > 0));
+          // STAGE114 Wave 4: bila shot dasar kanvas kosong/transparan (buffer WebGL
+          // belum tergambar saat teleportasi scrollIntoView) namun loop waypoint per-stop
+          // menghasilkan frame tercat yang sah, promosikan frame sah pertama sebagai shot
+          // kanonik (beserta shotCrop-nya) agar kanvas tidak tersimpan sebagai PNG kosong.
+          if (target.kind === 'canvas' && baseTransparent && deduped.length >= 1) {
+            item.shot = deduped[0]!.path;
+            if (deduped[0]!.crop) item.shotCrop = deduped[0]!.crop;
+          }
           // Hanya simpan canvasFrames bila kanvas benar-benar berubah lintas scroll.
           // Gate byte 512 TIDAK diubah; svg ber-varian tema boleh lolos lewat bukti
           // semantik (computed display simpul grafis berganti antar stop).
           const sizes = deduped.map((f) => f.size);
           if (deduped.length >= 2 && (Math.max(...sizes) - Math.min(...sizes) > 512 || deduped.some((f) => f.variant))) {
-            item.canvasFrames = deduped.map(({ progress, path: framePath }) => ({ progress, path: framePath }));
+            item.canvasFrames = deduped.map(({ progress, path: framePath, crop }) => ({
+              progress,
+              path: framePath,
+              ...(crop ? { crop } : {}),
+            }));
           }
         }
       } else {
@@ -1553,7 +1603,7 @@ async function clickCarouselCandidate(page: Page): Promise<{ label: string } | n
   });
 }
 
-async function hideConsentResidue(page: Page): Promise<number> {
+export async function hideConsentResidue(page: Page): Promise<number> {
   return page.evaluate(() => {
     let hidden = 0;
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
@@ -1570,8 +1620,17 @@ async function hideConsentResidue(page: Page): Promise<number> {
       // Dialog consent modern (axeptio) sering KECIL: fixed + teks cookie +
       // punya tombol. Tanpa kelas ini dialog ikut ter-bake ke trace dan
       // menjadi overlay statis di halaman rekonstruksi.
+      // STAGE114 Wave 4: dialog consent Webflow/kustom kerap memakai <a> (bukan
+      // <button>) dengan frasa persetujuan eksplisit ("continuing to use", "agree to",
+      // "cookie", "consent", "gdpr"); syarat frasa persetujuan melindungi navbar/footer
+      // biasa yang hanya membawa tautan "Privacy Policy".
+      const explicitConsentPhrase = /(cookie|consent|gdpr|persetujuan|here are our cookies|review your cookies|continuing to use|agree to (?:our|the) (?:privacy|terms|cookie))/.test(text);
       const smallDialog = area >= viewportArea * 0.04 && area <= viewportArea * 0.9 &&
-        (el.querySelector('button, [role="button"]') !== null || /here are our cookies/i.test(text));
+        (
+          el.querySelector('button, [role="button"]') !== null ||
+          /here are our cookies/i.test(text) ||
+          (explicitConsentPhrase && el.querySelector('a') !== null)
+        );
       if (!bigOverlay && !smallDialog) continue;
       el.style.setProperty('display', 'none', 'important');
       hidden += 1;

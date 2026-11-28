@@ -2052,14 +2052,27 @@ export async function captureSettledFrames(
         })
         .catch(() => [] as Array<[number, number, number, number]>);
 
+      const screenshotTimeoutMs = Math.max(45_000, options.timeoutMs);
+      let prev = await page.screenshot({ animations: 'allow', timeout: screenshotTimeoutMs });
       const t0 = Date.now();
-      let prev = await page.screenshot({ animations: 'allow' });
+      const hardDeadlineMs = deadlineMs * 2;
       let streak = 0;
       let last = 0;
       const seen: number[] = [];
-      while (Date.now() - t0 < deadlineMs) {
+      // STAGE114 Wave 4 (S5): ambang 0.995 dan syarat streak >= 3 TIDAK dilonggarkan.
+      // Pada halaman WebGL software-rendering berat (sondaven @0.25: ~7 dtk/poll),
+      // deadlineMs (20 dtk) bisa habis setelah baru 2 poll padahal halaman sudah diam
+      // total (stabilitySeries=[1, 1], streak=2). Mulai t0 setelah tangkapan prev awal
+      // dan izinkan streak aktif (streak > 0) menuntaskan poll tersisa hingga streak=3
+      // (dibatasi hardDeadlineMs = 2× deadlineMs); bila poll berikutnya < threshold,
+      // streak kembali 0 dan loop langsung keluar — halaman bergerak/ambient tidak
+      // mendapat tambahan waktu apa pun.
+      while (
+        Date.now() - t0 < deadlineMs ||
+        (streak > 0 && streak < 3 && Date.now() - t0 < hardDeadlineMs)
+      ) {
         await page.waitForTimeout(1000);
-        const next = await page.screenshot({ animations: 'allow' });
+        const next = await page.screenshot({ animations: 'allow', timeout: screenshotTimeoutMs });
         last = await options.similarity(prev, next, videoRects);
         seen.push(last);
         prev = next;
@@ -2477,6 +2490,7 @@ export async function sampleScrollStates(
       await page.screenshot({
         path: path.join(options.screenshotsDirAbs, fileName),
         animations: 'allow',
+        timeout: 60_000,
       });
       visual.push({
         progress,
