@@ -505,6 +505,50 @@ try {
         await fse.remove(dir);
       }
     }
+
+    // STAGE114 Wave 5: `beforeFreeze` berjalan pasca-pump tepat sebelum freezePage,
+    // sehingga dialog consent yang baru disuntik terlambat (setelah `prepare`) tetap
+    // disembunyikan sebelum frame referensi direkam.
+    {
+      const os = await import('node:os');
+      const fse = (await import('fs-extra')).default;
+      const { hideConsentResidue } = await import('./extractor.js');
+      const dir = await fse.mkdtemp(path.join(os.tmpdir(), 'settled-frames-late-consent-'));
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const driver: ScrollDriverEvidence = {
+        driver: 'window', selector: null, method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0,
+        wheelMovedPx: { window: 240, container: 0 }, windowMax: 3700, readySinceNavigationMs: 0,
+      };
+      let lateHiddenCount = 0;
+      try {
+        await captureSettledFrames(context, {
+          url: fixture('scroll-settle-ambient.html'), steps: [0], driver,
+          screenshotsDirAbs: dir, timeoutMs: 15000, stabilityDeadlineMs: 4000,
+          similarity: async () => 1.0,
+          prepare: async (arm) => {
+            await hideConsentResidue(arm);
+            // Simulasikan banner consent yang baru muncul 200ms SETELAH prepare selesai.
+            await arm.evaluate(() => {
+              setTimeout(() => {
+                const el = document.createElement('div');
+                el.id = 'late-cookie';
+                el.style.cssText = 'position:fixed;left:0;bottom:0;width:1280px;height:160px;z-index:99;background:#d8c8a8';
+                el.innerHTML = '<div>BY CONTINUING TO USE THIS WEBSITE, YOU AGREE TO OUR PRIVACY POLICY</div><a href="#">OK</a>';
+                document.body.appendChild(el);
+              }, 200);
+            });
+          },
+          beforeFreeze: async (arm) => {
+            lateHiddenCount += await hideConsentResidue(arm);
+          },
+        });
+        assert.equal(lateHiddenCount, 1, `beforeFreeze harus menyembunyikan banner consent terlambat sebelum freeze (got ${lateHiddenCount})`);
+        console.log('  ✓ e2e STAGE114 Wave 5: beforeFreeze menyembunyikan banner consent terlambat pasca-prepare sebelum freezePage');
+      } finally {
+        await context.close();
+        await fse.remove(dir);
+      }
+    }
   }
   console.log('  ✓ e2e: proxy smooth-scroll → window (lock waited out, state converged)');
   console.log('  ✓ e2e: reference frames settle on a clean load, are reproducible, and report a stuck lock');

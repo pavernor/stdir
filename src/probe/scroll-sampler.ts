@@ -1467,6 +1467,9 @@ export interface SettledFrameOptions {
   timeoutMs: number;
   /** Per-page setup identical to the main page (consent, loader wait). */
   prepare?: (page: Page) => Promise<void>;
+  /** STAGE114 Wave 5: pembersihan ulang tepat sebelum freezePage (menangkap dialog
+   *  consent yang baru muncul terlambat pasca-preloader/timer setelah `prepare`). */
+  beforeFreeze?: (page: Page) => Promise<void>;
   /** Opsi prune untuk sampling kotak elemen per stop (kanal layout expand). */
   pruneOptions?: Record<string, unknown>;
   /** Rekam kotak semua elemen jembatan per stop (layout expand scroll-jack). */
@@ -2027,6 +2030,10 @@ export async function captureSettledFrames(
       await page.waitForTimeout(350);
       await waitForSplashPreloader(page, 4000, options.expect?.scrollRange);
       await pumpUntilSynthetic(page, syntheticTargetMs(progress));
+      // STAGE114 Wave 5: jalankan hook pembersihan akhir sebelum freeze (mis.
+      // hideConsentResidue ulang untuk banner cookie yang baru disuntik/tampil
+      // beberapa detik setelah load/preloader).
+      if (options.beforeFreeze) await options.beforeFreeze(page);
       // STAGE94: re-freeze videos AFTER scroll + synthetic pump so autoplay or
       // scroll-triggered video playbacks are locked to the exact same VIDEO_FREEZE_SEC
       // as snapshotDynamicMedia before freezing the page.

@@ -2627,6 +2627,13 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       const stamped = await stampOpenBoxes(page, discoveryPlan.openBoxes);
       if (stamped > 0) console.log(`[probe] discovery: stamped ${stamped} open accordion box(es) before prune`);
     }
+    // STAGE114 Wave 5: dialog consent yang baru muncul terlambat pasca-preloader/timer
+    // (sondaven .cookies tampil ~4 dtk setelah load) dibersihkan ulang sebelum prune
+    // agar konsisten dengan lengan referensi dan tidak memakan slot cap elemen.
+    if (config.dismissCookies) {
+      const lateHidden = await hideConsentResidue(page).catch(() => 0);
+      if (lateHidden > 0) console.log(`[probe] consent residue (late): ${lateHidden} overlay(s) hidden`);
+    }
     const rawDomNodeCount = await page.evaluate(() => document.querySelectorAll('*').length);
     const domHtmlLength = await page.evaluate(() => document.documentElement.outerHTML.length);
     const pruned = await page.evaluate(
@@ -2953,6 +2960,11 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
             await hideConsentResidue(arm).catch(() => 0);
           }
           await freezeVideosOnPage(arm, VIDEO_FREEZE_SEC);
+        },
+        beforeFreeze: async (arm) => {
+          if (config.dismissCookies) {
+            await hideConsentResidue(arm).catch(() => 0);
+          }
         },
         similarity: async (a, b, maskRects) => {
           const urlA = dataUrl(a);
