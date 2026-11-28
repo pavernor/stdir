@@ -4701,7 +4701,31 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   };
 
   if (trace.interactions?.length) spec.interactions = trace.interactions;
-  const timeTracks = deriveTimeTracks(trace);
+  const rawTimeTracks = deriveTimeTracks(trace);
+  // STAGE114 (GPU 60fps parity): trek waktu (`timeTracks`) bersifat satu-kali (`onEnter`,
+  // menetap di `to`). Bila elemen sudah memiliki scroll-track pada sumbu `translateX`/`translateY`
+  // yang sama DAN `settledGeometry` membuktikan pergeseran pasca-trigger berbalik/berbeda > 4px
+  // dari `t.to` (mis. navbar fixed show/hide: 0 → −76 @0.25 → 0 @0.5 → −76 @0.75 → 0 @1.0),
+  // trek satu-kali pasti bertentangan dengan referensi — pertahankan scroll-track-nya.
+  const settledGeomsForTime = trace.metadata.settledGeometry ?? [];
+  const scrollTrackKeys = new Set<string>();
+  for (const tl of spec.kinetics) {
+    for (const tr of tl.tracks) scrollTrackKeys.add(`${tr.targetId}:${tr.property}`);
+  }
+  const timeTracks = rawTimeTracks.filter((t) => {
+    if (t.property !== 'translateX' && t.property !== 'translateY') return true;
+    if (!scrollTrackKeys.has(`${t.targetId}:${t.property}`)) return true;
+    const axis = t.property === 'translateX' ? 0 : 1;
+    const triggerProgress = t.trigger?.kind === 'scroll' ? t.trigger.progress : 0;
+    const afterStops = settledGeomsForTime.filter((sg) => sg.progress > triggerProgress + 0.01 && sg.boxes?.[t.targetId]);
+    if (afterStops.length === 0) return true;
+    const contradicts = afterStops.some((sg) => {
+      const box = sg.boxes[t.targetId]!;
+      const disp = (box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0);
+      return Math.abs(disp - t.to) > 4;
+    });
+    return !contradicts;
+  });
   if (timeTracks.length > 0) spec.timeTracks = timeTracks;
   // STAGE112B: mesin status INTERAKSI yang menguasai visibility/opacity sebuah
   // simpul (atau turunannya) tetap berkuasa — jangan kunci tersembunyi secara

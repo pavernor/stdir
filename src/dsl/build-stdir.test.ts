@@ -3566,4 +3566,57 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 67: STAGE114A A4 — opacity per stop dari lengan bersih (expandedLayout) otoritatif; kontrol tanpa data = perilaku lama');
 }
 
+// ── Test 68: trek waktu satu-kali (onEnter) yang bertentangan dengan settledGeometry
+// pasca-trigger tidak boleh menghapus scroll-track pada sumbu translate yang sama ──
+// Terukur di sondaven pada 60fps (NVIDIA A30): time-arm menangkap header fixed
+// `elem_2` translateY 0 → −76 @0.25 lalu menghapus scroll-track [0, −76, 0, −76, 0],
+// mengunci header di −76 pada stop 0.5 & 1.0 padahal settledGeometry = 0.
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#222', c: '#fff', fs: 16 } });
+  const nav = element({
+    id: 'elem_2', tag: 'header', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 76], style: { pos: 'fixed', zi: 10 },
+    states: [
+      { s: 0, y: 0, v: 1, p: 1 },
+      { s: 0.25, y: -76, v: 0, t: 'matrix(1, 0, 0, 1, 0, -76)', p: 1 },
+      { s: 0.5, y: 0, v: 1, p: 1 },
+      { s: 0.75, y: -76, v: 0, t: 'matrix(1, 0, 0, 1, 0, -76)', p: 1 },
+      { s: 1, y: 0, v: 1, p: 1 },
+    ],
+  });
+  // Kartu biasa dengan entrance satu-kali 40 → 0 @0.25 yang TETAP 0 di 0.5/1.0 (kontrol: timeTrack wajib bertahan).
+  const card = element({
+    id: 'elem_5', tag: 'div', role: 'card', p: 'elem_0', rect: [100, 1200, 300, 200],
+    states: [
+      { s: 0, y: 1240, v: 1, t: 'matrix(1, 0, 0, 1, 0, 40)' },
+      { s: 0.25, y: 425, v: 1 },
+      { s: 0.5, y: -350, v: 0 },
+      { s: 1, y: -1900, v: 0 },
+    ],
+  });
+  const settledGeometry = [
+    { progress: 0, scrollY: 0, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, 0, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, 1200, 300, 200] as [number, number, number, number], rendered: [100, 1240, 300, 200] as [number, number, number, number] } } },
+    { progress: 0.25, scrollY: 775, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, -76, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, 425, 300, 200] as [number, number, number, number], rendered: [100, 425, 300, 200] as [number, number, number, number] } } },
+    { progress: 0.5, scrollY: 1550, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, 0, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, -350, 300, 200] as [number, number, number, number], rendered: [100, -350, 300, 200] as [number, number, number, number] } } },
+    { progress: 0.75, scrollY: 2325, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, -76, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, -1125, 300, 200] as [number, number, number, number], rendered: [100, -1125, 300, 200] as [number, number, number, number] } } },
+    { progress: 1, scrollY: 3100, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, 0, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, -1900, 300, 200] as [number, number, number, number], rendered: [100, -1900, 300, 200] as [number, number, number, number] } } },
+  ];
+  const rampSamples = (from: number, to: number) => [
+    ...Array.from({ length: 12 }, (_, i) => ({ t: i * 50, opacity: 1, x: 0, y: from + ((to - from) * i) / 11 })),
+    ...Array.from({ length: 6 }, (_, i) => ({ t: 600 + i * 50, opacity: 1, x: 0, y: to })),
+  ];
+  const timeObservations = [
+    { targetId: 'elem_2', trigger: { kind: 'scroll' as const, progress: 0.25 }, samples: rampSamples(0, -76) },
+    { targetId: 'elem_5', trigger: { kind: 'scroll' as const, progress: 0.25 }, samples: rampSamples(40, 0) },
+  ];
+  const trace = { ...makeTrace([body, nav, card], { scrollProgressMode: 'maxScroll', settledGeometry }), timeObservations };
+  const built = buildSTDIR(trace).spec;
+  const navTime = (built.timeTracks ?? []).find((t) => t.targetId === 'elem_2' && t.property === 'translateY');
+  const navScroll = built.kinetics.flatMap((tl) => tl.tracks).find((t) => t.targetId === 'elem_2' && t.property === 'translateY');
+  const cardTime = (built.timeTracks ?? []).find((t) => t.targetId === 'elem_5' && t.property === 'translateY');
+  assert.equal(navTime, undefined, 'timeTrack satu-kali elem_2 (to=-76) bertentangan dengan settledGeometry @0.5/1.0 (=0) → dibuang');
+  assert.ok(navScroll && navScroll.pivots.length >= 4, `scroll-track elem_2 tetap dipertahankan (got ${JSON.stringify(navScroll)})`);
+  assert.ok(cardTime && cardTime.to === 0, `kontrol: entrance satu-kali elem_5 (40→0, cocok settledGeometry) tetap menjadi timeTrack (got ${JSON.stringify(cardTime)})`);
+  console.log('  ✓ Test 68: timeTrack satu-kali yang bertentangan dengan settledGeometry pasca-trigger dibuang agar scroll-track tetap otoritatif; kontrol entrance satu-kali utuh');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
