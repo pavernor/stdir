@@ -193,17 +193,6 @@ export function classifyAnchoring(params: {
           continue;
         }
         if (ys.length < 8) continue;
-        // STAGE120B: elemen CSS `position: sticky` yang punya fase lepas
-        // (bergerak sebelum/sesudah pita pin) atau sampelnya hanya mencakup
-        // <60% halaman adalah domain sticky natif (baris 385), BUKAN `position:
-        // fixed` permanen — bila dipromosikan ke `evidenceFixedIds`, ia bertahan
-        // di viewport hingga s=1.00 dan menimpa seksi di bawahnya (abatable elem_181).
-        if (el.style?.pos === 'sticky') {
-          const sVals = (el.states ?? []).map((st) => st.s).filter((s): s is number => typeof s === 'number');
-          const sSpan = sVals.length >= 2 ? Math.max(...sVals) - Math.min(...sVals) : 0;
-          const allSameY = Math.max(...ys) - Math.min(...ys) <= 4;
-          if (!allSameY || sSpan < 0.6) continue;
-        }
         const buckets = new Map<number, number>();
         for (const y of ys) {
           const key = Math.round(y / 2) * 2;
@@ -218,6 +207,18 @@ export function classifyAnchoring(params: {
           }
         }
         if (bestCount / ys.length >= 0.6) {
+          // STAGE120B: elemen CSS `position: sticky` yang fase kuncinya hanya
+          // mencakup <60% rentang scroll halaman adalah sticky mid-page
+          // (domain sticky natif, mis. abatable elem_181/166 17%, pudding-ew
+          // elem_7 14%), BUKAN `position: fixed` permanen; sebaliknya sticky
+          // penuh-halaman (howvideo elem_50: 96% halaman) tetap diterima.
+          if (el.style?.pos === 'sticky') {
+            const lockedS = (el.states ?? [])
+              .filter((st) => typeof st.y === 'number' && typeof st.s === 'number' && Math.round(st.y / 2) * 2 === bestKey)
+              .map((st) => st.s);
+            const lockedSSpan = lockedS.length >= 2 ? Math.max(...lockedS) - Math.min(...lockedS) : 0;
+            if (lockedSSpan < 0.6) continue;
+          }
           const viewportH = trace.metadata.viewport?.[1] ?? 900;
           const lockedOutside = bestKey + el.rect[3] < 4 || bestKey > viewportH - 4;
           const lockedFromStart = bestCount === ys.length;
