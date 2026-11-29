@@ -125,13 +125,26 @@ const VOID_TAGS = new Set(['img']);
 // Tag yang model kontennya hanya phrasing content — anak block (div) di
 // dalamnya invalid; browser menutup paksa tag tersebut dan merusak hidrasi
 // React (ditemukan di GeneratedPage.tsx:206365: <p> membungkus __wrap div).
-// Tag emphasis termasuk: node ber-anak harus turun menjadi div.
 const NO_BLOCK_CHILD_TAGS = new Set([
   'p', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'em', 'strong', 'b', 'i', 'u', 's', 'small', 'mark', 'sup', 'sub',
 ]);
 
-export function resolveTag(node: STDIRNode): string {
+const PHRASING_TAGS = new Set([
+  'span', 'a', 'em', 'strong', 'b', 'i', 'u', 's', 'small', 'mark', 'sup', 'sub', 'img', 'button',
+]);
+
+function hasBlockChild(node: STDIRNode, wrapIds?: Set<string>): boolean {
+  for (const child of node.children) {
+    if (wrapIds?.has(child.id)) return true;
+    const childTag = resolveTag(child, wrapIds);
+    if (!PHRASING_TAGS.has(childTag)) return true;
+    if (hasBlockChild(child, wrapIds)) return true;
+  }
+  return false;
+}
+
+export function resolveTag(node: STDIRNode, wrapIds?: Set<string>): string {
   const tag = node.tag?.toLowerCase() ?? '';
   // Crossfade multi-fase menang: div ber-img per-stop (kontrak §12 piksel).
   if (node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2) return 'div';
@@ -139,7 +152,11 @@ export function resolveTag(node: STDIRNode): string {
   // <video> autoplay-loop tidak dapat diparitasikan framenya.
   if (node.visual?.frozenPoster && node.visual?.poster) return 'img';
   if (node.children.length > 0 && (tag === 'img' || tag === 'video' || tag === 'mux-video' || tag === 'mux-player')) return 'div';
-  if (node.children.length > 0 && NO_BLOCK_CHILD_TAGS.has(tag)) return 'div';
+  // STAGE123: hanya turunkan tag phrasing (h1..h6, p, span, em, strong) ke
+  // <div> bila ADA anak block atau wrapper __wrap div di dalamnya. Heading
+  // dengan anak murni phrasing (mis. SplitText <span>/<em>) tetap <h1>..<h6>
+  // semantik yang sah HTML5 (0px drift di desktop karena Tailwind preflight).
+  if (node.children.length > 0 && NO_BLOCK_CHILD_TAGS.has(tag) && hasBlockChild(node, wrapIds)) return 'div';
   // PERBAIKAN STAGE74: media-role dengan children juga harus jadi div —
   // svg ber-anak (path LinkedIn icon) yang di-resolve ke img (void) kehilangan
   // anaknya diam-diam (penyebab 35 elemen hilang di brittanychiang kohor).

@@ -1345,4 +1345,241 @@ function textNode(id: string, top: number, horizontal = 'left-[40px]'): STDIRNod
 }
 console.log('  ✓ Test 28: STAGE112A source.url = URL asli (--url > spec > trace); judul di kolom source.title terpisah');
 
+// ── Test 29: STAGE123 semantic HTML5 headings, icon-only aria-labels & safe external rel ──
+{
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#111111', accent: '#fe4701' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 64] },
+      scaleRange: 4,
+    },
+    root: {
+      id: 'root',
+      tag: 'main',
+      kind: 'container',
+      role: 'section',
+      sizing: { width: '1440px', minHeight: '900px' },
+      children: [
+        // Pure phrasing children inside <h1> → MUST remain semantic <h1>
+        {
+          id: 'h1_phrasing',
+          tag: 'h1',
+          kind: 'container',
+          role: 'text',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[40px]' },
+          sizing: { width: '600px', minHeight: '72px' },
+          children: [
+            { id: 'h1_span', tag: 'span', kind: 'leaf', role: 'text', content: 'Design ', children: [] },
+            { id: 'h1_em', tag: 'em', kind: 'leaf', role: 'text', content: 'Systems', children: [] },
+          ],
+        },
+        // Block child inside <h2> → MUST safely downgrade to <div>
+        {
+          id: 'h2_block',
+          tag: 'h2',
+          kind: 'container',
+          role: 'text',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[140px]' },
+          sizing: { width: '600px', minHeight: '48px' },
+          children: [
+            { id: 'h2_inner_div', tag: 'div', kind: 'leaf', role: 'card', content: 'Block child', children: [] },
+          ],
+        },
+        // Icon-only external link → rel="noopener noreferrer" + inferred aria-label
+        {
+          id: 'icon_link',
+          tag: 'a',
+          kind: 'container',
+          role: 'button',
+          visual: { link: 'https://example.com/pricing' },
+          layout: { position: 'absolute', inset: 'left-[40px] top-[220px]' },
+          sizing: { width: '40px', minHeight: '40px' },
+          children: [
+            { id: 'icon_img', tag: 'img', kind: 'leaf', role: 'media', visual: { src: '/assets/media/icon.svg' }, children: [] },
+          ],
+        },
+        // Icon-only button → aria-label="Action"; text-labeled button → NO redundant aria-label
+        {
+          id: 'icon_btn',
+          tag: 'button',
+          kind: 'leaf',
+          role: 'button',
+          layout: { position: 'absolute', inset: 'left-[100px] top-[220px]' },
+          sizing: { width: '40px', minHeight: '40px' },
+          children: [],
+        },
+        {
+          id: 'text_btn',
+          tag: 'button',
+          kind: 'leaf',
+          role: 'button',
+          content: 'Book a call',
+          layout: { position: 'absolute', inset: 'left-[160px] top-[220px]' },
+          sizing: { width: '140px', minHeight: '40px' },
+          children: [],
+        },
+      ],
+    },
+    kinetics: [],
+    metadata: {
+      url: 'https://example.test/stage123-semantic',
+      title: 'Stage123 Semantic',
+      viewport: [1440, 900],
+      totalScrollHeight: 900,
+      renderingParadigm: 'dom',
+      layoutMode: 'measured',
+      sampledAt: '2026-11-29T00:00:00Z',
+      generatedBy: 'deterministic',
+    },
+  };
+
+  const out = compileReact(spec).source;
+  const line = (id: string) => out.split('\n').find((l) => l.includes(`data-node="${id}"`)) ?? '';
+  assert.ok(line('h1_phrasing').trim().startsWith('<h1 '), `phrasing-only heading must stay <h1>: ${line('h1_phrasing')}`);
+  assert.ok(line('h2_block').trim().startsWith('<div '), `heading with block child must downgrade to <div>: ${line('h2_block')}`);
+  assert.ok(line('icon_link').includes('rel="noopener noreferrer"'), 'external link gets rel="noopener noreferrer"');
+  assert.ok(line('icon_link').includes('aria-label={"Pricing"}'), `icon-only link gets semantic aria-label: ${line('icon_link')}`);
+  assert.ok(line('icon_btn').includes('aria-label={"Action"}'), 'icon-only button gets fallback aria-label');
+  assert.ok(!line('text_btn').includes('aria-label='), 'text-labeled button must not emit redundant aria-label');
+  console.log('  ✓ Test 29: STAGE123 semantic phrasing <h1> preservation, icon-only aria-labels & external rel verified');
+}
+
+// ── Test 30 & 31: STAGE123 adaptive tablet grid, mobile row bars, micro-interactions & live Chromium multi-viewport proof ──
+{
+  const { buildResponsiveStylesheet } = await import('./responsive-builder.js');
+  const { chromium } = await import('playwright');
+
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: {
+      colors: { ground: '#ffffff', ink: '#111111', accent: '#fe4701' },
+      typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 48] },
+      scaleRange: 3,
+    },
+    root: {
+      id: 'root',
+      tag: 'main',
+      kind: 'container',
+      role: 'section',
+      sizing: { width: '1440px', minHeight: '900px' },
+      children: [
+        {
+          id: 'cta_row',
+          tag: 'div',
+          kind: 'container',
+          role: 'section',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[40px]', display: 'flex', direction: 'row', gap: '12px' },
+          sizing: { width: '420px', minHeight: '44px' },
+          children: [
+            { id: 'cta_1', tag: 'a', kind: 'leaf', role: 'button', content: 'Get started', visual: { link: '#start' }, layout: { position: 'absolute', inset: 'left-[0px] top-[0px]' }, sizing: { width: '140px', minHeight: '44px' }, children: [] },
+            { id: 'cta_2', tag: 'button', kind: 'leaf', role: 'button', content: 'Watch demo', layout: { position: 'absolute', inset: 'left-[152px] top-[0px]' }, sizing: { width: '140px', minHeight: '44px' }, children: [] },
+          ],
+        },
+        {
+          id: 'cards_grid',
+          tag: 'section',
+          kind: 'container',
+          role: 'section',
+          layout: { position: 'absolute', inset: 'left-[40px] top-[140px]', display: 'grid', columns: 'repeat(3, minmax(0, 1fr))', gap: '24px' },
+          sizing: { width: '1360px', minHeight: '300px' },
+          children: [
+            { id: 'card_1', tag: 'article', kind: 'leaf', role: 'card', content: 'Card One', layout: { position: 'absolute', inset: 'left-[0px] top-[0px]' }, sizing: { width: '430px', minHeight: '220px' }, children: [] },
+            { id: 'card_2', tag: 'article', kind: 'leaf', role: 'card', content: 'Card Two', layout: { position: 'absolute', inset: 'left-[465px] top-[0px]' }, sizing: { width: '430px', minHeight: '220px' }, children: [] },
+            { id: 'card_3', tag: 'article', kind: 'leaf', role: 'card', content: 'Card Three', layout: { position: 'absolute', inset: 'left-[930px] top-[0px]' }, sizing: { width: '430px', minHeight: '220px' }, children: [] },
+          ],
+        },
+      ],
+    },
+    kinetics: [],
+    metadata: {
+      url: 'https://example.test/stage123-adaptive',
+      title: 'Stage123 Adaptive',
+      viewport: [1440, 900],
+      totalScrollHeight: 900,
+      renderingParadigm: 'dom',
+      layoutMode: 'measured',
+      sampledAt: '2026-11-29T00:00:00Z',
+      generatedBy: 'deterministic',
+    },
+  };
+
+  const out = compileReact(spec).source;
+  const rowLine = out.split('\n').find((l) => l.includes('data-node="cta_row"')) ?? '';
+  const gridLine = out.split('\n').find((l) => l.includes('data-node="cards_grid"')) ?? '';
+  assert.ok(rowLine.includes('data-stdir-layout="row"'), `compact CTA bar gets data-stdir-layout="row": ${rowLine}`);
+  assert.ok(gridLine.includes('data-stdir-layout="grid"') && gridLine.includes('["--stdir-tablet-cols" as any]: 3'), `3-col grid gets tablet grid hint: ${gridLine}`);
+  assert.ok(out.includes(':focus-visible') && out.includes('prefers-reduced-motion: reduce'), 'interactive focus-visible & reduced-motion CSS emitted');
+  console.log('  ✓ Test 30: STAGE123 adaptive grid/row hints, focus-visible & reduced-motion CSS emitted');
+
+  // Live Chromium multi-viewport verification (1440 desktop, 1024 tablet, 390 mobile)
+  const css = buildResponsiveStylesheet(768, 1280);
+  const html = `<!doctype html><html><head><style>
+    * { box-sizing: border-box; margin: 0; }
+    ${css}
+  </style></head><body>
+    <div data-stdir-root="true" style="position:relative;width:1440px;min-height:900px">
+      <div data-node="cta_row" data-stdir-container="true" data-stdir-layout="row" style="position:absolute;left:40px;top:40px;width:420px;min-height:44px">
+        <a data-node="cta_1" href="#start" style="position:absolute;left:0;top:0;width:140px;min-height:44px">Get started</a>
+        <button data-node="cta_2" type="button" style="position:absolute;left:152px;top:0;width:140px;min-height:44px">Watch demo</button>
+      </div>
+      <section data-node="cards_grid" data-stdir-container="true" data-stdir-layout="grid" style="position:absolute;left:40px;top:140px;width:1360px;min-height:300px;--stdir-tablet-cols:2">
+        <article data-node="card_1" style="position:absolute;left:0;top:0;width:430px;min-height:220px">Card One</article>
+        <article data-node="card_2" style="position:absolute;left:465px;top:0;width:430px;min-height:220px">Card Two</article>
+        <article data-node="card_3" style="position:absolute;left:930px;top:0;width:430px;min-height:220px">Card Three</article>
+      </section>
+    </div>
+  </body></html>`;
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    // 1) Desktop 1440px: 0px drift, rest-state filter=none
+    const pDesktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await pDesktop.setContent(html);
+    const desk = await pDesktop.evaluate(() => {
+      const c1 = document.querySelector('[data-node="card_1"]')!.getBoundingClientRect();
+      const c2 = document.querySelector('[data-node="card_2"]')!.getBoundingClientRect();
+      const btn = getComputedStyle(document.querySelector('[data-node="cta_2"]')!);
+      return { c1Left: Math.round(c1.left), c2Left: Math.round(c2.left), filter: btn.filter, cursor: btn.cursor };
+    });
+    assert.equal(desk.c1Left, 40, 'desktop card_1 exact 0px drift');
+    assert.equal(desk.c2Left, 505, 'desktop card_2 exact 0px drift');
+    assert.equal(desk.filter, 'none', 'desktop rest-state filter untouched');
+    assert.equal(desk.cursor, 'pointer', 'button gets pointer cursor');
+    await pDesktop.close();
+
+    // 2) Tablet 1024px: genuine 2-column CSS grid + 0% horizontal spill
+    const pTablet = await browser.newPage({ viewport: { width: 1024, height: 900 } });
+    await pTablet.setContent(html);
+    const tab = await pTablet.evaluate(() => {
+      const gridCs = getComputedStyle(document.querySelector('[data-node="cards_grid"]')!);
+      const c1 = document.querySelector('[data-node="card_1"]')!.getBoundingClientRect();
+      const c2 = document.querySelector('[data-node="card_2"]')!.getBoundingClientRect();
+      return { display: gridCs.display, c1Left: c1.left, c2Left: c2.left, c1Top: c1.top, c2Top: c2.top, scrollW: document.documentElement.scrollWidth };
+    });
+    assert.equal(tab.display, 'grid', 'tablet cards_grid renders as genuine CSS grid');
+    assert.ok(tab.c2Left > tab.c1Left + 100 && Math.abs(tab.c2Top - tab.c1Top) <= 2, `card_2 sits beside card_1 in 2-col tablet grid: ${JSON.stringify(tab)}`);
+    assert.ok(tab.scrollW <= 1024, `zero tablet horizontal spill (scrollW=${tab.scrollW})`);
+    await pTablet.close();
+
+    // 3) Mobile 390px: CTA row stays wrapped horizontal row + 0% horizontal spill
+    const pMobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await pMobile.setContent(html);
+    const mob = await pMobile.evaluate(() => {
+      const rowCs = getComputedStyle(document.querySelector('[data-node="cta_row"]')!);
+      const b1 = document.querySelector('[data-node="cta_1"]')!.getBoundingClientRect();
+      const b2 = document.querySelector('[data-node="cta_2"]')!.getBoundingClientRect();
+      return { dir: rowCs.flexDirection, wrap: rowCs.flexWrap, b1Top: b1.top, b2Top: b2.top, b2Left: b2.left, b1Right: b1.right, scrollW: document.documentElement.scrollWidth };
+    });
+    assert.equal(mob.dir, 'row', 'mobile CTA bar preserves horizontal row direction');
+    assert.equal(mob.wrap, 'wrap', 'mobile CTA bar wraps safely');
+    assert.ok(Math.abs(mob.b2Top - mob.b1Top) <= 4 && mob.b2Left >= mob.b1Right, `mobile CTAs sit side by side: ${JSON.stringify(mob)}`);
+    assert.ok(mob.scrollW <= 390, `zero mobile horizontal spill (scrollW=${mob.scrollW})`);
+    await pMobile.close();
+    console.log('  ✓ Test 31: STAGE123 live Chromium multi-viewport proof (1440px 0px drift, 1024px 2-col grid, 390px wrapped row, 0% spill)');
+  } finally {
+    await browser.close();
+  }
+}
+
 console.log('[test] All react-generator tests passed successfully!');

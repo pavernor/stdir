@@ -158,6 +158,76 @@ export function measuredAspectRatio(node: STDIRNode): string | null {
   return null;
 }
 
+export interface ResponsiveContainerLayoutHint {
+  mode: 'grid' | 'row';
+  /** Number of columns for tablet grid reflow (2..3). */
+  tabletCols?: number;
+}
+
+/**
+ * STAGE123 — Classify a measured container's semantic layout intent for tablet
+ * and mobile adaptive reflow without affecting desktop (>= desktopBreakpointPx):
+ *  - `grid`: measured CSS grid container with >=2 non-inline children → preserves
+ *    genuine 2-column (or 3-column for >=6 items) CSS grid semantics on tablet.
+ *  - `row`: compact horizontal flex row (2..6 leaf controls/links/icons) →
+ *    preserves wrapped horizontal bar layout on tablet & mobile instead of
+ *    forcing every button bar into a vertical stack.
+ */
+export function classifyResponsiveContainer(
+  node: STDIRNode,
+  nonInlineChildren: STDIRNode[],
+): ResponsiveContainerLayoutHint | null {
+  if (nonInlineChildren.length < 2) return null;
+  if (node.layout?.display === 'grid') {
+    const repeatMatch = /repeat\(\s*(\d+)/.exec(node.layout.columns ?? '');
+    const desktopCols = repeatMatch ? Number.parseInt(repeatMatch[1]!, 10) : 2;
+    const tabletCols = desktopCols >= 3 && nonInlineChildren.length >= 3 ? Math.min(3, desktopCols) : 2;
+    return { mode: 'grid', tabletCols };
+  }
+  if (node.layout?.display === 'flex' && node.layout.direction === 'row' && nonInlineChildren.length <= 6) {
+    const compactControlRow = nonInlineChildren.every(
+      (child) =>
+        child.children.length === 0 &&
+        (child.role === 'button' ||
+          child.tag === 'a' ||
+          child.tag === 'button' ||
+          (parsePx(child.sizing?.width) ?? 999) <= 280),
+    );
+    if (compactControlRow) return { mode: 'row' };
+  }
+  return null;
+}
+
+/**
+ * STAGE123 — Zero-specificity interactive micro-interactions & WCAG 2.1 AA
+ * keyboard accessibility rules (0.0px rest-state desktop drift: never modifies
+ * geometry, opacity, or transform at rest).
+ */
+export function buildInteractiveStylesheet(): string {
+  return [
+    ':where([data-stdir-root="true"] :is(a[data-node][href], button[data-node], [data-node][role="button"])) {',
+    '  cursor: pointer;',
+    '  transition: filter 160ms ease, box-shadow 160ms ease;',
+    '}',
+    ':where([data-stdir-root="true"] :is(a[data-node][href], button[data-node], [data-node][role="button"])):hover {',
+    '  filter: brightness(1.06);',
+    '}',
+    ':where([data-stdir-root="true"] :is(a[data-node][href], button[data-node], [data-node][role="button"])):active {',
+    '  filter: brightness(0.96);',
+    '}',
+    ':where([data-stdir-root="true"] :is(a[data-node][href], button[data-node], [data-node][role="button"])):focus-visible {',
+    '  outline: 2px solid currentColor;',
+    '  outline-offset: 3px;',
+    '}',
+    '@media (prefers-reduced-motion: reduce) {',
+    '  [data-stdir-root="true"], [data-stdir-root="true"] * {',
+    '    transition-duration: 0.01ms !important;',
+    '    scroll-behavior: auto !important;',
+    '  }',
+    '}',
+  ].join('\n');
+}
+
 /**
  * Scoped responsive stylesheet covering:
  * - Mobile (`<= 767px`): 1-column reading-order reflow with 13px font floor.
@@ -228,6 +298,12 @@ export function buildResponsiveStylesheet(
     '    padding-left: 0 !important;',
     '    padding-right: 0 !important;',
     '  }',
+    '  [data-stdir-root="true"] [data-node][data-stdir-container="true"][data-stdir-layout="row"] {',
+    '    flex-direction: row !important;',
+    '    flex-wrap: wrap !important;',
+    '    align-items: center !important;',
+    '    gap: 10px 14px !important;',
+    '  }',
     '  [data-stdir-root="true"] [data-node][data-stdir-wrap="true"] {',
     '    position: static !important;',
     '    display: block !important;',
@@ -295,8 +371,10 @@ export function buildResponsiveStylesheet(
     '}',
   ];
 
+  const interactiveBlock = buildInteractiveStylesheet();
+
   if (desktopBreakpointPx <= breakpointPx) {
-    return mobileBlock.join('\n');
+    return [interactiveBlock, ...mobileBlock].join('\n');
   }
 
   const tabletMax = desktopBreakpointPx - 1;
@@ -356,6 +434,18 @@ export function buildResponsiveStylesheet(
     '    width: 100% !important;',
     '    padding-left: 0 !important;',
     '    padding-right: 0 !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-node][data-stdir-container="true"][data-stdir-layout="grid"] {',
+    '    display: grid !important;',
+    '    grid-template-columns: repeat(var(--stdir-tablet-cols, 2), minmax(0, 1fr)) !important;',
+    '    align-items: start !important;',
+    '    gap: 16px 20px !important;',
+    '  }',
+    '  [data-stdir-root="true"] [data-node][data-stdir-container="true"][data-stdir-layout="row"] {',
+    '    flex-direction: row !important;',
+    '    flex-wrap: wrap !important;',
+    '    align-items: center !important;',
+    '    gap: 10px 16px !important;',
     '  }',
     '  [data-stdir-root="true"] [data-node][data-stdir-wrap="true"] {',
     '    position: static !important;',
@@ -424,5 +514,5 @@ export function buildResponsiveStylesheet(
     '}',
   ];
 
-  return [...mobileBlock, ...tabletBlock].join('\n');
+  return [interactiveBlock, ...mobileBlock, ...tabletBlock].join('\n');
 }

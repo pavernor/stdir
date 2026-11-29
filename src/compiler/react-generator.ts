@@ -6,6 +6,7 @@ import { buildBehaviorModule } from './behavior-builder.js';
 import { buildSceneStageModule } from './scene-builder.js';
 import {
   buildResponsiveStylesheet,
+  classifyResponsiveContainer,
   collectScrollRevealHiddenIds,
   computeDesktopBreakpointPx,
   computeMobileFontPx,
@@ -240,6 +241,44 @@ export function collapsePlayerShadow(node: STDIRNode): STDIRNode {
   return { ...node, children: kept };
 }
 
+function nodeHasVisibleText(node: STDIRNode): boolean {
+  if ((node.content ?? '').trim().length > 0) return true;
+  return node.children.some(nodeHasVisibleText);
+}
+
+/**
+ * STAGE123 — Derive a concise WCAG 2.1 accessible name for icon-only `<a>` or
+ * `<button>` nodes that carry no visible text anywhere in their subtree.
+ */
+function inferControlAriaLabel(node: STDIRNode, tag: string): string | null {
+  if (tag !== 'a' && tag !== 'button') return null;
+  if (nodeHasVisibleText(node)) return null;
+  const href = tag === 'a' ? (node.visual?.link ?? '').trim() : '';
+  if (href) {
+    if (href === '/' || href === '#') return 'Home';
+    try {
+      const parsed = new URL(href, 'https://stdir.local');
+      const segs = parsed.pathname.split('/').filter(Boolean);
+      const last = segs[segs.length - 1];
+      if (last && !/^(?:index\.\w+|en|id|fr|de)$/i.test(last)) {
+        const clean = decodeURIComponent(last).replace(/[-_]+/g, ' ').replace(/\.[a-z0-9]+$/i, '').trim();
+        if (clean.length >= 2 && clean.length <= 48) {
+          return clean.charAt(0).toUpperCase() + clean.slice(1);
+        }
+      }
+      if (parsed.hostname && parsed.hostname !== 'stdir.local') {
+        return parsed.hostname.replace(/^www\./i, '');
+      }
+      return 'Home';
+    } catch {
+      return 'Link';
+    }
+  }
+  return tag === 'button' ? 'Action' : null;
+}
+
+const isExternalHttpUrl = (href?: string): boolean => Boolean(href && /^https?:\/\//i.test(href.trim()));
+
 export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): CompileResult {
   const responsive = options.responsive ?? true;
   const validation = validateSTDIR(spec);
@@ -270,7 +309,7 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
   const renderNode = (node: STDIRNode, depth: number, mobileOrder?: number): string => {
     const pad = '  '.repeat(depth + 2);
     const innerPad = '  '.repeat(depth + 3);
-    const tag = resolveTag(node);
+    const tag = resolveTag(node, wrapIds);
     const animated = spec.kinetics.some((timeline) =>
       timeline.tracks.some((track) => track.targetId === node.id),
     );
@@ -312,6 +351,10 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     const isWrapped = wrapIds.has(node.id);
     const hasCanvasFrames = Boolean(node.visual?.canvasFrames && node.visual.canvasFrames.length >= 2);
     const nonInlineChildren = node.children.filter((child) => !child.visual?.inlineEmbed);
+    const isResponsiveContainer =
+      nonInlineChildren.length > 0 && !isLayeredCanonicalHost && !hasCanvasFrames && !node.visual?.inlineEmbed;
+    const responsiveLayoutHint =
+      responsive && isResponsiveContainer ? classifyResponsiveContainer(node, nonInlineChildren) : null;
     const measuredW = parsePx(node.sizing?.width);
     const isSmallMediaIcon = (tag === 'img' || Boolean(node.visual?.svgInline)) && measuredW !== null && measuredW <= 120;
     const isFluidMedia = !node.visual?.inlineEmbed && (tag === 'img' || tag === 'video') && (measuredW === null || measuredW > 120);
@@ -321,9 +364,8 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     const responsiveAttrs = responsive
       ? [
           node.visual?.inlineEmbed ? ' data-inline-embed="true"' : '',
-          nonInlineChildren.length > 0 && !isLayeredCanonicalHost && !hasCanvasFrames && !node.visual?.inlineEmbed
-            ? ' data-stdir-container="true"'
-            : '',
+          isResponsiveContainer ? ' data-stdir-container="true"' : '',
+          responsiveLayoutHint ? ` data-stdir-layout="${responsiveLayoutHint.mode}"` : '',
           isSmallMediaIcon ? ' data-stdir-icon="true"' : '',
           isFluidMedia ? ' data-stdir-media-fluid="true"' : '',
           !['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag) && isLargeDisplayTypography(node)
@@ -337,8 +379,10 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     // Anchor terukur: rekonstruksi menautkan ke halaman asli (href dari trace,
     // bukan placeholder). Hanya untuk tag yang benar-benar <a>.
     const linkAttr = (node.tag ?? '').toLowerCase() === 'a' && node.visual?.link
-      ? ` href=${jsxAttr(node.visual.link)}`
+      ? ` href=${jsxAttr(node.visual.link)}${isExternalHttpUrl(node.visual.link) ? ' rel="noopener noreferrer"' : ''}`
       : '';
+    const inferredAria = inferControlAriaLabel(node, tag);
+    const controlAriaAttr = inferredAria ? ` aria-label=${jsxAttr(inferredAria)}` : '';
     // F4 progress 0: transform awal sebagai inline style (kelas kalah oleh
     // `transform-gpu`; inline menang dan GSAP tetap bisa menimpanya).
     const inlineStyle: string[] = [];
@@ -591,10 +635,13 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     if (responsive && mobileOrder !== undefined && !isWrapped) {
       inlineStyle.push(`["--stdir-m-order" as any]: ${mobileOrder}`);
     }
+    if (responsive && responsiveLayoutHint?.mode === 'grid' && responsiveLayoutHint.tabletCols) {
+      inlineStyle.push(`["--stdir-tablet-cols" as any]: ${responsiveLayoutHint.tabletCols}`);
+    }
     const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>
-      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${linkAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
+      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${linkAttr}${controlAriaAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
     const scrollSpacer = node.sizing?.scrollExtent
       ? `${innerPad}<div aria-hidden="true"${responsive ? ' data-stdir-spacer="true"' : ''} className="absolute left-0 top-0 pointer-events-none" style={{ width: ${JSON.stringify(node.sizing.scrollExtent)}, height: "1px", visibility: "hidden" }}></div>`
       : '';
