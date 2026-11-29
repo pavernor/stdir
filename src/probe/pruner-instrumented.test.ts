@@ -18,6 +18,41 @@ const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.addInitScript({ content: 'globalThis.__name = globalThis.__name || ((fn) => fn);' });
+  // Video mini VP8 64×64 1,2 dtk (SMPTE bars, 1.681 byte) — dapat diputar
+  // di Chromium & Chrome (VP8 bebas codec proprietary); data-URI → tanpa I/O.
+  // STAGE125: dinaikkan ke scope luar agar Test 29 (video dalam hero fixed) dapat memakainya.
+  const TINY_WEBM_B64 = [
+  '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',
+  'Aw==',
+  ].join('');
+
   await page.setContent(`
     <!doctype html><html><body>
       <div id="root" style="position:relative;width:800px;height:900px">
@@ -565,40 +600,8 @@ try {
     // canvasFrames → kotak kosong offline; video yang tak muat utuh di viewport
     // juga dilewati jalur dasar. Fallback: frame per stop settle (irisan
     // viewport) → frame sah pertama = poster.
+
     {
-      // Video mini VP8 64×64 1,2 dtk (SMPTE bars, 1.681 byte) — dapat diputar
-      // di Chromium & Chrome (VP8 bebas codec proprietary); data-URI → tanpa I/O.
-      const TINY_WEBM_B64 = [
-    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAZhEU2bdLpNu4tTq4QV',
-    'SalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggE2TbuMU6uEHFO7a1OsggZL7AEAAAAAAABZ',
-    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxM',
-    'YXZmNjMuMS4xMDJEiYhAksAAAAAAABZUrmvbrgEAAAAAAABS14EBc8WIFqEH9L2m1COcgQAitZyDdW5k',
-    'iIEAhoVWX1ZQOIOBASPjg4QF9eEA4JSwgUC6gUCagQJVsIhVsYEFVbmBAVXugQDsAQAAAAAAAAIAABJU',
-    'w2f6c3OfY8CAZ8iZRaOHRU5DT0RFUkSHjExhdmY2My4xLjEwMnNz1WPAi2PFiBahB/S9ptQjZ8igRaOH',
-    'RU5DT0RFUkSHk0xhdmM2My4xLjEwMiBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjIwMDAw',
-    'MDAwMAAfQ7Z1RJDngQCjQlyBAACA0BMAnQEqQABAAABHCIWFiIWEiAICAnW6JOPeA/hN+sn8B+Qmj/xD',
-    '7V/uH/bMt34B/ln4NfwH3S/wH8VewB/536A/hLvAP8n9qb+A/4D+A9cB/AfUx/hnWA/wH+A+gD/QOoLz',
-    'QH+S/iBGgP4Az12mr/ZtRH/M/yg/gNydY+XoAYekHckmhS5mxeCZFXphNGvV7rYu13lCyNrHY8D11xma',
-    '/imkP35S/ZYA/nIOc8MpElngCWsQiIYAlrEbuDbh/SZ/VRG22Funv+oJ9sjQmW2BlUYgD2gTeEuTjLy0',
-    'Vgqe6XYhiMJ6vYy9xUA8BFrw0w4JEbFenKHa3T4RZqKsw4DEOKcxJ5/OrzUGmO1WLBzwGfMRW7HR/YSz',
-    '2ju+YDAG0BtArAKzwQQQS0SyBxelH49xm5t/AE8DpAAvLeO0AB///eaEMUCOc2qpu4iJqAH//fkLhysY',
-    'iCniGLeo3f+VJxKIfjXGljNQ/A4JLJVSAGjxryoDh+NJ1LdT9g3/eJcGIpFQD9+jpgDHf3dIfPOmkMeI',
-    'oKjzPCqZPqaiZDgalCcG1RZPCCF2Hy/9snwADm3LQw85wAABhQrkKyzSzJYv//myhvPFEw+S1g6H5q/S',
-    '9p9uCRAAj3nqxc0A4eQxTO6YKn//j/vUF6sfvu7FACkPXNao7uspmyUL7h6D5XSQ4rdvyHrFWVtgHf6T',
-    'x/9ckH+R6AlQSa0wEIwKgL1MYh6UD/BP///3QUrezmLVPJCc/CzfNehCh/+1zZulFoe0JKChjT66hCzE',
-    '2Fn7JEHvqO4Nffn1yAAAAAAAAAAAo8eBAGQAEQMAARAQABgLEnsQ3/T+lP8S8Bk5sAl7aWZQG8D1IF0V',
-    'thWS9/u4fWAAd45FMlgAqBNtVuevh4Gynr4s5p8gAAAAAKOwgQDIAFECAAEQEAAYACLAKf/o7AD2b4dK',
-    'ABvA9SBdFbYVkvf8zvBD3gAAwIV6gAAAo6+BASwAUQIAARAQABgAIsAp/+jsAPZvh0oAG8D1IF0VthWS',
-    '9/zO8A00AKXey8gAAKOvgQGQAFECAAEQEAAYACLAKf/o7AD2b4dKABvA9SBdFbYVkvf8zvANNACl3svI',
-    'AACjr4EB9ABRAgABEBAAGAAiwCn/6OwA9m+HSgAbwPUgXRW2FZL3/M7wDTQApd7LyAAAo6+BAlgAUQIA',
-    'ARAQABgAIsAp/+jsAPZvh0oAG8D1IF0VthWS9/zO8A00AKXey8gAAKOpgQK8ADECAAEQEBRgAH8As/+j',
-    'EXik/tIAG8DabEZPNKQBlAATt0QfAACjr4EDIABRAgABEBAAGAAiwCnoGOyBN2+nSgAbwPUgXRW2FZL3',
-    '/M7wDTQApd7LyAAAo6+BA4QAUQIAARAQABgAIsAp6BjsgTdvp0oAG8D1IF0VthWS9/zO8A00AKXey8gA',
-    'AKOvgQPoAFECAAEQEAAYACLAKegY7IE3b6dKABvA9SBdFbYVkvf8zvANNACl3svIAACjr4EETABRAgAB',
-    'EBAAGAAiwCnoGOyBN2+nSgAbwPUgXRW2FZL3/M7wDTQApd7LyAAAHFO7a5G7j7OBALeK94EB8YIBtfCB',
-    'Aw==',
-      ].join('');
       const cells = Array.from({ length: 10 }, (_, i) => {
         const left = 20 + (i % 5) * 200;
         const top = 20 + Math.floor(i / 5) * 100;
@@ -1408,6 +1411,66 @@ try {
       fs.rmSync(smoothOut, { recursive: true, force: true });
     }
     console.log('  ✓ Test 28: STAGE125 — situs html{scroll-behavior:smooth}: kanvas jauh dari posisi scroll tetap tertangkap (scroll instan + settle)');
+  }
+
+  // ── Test 29 (STAGE125): video di dalam hero `position: fixed` ber-transform pada situs smooth ──
+  // `scrollIntoView` tidak dapat mencapai elemen di dalam kotak fixed (kotak fixed
+  // tidak ikut digulirkan): halaman tertinggal di posisi target sebelumnya, video
+  // terukur jauh di luar viewport → dilewati jalur dasar (switchblade elem_15:
+  // video overlay hero tanpa poster → mp4 dikirim, permintaan dibatalkan → media
+  // FAIL). Target pita atas (canvas MAUPUN video) kini dikembalikan ke s=0 lebih
+  // dulu, dan kotak elemen ditunggu stabil (hero lerp) sebelum diukur.
+  {
+    await page.setContent(`<!doctype html><html><head><style>
+        html { scroll-behavior: smooth; }
+        body { margin: 0; height: 12000px; background: #ddd; }
+        #hero { position: fixed; left: 100px; top: 50px; width: 640px; height: 360px; will-change: transform; }
+      </style></head><body>
+      <div id="hero"><video id="heroVideo" muted playsinline preload="auto" style="display:block;width:640px;height:360px" src="data:video/webm;base64,${TINY_WEBM_B64}"></video></div>
+      <div style="position:absolute;left:200px;top:6000px"><video id="deepVideo" muted playsinline preload="auto" style="display:block;width:320px;height:180px" src="data:video/webm;base64,${TINY_WEBM_B64}"></video></div>
+      <script>
+        // Hero fixed digeser mengikuti scroll lewat lerp pendek (meniru scroll-smoothing situs).
+        let target = 0, current = 0;
+        const hero = document.getElementById('hero');
+        addEventListener('scroll', () => { target = -scrollY; });
+        (function tick() { current += (target - current) * 0.35; if (Math.abs(target - current) < 0.5) current = target; hero.style.transform = 'translateY(' + current + 'px)'; requestAnimationFrame(tick); })();
+      </script>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const heroItems = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const heroVideos = heroItems.filter((item) => item.tagName === 'video') as Array<BrowserPrunedElement & { poster?: string }>;
+    assert.equal(heroVideos.length, 2, 'dua video ter-trace');
+    const heroVideo = heroVideos.find((item) => item.rect.width === 640)!;
+    assert.ok(heroVideo, `video hero 640px ter-trace (lebar: ${heroVideos.map((item) => item.rect.width).join(',')})`);
+    const heroOut = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-instrumented-herovideo-'));
+    try {
+      // Seperti fase snapshot nyata: mulai dari dasar dokumen, jauh dari hero.
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' as ScrollBehavior }));
+      await page.waitForTimeout(900);
+      await snapshotDynamicMedia(
+        page,
+        { outDir: heroOut, viewport: { width: 1440, height: 900 }, steps: [0, 1], denseScan: false },
+        heroItems,
+        undefined,
+        { settledOffsets: [{ progress: 0, offsetY: 0 }, { progress: 1, offsetY: 11100 }] },
+      );
+      const withoutPoster = heroVideos.filter((item) => !item.poster).map((item) => item.id ?? '?');
+      assert.deepEqual(withoutPoster, [], `setiap video punya poster pada hero fixed + situs smooth (tanpa poster: ${withoutPoster.join(',')})`);
+      assert.equal(heroVideo.poster, 'assets/media/video-video-0.png', `poster video hero berasal dari jalur dasar setelah kembali ke s=0 (got ${heroVideo.poster})`);
+      for (const item of heroVideos) {
+        const stat = fs.statSync(path.join(heroOut, item.poster!));
+        assert.ok(stat.size > 500, `${item.id}: poster ${item.poster} hanya ${stat.size} byte`);
+      }
+    } finally {
+      fs.rmSync(heroOut, { recursive: true, force: true });
+    }
+    console.log('  ✓ Test 29: STAGE125 — video dalam hero fixed ber-transform (situs smooth) tetap mendapat poster dari jalur dasar');
   }
 } finally {
   await browser.close();

@@ -131,16 +131,23 @@ export async function canvasIntersectsViewport(
 }
 
 /**
- * STAGE125: tunggu posisi scroll window berhenti bergerak (dua bacaan identik
- * 60ms berturut-turut) sebelum rect target diukur. Gulir instan selesai dalam
- * satu bacaan; scrollport lerped (smooth-scroll library tanpa CSS) ditahan
- * sampai benar-benar diam atau deadline tercapai.
+ * STAGE125: tunggu posisi scroll window DAN kotak elemen berhenti bergerak (dua
+ * bacaan identik 60ms berturut-turut) sebelum rect target diukur. Gulir instan
+ * selesai dalam satu bacaan; kontainer fixed/sticky yang ditransformasikan
+ * secara lerped (scroll-smoothing library tanpa CSS) ditahan sampai benar-benar
+ * diam atau deadline tercapai.
  */
-async function waitForScrollSettle(page: Page, deadlineMs = 1500): Promise<void> {
+async function waitForTargetSettle(page: Page, selector: string, deadlineMs = 1000): Promise<void> {
   const startedAt = Date.now();
-  let previous: number | null = null;
+  let previous: string | null = null;
   while (Date.now() - startedAt < deadlineMs) {
-    const current = await page.evaluate(() => Math.round(window.scrollY)).catch(() => 0);
+    const current = await page
+      .evaluate((sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        const r = el?.getBoundingClientRect();
+        return JSON.stringify([Math.round(window.scrollY), r ? [r.x, r.y, r.width, r.height].map((value) => Math.round(value * 2) / 2) : null]);
+      }, selector)
+      .catch(() => '');
     if (previous !== null && current === previous) return;
     previous = current;
     await page.waitForTimeout(60);
@@ -155,7 +162,7 @@ async function waitForScrollSettle(page: Page, deadlineMs = 1500): Promise<void>
  * default TERANIMASI, sehingga rect yang dibaca segera setelahnya masih posisi
  * lama: target jauh dari posisi scroll terukur di luar viewport lalu dilewati
  * diam-diam tanpa shot/frame/poster (3 kanvas Brand Journey + video overlay).
- * Urutan wajib: gulir instan → `waitForScrollSettle` → ukur rect.
+ * Urutan wajib: gulir instan → `waitForTargetSettle` → ukur rect.
  */
 
 /**
@@ -647,7 +654,7 @@ export async function snapshotDynamicMedia(
           const el = document.querySelector<HTMLElement>(sel);
           if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
         }, selector);
-        await waitForScrollSettle(page);
+        await waitForTargetSettle(page, selector);
         await waitForViewportImages(page, 5000);
         await pumpUntilSynthetic(page, syntheticTargetMs(0));
         await freezePage(page);
@@ -758,10 +765,15 @@ export async function snapshotDynamicMedia(
         await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
         continue;
       }
-      if ((target.kind === 'canvas' && target.y < viewport.height * 1.5) || target.kind === 'svg') {
+      if (((target.kind === 'canvas' || target.kind === 'video') && target.y < viewport.height * 1.5) || target.kind === 'svg') {
         // Svg pinned scrollytelling terakhir diposisikan pada pose ujung scan
         // (slide-out) — kembali ke s=0 lalu scrollIntoView menempatkannya di
         // fase masuk-pin yang netral.
+        // STAGE125: video pita atas ikut — video di dalam kontainer hero
+        // `position: fixed` yang ditransformasikan mengikuti scroll (switchblade
+        // elem_15) tidak dapat dicapai `scrollIntoView` (kotak fixed tidak
+        // digulirkan), sehingga halaman tertinggal di posisi target sebelumnya
+        // dan video terukur jauh di luar viewport → tanpa poster.
         await jumpToScrollProgress(page, 0, owner);
         await page.waitForTimeout(260);
       }
@@ -808,7 +820,7 @@ export async function snapshotDynamicMedia(
           }
         }
       }, selector);
-      await waitForScrollSettle(page);
+      await waitForTargetSettle(page, selector);
       let rect = await page.evaluate((sel: string) => {
         const el = document.querySelector<HTMLElement>(sel);
         if (!el || !el.isConnected) return null;
@@ -863,7 +875,7 @@ export async function snapshotDynamicMedia(
           window.scrollBy({ top: 24, behavior: 'instant' as ScrollBehavior });
           window.scrollBy({ top: -24, behavior: 'instant' as ScrollBehavior });
         }, selector);
-        await waitForScrollSettle(page);
+        await waitForTargetSettle(page, selector);
         // STAGE120B: pre-check geometri & visibilitas gaya sebelum pump+settle
         // kanvas dasar — kanvas tersembunyi/di luar layar tidak perlu membakar
         // 60 frame + 6 dtk deadline settle.
