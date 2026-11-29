@@ -1439,10 +1439,10 @@ console.log('  ✓ Test 28: STAGE112A source.url = URL asli (--url > spec > trac
   assert.ok(line('h1_phrasing').trim().startsWith('<h1 '), `phrasing-only heading must stay <h1>: ${line('h1_phrasing')}`);
   assert.ok(line('h2_block').trim().startsWith('<div '), `heading with block child must downgrade to <div>: ${line('h2_block')}`);
   assert.ok(line('icon_link').includes('rel="noopener noreferrer"'), 'external link gets rel="noopener noreferrer"');
-  assert.ok(line('icon_link').includes('aria-label={"Pricing"}'), `icon-only link gets semantic aria-label: ${line('icon_link')}`);
-  assert.ok(line('icon_btn').includes('aria-label={"Action"}'), 'icon-only button gets fallback aria-label');
-  assert.ok(!line('text_btn').includes('aria-label='), 'text-labeled button must not emit redundant aria-label');
-  console.log('  ✓ Test 29: STAGE123 semantic phrasing <h1> preservation, icon-only aria-labels & external rel verified');
+  assert.ok(line('icon_link').includes('title={"Pricing"}'), `icon-only link gets accessible fallback title: ${line('icon_link')}`);
+  assert.ok(line('icon_btn').includes('title={"Action"}'), 'icon-only button gets accessible fallback title');
+  assert.ok(!line('text_btn').includes('title='), 'text-labeled button must not emit redundant title');
+  console.log('  ✓ Test 29: STAGE123 semantic phrasing <h1> preservation, icon-only accessible title & external rel verified');
 }
 
 // ── Test 30 & 31: STAGE123 adaptive tablet grid, mobile row bars, micro-interactions & live Chromium multi-viewport proof ──

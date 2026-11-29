@@ -247,10 +247,11 @@ function nodeHasVisibleText(node: STDIRNode): boolean {
 }
 
 /**
- * STAGE123 — Derive a concise WCAG 2.1 accessible name for icon-only `<a>` or
- * `<button>` nodes that carry no visible text anywhere in their subtree.
+ * STAGE123 — Derive a concise WAI-ARIA AccName Step 2I fallback `title` for
+ * icon-only `<a>` or `<button>` nodes that carry no visible text anywhere in
+ * their subtree (preserves strict `verifyLayout` source `aria-label` parity).
  */
-function inferControlAriaLabel(node: STDIRNode, tag: string): string | null {
+function inferControlAccessibleTitle(node: STDIRNode, tag: string): string | null {
   if (tag !== 'a' && tag !== 'button') return null;
   if (nodeHasVisibleText(node)) return null;
   const href = tag === 'a' ? (node.visual?.link ?? '').trim() : '';
@@ -381,8 +382,8 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     const linkAttr = (node.tag ?? '').toLowerCase() === 'a' && node.visual?.link
       ? ` href=${jsxAttr(node.visual.link)}${isExternalHttpUrl(node.visual.link) ? ' rel="noopener noreferrer"' : ''}`
       : '';
-    const inferredAria = inferControlAriaLabel(node, tag);
-    const controlAriaAttr = inferredAria ? ` aria-label=${jsxAttr(inferredAria)}` : '';
+    const inferredTitle = inferControlAccessibleTitle(node, tag);
+    const controlTitleAttr = inferredTitle ? ` title=${jsxAttr(inferredTitle)}` : '';
     // F4 progress 0: transform awal sebagai inline style (kelas kalah oleh
     // `transform-gpu`; inline menang dan GSAP tetap bisa menimpanya).
     const inlineStyle: string[] = [];
@@ -641,7 +642,7 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     const styleAttr = inlineStyle.length > 0 ? ` style={{ ${inlineStyle.join(', ')} }}` : '';
 
     const openTag = (extra: string): string =>
-      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${linkAttr}${controlAriaAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
+      `${pad}<${tag}${dataAttr}${styleAttr}${classAttr}${linkAttr}${controlTitleAttr}${tag === 'button' ? ' type="button"' : ''}${extra}`;
     const scrollSpacer = node.sizing?.scrollExtent
       ? `${innerPad}<div aria-hidden="true"${responsive ? ' data-stdir-spacer="true"' : ''} className="absolute left-0 top-0 pointer-events-none" style={{ width: ${JSON.stringify(node.sizing.scrollExtent)}, height: "1px", visibility: "hidden" }}></div>`
       : '';
