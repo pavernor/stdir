@@ -52,6 +52,14 @@ export interface InteractionGate {
   scopeRatio: number;
   /** Rasio kotak kontrol terlihat di viewport saat rekam (0–1). */
   controlRatio: number;
+  /**
+   * STAGE124 — Node id kontrol yang BENAR-BENAR diukur untuk gate ini. Pada
+   * initialGate discovery, opsi pertama bisa sudah aktif (klik no-op) sehingga
+   * `transitions[0].controlId` adalah kontrol lain yang lebih bawah; memakainya
+   * sebagai jangkar menggeser scope keluar viewport. Rekaman lama tanpa
+   * `anchorId` tetap replay lewat fallback lama.
+   */
+  anchorId?: string;
 }
 export interface BehaviorFrame {
   t: number;

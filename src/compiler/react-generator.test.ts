@@ -1582,4 +1582,116 @@ console.log('  ✓ Test 28: STAGE112A source.url = URL asli (--url > spec > trac
   }
 }
 
+// ── Test 32: STAGE124 grid classification rejects page/control hosts ─────────
+{
+  const { classifyResponsiveContainer } = await import('./responsive-builder.js');
+  const sectionNode = (id: string, top: number): STDIRNode => ({
+    id,
+    tag: 'section',
+    kind: 'container',
+    role: 'section',
+    layout: { position: 'absolute', inset: `left-[0px] top-[${top}px]`, display: 'flex', direction: 'col' },
+    sizing: { width: '1440px', minHeight: '820px' },
+    children: [],
+  });
+  const cardNode = (id: string, left: number): STDIRNode => ({
+    id,
+    tag: 'article',
+    kind: 'leaf',
+    role: 'card',
+    layout: { position: 'absolute', inset: `left-[${left}px] top-[0px]` },
+    sizing: { width: '430px', minHeight: '220px' },
+    content: id,
+    children: [],
+  });
+
+  // <main> berisi section lebar penuh 1440px yang bertumpuk vertikal: inferLayout
+  // memberi display:grid karena pita bertumpuk, tetapi tablet TIDAK boleh
+  // membelah halaman menjadi 2 kolom.
+  const pageMain: STDIRNode = {
+    id: 'page_main',
+    tag: 'main',
+    kind: 'container',
+    role: 'section',
+    layout: { position: 'absolute', inset: 'left-[0px] top-[0px]', display: 'grid', columns: 'repeat(2, minmax(0, 1fr))', gap: '0px' },
+    sizing: { width: '1440px', minHeight: '1640px' },
+    children: [sectionNode('sec_a', 0), sectionNode('sec_b', 820)],
+  };
+  assert.equal(classifyResponsiveContainer(pageMain, pageMain.children), null, '<main> dengan section full-width tidak menjadi grid tablet');
+
+  // div grid dengan anak full-width (bukan kartu): lebar terukur = bukti tolak.
+  const fullWidthGrid: STDIRNode = {
+    ...pageMain,
+    id: 'flow_grid',
+    tag: 'div',
+    sizing: { width: '1440px', minHeight: '1640px' },
+  };
+  assert.equal(classifyResponsiveContainer(fullWidthGrid, fullWidthGrid.children), null, 'anak full-width bukan kartu → bukan grid tablet');
+
+  // <a> dengan label + layer hover bertumpuk pada koordinat identik.
+  const stackedLink: STDIRNode = {
+    id: 'cta_link',
+    tag: 'a',
+    kind: 'container',
+    role: 'button',
+    layout: { position: 'absolute', inset: 'left-[40px] top-[40px]', display: 'grid', columns: 'repeat(2, minmax(0, 1fr))', gap: '0px' },
+    sizing: { width: '180px', minHeight: '44px' },
+    children: [
+      { id: 'cta_label', tag: 'span', kind: 'leaf', role: 'text', layout: { position: 'absolute', inset: 'left-[0px] top-[0px]' }, sizing: { width: '120px' }, content: 'Go', children: [] },
+      { id: 'cta_hover', tag: 'span', kind: 'leaf', role: 'text', layout: { position: 'absolute', inset: 'left-[0px] top-[0px]' }, sizing: { width: '120px' }, content: 'Go!', children: [] },
+    ],
+  };
+  assert.equal(classifyResponsiveContainer(stackedLink, stackedLink.children), null, '<a> dengan layer hover bertumpuk bukan grid tablet');
+
+  // div grid dengan dua layer bertumpuk: koordinat identik = bukan kolom kartu.
+  const stackedGrid: STDIRNode = {
+    ...stackedLink,
+    id: 'stack_grid',
+    tag: 'div',
+    role: 'section',
+  };
+  assert.equal(classifyResponsiveContainer(stackedGrid, stackedGrid.children), null, 'anak bertumpuk di kotak yang sama bukan grid tablet');
+
+  // Grid kartu sejati tetap dipertahankan (3 kolom desktop, 3 di tablet).
+  const cardsGrid: STDIRNode = {
+    id: 'cards_grid',
+    tag: 'div',
+    kind: 'container',
+    role: 'grid',
+    layout: { position: 'absolute', inset: 'left-[40px] top-[140px]', display: 'grid', columns: 'repeat(3, minmax(0, 1fr))', gap: '24px' },
+    sizing: { width: '1360px', minHeight: '300px' },
+    children: [cardNode('card_1', 0), cardNode('card_2', 465), cardNode('card_3', 930)],
+  };
+  assert.deepEqual(
+    classifyResponsiveContainer(cardsGrid, cardsGrid.children),
+    { mode: 'grid', tabletCols: 3 },
+    'grid kartu sejati tetap mendapat hint grid tablet',
+  );
+
+  // Lebar anak tidak terukur → abstain (fallback reflow default, bukan grid).
+  const unmeasured: STDIRNode = {
+    ...cardsGrid,
+    id: 'unmeasured_grid',
+    children: [
+      { id: 'u1', tag: 'div', kind: 'leaf', role: 'card', layout: { position: 'absolute', inset: 'left-[0px] top-[0px]' }, children: [] },
+      { id: 'u2', tag: 'div', kind: 'leaf', role: 'card', layout: { position: 'absolute', inset: 'left-[465px] top-[0px]' }, children: [] },
+    ],
+  };
+  assert.equal(classifyResponsiveContainer(unmeasured, unmeasured.children), null, 'lebar tak terukur → abstain');
+
+  // Kompilasi: dugaan grid pada <main> tidak boleh sampai ke markup.
+  const spec: STDIRSpec = {
+    version: '2.0',
+    theme: { colors: { ground: '#ffffff', ink: '#111111', accent: '#fe4701' }, typography: { displayFamily: 'Inter', bodyFamily: 'Inter', typeScale: [16, 48] }, scaleRange: 3 },
+    root: { id: 'root', tag: 'div', kind: 'container', role: 'section', children: [pageMain] },
+    kinetics: [],
+  };
+  const out = compileReact(spec).source;
+  const mainLine = out.split('\n').find((line) => line.includes('data-node="page_main"')) ?? '';
+  assert.ok(mainLine.length > 0, 'page_main dirender');
+  assert.ok(!mainLine.includes('data-stdir-layout="grid"'), `<main> tidak diberi grid tablet: ${mainLine}`);
+  assert.ok(!mainLine.includes('--stdir-tablet-cols'), '<main> tidak membawa jumlah kolom tablet');
+  console.log('  ✓ Test 32: STAGE124 klasifikasi grid menolak <main>/<a>/layer bertumpuk, kartu sejati tetap grid');
+}
+
 console.log('[test] All react-generator tests passed successfully!');

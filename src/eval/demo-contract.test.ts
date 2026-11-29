@@ -4,7 +4,7 @@ import { classifyTimeMotion, verifyBehavior, type DemoCheck } from './demo-contr
 import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec, STDIRTimeTrack } from '../dsl/types.js';
 import type { STDIRNode } from '../dsl/types.js';
-import type { InteractionRecording } from '../probe/behavior-types.js';
+import type { InteractionGate, InteractionRecording } from '../probe/behavior-types.js';
 
 console.log('[test] Starting demo-contract.test.ts...');
 
@@ -165,6 +165,85 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
   }
 }
 
+// ── STAGE124 — initialGate.anchorId: replay memakai kontrol yang BENAR diukur ─
+// Discovery mengukur initialGate pada member 0; bila opsi itu sudah aktif,
+// kliknya no-op dan transitions[0].controlId berasal dari lokasi lain. Replay
+// wajib memakai anchorId, bukan kontrol transisi pertama (bug: scopeRatio jatuh).
+{
+  const FIXTURE = `<!doctype html><html><body style="margin:0">
+<div data-node="scope1" data-behavior-state="s0" style="padding:8px;height:700px">
+  <button data-node="ctl1" style="display:block;height:32px">first</button>
+  <div style="height:300px"></div>
+  <button data-node="ctl2" style="display:block;height:32px">second</button>
+  <div data-node="tgt1" style="opacity:1">panel</div>
+</div>
+<div style="height:1600px"></div>
+<script>
+  for (const id of ['ctl1', 'ctl2']) {
+    document.querySelector('[data-node="' + id + '"]').addEventListener('click', () => {
+      const scope = document.querySelector('[data-node="scope1"]');
+      const next = scope.getAttribute('data-behavior-state') === 's0' ? 's1' : 's0';
+      scope.setAttribute('data-behavior-state', next);
+      document.querySelector('[data-node="tgt1"]').style.opacity = next === 's1' ? '0.4' : '1';
+    });
+  }
+</script>
+</body></html>`;
+
+  const V = (opacity: string) => ({ style: { opacity }, attributes: {} });
+  const framesOf = (a: string, b: string) => [{ t: 0, values: { tgt1: V(a) } }, { t: 120, values: { tgt1: V(b) } }];
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.setContent(FIXTURE);
+    // Ukur gate persis seperti discovery: pada ctl1 (member 0), bukan ctl2.
+    const measured = await page.evaluate(() => {
+      const rect = document.querySelector('[data-node="ctl1"]')!.getBoundingClientRect();
+      const scope = document.querySelector('[data-node="scope1"]')!.getBoundingClientRect();
+      const visible = Math.max(0, Math.min(scope.bottom, window.innerHeight) - Math.max(scope.top, 0));
+      return {
+        scrollY: Math.round(window.scrollY),
+        anchorFrac: (rect.top + rect.height / 2) / window.innerHeight,
+        scopeRatio: visible / scope.height,
+        controlRatio: 1,
+      };
+    });
+    await page.close();
+
+    const graph = (gate: InteractionGate): InteractionRecording => ({
+      id: 'gAnchor', scopeId: 'scope1', initial: 's0',
+      initialGate: gate,
+      states: { s0: { tgt1: V('1') }, s1: { tgt1: V('0.4') } },
+      // Kontrol transisi pertama BUKAN kontrol yang diukur (no-op member 0).
+      transitions: [{ controlId: 'ctl2', from: 's0', to: 's1', frames: framesOf('1', '0.4') }],
+    });
+
+    const run = async (recording: InteractionRecording) => {
+      const candidate = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await candidate.setContent(FIXTURE);
+      const checks = (await verifyBehavior(candidate, { interactions: [recording] } as STDIRSpec, makeTrace({}), null))
+        .filter(check => check.name.startsWith('interaction:'));
+      await candidate.close();
+      return checks;
+    };
+
+    const anchored = await run(graph({ ...measured, anchorId: 'ctl1' }));
+    const initialAnchored = anchored.find(check => check.name.endsWith(':initial'))!;
+    assert.equal(initialAnchored.status, 'pass', `anchorId ctl1 memulihkan konteks gate: ${JSON.stringify(initialAnchored)}`);
+    assert.ok(initialAnchored.detail.includes('gate ok'), 'initial gate memakai jangkar terukur');
+
+    const legacyAnchor = await run(graph({ ...measured }));
+    const initialLegacy = legacyAnchor.find(check => check.name.endsWith(':initial'))!;
+    assert.equal(initialLegacy.status, 'unverified', `tanpa anchorId, jangkar ctl2 menggeser scope: ${JSON.stringify(initialLegacy)}`);
+    assert.ok(initialLegacy.detail.includes('scopeRatio'), 'alasan terukur menyebut scopeRatio, bukan fail interaksi');
+    assert.ok(!legacyAnchor.some(check => check.status === 'fail'), 'gate gagal tetap UNVERIFIED (bukan fail)');
+    console.log('  ✓ STAGE124 initialGate.anchorId: kontrol terukur dipakai (trace lama → fallback lama)');
+  } finally {
+    await browser.close();
+  }
+}
+
 // ── Time-arm replay (R-C) — e2e pada fixture runtime minimal ────────────────
 // Kontrak: konteks pemicu dibangun ulang dari spec (rumus sama dengan
 // runtime); konteks mustahil = unverified; konteks terbangun tapi mati = fail.
@@ -291,6 +370,40 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
     assert.equal(c[0]!.status, 'unverified', `anchor mustahil: ${c[0]!.detail}`);
     assert.ok(c[0]!.detail.includes('maxScroll'), 'alasan konteks terukur');
     console.log('  ✓ STAGE77: anchor di luar maxScroll = unverified (konteks mustahil)');
+
+    // E. STAGE124 — frame terakhir 30px melewati maxScroll (pembulatan tinggi
+    // kontainer vs window) = posisi yang sama → pass; 400px di luar tetap mustahil.
+    const endFixture = (frames: number[]) => `<!doctype html><html><body style="margin:0">
+<div style="height:800px"></div>
+<div data-node="st1" data-canvas-frames="true" style="position:relative;width:400px;height:300px">
+${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="opacity:0;position:absolute;inset:0">`).join('')}
+</div>
+<div style="height:7800px"></div>
+<script>
+  const sync = () => {
+    const host = document.querySelector('[data-node="st1"]');
+    if (!host) return;
+    const imgs = Array.from(host.querySelectorAll('img[data-canvas-frame]'));
+    const max = document.documentElement.scrollHeight - innerHeight;
+    let best = 0, bd = Infinity;
+    imgs.forEach((img, i) => {
+      const raw = parseFloat(img.dataset.canvasFrame);
+      const stop = raw > 0 && raw <= 1 ? raw * max : raw;
+      const d = Math.abs(scrollY - stop);
+      if (d < bd) { bd = d; best = i; }
+    });
+    imgs.forEach((img, i) => { img.style.opacity = i === best ? '1' : '0'; });
+  };
+  addEventListener('scroll', sync, { passive: true });
+  sync();
+</script>
+</body></html>`;
+    const edge = await run(endFixture([4000, 8030]), [stageNode([4000, 8030])]);
+    assert.equal(edge[0]!.status, 'pass', `toleransi ujung dokumen: ${edge[0]!.detail}`);
+    assert.ok(edge[0]!.detail.includes('anchor 2/2'), `kedua anchor sesuai: ${edge[0]!.detail}`);
+    const beyond = await run(endFixture([4000, 8400]), [stageNode([4000, 8400])]);
+    assert.equal(beyond[0]!.status, 'unverified', `400px di luar max tetap konteks mustahil: ${beyond[0]!.detail}`);
+    console.log('  ✓ STAGE124: anchor 30px di tepi dokumen diterima (pembulatan), 400px tetap mustahil');
 
     // D. Tanpa panggung → not-applicable (inventaris nihil terukur).
     const d = await run(good, [{ id: 'plain', tag: 'div', kind: 'leaf', role: 'card', children: [] }]);

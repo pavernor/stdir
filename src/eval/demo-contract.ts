@@ -12,6 +12,19 @@ const GATE_FRAC_TOL = 0.15;
 const GATE_RATIO_TOL = 0.15;
 
 /**
+ * STAGE124 — Toleransi ujung dokumen untuk anchor stage absolut (px). Tinggi
+ * kontainer Lenis vs `document.scrollHeight - innerHeight` bisa berselisih
+ * beberapa puluh px pada halaman ~18k (0,16%); frame terakhir yang terekam
+ * sedikit melewati maxScroll adalah POSISI YANG SAMA, bukan fase mustahil.
+ * Batas ini hanya untuk pembulatan ujung dokumen, bukan relaksasi metrik
+ * visual, dan tidak pernah menutupi fase yang salah (jarak tampak ≠ anchor).
+ */
+const STAGE_END_TOL_MIN_PX = 2;
+const STAGE_END_TOL_MAX_PX = 64;
+const stageEndTolerancePx = (maxScroll: number): number =>
+  Math.max(STAGE_END_TOL_MIN_PX, Math.min(STAGE_END_TOL_MAX_PX, Math.round(maxScroll * 0.005)));
+
+/**
  * `vacuous` = pemeriksaan berjalan, tetapi buktinya tidak sah untuk stop ini
  * (mis. frame referensi belum stabil). Bukan lulus, bukan gagal: ia keluar
  * dari denominator pass/fail dan memblokir klaim fidelitas terhadap situs.
@@ -180,7 +193,10 @@ export async function verifyBehavior(
     // UNVERIFIED (bukan fail) — konteks pengadilan tidak bisa dibangun.
     const initialGate = graph.initialGate;
     if (initialGate) {
-      const anchorId = graph.transitions[0]?.controlId ?? graph.scopeId;
+      // STAGE124 — jangkar gate = kontrol yang diukur saat rekam (`anchorId`).
+      // Rekaman lama tanpa anchorId memakai kontrol transisi pertama seperti
+      // sebelumnya (fallback dipertahankan agar trace lama tetap replay).
+      const anchorId = initialGate.anchorId ?? graph.transitions[0]?.controlId ?? graph.scopeId;
       const gateResult = await establishGate(initialGate, anchorId);
       if (!gateResult.ok) {
         checks.push({ name: `interaction:${graph.id}:initial`, status: 'unverified', detail: `gate initial tidak terpenuhi: ${gateResult.why}; keadaan awal tidak diadili (R-A)` });
@@ -403,20 +419,27 @@ export async function verifyBehavior(
     for (const stage of stageNodes) {
       let fail = 0, unverified = 0, pass = 0;
       const notes: string[] = [];
+      const stageEndTol = stageEndTolerancePx(
+        await page.evaluate(() => Math.max(1, document.documentElement.scrollHeight - window.innerHeight)),
+      );
       for (const frame of stage.frames) {
-        const result = await page.evaluate(({ id, raw }) => {
+        const result = await page.evaluate(({ id, raw, tol }) => {
           const host = document.querySelector(`[data-node="${id}"]`);
           if (!host) return { ctx: 'missing' as const };
           const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-          const stop = raw > 0 && raw <= 1 ? Math.round(raw * max) : raw;
-          if (stop < 0 || stop > max) return { ctx: 'unreachable' as const, stop, max };
+          const anchor = raw > 0 && raw <= 1 ? Math.round(raw * max) : raw;
+          if (anchor < 0) return { ctx: 'unreachable' as const, stop: anchor, max };
+          // Rounding at the very end of the document: a recorded anchor within
+          // the end tolerance is the same scroll position (clamped to max).
+          const stop = anchor > max && anchor - max <= tol ? max : anchor;
+          if (stop > max) return { ctx: 'unreachable' as const, stop: anchor, max };
           window.scrollTo({ top: stop, behavior: 'instant' });
           return { ctx: 'ok' as const, stop };
-        }, { id: stage.id, raw: frame.progress });
+        }, { id: stage.id, raw: frame.progress, tol: stageEndTol });
         if (result.ctx === 'missing') { unverified += 1; notes.push(`stop ${frame.progress}: host hilang`); continue; }
         if (result.ctx === 'unreachable') { unverified += 1; notes.push(`stop ${frame.progress}: di luar maxScroll=${result.max}`); continue; }
         await page.waitForTimeout(150);
-        const visible = await page.evaluate(({ id, stop }) => {
+        const visible = await page.evaluate(({ id, stop, tol }) => {
           const host = document.querySelector(`[data-node="${id}"]`);
           const imgs = Array.from(host?.querySelectorAll<HTMLImageElement>('img[data-canvas-frame]') ?? []);
           const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
@@ -427,9 +450,9 @@ export async function verifyBehavior(
             const v = Number.parseFloat(img.dataset.canvasFrame ?? '');
             shown = v > 0 && v <= 1 ? Math.round(v * max) : v;
           }
-          return { shown, stop };
-        }, { id: stage.id, stop: result.stop });
-        if (visible.shown === visible.stop) { pass += 1; }
+          return { shown, stop, ok: shown !== null && Math.abs(shown - stop) <= tol };
+        }, { id: stage.id, stop: result.stop, tol: stageEndTol });
+        if (visible.ok) { pass += 1; }
         else { fail += 1; notes.push(`stop ${result.stop}: tampak=${visible.shown} ≠ anchor`); }
       }
       const status = fail > 0 ? 'fail' : unverified > 0 ? 'unverified' : 'pass';

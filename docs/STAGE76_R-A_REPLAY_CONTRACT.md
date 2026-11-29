@@ -32,13 +32,18 @@ interface InteractionGate {
   anchorFrac: number;   // fraksi tengah kontrol terhadap tinggi viewport saat rekam (0–1)
   scopeRatio: number;   // rasio kotak scope terlihat di viewport saat rekam (0–1)
   controlRatio: number; // rasio kotak kontrol terlihat di viewport saat rekam (0–1)
+  anchorId?: string;    // STAGE124: node id kontrol yang BENAR diukur untuk gate ini
 }
 ```
 
 - `InteractionRecording.initialGate?` — konteks keadaan awal; anchor pada
-  kontrol transisi pertama (probes BFS/pertama).
+  kontrol yang diukur (`anchorId`). Rekaman lama tanpa `anchorId` memakai
+  kontrol transisi pertama seperti sebelumnya. Jangkar eksplisit wajib karena
+  opsi pertama discovery bisa sudah aktif (klik no-op) sehingga
+  `transitions[0].controlId` berasal dari lokasi lain dan menggeser scope
+  keluar viewport saat replay.
 - `InteractionRecording.transitions[i].gate?` — konteks edge; diukur SETELAH
-  pra-gulir kontrol dan SETELAH settle, SEBELUM klik.
+  pra-gulir kontrol dan SETELAH settle, SEBELUM klik (`anchorId` = kontrol edge).
 
 **Ambang beku (tidak disetel per kasus):**
 

@@ -204,7 +204,8 @@
         "scrollY": { "type": "number", "minimum": 0 },
         "anchorFrac": { "type": "number", "minimum": 0, "maximum": 1 },
         "scopeRatio": { "type": "number", "minimum": 0, "maximum": 1 },
-        "controlRatio": { "type": "number", "minimum": 0, "maximum": 1 }
+        "controlRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "anchorId": { "type": "string", "description": "STAGE124: node id kontrol yang benar-benar diukur untuk gate ini; replay memakai jangkar ini (rekaman lama tanpa anchorId memakai kontrol transisi pertama)." }
       }
     },
     "behaviorValues": {

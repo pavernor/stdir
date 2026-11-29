@@ -472,8 +472,12 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
     };
     const initial = (await readStable()).values;
     // Gate replay (R-A): konteks keadaan awal — anchor pada kontrol yang
-    // akan di-klik pertama (probes BFS pertama = member 0).
-    const initialGate = await measureGate(page, cluster.containerPath, memberBindings[0]!.selector);
+    // akan di-klik pertama (probes BFS pertama = member 0). `anchorId` disimpan
+    // eksplisit: bila member 0 sudah aktif (klik no-op), kontrol transisi
+    // pertama berasal dari lokasi lain dan bukan jangkar gate ini.
+    const initialAnchor = memberBindings[0]!;
+    const initialGateMeasured = await measureGate(page, cluster.containerPath, initialAnchor.selector);
+    const initialGate = initialGateMeasured ? { ...initialGateMeasured, anchorId: initialAnchor.id } : null;
     const states: DiscoveredState[] = [{ name: 's0', values: initial }];
     const edges: Array<{ from: string; controlId: string; to: string; frames: Array<{ t: number; values: Record<string, BehaviorValue> }>; gate?: InteractionGate }> = [];
     const queue: Array<{ state: string; member: number }> = memberBindings.map((_, index) => ({ state: 's0', member: index }));
@@ -620,7 +624,7 @@ export async function recordDiscovered(page: Page, bindings: NodeBinding[], plan
       const frames = [{ t: 0, values: beforeExact }, ...burst.frames];
       while (frames.length > 2 && detectionEqualBySet(frames[frames.length - 2]!.values, frames.at(-1)!.values)) frames.pop();
       frames[frames.length - 1] = { t: frames.at(-1)!.t, values: targetState.values };
-      edges.push({ from: item.state, controlId: control.id, to: targetState.name, frames, ...(gate ? { gate } : {}) });
+      edges.push({ from: item.state, controlId: control.id, to: targetState.name, frames, ...(gate ? { gate: { ...gate, anchorId: control.id } } : {}) });
       current = targetState.name;
       consecutiveNavFails = 0; // satu klik berhasil mereset counter
     }

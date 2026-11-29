@@ -165,6 +165,51 @@ export interface ResponsiveContainerLayoutHint {
 }
 
 /**
+ * STAGE124 — Tags whose measured `display: grid`/`flex row` reflects page or
+ * overlay structure, never card columns: <main> holds full-width sections,
+ * <a>/<button> hold a label plus an absolutely stacked hover layer. Treating
+ * them as 2–3 column grids at tablet width splits whole sections side by side.
+ */
+const NON_CARD_CONTAINER_TAGS = new Set([
+  'main', 'body', 'html', 'a', 'button', 'header', 'nav', 'p',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span',
+]);
+
+/** Max fraction of the measured parent width a genuine grid card may occupy. */
+const CARD_WIDTH_RATIO = 0.62;
+
+/**
+ * STAGE124 — Evidence that a measured `display: grid` node really is a card
+ * grid: a majority of children are narrower than CARD_WIDTH_RATIO × parent
+ * (not full-width sections), and no two children share the same (top, left)
+ * measured box (stacked hover/overlay layers masquerade as a multi-child band).
+ * Unknown widths abstain: the default container reflow is the safe fallback.
+ */
+function hasCardColumnEvidence(node: STDIRNode, children: STDIRNode[]): boolean {
+  const parentWidth = parsePx(node.sizing?.width);
+  const measuredWidths = children
+    .map((child) => parsePx(child.sizing?.width))
+    .filter((width): width is number => width !== null);
+  if (parentWidth !== null && parentWidth > 0) {
+    if (measuredWidths.length === 0) return false;
+    const cardWidth = parentWidth * CARD_WIDTH_RATIO;
+    const narrower = measuredWidths.filter((width) => width <= cardWidth).length;
+    if (narrower < Math.ceil(children.length / 2)) return false;
+  }
+  const coords = children
+    .map((child) => parseDesktopCoords(child.layout?.inset))
+    .filter((value): value is { top: number; left: number } => value !== null);
+  for (let i = 0; i < coords.length; i += 1) {
+    for (let j = i + 1; j < coords.length; j += 1) {
+      if (Math.abs(coords[i]!.top - coords[j]!.top) <= 2 && Math.abs(coords[i]!.left - coords[j]!.left) <= 2) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
  * STAGE123 — Classify a measured container's semantic layout intent for tablet
  * and mobile adaptive reflow without affecting desktop (>= desktopBreakpointPx):
  *  - `grid`: measured CSS grid container with >=2 non-inline children → preserves
@@ -172,13 +217,19 @@ export interface ResponsiveContainerLayoutHint {
  *  - `row`: compact horizontal flex row (2..6 leaf controls/links/icons) →
  *    preserves wrapped horizontal bar layout on tablet & mobile instead of
  *    forcing every button bar into a vertical stack.
+ * STAGE124 — `grid` additionally requires structural card evidence (tag not a
+ * page/control/overlay host, majority children <= 0.62 × parent width, no two
+ * children in the same measured box); otherwise the container keeps the safe
+ * default reflow instead of splitting full-width sections or hover layers.
  */
 export function classifyResponsiveContainer(
   node: STDIRNode,
   nonInlineChildren: STDIRNode[],
 ): ResponsiveContainerLayoutHint | null {
   if (nonInlineChildren.length < 2) return null;
+  if (NON_CARD_CONTAINER_TAGS.has((node.tag ?? '').toLowerCase())) return null;
   if (node.layout?.display === 'grid') {
+    if (!hasCardColumnEvidence(node, nonInlineChildren)) return null;
     const repeatMatch = /repeat\(\s*(\d+)/.exec(node.layout.columns ?? '');
     const desktopCols = repeatMatch ? Number.parseInt(repeatMatch[1]!, 10) : 2;
     const tabletCols = desktopCols >= 3 && nonInlineChildren.length >= 3 ? Math.min(3, desktopCols) : 2;

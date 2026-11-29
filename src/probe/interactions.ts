@@ -269,7 +269,8 @@ export async function recordInteractions(page: Page, plans: InteractionPlan[], b
     for (const key of plan.setup ?? []) { await click(key); await page.waitForTimeout(settleMs); }
     await page.waitForTimeout(settleMs);
     const firstControl = bound.targets.find(t => t.key === plan.steps[0]!.control)!;
-    const initialGate = await measureGate(page, plan.scope, firstControl.selector);
+    const initialGateMeasured = await measureGate(page, plan.scope, firstControl.selector);
+    const initialGate = initialGateMeasured ? { ...initialGateMeasured, anchorId: firstControl.id } : null;
     const recording: InteractionRecording = { id: plan.id, scopeId: bound.scopeId, initial: plan.initial, states: { [plan.initial]: await snapshot() }, transitions: [], ...(initialGate ? { initialGate } : {}) };
     for (const step of plan.steps) {
       const before = await snapshot();
@@ -299,7 +300,7 @@ export async function recordInteractions(page: Page, plans: InteractionPlan[], b
       recording.states[step.to] = after;
       // Drop only the stable tail, retaining one final measured frame.
       while (frames.length > 2 && sameBehavior(frames[frames.length - 2]!.values, after)) frames.pop();
-      recording.transitions.push({ controlId: control.id, from: step.from, to: step.to, frames: [{ t: 0, values: before }, ...frames], ...(gate ? { gate } : {}) });
+      recording.transitions.push({ controlId: control.id, from: step.from, to: step.to, frames: [{ t: 0, values: before }, ...frames], ...(gate ? { gate: { ...gate, anchorId: control.id } } : {}) });
     }
     recordings.push(recording);
   }
