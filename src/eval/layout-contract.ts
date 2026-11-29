@@ -163,10 +163,20 @@ export async function verifyForegroundOcclusion(
         // Sample inside central viewport band to avoid legitimate fixed top/bottom bars.
         if (cx < 8 || cx > vw - 8 || cy < 72 || cy > vh - 40) continue;
 
-        sampled.push(id);
         const stack = document.elementsFromPoint(cx, cy);
         const targetIdx = stack.findIndex((el) => el === node || node.contains(el));
-        const frontSlice = targetIdx >= 0 ? stack.slice(0, targetIdx) : stack;
+        // STAGE122: di bawah `* { pointer-events: auto !important; }`, elemen
+        // terlihat yang benar-benar tertutup dinding buram TETAP hadir dalam
+        // `elementsFromPoint` pada indeks > 0 (`targetIdx > 0`). Satu-satunya
+        // alasan `targetIdx === -1` saat `(cx, cy)` berada di dalam rect node
+        // adalah node/leluhurnya terklip keluar secara geometris oleh
+        // `clip-path` atau `overflow: hidden/clip` (mis. label hover duplikat
+        // di dalam tombol ber-`clip-path: inset(...)` pada sybiosme).
+        // Memakai seluruh `stack` saat `targetIdx < 0` akan menyalahkan kanvas
+        // latar `z-index: -1` di belakang halaman.
+        if (targetIdx < 0) continue;
+        sampled.push(id);
+        const frontSlice = stack.slice(0, targetIdx);
 
         for (const front of frontSlice) {
           if (!(front instanceof HTMLElement)) continue;

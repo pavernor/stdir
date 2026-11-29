@@ -16,7 +16,10 @@ import {
   unfreezePage,
   VIDEO_FREEZE_SEC,
 } from './determinism.js';
+import { decodePngPixelStats, isCanvasPngTransparent } from '../dsl/theme-media.js';
 import type { BrowserPrunedElement } from './types.js';
+
+export { decodePngPixelStats, isCanvasPngTransparent };
 
 export interface PngPixelStats {
   /** Rata-rata luma (0–255). */
@@ -25,14 +28,21 @@ export interface PngPixelStats {
   std: number;
   /** Rata-rata alfa (0–1) — ≈0 berarti seluruhnya transparan. */
   alphaMean: number;
+  /** Fraksi piksel dengan alfa >= 16 (0–1). */
+  opaqueRatio?: number;
+  /** Nilai alfa maksimum (0–255). */
+  maxAlpha?: number;
 }
 
 /**
- * STAGE113 — statistik piksel sebuah PNG tanpa dekoder Node: berkas dimuat
- * sebagai data-URL di halaman dan dibaca lewat OffscreenCanvas. Mengembalikan
- * null bila dekode gagal (penjaga membiarkan berkas apa adanya).
+ * STAGE113 + STAGE122 — statistik piksel sebuah PNG: mendekode langsung di
+ * Node (`decodePngPixelStats`, kebal CSP `connect-src` & `freezePage`, ~10×
+ * lebih cepat), dengan fallback `OffscreenCanvas` di halaman hanya untuk PNG
+ * eksotis (indexed/16-bit/interlaced).
  */
 export async function pngStatsInPage(page: Page, png: Buffer): Promise<PngPixelStats | null> {
+  const native = decodePngPixelStats(png);
+  if (native) return native;
   try {
     return await page.evaluate(async (dataUrl: string) => {
       const blob = await (await fetch(dataUrl)).blob();
@@ -45,18 +55,25 @@ export async function pngStatsInPage(page: Page, png: Buffer): Promise<PngPixelS
       let sum = 0;
       let sum2 = 0;
       let alpha = 0;
+      let opaqueCount = 0;
+      let maxAlpha = 0;
       const count = bitmap.width * bitmap.height;
       for (let i = 0; i < data.length; i += 4) {
         const luma = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+        const a = data[i + 3]!;
         sum += luma;
         sum2 += luma * luma;
-        alpha += data[i + 3]!;
+        alpha += a;
+        if (a >= 16) opaqueCount += 1;
+        if (a > maxAlpha) maxAlpha = a;
       }
       const mean = sum / Math.max(1, count);
       return {
         mean,
         std: Math.sqrt(Math.max(0, sum2 / Math.max(1, count) - mean * mean)),
         alphaMean: alpha / (Math.max(1, count) * 255),
+        opaqueRatio: opaqueCount / Math.max(1, count),
+        maxAlpha,
       };
     }, `data:image/png;base64,${png.toString('base64')}`);
   } catch {
@@ -69,7 +86,7 @@ export const CANVAS_UNIFORM_STD = 2;
 export const CANVAS_TRANSPARENT_ALPHA = 0.02;
 
 export function isCanvasFrameUnrendered(stats: PngPixelStats | null): boolean {
-  return !stats || stats.std < CANVAS_UNIFORM_STD || stats.alphaMean < CANVAS_TRANSPARENT_ALPHA;
+  return !stats || stats.std < CANVAS_UNIFORM_STD || isCanvasPngTransparent(stats, CANVAS_TRANSPARENT_ALPHA);
 }
 
 export interface CanvasSettleResult {
@@ -146,11 +163,12 @@ export async function waitForCanvasSettle(
   page: Page,
   selector: string,
   viewport: { width: number; height: number },
-  options: { deadlineMs?: number; pollMs?: number; minStable?: number } = {},
+  options: { deadlineMs?: number; pollMs?: number; minStable?: number; acceptAnimatedAfterMs?: number } = {},
 ): Promise<CanvasSettleResult> {
   const deadlineMs = options.deadlineMs ?? 6000;
   const pollMs = options.pollMs ?? 350;
   const minStable = options.minStable ?? 2;
+  const acceptAnimatedAfterMs = options.acceptAnimatedAfterMs;
   // STAGE114 (B4/B5): pre-check — di luar viewport langsung settled (tanpa settle loop).
   if (!(await canvasIntersectsViewport(page, selector, viewport))) {
     return { settled: true, waitedMs: 0, unrendered: false, offscreen: true };
@@ -186,6 +204,7 @@ export async function waitForCanvasSettle(
   };
   let prev = await sample();
   let stable = 0;
+  let renderedPolls = prev && !isCanvasFrameUnrendered(prev.stats) ? 1 : 0;
   // STAGE114 (B5): deadline ditegakkan PER-POLL — setiap iterasi paling lama memakan
   // sisa deadline; loop berhenti begitu melewati deadline (dulu satu poll bisa memakan
   // 2–3 dtk sehingga deadline 6 dtk melar menjadi 25–35 dtk pada halaman jank).
@@ -196,10 +215,22 @@ export async function waitForCanvasSettle(
     const next = await sample();
     if (Date.now() - t0 >= deadlineMs && stable < minStable) break;
     const unrendered = !next || isCanvasFrameUnrendered(next.stats);
+    if (!unrendered) renderedPolls += 1;
+    else renderedPolls = 0;
     if (next && prev && !unrendered && !isCanvasSceneChange(next.stats, prev.stats)) stable += 1;
     else stable = 0;
     prev = next;
     if (stable >= minStable) return { settled: true, waitedMs: Date.now() - t0, unrendered: false };
+    // STAGE122: kanvas kartu sekunder yang sudah tercat pada >=2 poll berturut-turut
+    // (animasi kontinu seperti ikon 3D berputar) tidak perlu membakar seluruh
+    // deadline menunggu berhenti bergerak — tangkap segera setelah acceptAnimatedAfterMs.
+    if (
+      acceptAnimatedAfterMs !== undefined &&
+      renderedPolls >= 2 &&
+      Date.now() - t0 >= acceptAnimatedAfterMs
+    ) {
+      return { settled: true, waitedMs: Date.now() - t0, unrendered: false };
+    }
   }
   return {
     settled: false,
@@ -258,6 +289,7 @@ export async function snapshotDynamicMedia(
   let consecutiveUnrenderedCanvases = 0;
   const MULTI_CANVAS_SOFT_BUDGET_MS = 45_000;
   const MULTI_CANVAS_HARD_BUDGET_MS = 75_000;
+  const MULTI_CANVAS_ACTIVE_HARD_BUDGET_MS = 115_000;
 
   // 1) Tandai target di halaman: kanvas, video, dan kontainer counter/odometer.
   // Counter = animasi hitung berbasis WAKTU (tak punya padanan scrub); snapshot
@@ -417,7 +449,7 @@ export async function snapshotDynamicMedia(
       // STAGE114 (B4): kanvas 2D polos (std ≈ 0) memang sah (kotak warna solid), tidak
       // boleh ditolak sebagai "kosong" — hanya alfa hilang (transparan penuh) yang bukti
       // buffer kosong.
-      if (stats && stats.alphaMean < CANVAS_TRANSPARENT_ALPHA) {
+      if (isCanvasPngTransparent(stats, CANVAS_TRANSPARENT_ALPHA)) {
         await fs.unlink(outPath).catch(() => undefined);
         return 0;
       }
@@ -559,14 +591,16 @@ export async function snapshotDynamicMedia(
   for (const target of targets) {
     const targetT0 = Date.now();
     const selector = `[data-probe-shot="${target.key}"]`;
+    const hardCanvasBudgetMs =
+      consecutiveUnrenderedCanvases >= 2 ? MULTI_CANVAS_HARD_BUDGET_MS : MULTI_CANVAS_ACTIVE_HARD_BUDGET_MS;
     if (
       target.kind === 'canvas' &&
       completedCanvasTargets >= 1 &&
-      canvasPhaseMs >= MULTI_CANVAS_HARD_BUDGET_MS
+      canvasPhaseMs >= hardCanvasBudgetMs
     ) {
       perTargetMs[target.key] = 0;
       console.log(
-        `[probe] canvas budget: skipping ${target.key} after ${completedCanvasTargets} canvases (${(canvasPhaseMs / 1000).toFixed(1)}s >= ${(MULTI_CANVAS_HARD_BUDGET_MS / 1000).toFixed(0)}s)`,
+        `[probe] canvas budget: skipping ${target.key} after ${completedCanvasTargets} canvases (${(canvasPhaseMs / 1000).toFixed(1)}s >= ${(hardCanvasBudgetMs / 1000).toFixed(0)}s)`,
       );
       continue;
     }
@@ -751,6 +785,9 @@ export async function snapshotDynamicMedia(
       // Kanvas WebGL: front-buffer sering kosong setelah scan panjang —
       // goyangan scroll memicu render ulang sebelum isolasi.
       let baseCanvasNeedsCleanArm = false;
+      const isSecondaryCardCanvas =
+        target.kind === 'canvas' &&
+        (rect.width < viewport.width * 0.5 || rect.height < viewport.height * 0.5);
       if (target.kind === 'canvas') {
         await page.evaluate((sel: string) => {
           const el = document.querySelector<HTMLElement>(sel);
@@ -789,18 +826,28 @@ export async function snapshotDynamicMedia(
         if (await canvasIntersectsViewport(page, selector, viewport)) {
           // STAGE114A (A2): snapshot DASAR memakai protokol yang sama dengan frame
           // per-stop — pump jam sintetis ke target stop + freeze, baru ukur kotak dan
-          // tangkap. Sebelumnya: goyangan scroll + waitForCanvasSettle (deadline) tanpa
-          // pump — pada halaman dengan entrance berbasis waktu, frame stop-0 direkam
-          // pada fase yang berbeda dari frame stop lain (sondaven svg-svg-1: 718×77
-          // setengah terungkap vs s000 824×88 utuh, keduanya ber-progress 0).
+          // tangkap. STAGE122: kanvas kartu sekunder (lebar < 0.5*vw atau tinggi
+          // < 0.5*vh) memakai pump 16 frame + deadline settle 1.8 dtk dengan
+          // acceptAnimatedAfterMs=600ms agar halaman multi-kanvas (mis. sybiosme
+          // 13 kanvas) tidak memotong 5 kanvas terakhir di batas anggaran.
           await pumpUntilSynthetic(page, syntheticTargetMs(0));
-          await pumpFrames(page, 60);
+          await pumpFrames(page, isSecondaryCardCanvas ? 16 : 60);
           // STAGE113: scene lazily-loaded baru muncul beberapa detik setelah kembali
           // ke s=0 — tunggu konten kanvas berhenti berubah (dan tidak polos) sebelum
           // snapshot dasar; lihat waitForCanvasSettle.
-          const baseSettle = await waitForCanvasSettle(page, selector, viewport, {
-            deadlineMs: canvasSettleDeadlineMs,
-          });
+          const baseSettle = await waitForCanvasSettle(
+            page,
+            selector,
+            viewport,
+            isSecondaryCardCanvas
+              ? {
+                  deadlineMs: Math.min(canvasSettleDeadlineMs, 1800),
+                  pollMs: 250,
+                  minStable: 1,
+                  acceptAnimatedAfterMs: 600,
+                }
+              : { deadlineMs: canvasSettleDeadlineMs },
+          );
           if (baseSettle.unrendered) {
             consecutiveUnrenderedCanvases += 1;
           } else if (baseSettle.settled && !baseSettle.offscreen) {
@@ -837,7 +884,7 @@ export async function snapshotDynamicMedia(
         }
       }
       // Counter butuh waktu animasi hitung selesai (state settle).
-      await page.waitForTimeout(target.kind === 'counter' ? 2200 : target.kind === 'canvas' ? 650 : 450);
+      await page.waitForTimeout(target.kind === 'counter' ? 2200 : isSecondaryCardCanvas ? 200 : target.kind === 'canvas' ? 650 : 450);
       // STAGE114 (B4): kanvas lebih tinggi/lebar dari viewport direkam TERPOTONG viewport,
       // dengan crop offset relatif kotak elemen disimpan apa adanya (tidak diregangkan).
       const elemBox = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
@@ -1087,7 +1134,7 @@ export async function snapshotDynamicMedia(
           const baseStats = baseStat && baseStat.size > 0 && target.kind === 'canvas'
             ? await pngStatsInPage(page, await fs.readFile(shotPath)).catch(() => null)
             : null;
-          const baseTransparent = Boolean(baseStats && baseStats.alphaMean < CANVAS_TRANSPARENT_ALPHA);
+          const baseTransparent = isCanvasPngTransparent(baseStats, CANVAS_TRANSPARENT_ALPHA);
           if (baseStat && baseStat.size > 0 && !baseTransparent) {
             frames.push({ progress: 0, path: `assets/media/${name}`, size: baseStat.size, ...(item.shotCrop ? { crop: item.shotCrop } : {}) });
           }
@@ -1249,7 +1296,7 @@ export async function snapshotDynamicMedia(
             const stepStats = st && st.size > 2_000 && target.kind === 'canvas'
               ? await pngStatsInPage(page, await fs.readFile(stepShotPath))
               : null;
-            if (st && st.size > 2_000 && !(stepStats && stepStats.alphaMean < CANVAS_TRANSPARENT_ALPHA)) {
+            if (st && st.size > 2_000 && !isCanvasPngTransparent(stepStats, CANVAS_TRANSPARENT_ALPHA)) {
               frames.push({
                 progress: step,
                 path: `assets/media/${stepName}`,

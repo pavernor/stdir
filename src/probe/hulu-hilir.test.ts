@@ -596,6 +596,86 @@ try {
     }
     console.log('  ✓ Test 6: SplitText atomic host, z-index wrapper propagation, oklab spacing, and JJettas sticky/fixed pin guard verified');
   }
+
+  // ── Test 7: STAGE122 — verifyForegroundOcclusion ignores CSS-clipped hover text (clip-path) over z-index:-1 background canvas ──
+  {
+    const traceClip: ProbeOutput = {
+      metadata: {
+        slug: 'stage122-clip-occlusion',
+        title: 'Clip-Path Hover Layer Test',
+        url: 'http://127.0.0.1/clip-test',
+        viewport: [800, 600],
+        totalScrollHeight: 600,
+        scrollSteps: [0],
+        denseScanCount: 1,
+        keyframeCoverage: 1,
+        elementCount: 3,
+        rawDomNodeCount: 3,
+        domTokensEstimate: 50,
+        estimatedTokens: 50,
+        renderingParadigm: 'webgl-canvas',
+        dominantFontFamily: 'Arial',
+        consentDismissed: null,
+        userAgent: 'test',
+        sampledAt: new Date(0).toISOString(),
+      },
+      legend: '',
+      elements: [
+        {
+          id: 'elem_canvas_bg',
+          tag: 'canvas',
+          d: 1,
+          role: 'media',
+          rect: [0, 0, 800, 600],
+          style: { pos: 'fixed', zi: 0, pe: 'none' },
+          states: [{ s: 0, y: 0, v: 1, p: 1 }],
+        },
+        {
+          id: 'elem_rest_label',
+          tag: 'span',
+          d: 2,
+          role: 'typography',
+          text: 'Book a call',
+          rect: [120, 220, 140, 24],
+          paint: { size: [140, 24], offset: [0, 0], transform: 'none', origin: '70px 12px' },
+          style: { fs: 18, fw: 600, c: '#ffffff' },
+          states: [{ s: 0, y: 220, v: 1 }],
+        },
+        {
+          id: 'elem_hover_label',
+          tag: 'span',
+          d: 3,
+          role: 'typography',
+          text: 'Book a call',
+          rect: [120, 220, 140, 24],
+          paint: { size: [140, 24], offset: [0, 0], transform: 'none', origin: '70px 12px' },
+          style: { fs: 18, fw: 600, c: '#fe4701' },
+          states: [{ s: 0, y: 220, v: 1 }],
+        },
+      ],
+      screenshots: [],
+    };
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.setContent(`
+      <style>body { margin: 0; font-family: Arial, sans-serif; }</style>
+      <div style="position:fixed;inset:0;z-index:50">
+        <div data-node="elem_canvas_bg" style="position:fixed;inset:0;z-index:-1;background:#222222;pointer-events:none"></div>
+        <main style="position:absolute;inset:0">
+          <a style="position:absolute;left:60px;top:210px;width:220px;height:48px;background:#fe4701;display:block">
+            <span data-node="elem_rest_label" style="position:absolute;left:60px;top:10px;width:140px;height:24px;color:#fff">Book a call</span>
+            <span style="position:absolute;inset:2px;background:#fff;clip-path:inset(0 calc(100% - 44px) 0 0 round 22px)">
+              <span data-node="elem_hover_label" style="position:absolute;left:58px;top:8px;width:140px;height:24px;color:#fe4701">Book a call</span>
+            </span>
+          </a>
+        </main>
+      </div>
+    `);
+    const clipOcc = await verifyForegroundOcclusion(page, traceClip, '0.00');
+    assert.equal(clipOcc.status, 'pass', `clip-path hover label must NOT be falsely flagged as occluded by z-index:-1 canvas: ${JSON.stringify(clipOcc)}`);
+    assert.ok(clipOcc.detail.includes('1 visible text node(s) unoccluded'), `rest label sampled & unoccluded, clipped hover label skipped: ${clipOcc.detail}`);
+    await page.close();
+    console.log('  ✓ Test 7: STAGE122 — verifyForegroundOcclusion ignores clip-path hover labels while keeping real occlusion failures strict');
+  }
 } finally {
   await browser.close();
   await fs.remove(tmpDir);

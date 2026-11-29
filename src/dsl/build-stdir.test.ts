@@ -4169,4 +4169,152 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 84: STAGE121 — kontrol interaksi opacity:0 di dalam fixed wrapper tetap dapat diklik (bukan pointerEvents:none)');
 }
 
+// ── Test 85 & 86: STAGE122 — Pure-Node PNG pixel stats + sparse 3D wireframe preservation + cleared canvasFrames filter ──
+{
+  const { deflateSync } = await import('node:zlib');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const pathMod = await import('node:path');
+  const { decodePngPixelStats, isCanvasPngTransparent } = await import('./build-stdir.js');
+
+  const crc32 = (buf: Buffer): number => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i += 1) {
+      c ^= buf[i]!;
+      for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const makeChunk = (type: string, data: Buffer): Buffer => {
+    const t = Buffer.from(type, 'ascii');
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+    return Buffer.concat([len, t, data, crcBuf]);
+  };
+  const makeRgbaPng = (
+    w: number,
+    h: number,
+    pixelFn: (x: number, y: number) => [number, number, number, number],
+  ): Buffer => {
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(w, 0);
+    ihdr.writeUInt32BE(h, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 6; // RGBA
+    const raw = Buffer.alloc(h * (1 + w * 4));
+    for (let y = 0; y < h; y += 1) {
+      const base = y * (1 + w * 4);
+      raw[base] = 0;
+      for (let x = 0; x < w; x += 1) {
+        const [r, g, b, a] = pixelFn(x, y);
+        raw[base + 1 + x * 4] = r;
+        raw[base + 1 + x * 4 + 1] = g;
+        raw[base + 1 + x * 4 + 2] = b;
+        raw[base + 1 + x * 4 + 3] = a;
+      }
+    }
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      makeChunk('IHDR', ihdr),
+      makeChunk('IDAT', deflateSync(raw)),
+      makeChunk('IEND', Buffer.alloc(0)),
+    ]);
+  };
+
+  // 1) Completely cleared transparent WebGL buffer
+  const clearedPng = makeRgbaPng(40, 40, () => [0, 0, 0, 0]);
+  const clearedStats = decodePngPixelStats(clearedPng);
+  assert.ok(clearedStats, 'pure-Node decoder must parse RGBA PNG');
+  assert.equal(isCanvasPngTransparent(clearedStats), true, 'fully transparent buffer rejected');
+
+  // 2) Nearly-empty WebGL cleared buffer with 1 stray pixel (0.06% opaque, like nesilnoble s618800)
+  const nearEmptyPng = makeRgbaPng(40, 40, (x, y) => (x === 5 && y === 5 ? [200, 200, 200, 180] : [0, 0, 0, 0]));
+  const nearEmptyStats = decodePngPixelStats(nearEmptyPng);
+  assert.equal(isCanvasPngTransparent(nearEmptyStats), true, '0.06%-opaque stray-pixel buffer rejected');
+
+  // 3) Crisp sparse 3D wireframe on transparent canvas (~1.25% solid white pixels, alpha=255, std>15, like switchblade s=0)
+  const wireframePng = makeRgbaPng(40, 40, (x, y) => (y === 20 && x >= 10 && x < 30 ? [240, 240, 240, 255] : [0, 0, 0, 0]));
+  const wireframeStats = decodePngPixelStats(wireframePng);
+  assert.ok(wireframeStats && wireframeStats.alphaMean < 0.02 && wireframeStats.opaqueRatio >= 0.01 && wireframeStats.std > 10);
+  assert.equal(isCanvasPngTransparent(wireframeStats), false, 'crisp sparse 3D wireframe preserved despite alphaMean < 0.02');
+
+  // 4) Rich painted WebGL canvas (~25% opaque art)
+  const paintedPng = makeRgbaPng(40, 40, (x, y) => (x < 20 && y < 20 ? [120, 140, 220, 255] : [0, 0, 0, 0]));
+  const paintedStats = decodePngPixelStats(paintedPng);
+  assert.equal(isCanvasPngTransparent(paintedStats), false, 'painted WebGL canvas preserved');
+  console.log('  ✓ Test 85: STAGE122 — pure-Node PNG stats menolak buffer kosong/0.06% namun mempertahankan wireframe 3D renggang');
+
+  // Test 86: buildSTDIR drops cleared-transparent stop frames from visual.canvasFrames
+  const tmpSlugDir = mkdtempSync(pathMod.join(tmpdir(), 'stdir-s122-'));
+  try {
+    mkdirSync(pathMod.join(tmpSlugDir, 'assets', 'media'), { recursive: true });
+    writeFileSync(pathMod.join(tmpSlugDir, 'assets/media/canvas-0.png'), paintedPng);
+    writeFileSync(pathMod.join(tmpSlugDir, 'assets/media/canvas-0-s6000.png'), nearEmptyPng);
+    writeFileSync(pathMod.join(tmpSlugDir, 'assets/media/canvas-0-s12000.png'), clearedPng);
+
+    const trace: ProbeOutput = {
+      metadata: {
+        slug: 'stage122-cleared-frames',
+        title: 'Cleared Canvas Frames Test',
+        url: 'https://example.test/webgl',
+        viewport: [1440, 900],
+        totalScrollHeight: 2700,
+        scrollSteps: [0, 900, 1800],
+        denseScanCount: 3,
+        keyframeCoverage: 1,
+        elementCount: 2,
+        rawDomNodeCount: 2,
+        domTokensEstimate: 40,
+        estimatedTokens: 40,
+        renderingParadigm: 'webgl-canvas',
+        dominantFontFamily: 'Inter',
+        consentDismissed: null,
+        userAgent: 'test',
+        sampledAt: new Date(0).toISOString(),
+      },
+      legend: '',
+      elements: [
+        {
+          id: 'elem_0',
+          tag: 'body',
+          d: 0,
+          role: 'container',
+          rect: [0, 0, 1440, 2700],
+          style: { bg: '#545388', c: '#ffffff' },
+          states: [{ s: 0, y: 0, v: 1 }],
+        },
+        {
+          id: 'elem_canvas',
+          p: 'elem_0',
+          tag: 'canvas',
+          d: 1,
+          role: 'media',
+          rect: [0, 0, 1440, 900],
+          style: { pos: 'fixed', pe: 'none' },
+          shot: 'assets/media/canvas-0.png',
+          canvasFrames: [
+            { progress: 0, path: 'assets/media/canvas-0.png' },
+            { progress: 6000, path: 'assets/media/canvas-0-s6000.png' },
+            { progress: 12000, path: 'assets/media/canvas-0-s12000.png' },
+          ],
+          states: [{ s: 0, y: 0, v: 1, p: 1 }, { s: 1, y: 0, v: 1, p: 1 }],
+        },
+      ],
+      screenshots: [],
+    };
+    const { spec } = buildSTDIR(trace, { slugDir: tmpSlugDir });
+    const findNode = (n: STDIRNode, id: string): STDIRNode | undefined =>
+      n.id === id ? n : n.children.map((c) => findNode(c, id)).find(Boolean);
+    const cNode = findNode(spec.root, 'elem_canvas');
+    assert.ok(cNode, 'elem_canvas present');
+    assert.equal(cNode.visual?.canvasFrames, undefined, 'cleared transparent stop frames must NOT produce a broken multi-frame crossfade');
+    assert.equal(cNode.visual?.src, '/assets/media/canvas-0.png', 'single remaining painted frame promoted to visual.src');
+    console.log('  ✓ Test 86: STAGE122 — buildSTDIR menyaring frame canvasFrames kosong transparan dan menjaga frame tercat');
+  } finally {
+    rmSync(tmpSlugDir, { recursive: true, force: true });
+  }
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

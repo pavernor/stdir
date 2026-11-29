@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseMatrix2D, type Mat2D } from '../probe/matrix.js';
 import { applyMeasuredPinRange } from './pin-range.js';
@@ -41,8 +41,10 @@ import {
 } from './layout-helpers.js';
 import {
   contrastRatio,
+  decodePngPixelStats,
   deriveTheme,
   hexAlpha,
+  isCanvasPngTransparent,
   isClearedOpaqueBlackPng,
   loadCapturedFamilies,
   loadCapturedMedia,
@@ -67,10 +69,12 @@ export {
   applyTransformPinType,
   clipRevealScalar,
   contrastRatio,
+  decodePngPixelStats,
   deriveTimeTracks,
   findDuplicateTextNodes,
   findLockedCompensationTracks,
   hexAlpha,
+  isCanvasPngTransparent,
   isClearedOpaqueBlackPng,
   loadCapturedFamilies,
   loadCapturedMedia,
@@ -1622,8 +1626,15 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           if (!box) return true;
           return box[1] + box[3] > 20 && box[1] < viewportHeight - 20;
         };
+        const frameIsClearedTransparent = (framePath: string): boolean => {
+          if (element.tag !== 'canvas' || !options.slugDir) return false;
+          const abs = path.resolve(options.slugDir, framePath);
+          if (!existsSync(abs)) return false;
+          const stats = decodePngPixelStats(readFileSync(abs));
+          return isCanvasPngTransparent(stats);
+        };
         const frames = element.canvasFrames
-          .filter((frame) => frameInViewport(frame.progress))
+          .filter((frame) => frameInViewport(frame.progress) && !frameIsClearedTransparent(frame.path))
           .map((frame) => ({
             progress: frame.progress,
             src: localizeMediaUrl(frame.path),
@@ -1634,8 +1645,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         if (frames.length >= 2) {
           visual.canvasFrames = frames;
         } else if (frames.length === 1 && element.tag !== 'video') {
-          // STAGE109: untuk denseRaster, satu frame terlihat = fase pada stop tersebut —
-          // pakai sebagai src (posisi lain kontainer memang off-screen di kedua sisi).
+          // STAGE109 + STAGE122: satu frame sah tersisa (sisanya off-screen atau
+          // buffer WebGL kosong transparan) → pakai sebagai src kanonik agar
+          // kanvas tidak crossfade ke bingkai kosong.
           visual.src = frames[0]!.src;
         }
       }

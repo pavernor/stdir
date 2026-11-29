@@ -187,6 +187,194 @@ export function mediaDivergesPerSample(a: CompactElement, b: CompactElement): bo
  * all 4 corners are opaque pure-black (`R,G,B <= 4, A >= 245`), and at least 80% of all
  * pixels are opaque pure-black (classic WebGL black clear-buffer artifact painted over white).
  */
+export interface PngBufferPixelStats {
+  /** Mean luma (0–255). */
+  mean: number;
+  /** Standard deviation of luma (0–255) — near 0 means uniform flat fill. */
+  std: number;
+  /** Mean normalized alpha (0–1) — near 0 means transparent/cleared buffer. */
+  alphaMean: number;
+  /** Fraction of pixels with alpha >= 16 (0–1). */
+  opaqueRatio: number;
+  /** Maximum alpha channel value observed (0–255). */
+  maxAlpha: number;
+}
+
+/**
+ * STAGE122 — Pure-Node, zero-dependency, CSP-immune PNG pixel statistics
+ * decoder (`zlib.inflateSync` over IDAT chunks for 8-bit Grayscale,
+ * Grayscale+Alpha, RGB, and RGBA non-interlaced PNGs).
+ *
+ * Replaces browser-side `fetch(dataUrl)` decoding as the primary path so
+ * strict page CSP (`connect-src 'self'`) or frozen rAF state can NEVER cause
+ * pixel stats to silently return `null` and accept cleared WebGL buffers.
+ */
+export function decodePngPixelStats(buf: Buffer): PngBufferPixelStats | null {
+  try {
+    if (buf.length < 33) return null;
+    if (
+      buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47 ||
+      buf[4] !== 0x0d || buf[5] !== 0x0a || buf[6] !== 0x1a || buf[7] !== 0x0a
+    ) {
+      return null;
+    }
+    let width = 0;
+    let height = 0;
+    let bitDepth = 0;
+    let colorType = -1;
+    let interlace = 0;
+    const idats: Buffer[] = [];
+    let offset = 8;
+    while (offset + 12 <= buf.length) {
+      const length = buf.readUInt32BE(offset);
+      const type = buf.toString('ascii', offset + 4, offset + 8);
+      const dataStart = offset + 8;
+      const dataEnd = dataStart + length;
+      if (dataEnd + 4 > buf.length) break;
+      if (type === 'IHDR' && length >= 13) {
+        width = buf.readUInt32BE(dataStart);
+        height = buf.readUInt32BE(dataStart + 4);
+        bitDepth = buf[dataStart + 8]!;
+        colorType = buf[dataStart + 9]!;
+        interlace = buf[dataStart + 12]!;
+      } else if (type === 'IDAT') {
+        idats.push(buf.subarray(dataStart, dataEnd));
+      } else if (type === 'IEND') {
+        break;
+      }
+      offset = dataEnd + 4;
+    }
+    if (width <= 0 || height <= 0 || width * height > 12_000_000) return null;
+    if (bitDepth !== 8 || interlace !== 0) return null;
+    const bpp =
+      colorType === 0 ? 1
+      : colorType === 2 ? 3
+      : colorType === 4 ? 2
+      : colorType === 6 ? 4
+      : 0;
+    if (bpp === 0 || idats.length === 0) return null;
+
+    const raw = inflateSync(Buffer.concat(idats));
+    const rowBytes = width * bpp;
+    const stride = rowBytes + 1;
+    if (raw.length < height * stride) return null;
+
+    let prev = new Uint8Array(rowBytes);
+    let curr = new Uint8Array(rowBytes);
+    const paeth = (a: number, b: number, c: number): number => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+
+    let sum = 0;
+    let sum2 = 0;
+    let alphaSum = 0;
+    let opaqueCount = 0;
+    let maxAlpha = 0;
+    const totalPixels = width * height;
+
+    for (let y = 0; y < height; y += 1) {
+      const rowOffset = y * stride;
+      const filter = raw[rowOffset]!;
+      for (let i = 0; i < rowBytes; i += 1) {
+        const x = raw[rowOffset + 1 + i]!;
+        const a = i >= bpp ? curr[i - bpp]! : 0;
+        const b = prev[i]!;
+        const c = i >= bpp ? prev[i - bpp]! : 0;
+        let recon = x;
+        if (filter === 1) recon = (x + a) & 0xff;
+        else if (filter === 2) recon = (x + b) & 0xff;
+        else if (filter === 3) recon = (x + ((a + b) >> 1)) & 0xff;
+        else if (filter === 4) recon = (x + paeth(a, b, c)) & 0xff;
+        else if (filter !== 0) return null;
+        curr[i] = recon;
+      }
+
+      if (colorType === 6) {
+        for (let i = 0; i < rowBytes; i += 4) {
+          const luma = 0.299 * curr[i]! + 0.587 * curr[i + 1]! + 0.114 * curr[i + 2]!;
+          const alpha = curr[i + 3]!;
+          sum += luma;
+          sum2 += luma * luma;
+          alphaSum += alpha;
+          if (alpha >= 16) opaqueCount += 1;
+          if (alpha > maxAlpha) maxAlpha = alpha;
+        }
+      } else if (colorType === 2) {
+        for (let i = 0; i < rowBytes; i += 3) {
+          const luma = 0.299 * curr[i]! + 0.587 * curr[i + 1]! + 0.114 * curr[i + 2]!;
+          sum += luma;
+          sum2 += luma * luma;
+        }
+        alphaSum += width * 255;
+        opaqueCount += width;
+        maxAlpha = 255;
+      } else if (colorType === 4) {
+        for (let i = 0; i < rowBytes; i += 2) {
+          const luma = curr[i]!;
+          const alpha = curr[i + 1]!;
+          sum += luma;
+          sum2 += luma * luma;
+          alphaSum += alpha;
+          if (alpha >= 16) opaqueCount += 1;
+          if (alpha > maxAlpha) maxAlpha = alpha;
+        }
+      } else {
+        for (let i = 0; i < rowBytes; i += 1) {
+          const luma = curr[i]!;
+          sum += luma;
+          sum2 += luma * luma;
+        }
+        alphaSum += width * 255;
+        opaqueCount += width;
+        maxAlpha = 255;
+      }
+
+      const tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+
+    const mean = sum / Math.max(1, totalPixels);
+    return {
+      mean,
+      std: Math.sqrt(Math.max(0, sum2 / Math.max(1, totalPixels) - mean * mean)),
+      alphaMean: alphaSum / (Math.max(1, totalPixels) * 255),
+      opaqueRatio: opaqueCount / Math.max(1, totalPixels),
+      maxAlpha,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * STAGE122 — Distinguishes genuinely empty/cleared transparent WebGL buffers
+ * (`alphaMean < 0.003 && opaqueRatio < 0.003`, e.g. `preserveDrawingBuffer:false`
+ * cleared PNGs) from legitimate sparse 3D wireframes/meshes rendered over a
+ * transparent canvas (`opaqueRatio >= 0.005`, `std >= 6`, `maxAlpha >= 200`).
+ */
+export function isCanvasPngTransparent(
+  stats: { std: number; alphaMean: number; opaqueRatio?: number; maxAlpha?: number } | null,
+  alphaFloor = 0.02,
+): boolean {
+  if (!stats) return false;
+  if (stats.alphaMean < 0.003 && (stats.opaqueRatio ?? stats.alphaMean) < 0.003) {
+    return true;
+  }
+  if (stats.alphaMean < alphaFloor) {
+    const crispSparseObject =
+      (stats.opaqueRatio ?? 0) >= 0.005 &&
+      stats.std >= 6 &&
+      (stats.maxAlpha ?? 0) >= 200;
+    return !crispSparseObject;
+  }
+  return false;
+}
+
 export function isClearedOpaqueBlackPng(
   absPath: string,
   options?: { allowAlphaLostBlackCanvas?: boolean },
