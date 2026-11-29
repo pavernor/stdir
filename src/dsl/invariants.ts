@@ -263,6 +263,25 @@ export function reconcileAndAuditSTDIR(
     }
   }
 
+  // Ancestors of registered interaction controls (excluding root): if an
+  // ancestor already establishes a low z-index stacking context (e.g. zi=1)
+  // while synthetic depth-1 siblings receive z-[10], lift that ancestor to 20
+  // so source stacking order (zi=1 > zi=auto) is preserved.
+  const interactionControlAncestors = new Set<string>();
+  if (interactionControlIds.size > 0) {
+    const markControlAncestors = (node: STDIRNode): boolean => {
+      let hasControl = interactionControlIds.has(node.id);
+      for (const child of node.children) {
+        if (markControlAncestors(child)) hasControl = true;
+      }
+      if (hasControl && !interactionControlIds.has(node.id) && node.id !== spec.root.id) {
+        interactionControlAncestors.add(node.id);
+      }
+      return hasControl;
+    };
+    markControlAncestors(spec.root);
+  }
+
   // Nodes with an active translateX/translateY scroll-track (GSAP owns their transform).
   const scrollTranslatedIds = new Set<string>();
   for (const tl of spec.kinetics ?? []) {
@@ -348,13 +367,43 @@ export function reconcileAndAuditSTDIR(
       }
     }
 
-    // ── I7: Interaction control clickability ───────────────────────────────
-    if (interactionControlIds.has(node.id) && visual?.pointerEvents === 'none') {
-      delete visual.pointerEvents;
+    // ── I7: Interaction control clickability & z-order ─────────────────────
+    if (interactionControlIds.has(node.id)) {
+      if (visual?.pointerEvents === 'none') {
+        delete visual.pointerEvents;
+        repairs.push({
+          code: 'I7_INTERACTION_CONTROL_CLICKABILITY',
+          nodeId: node.id,
+          detail: 'removed pointerEvents="none" on registered interaction control so native hit-test succeeds',
+        });
+      }
+      if (
+        node.layout &&
+        node.layout.position !== 'fixed' &&
+        (node.layout.zIndex === undefined || node.layout.zIndex < 20)
+      ) {
+        const prevZ = node.layout.zIndex;
+        if (!node.layout.position) node.layout.position = 'relative';
+        node.layout.zIndex = 20;
+        repairs.push({
+          code: 'I7_INTERACTION_CONTROL_CLICKABILITY',
+          nodeId: node.id,
+          detail: `elevated interaction control zIndex (${prevZ ?? 'auto'} -> 20) above synthetic z-[10] sibling containers`,
+        });
+      }
+    } else if (
+      interactionControlAncestors.has(node.id) &&
+      node.layout &&
+      node.layout.position !== 'fixed' &&
+      node.layout.zIndex !== undefined &&
+      node.layout.zIndex < 20
+    ) {
+      const prevZ = node.layout.zIndex;
+      node.layout.zIndex = 20;
       repairs.push({
         code: 'I7_INTERACTION_CONTROL_CLICKABILITY',
         nodeId: node.id,
-        detail: 'removed pointerEvents="none" on registered interaction control so native hit-test succeeds',
+        detail: `elevated interaction control stacking ancestor zIndex (${prevZ} -> 20) so synthetic z-[10] siblings cannot occlude controls`,
       });
     }
 

@@ -538,22 +538,33 @@ test('I6 reports duplicateTextNodes and lockedCompensationTracks in audit', () =
   assert.ok(audit.lockedCompensationTracks[0]!.startsWith('elem_fixed_comp'));
 });
 
-// ── I7: Interaction control clickability (STAGE121) ─────────────────────────
-test('I7 strips pointerEvents="none" on registered interaction controls without touching inert nodes', () => {
+// ── I7: Interaction control clickability & z-order (STAGE121) ───────────────
+test('I7 strips pointerEvents="none" and elevates low z-order on interaction controls & stacking ancestors', () => {
   const spec = makeBaseSpec([
     {
-      id: 'elem_radio_ctrl',
-      tag: 'input',
-      kind: 'leaf',
-      role: 'button',
-      visual: { opacity: 0, pointerEvents: 'none' },
-      children: [],
+      id: 'elem_btn_group',
+      tag: 'div',
+      kind: 'container',
+      role: 'section',
+      layout: { position: 'absolute', zIndex: 1 },
+      children: [
+        {
+          id: 'elem_radio_ctrl',
+          tag: 'input',
+          kind: 'leaf',
+          role: 'button',
+          layout: { position: 'absolute' },
+          visual: { opacity: 0, pointerEvents: 'none' },
+          children: [],
+        },
+      ],
     },
     {
       id: 'elem_inert_overlay',
       tag: 'div',
       kind: 'leaf',
       role: 'card',
+      layout: { position: 'absolute', zIndex: 10 },
       visual: { opacity: 0, pointerEvents: 'none' },
       children: [],
     },
@@ -561,7 +572,7 @@ test('I7 strips pointerEvents="none" on registered interaction controls without 
   spec.interactions = [
     {
       id: 'auto-0',
-      scopeId: 'root',
+      scopeId: 'elem_btn_group',
       initial: 's0',
       states: {
         s0: { elem_radio_ctrl: { style: { opacity: '0' }, attributes: {} } },
@@ -572,11 +583,16 @@ test('I7 strips pointerEvents="none" on registered interaction controls without 
   ];
 
   const audit = reconcileAndAuditSTDIR(spec);
-  assert.equal(spec.root.children[0]!.visual?.pointerEvents, undefined, 'registered interaction control must be clickable');
-  assert.equal(spec.root.children[1]!.visual?.pointerEvents, 'none', 'inert non-control overlay keeps pointerEvents="none"');
-  assert.equal(audit.repairs.length, 1);
-  assert.equal(audit.repairs[0]!.code, 'I7_INTERACTION_CONTROL_CLICKABILITY');
-  assert.equal(audit.repairs[0]!.nodeId, 'elem_radio_ctrl');
+  const group = spec.root.children[0]!;
+  const ctrl = group.children[0]!;
+  const inert = spec.root.children[1]!;
+  assert.equal(ctrl.visual?.pointerEvents, undefined, 'registered interaction control must be clickable');
+  assert.equal(ctrl.layout?.zIndex, 20, 'registered interaction control elevated above synthetic z-[10] siblings');
+  assert.equal(group.layout?.zIndex, 20, 'low-z stacking ancestor of control elevated above synthetic z-[10] siblings');
+  assert.equal(inert.visual?.pointerEvents, 'none', 'inert non-control overlay keeps pointerEvents="none"');
+  assert.equal(inert.layout?.zIndex, 10, 'inert sibling zIndex untouched');
+  assert.equal(audit.repairs.length, 3);
+  assert.ok(audit.repairs.every((r) => r.code === 'I7_INTERACTION_CONTROL_CLICKABILITY'));
 
   // Idempotency
   assert.equal(reconcileAndAuditSTDIR(spec).repairs.length, 0);
