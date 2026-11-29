@@ -1,115 +1,128 @@
-# OpenCode ST-Research — Spatiotemporal UI Generation
+# ST-DIR — Spatiotemporal UI Reconstruction & Compilation
 
-Neurosymbolic pipeline that turns a live, scroll-animated website into React 19 +
-Tailwind CSS + GSAP code: a Playwright probe measures the page, a grammar-
-constrained LLM proposes **ST-DIR v2** (semantic AST), and a deterministic
-lowering compiler locks kinetics to the sensor and emits code.
+Deterministic neurosymbolic pipeline that captures live, scroll-animated and WebGL-heavy websites into standalone **React 19 + Tailwind CSS + GSAP ScrollTrigger** applications — backed by formal probe contracts (**P1–P7**), post-build invariants (**I1–I6**), multi-viewport offline verification, and a Rust production CLI (`stdir`).
 
-The artifact supports the manuscript in `docs/PAPER_DRAFT.md`.
+Research manuscript & stage closure records live in [`docs/`](docs/) (starting with [`docs/PAPER_DRAFT.md`](docs/PAPER_DRAFT.md), [`docs/STAGE114_CLOSURE.md`](docs/STAGE114_CLOSURE.md), and [`docs/STAGE115_120_CLOSURE.md`](docs/STAGE115_120_CLOSURE.md)).
 
-## Repository layout
+---
 
-| path | what it is |
+## Architecture Overview
+
+```text
+Live URL
+  └─► Playwright Dynamic Probe (src/probe/)
+        • DOM pruner, adaptive dense scroll scrub, settled reference frames & geometry
+        • Asset capture (network + inline base64 @font-face, localized media, WebGL/3D intelligence)
+        • Probe-Output Contract Validator (P1–P7: src/probe/trace-contract.ts)
+        └─► trace.json + assets/ + screenshots/
+  └─► ST-DIR v2 Builder & Invariants Engine (src/dsl/)
+        • Anchoring classification (fixed, cb-aware, native sticky, lockedSSpan)
+        • Kinetics synthesis & settledGeometry reconciliation
+        • Idempotent Post-Build Invariants (I1–I6: src/dsl/invariants.ts)
+        └─► stdir.json (validated against src/dsl/schema.json)
+  └─► Deterministic Compiler & Standalone Exporter (src/compiler/)
+        • React 19 + Tailwind + GSAP ScrollTrigger lowering (xPercent/yPercent zeroed)
+        • Captured @font-face + metric-clone fallbacks (font-scaffold.ts)
+        • Standalone Vite app export + offline/visual multi-viewport verification
+  └─► Rust Production CLI (crates/stdir-cli/)
+        • `stdir doctor | probe | export | verify | report`
+        • Process-group timeout supervision (anti-zombie) + Markdown `REPORT.md`
+```
+
+---
+
+## Repository Layout
+
+| Path | Description |
 |---|---|
-| `src/probe/` | Playwright dynamic probe: DOM pruner, dense scroll scrubbing, asset sniffer (fonts + 3D models), Set-of-Marks keyframes |
-| `src/dsl/` | ST-DIR v2 types, builder (`build-stdir`) and JSON schema |
-| `src/agent/` | LLM extraction prompts, merge (kinetics lock), provider bindings |
-| `src/compiler/` | Deterministic lowering to React + Tailwind; `font-scaffold` emits `@font-face` + metric-clone fallbacks |
-| `src/eval/` | Instrumentation: KTF_win, KVF, RCI (height + width sweeps), TCA, GBP/GBPem, overflow census |
-| `scripts/` | Cohort pipelines: probe/sweep/ablate, direct baseline, R3F proof, 1-command reproduce |
-| `runs/bench/` | Reference traces + specs + manifests for the 93-site Awwwards cohort (fonts/screenshots excluded) |
-| `runs/bench2/` | Fase 4.6 re-probe (letter-spacing/text-transform capture, 3D models) |
-| `runs/eval-v2/` | Aggregated evaluation summaries |
-| `docs/` | Manuscript draft, font pipeline ops, R3F proof, agent policy |
+| `src/probe/` | Playwright probe (`extractor.ts`, `scroll-sampler.ts`, `scroll-calibration.ts`, `settled-frames.ts`, `dynamic-media-snapshot.ts`, `compact-builder.ts`, `consent-and-fonts.ts`, `trace-contract.ts` P1–P7, deterministic Chromium fixture suite `probe-fixtures.test.ts`) |
+| `src/dsl/` | ST-DIR v2 spec builder (`build-stdir.ts`), anchoring (`anchoring.ts`), kinetics (`kinetics-builder.ts`), theme/media (`theme-media.ts`), layout helpers (`layout-helpers.ts`), post-build invariants (`invariants.ts` I1–I6), JSON schema |
+| `src/compiler/` | Deterministic lowering to React 19 + Tailwind + GSAP (`react-generator.ts`, `gsap-builder.ts`, `tailwind-mapper.ts`, `font-scaffold.ts`, `export-app.ts`, `scene-builder.ts`) |
+| `src/scene/` | Hybrid DOM + WebGL / React Three Fiber `scene-ir/0.1` producer & validator |
+| `src/agent/` | Schema-constrained LLM extraction prompts & kinetics-locked merge |
+| `src/eval/` | Strict visual, layout (`±2px`), pin (`±3px`), occlusion, media decode, offline & determinism contracts (`MIN_LIFT 0.25`, `VACUOUS_BASELINE 0.985`, `stabilityThreshold 0.995`) |
+| `crates/stdir-cli/` | Rust CLI supervising the TypeScript engine (`doctor`, `probe`, `export`, `verify`, `report`) |
+| `scripts/` | Cohort harnesses (`stage95-cohort-fullpass.mjs`, `stage96-awwwards-heldout.mjs`, `demo-run.ts`, `reproduce-bench.mjs`) |
+| `docs/` | Manuscript draft, measurement contract, and stage closure reports (`STAGE72`–`STAGE120`) |
+
+---
 
 ## Quickstart
 
+### 1. Install & Verify Local Engine
+
 ```bash
 npm install
-npm install --prefix playground        # React/Vite/Tailwind harness used by the evaluator
-npm test                               # unit tests
-npx tsc --noEmit                       # typecheck
+npm install --prefix playground        # React/Vite/Tailwind harness used by evaluator
+npm run typecheck                      # TypeScript strict check (tsc --noEmit)
+npm test                               # All 26 unit + deterministic Chromium fixture suites
 ```
 
-## Reproduce the benchmark (1 command)
+### 2. Build & Use the Production Rust CLI (`stdir`)
 
 ```bash
-npm run reproduce:bench                # default cohort: numa, apc, anveril (det + llm arms)
-npm run reproduce:bench -- --sites numa,disko --playground playground-13
+npm run build:cli                      # cargo build --release (crates/stdir-cli)
+./crates/stdir-cli/target/release/stdir doctor
+
+# One-command live URL → standalone React/Tailwind/GSAP app + offline & visual verification + REPORT.md
+./crates/stdir-cli/target/release/stdir export \
+  --url https://example.com \
+  --out ./exported-app \
+  --build \
+  --verify-offline \
+  --verify-visual \
+  --channel chrome
+
+# Or rebuild & verify directly from an existing trace.json
+./crates/stdir-cli/target/release/stdir export \
+  --trace runs/demo/example/trace.json \
+  --out ./exported-app \
+  --build \
+  --verify-offline \
+  --verify-visual
 ```
 
-For each site the script rebuilds both arms from the committed reference traces
-(`runs/bench/{slug}/trace.json` + `stdir-llm-raw.json`), then evaluates them with
-the full instrument and prints:
+Optional global install: `npm run install:cli` (uninstall via `npm run uninstall:cli`).  
+GPU-accelerated WebGL probing: pass `--gpu-angle gl-egl` (or set `STDIR_GPU_ANGLE=gl-egl`).
 
-```
-slug  arm  KVF    KTFwin  RCIh   RCIw   spill390  GBPem  overflow  docH
-```
-
-no network access to the original sites is required; the candidate pages are
-served and probed locally.
-
-## Other pipelines
+### 3. Step-by-Step TypeScript Pipeline
 
 ```bash
-node scripts/bench93.mjs --phase all            # full 93-site cohort: probe → prompts → build → eval → aggregate
-BENCH93_OUT_BASE=runs/bench2 BENCH93_REF_BASE=runs/bench \
-  node scripts/bench93.mjs --phase probe --shards 8   # refreshed cohort (Fase 4.6)
-npm run sweep:fonts                             # font asset sweep for a cohort
-npm run ablation:fonts                          # paired font-scaffold ablation
-npm run r3f:proof                               # live React-Three-Fiber render of a captured .glb
-```
+# 1. Probe a live URL (with GPU WebGL, dense scan, time arm & interaction discovery)
+npx tsx src/probe/run.ts \
+  --url https://example.com \
+  --out runs/demo/example \
+  --time-window 1500 \
+  --interaction-discover \
+  --gpu-angle gl-egl
 
-### Produce and run a website (live demo)
-
-```bash
-# 1. probe any live URL (or reuse a committed trace)
-npx tsx src/probe/run.ts --url https://example.com --out runs/demo/example --channel chrome
-# 2. build the ST-DIR spec and lower it to React
+# 2. Build ST-DIR v2 spec (runs Post-Build Invariants I1–I6 automatically)
 npx tsx src/dsl/run.ts --trace runs/demo/example/trace.json
-npx tsx src/compiler/run.ts --spec runs/demo/example/stdir.json --out src/generated/example-det
-# 3. build + serve + verify (screenshots, console errors) — server stays up
-npm run demo:run -- --spec-dir runs/demo/example --slug example-det --suffix "" --port 4190
+
+# 3. Lower to React 19 + Tailwind + GSAP
+npx tsx src/compiler/run.ts --spec runs/demo/example/stdir.json --out src/generated/example
+
+# 4. Serve & run strict visual + layout + pin + occlusion verification
+npm run demo:run -- --slug example --spec-dir runs/demo/example --generated-dir src/generated/example --suffix "" --port 4190
 ```
 
-Live-run proofs from this environment (`runs/demo/*/proof/`): `numa` (product
-landing, cohort trace), `wearecollins` → `collins-demo` (fresh probe of a site
-outside the benchmark), `14islands` (WebGL-canvas hero), `format` (image-card
-portfolio). All served pages report zero console errors and document heights
-matching the reference traces exactly.
+---
 
-LLM extraction waves follow `docs/AGENT_POLICY.md` (schema-constrained, kinetics
-omitted by the model, wave size 4–5 sites per subagent, raw JSON only).
+## Key Verified Benchmarks (Frozen Strict Thresholds)
 
-## Key measured results
+All benchmarks enforce frozen tolerances (`MIN_LIFT = 0.25`, `VACUOUS_BASELINE = 0.985`, `stabilityThreshold = 0.995`, `streak >= 3`, `spillMax = 5%`, layout `±2px`, pin `±3px`) with zero domain hardcoding:
 
-Fase 4.5 (fonts/GBP, 91 sites) — see `docs/FONT_PIPELINE.md`:
+- **CI Gate**: `Typecheck & Test Suite (26 suites)` + `Rust CLI (stdir-cli)` (18 unit tests) — green on `master`.
+- **STAGE95 Fresh Cohort (6 full-pass bench, deterministic ×2)**: **6/6 FULL PASS** (`lume-land 44/0`, `howvideo 26/0`, `locomotive 25/0`, `brittanychiang 63/0`, `overreacted 36/0`, `cuberto 52/0`).
+- **STAGE96 Awwwards Held-Out + Multi-Viewport Export (deterministic ×2)**: **4/4 FULL PASS** (`two26 30/0`, `linear 54/0`, `resend 32/0`, `14islands 26/0`; standalone offline export `4/4 PASS`, mobile/tablet spill `0.0–0.7%`).
+- **STAGE114 Hybrid & Mega-Page Closure**: `sondaven` `22/8 → 26/0 FULL PASS` (`det=true`); `floema` `62/2 → 80/0/0/2` (honest `worker-canvas` vacuous reporting).
+- **STAGE120 Blind Held-Out Stress Wave (6 brand-new URLs, frozen at `STAGE120C`)**:
+  - Total fails across the 5 initially completed targets dropped **`68 → 23 (120B) → 13 (120C)` (`-80.9%`)** while eliminating `sybiosme`'s 420s multi-canvas timeout (`TIMEOUT → 40/7` in `334s`, pin 25/25 `0.4px`).
+  - `matthieugivelet` `43/18 → 43/0 FULL PASS`, `blue2purple` `31/16 → 45/1` (visual 5/5 + pin PASS), `abatable` `27/19 → 42/3` (layout 25/25 + occlusion 3/3 PASS), `nesilnoble` `38/13 → 42/7` (hero shift `-708,-438 → 0px` + inline base64 `@font-face` extraction), `switchblade` `pin` 14/15 boxes `0px` (GSAP `xPercent/yPercent` zeroing).
+  - Full details in [`docs/STAGE115_120_CLOSURE.md`](docs/STAGE115_120_CLOSURE.md).
 
-- webfont capture 84/91 reachable sites, 627 files / 25.8 MB; CSSOM family mapping 80/93
-- Glyph Box Parity: det 0.768 / llm 0.814 (GBPem 0.784 / 0.825)
-- paired font-scaffold ablation (16 sites): GBPem 0.740 → 0.820, text overflow 37.7% → 24.6%
-- KVF 0.977 (30,512 samples) both arms; document-height error 0 px (det)
+---
 
-Fase 4.6 (letter-spacing/text-transform capture, width-sweep RCI, direct
-baseline, R3F proof) — measured, see `docs/PAPER_DRAFT.md` §4.6:
+## Licensing / Provenance
 
-- tracking is the norm: 63/86 re-probed sites (73.3%) carry letter-spacing, 45 (52.3%)
-  text-transform, median |tracking| 0.024em (max 0.40em);
-- refreshed arms (instrument v2, case-folded pairing, 1,086 keys): det2 GBP 0.785 /
-  GBPem 0.831, llm2 GBP 0.736 / GBPem 0.859; paired capture effect under one
-  instrument +0.024 GBPem (31 wins/48 ties/7 losses) det, +0.016 (29/40/17) llm;
-  same-visit control restores KVF to 0.993/0.992 (visit drift, not regression);
-- direct-to-JSX vision baseline (2 frontier models, 16 paired sites): document-height
-  error 55% relative (mean ≈11,000px), GBP 0.30–0.35 vs 0.80+ for the pipeline,
-  correspondence-guarded KVF 0 (raw id-collision values are non-evidence: the
-  metric's static prior is 0.939);
-- width sweep: generated pages are desktop compositions (≈80% horizontal spill at
-  390px; RCIw 0.92/0.95) — responsive synthesis is future work;
-- living 3D proof: a captured `.glb` (18,560 triangles) renders in React Three Fiber
-  with GSAP scroll-driven rotation (`npm run r3f:proof`).
-
-## Licensing / provenance
-
-Only public Awwwards-nominee URLs were probed. Captured fonts, screenshots and 3D
-models remain the property of their respective sites and are excluded from this
-repository except where needed for the minimal reproduction cohort.
+Only public web URLs were probed for research evaluation. Captured fonts, screenshots, and 3D models remain the property of their respective sites and are excluded from this repository except where required for minimal reproduction fixtures.
