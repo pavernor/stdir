@@ -1361,6 +1361,54 @@ try {
     assert.ok(h2!.styles.backgroundImage?.includes('linear-gradient'), `h2 mengangkat gradien background-clip:text dari span anak (got ${h2!.styles.backgroundImage})`);
     console.log('  ✓ Test 27: STAGE115 — heading SplitText textFill:transparent mengangkat linear-gradient background-clip:text dari span anak');
   }
+
+  // ── Test 28 (STAGE125): situs `html { scroll-behavior: smooth }` — target jauh tetap tertangkap ──
+  // `scrollIntoView`/`scrollBy` mengikuti CSS scroll-behavior: pada situs mulus
+  // panggilan itu TERANIMASI, sedangkan rect target dibaca segera setelahnya →
+  // target yang jauh dari posisi scroll terukur masih di posisi lama (di luar
+  // viewport) dan dilewati diam-diam tanpa shot/frame/poster (switchblade:
+  // elem_95/96/97 kanvas Brand Journey kosong, poster video elem_15 hilang).
+  {
+    const draw = (color: string) => `<script>(function(){const c=document.currentScript.previousElementSibling;const x=c.getContext('2d');x.fillStyle='${color}';x.beginPath();x.arc(150,150,120,0,Math.PI*2);x.fill();})();</script>`;
+    const canvasAt = (id: string, top: number, color: string) => `<canvas id="${id}" width="300" height="300" style="position:absolute;left:200px;top:${top}px;width:300px;height:300px"></canvas>${draw(color)}`;
+    await page.setContent(`<!doctype html><html><head><style>html{scroll-behavior:smooth}body{margin:0;height:12000px;background:#ddd}</style></head><body>
+      ${canvasAt('cvA', 100, '#e63946')}
+      ${canvasAt('cvB', 6000, '#2a9d8f')}
+      ${canvasAt('cvC', 11000, '#1d3557')}
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    const smoothItems = await page.evaluate(
+      (options) => window.__PROBE__!.prune(options),
+      { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } },
+    );
+    const smoothCanvases = smoothItems.filter((item) => item.tagName === 'canvas') as Array<BrowserPrunedElement & { shot?: string }>;
+    assert.equal(smoothCanvases.length, 3, 'tiga kanvas lolos prune');
+    const smoothOut = fs.mkdtempSync(path.join(os.tmpdir(), 'pruner-instrumented-smooth-'));
+    try {
+      // Mulai dari dasar halaman seperti fase snapshot nyata (target sebelumnya
+      // meninggalkan scroll jauh dari target berikutnya).
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' as ScrollBehavior }));
+      await snapshotDynamicMedia(
+        page,
+        { outDir: smoothOut, viewport: { width: 1440, height: 900 }, steps: [0, 1], denseScan: false },
+        smoothItems,
+        undefined,
+        { settledOffsets: [{ progress: 0, offsetY: 0 }, { progress: 1, offsetY: 11100 }] },
+      );
+      const missing = smoothCanvases.filter((item) => !item.shot).map((item) => item.id ?? '?');
+      assert.deepEqual(missing, [], `kanvas jauh tetap mendapat shot pada situs scroll mulus (tanpa shot: ${missing.join(',')})`);
+      for (const item of smoothCanvases) {
+        const stat = fs.statSync(path.join(smoothOut, item.shot!));
+        assert.ok(stat.size > 1_000, `${item.id}: shot ${item.shot} hanya ${stat.size} byte`);
+      }
+    } finally {
+      fs.rmSync(smoothOut, { recursive: true, force: true });
+    }
+    console.log('  ✓ Test 28: STAGE125 — situs html{scroll-behavior:smooth}: kanvas jauh dari posisi scroll tetap tertangkap (scroll instan + settle)');
+  }
 } finally {
   await browser.close();
 }

@@ -131,6 +131,34 @@ export async function canvasIntersectsViewport(
 }
 
 /**
+ * STAGE125: tunggu posisi scroll window berhenti bergerak (dua bacaan identik
+ * 60ms berturut-turut) sebelum rect target diukur. Gulir instan selesai dalam
+ * satu bacaan; scrollport lerped (smooth-scroll library tanpa CSS) ditahan
+ * sampai benar-benar diam atau deadline tercapai.
+ */
+async function waitForScrollSettle(page: Page, deadlineMs = 1500): Promise<void> {
+  const startedAt = Date.now();
+  let previous: number | null = null;
+  while (Date.now() - startedAt < deadlineMs) {
+    const current = await page.evaluate(() => Math.round(window.scrollY)).catch(() => 0);
+    if (previous !== null && current === previous) return;
+    previous = current;
+    await page.waitForTimeout(60);
+  }
+}
+
+/**
+ * STAGE125: setiap `scrollIntoView`/`scrollBy` di fase ini memakai
+ * `behavior: 'instant'` (harus literal di dalam `page.evaluate` — konstanta
+ * modul tidak tersedia di halaman) agar MENGABAIKAN CSS `scroll-behavior`
+ * situs. Pada situs `html { scroll-behavior: smooth }` (switchblade) gulir
+ * default TERANIMASI, sehingga rect yang dibaca segera setelahnya masih posisi
+ * lama: target jauh dari posisi scroll terukur di luar viewport lalu dilewati
+ * diam-diam tanpa shot/frame/poster (3 kanvas Brand Journey + video overlay).
+ * Urutan wajib: gulir instan → `waitForScrollSettle` → ukur rect.
+ */
+
+/**
  * Ambang perubahan scene pada statistik luma tangkapan tengah (satuan 0–255).
  * Micro-animasi ambien (partikel, kelipan bintang) mengubah byte tiap frame
  * tetapi menggeser mean/std < 1; pergantian scene menggesernya ≫ 1 (polos
@@ -617,8 +645,9 @@ export async function snapshotDynamicMedia(
         // finally → scroll kembali ke 0 agar arm berikutnya deterministik.
         await page.evaluate((sel: string) => {
           const el = document.querySelector<HTMLElement>(sel);
-          if (el) el.scrollIntoView({ block: 'center', inline: 'center' });
+          if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
         }, selector);
+        await waitForScrollSettle(page);
         await waitForViewportImages(page, 5000);
         await pumpUntilSynthetic(page, syntheticTargetMs(0));
         await freezePage(page);
@@ -743,9 +772,13 @@ export async function snapshotDynamicMedia(
       }
       // STAGE114A (A2): `rect` bisa di-reassign oleh blok kanvas di bawah (kotak fase
       // beku setelah pump); deklarasi pakai let.
-      let rect = await page.evaluate((sel: string) => {
+      // STAGE125: gulir INSTAN ke target → tunggu scroll diam → baru ukur rect.
+      // Gulir default mengikuti CSS `scroll-behavior: smooth` situs (TERANIMASI),
+      // sehingga rect yang dibaca segera masih posisi lama (target jauh dianggap
+      // di luar viewport dan dilewati tanpa shot/frame/poster).
+      await page.evaluate((sel: string) => {
         const el = document.querySelector<HTMLElement>(sel);
-        if (!el || !el.isConnected) return null;
+        if (!el || !el.isConnected) return;
         const cs = getComputedStyle(el);
         const hostCs = el.parentElement ? getComputedStyle(el.parentElement) : cs;
         // STAGE114 (B4): kanvas berinduk sticky (atau sticky-lain) di-scrollIntoView
@@ -753,7 +786,7 @@ export async function snapshotDynamicMedia(
         // (window) sehingga elemen tetap di luar viewport pada halaman sticky-panjang
         // (sondaven elem_163/elem_495: induk sticky, clip check gagal total).
         if (cs.position !== 'fixed' && cs.position !== 'sticky' && hostCs.position !== 'fixed' && hostCs.position !== 'sticky') {
-          el.scrollIntoView({ block: 'center', inline: 'center' });
+          el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
         } else if (hostCs.position === 'sticky' || hostCs.position === 'fixed') {
           const scroller = (() => {
             let cursor: HTMLElement | null = el.parentElement;
@@ -765,13 +798,20 @@ export async function snapshotDynamicMedia(
             return null;
           })();
           if (scroller) {
+            // STAGE125: `scrollTop +=` pada scrollport ber-CSS smooth juga teranimasi.
+            scroller.style.setProperty('scroll-behavior', 'auto', 'important');
             const targetRect = el.getBoundingClientRect();
             const scrollerRect = scroller.getBoundingClientRect();
             scroller.scrollTop += targetRect.top - (scrollerRect.top + scroller.clientHeight / 2 - targetRect.height / 2);
           } else {
-            el.scrollIntoView({ block: 'center', inline: 'center' });
+            el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
           }
         }
+      }, selector);
+      await waitForScrollSettle(page);
+      let rect = await page.evaluate((sel: string) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el || !el.isConnected) return null;
         const box = el.getBoundingClientRect();
         return { x: box.x, y: box.y, width: box.width, height: box.height };
       }, selector);
@@ -795,7 +835,7 @@ export async function snapshotDynamicMedia(
             const cs = getComputedStyle(el);
             const hostCs = el.parentElement ? getComputedStyle(el.parentElement) : cs;
             if (cs.position !== 'fixed' && cs.position !== 'sticky' && hostCs.position !== 'fixed' && hostCs.position !== 'sticky') {
-              el.scrollIntoView({ block: 'center', inline: 'center' });
+              el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
             } else if (hostCs.position === 'sticky' || hostCs.position === 'fixed') {
               // STAGE114 (B4): induk sticky/fixed → scrollIntoView terhadap scrollport
               // terdekat (bukan window) agar elemen benar-benar masuk viewport.
@@ -809,17 +849,21 @@ export async function snapshotDynamicMedia(
                 return null;
               })();
               if (scroller) {
+                // STAGE125: `scrollTop +=` pada scrollport ber-CSS smooth juga teranimasi.
+                scroller.style.setProperty('scroll-behavior', 'auto', 'important');
                 const targetRect = el.getBoundingClientRect();
                 const scrollerRect = scroller.getBoundingClientRect();
                 scroller.scrollTop += targetRect.top - (scrollerRect.top + scroller.clientHeight / 2 - targetRect.height / 2);
               } else {
-                el.scrollIntoView({ block: 'center', inline: 'center' });
+                el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
               }
             }
           }
-          window.scrollBy(0, 24);
-          window.scrollBy(0, -24);
+          // STAGE125: goyangan juga instan — `scrollBy` mengikuti CSS smooth situs.
+          window.scrollBy({ top: 24, behavior: 'instant' as ScrollBehavior });
+          window.scrollBy({ top: -24, behavior: 'instant' as ScrollBehavior });
         }, selector);
+        await waitForScrollSettle(page);
         // STAGE120B: pre-check geometri & visibilitas gaya sebelum pump+settle
         // kanvas dasar — kanvas tersembunyi/di luar layar tidak perlu membakar
         // 60 frame + 6 dtk deadline settle.
@@ -1018,9 +1062,9 @@ export async function snapshotDynamicMedia(
           try {
             await page.evaluate((sel: string) => {
               const el = document.querySelector<HTMLElement>(sel);
-              el?.scrollIntoView({ block: 'center', inline: 'center' });
-              window.scrollBy(0, 120);
-              window.scrollBy(0, -120);
+              el?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
+              window.scrollBy({ top: 120, behavior: 'instant' as ScrollBehavior });
+              window.scrollBy({ top: -120, behavior: 'instant' as ScrollBehavior });
             }, selector);
             await page.waitForTimeout(900);
             const rebound = await page.evaluate((sel: string) => {
