@@ -538,6 +538,50 @@ test('I6 reports duplicateTextNodes and lockedCompensationTracks in audit', () =
   assert.ok(audit.lockedCompensationTracks[0]!.startsWith('elem_fixed_comp'));
 });
 
+// ── I7: Interaction control clickability (STAGE121) ─────────────────────────
+test('I7 strips pointerEvents="none" on registered interaction controls without touching inert nodes', () => {
+  const spec = makeBaseSpec([
+    {
+      id: 'elem_radio_ctrl',
+      tag: 'input',
+      kind: 'leaf',
+      role: 'button',
+      visual: { opacity: 0, pointerEvents: 'none' },
+      children: [],
+    },
+    {
+      id: 'elem_inert_overlay',
+      tag: 'div',
+      kind: 'leaf',
+      role: 'card',
+      visual: { opacity: 0, pointerEvents: 'none' },
+      children: [],
+    },
+  ]);
+  spec.interactions = [
+    {
+      id: 'auto-0',
+      scopeId: 'root',
+      initial: 's0',
+      states: {
+        s0: { elem_radio_ctrl: { style: { opacity: '0' }, attributes: {} } },
+        s1: { elem_radio_ctrl: { style: { opacity: '0' }, attributes: { 'aria-selected': 'true' } } },
+      },
+      transitions: [{ controlId: 'elem_radio_ctrl', from: 's0', to: 's1', frames: [] }],
+    },
+  ];
+
+  const audit = reconcileAndAuditSTDIR(spec);
+  assert.equal(spec.root.children[0]!.visual?.pointerEvents, undefined, 'registered interaction control must be clickable');
+  assert.equal(spec.root.children[1]!.visual?.pointerEvents, 'none', 'inert non-control overlay keeps pointerEvents="none"');
+  assert.equal(audit.repairs.length, 1);
+  assert.equal(audit.repairs[0]!.code, 'I7_INTERACTION_CONTROL_CLICKABILITY');
+  assert.equal(audit.repairs[0]!.nodeId, 'elem_radio_ctrl');
+
+  // Idempotency
+  assert.equal(reconcileAndAuditSTDIR(spec).repairs.length, 0);
+});
+
 // ── Integration: buildSTDIR attaches report.invariants cleanly ──────────────
 test('buildSTDIR integrates reconcileAndAuditSTDIR and attaches report.invariants', () => {
   const trace = makeBaseTrace([

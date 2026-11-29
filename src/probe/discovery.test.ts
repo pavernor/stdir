@@ -17,7 +17,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
-import { changedProps, detectClusters, HEIGHT_STATE_MIN_PX, isDiscreteStateChange, prepareDiscovery, recordDiscovered, stampOpenBoxes } from './discovery.js';
+import { changedProps, detectClusters, HEIGHT_STATE_MIN_PX, isDiscreteStateChange, isEphemeralDomId, prepareDiscovery, recordDiscovered, stampOpenBoxes } from './discovery.js';
 import { nodeBindings } from './interactions.js';
 import { validateSTDIR } from '../dsl/validate.js';
 import type { STDIRSpec } from '../dsl/types.js';
@@ -37,6 +37,26 @@ console.log('[discovery] Starting discovery.test.ts...');
   assert.equal(changedProps(box('48px'), box(`${48 + HEIGHT_STATE_MIN_PX}px`)).includes('height'), false, 'reflow at the floor is not an open');
   assert.equal(changedProps(box('0px'), box(`${HEIGHT_STATE_MIN_PX + 1}px`)).includes('height'), true);
   console.log('  ✓ color-only edges are not discrete states; height-only open is');
+
+  // STAGE121: ephemeral / randomized DOM ID filter
+  for (const ephemeral of [
+    'swiper-wrapper-8246793ff910dbea10',
+    ':r0:',
+    ':R1a:',
+    'radix-:r1:',
+    'headlessui-tabs-panel-12',
+    'react-aria123456-1',
+    'mui-98123',
+    '550e8400-e29b-41d4-a716-446655440000',
+    'widget-a1b2c3d4',
+    'slider-1732849102',
+  ]) {
+    assert.equal(isEphemeralDomId(ephemeral), true, `ephemeral ID must be rejected: ${ephemeral}`);
+  }
+  for (const semantic of ['panel-a', 'panel-b', 'main', 'faq', 'q1', 'a1', 'pricing-2025', 'hero-banner', 'decaffed', 'w-tabs-0-data-w-pane-0']) {
+    assert.equal(isEphemeralDomId(semantic), false, `semantic ID must be kept: ${semantic}`);
+  }
+  console.log('  ✓ STAGE121: isEphemeralDomId rejects randomized framework IDs and preserves semantic IDs');
 }
 
 const url = pathToFileURL(path.resolve('fixtures/tab-widget.html')).href;
@@ -166,6 +186,60 @@ try {
   assert.ok(heights.some((height) => height >= 40), `open height missing: ${heights.join(',')}`);
   await acc.close();
   console.log('  ✓ height-only accordion records the open box, not only the closed text');
+
+  // ── STAGE121: Randomized Swiper/framework IDs across reload + display cascade dedup ──
+  // Simulates Swiper.js (`swiper-wrapper-<randomHex>`) regenerating its DOM id
+  // on every page load AND a slide container toggling `display` with 18 inner
+  // child spans (must be deduped structurally instead of rejected as diff too broad).
+  const swPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await swPage.addInitScript({ content: 'globalThis.__name = globalThis.__name || ((fn) => fn);' });
+  let reloadCounter = 0;
+  const makeSwiperHtml = (hex: string) => `<!doctype html><html><body style="margin:0">
+    <section style="width:720px;padding:24px">
+      <div class="stat-slider_button-group" style="display:flex;gap:12px;width:300px;height:40px">
+        <button class="prev" style="cursor:pointer;width:100px;height:36px">Prev</button>
+        <button class="next" style="cursor:pointer;width:100px;height:36px">Next</button>
+      </div>
+      <div id="swiper-wrapper-${hex}" style="margin-top:16px;width:480px;height:120px">
+        <div class="slide-a" style="display:block;width:480px;height:120px;background:#eef">${Array.from({ length: 18 }, (_, i) => `<span style="display:inline-block;width:20px;height:20px">A${i}</span>`).join('')}</div>
+        <div class="slide-b" style="display:none;width:480px;height:120px;background:#efe">${Array.from({ length: 18 }, (_, i) => `<span style="display:inline-block;width:20px;height:20px">B${i}</span>`).join('')}</div>
+      </div>
+    </section>
+    <script>
+      (() => {
+        let idx = 0;
+        const slides = [document.querySelector('.slide-a'), document.querySelector('.slide-b')];
+        const sync = () => { slides.forEach((el, i) => { el.style.display = i === idx ? 'block' : 'none'; }); };
+        document.querySelector('.next').addEventListener('click', () => { idx = 1; sync(); });
+        document.querySelector('.prev').addEventListener('click', () => { idx = 0; sync(); });
+      })();
+    </script>
+  </body></html>`;
+  const resetSwiper = async () => {
+    reloadCounter += 1;
+    const hex = `${(0x8246793f + reloadCounter * 9973).toString(16)}f910dbea`;
+    await swPage.setContent(makeSwiperHtml(hex));
+    await swPage.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await swPage.waitForTimeout(80);
+  };
+  await resetSwiper();
+  const swPlan = await prepareDiscovery(swPage, { settleMs: 250, maxClusters: 2, maxControls: 8, maxInterest: 24, reset: resetSwiper });
+  assert.equal(swPlan.clusters.length, 1, `randomized-ID slider must not be skipped: ${swPlan.skipped.join(' | ')}`);
+  assert.ok(swPlan.interest.every((sel) => !sel.includes('swiper-wrapper-')), `selectors must never anchor on ephemeral swiper-wrapper-* ID: ${swPlan.interest.join(', ')}`);
+  await swPage.evaluate(installDomPruner);
+  await swPage.evaluate(
+    (options) => window.__PROBE__!.prune(options),
+    { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 200, viewport: { width: 1280, height: 900 }, preserveSelectors: swPlan.interest },
+  );
+  const swBindings = await nodeBindings(swPage);
+  const swGraphs = await recordDiscovered(swPage, swBindings, swPlan, { settleMs: 250, maxProbes: 12, reset: resetSwiper });
+  assert.equal(swGraphs.length, 1, `randomized-ID slider must record 1 graph across reload: ${swPlan.skipped.join(' | ')}`);
+  assert.equal(Object.keys(swGraphs[0]!.states).length, 2, '2 discrete slide states');
+  assert.equal(swGraphs[0]!.transitions.length, 2, '2 bidirectional edges (s0->s1 and s1->s0)');
+  await swPage.close();
+  console.log('  ✓ STAGE121: randomized swiper-wrapper-* ID survives Pass 1 → reload → Pass 2 + structural display cascade dedup');
 
   // ── STAGE101: bounded wall-clock (maxDurationMs) memotong bersih + jujur ──
   const tightPlan = await prepareDiscovery(page, { settleMs: 400, maxClusters: 2, maxControls: 6, maxInterest: 32, maxDurationMs: 1, reset });

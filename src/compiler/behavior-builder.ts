@@ -68,6 +68,9 @@ function applyRecordedBehavior(scope: HTMLElement | null): () => void {
       const el = nodes.get(id);
       if (!el) throw new Error('Missing interaction control: ' + id);
       remember(el, ['role', 'tabindex']);
+      const cs = getComputedStyle(el);
+      if (cs.pointerEvents === 'none') el.style.pointerEvents = 'auto';
+      if (cs.cursor !== 'pointer') el.style.cursor = 'pointer';
       const native = el.tagName === 'BUTTON';
       if (!native) { if (!el.hasAttribute('role')) el.setAttribute('role', 'button'); el.tabIndex = 0; }
       const click = (event: Event) => { event.preventDefault(); activate(id); };

@@ -372,4 +372,104 @@ function makeTrace(options: { observations?: unknown; sampling?: ProbeOutput['me
   console.log('  ✓ STAGE113: kontrak pin — native fixed lewat leluhur PASS; in-flow / tergulir / stretch / hilang FAIL');
 }
 
+// ── STAGE121: Transform-scroll / scrub gate settle + BFS R-A abstention ─────
+{
+  const SCRUB_FIXTURE = `<!doctype html><html><body style="margin:0;min-height:4000px">
+<div style="position:fixed;inset:0;overflow:hidden">
+  <main id="scroller" style="will-change:transform;transform:translateY(0px)">
+    <div style="height:2200px"></div>
+    <section data-node="scope" data-behavior-state="s0" style="padding:20px;background:#f5f5f5">
+      <button data-node="ctlA" style="width:120px;height:40px">Tab A</button>
+      <button data-node="ctlB" style="width:120px;height:40px">Tab B</button>
+      <div data-node="panel" style="opacity:0.2">panel</div>
+    </section>
+    <div style="height:1200px"></div>
+  </main>
+</div>
+<script>
+  // Simulates GSAP ScrollTrigger scrub:0.8 on a fixed Lenis-style transform scroller:
+  // window.scrollY jumps instantaneously, while scroller translateY lerps over ~420ms.
+  const scroller = document.getElementById('scroller');
+  let curY = 0;
+  function tick() {
+    const target = window.scrollY;
+    const diff = target - curY;
+    if (Math.abs(diff) > 0.3) {
+      curY += diff * 0.22;
+      scroller.style.transform = 'translateY(' + (-curY).toFixed(2) + 'px)';
+    } else if (curY !== target) {
+      curY = target;
+      scroller.style.transform = 'translateY(' + (-curY).toFixed(2) + 'px)';
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  const scope = document.querySelector('[data-node="scope"]');
+  const panel = document.querySelector('[data-node="panel"]');
+  document.querySelector('[data-node="ctlB"]').addEventListener('click', () => {
+    panel.style.opacity = '1';
+    scope.setAttribute('data-behavior-state', 's1');
+  });
+  document.querySelector('[data-node="ctlA"]').addEventListener('click', () => {
+    panel.style.opacity = '0.2';
+    scope.setAttribute('data-behavior-state', 's0');
+  });
+</script>
+</body></html>`;
+
+  const s0 = { panel: { style: { opacity: '0.2' }, attributes: {} } };
+  const s1 = { panel: { style: { opacity: '1' }, attributes: {} } };
+  const scrubGate = { scrollY: 1800, anchorFrac: 0.5, scopeRatio: 1, controlRatio: 1 };
+  const scrubGraph: InteractionRecording = {
+    id: 'scrub-0',
+    scopeId: 'scope',
+    initial: 's0',
+    initialGate: scrubGate,
+    states: { s0, s1 },
+    transitions: [
+      { controlId: 'ctlB', from: 's0', to: 's1', frames: [{ t: 0, values: s0 }, { t: 40, values: s1 }], gate: scrubGate },
+      { controlId: 'ctlA', from: 's1', to: 's0', frames: [{ t: 0, values: s1 }, { t: 40, values: s0 }], gate: scrubGate },
+    ],
+  };
+
+  // Graph whose BFS navigation edge (s0 -> s1) has an unachievable gate,
+  // while s1 -> s2 is the remaining edge: R-A must mark edges unverified
+  // WITHOUT emitting a contradictory `interaction:...:nav` fail!
+  const impossibleGate = { scrollY: 99999, anchorFrac: 0.01, scopeRatio: 1, controlRatio: 1 };
+  const bfsAbstainGraph: InteractionRecording = {
+    id: 'bfs-ra',
+    scopeId: 'scope',
+    initial: 's0',
+    states: { s0, s1, s2: s0 },
+    transitions: [
+      { controlId: 'ctlB', from: 's0', to: 's1', frames: [{ t: 0, values: s0 }, { t: 40, values: s1 }], gate: impossibleGate },
+      { controlId: 'ctlA', from: 's1', to: 's2', frames: [{ t: 0, values: s1 }, { t: 40, values: s0 }], gate: scrubGate },
+    ],
+  };
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const pageA = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await pageA.setContent(SCRUB_FIXTURE);
+    const checksA = (await verifyBehavior(pageA, { interactions: [scrubGraph] } as STDIRSpec, makeTrace({}), null))
+      .filter(c => c.name.startsWith('interaction:'));
+    await pageA.close();
+    assert.equal(checksA.length, 3, `initial + 2 gated scrub edges = 3 checks (got ${checksA.length})`);
+    assert.ok(checksA.every(c => c.status === 'pass'), `transform-scroll scrub graph must PASS without relaxing GATE_FRAC_TOL: ${JSON.stringify(checksA)}`);
+    console.log('  ✓ STAGE121: transform-scroll / scrub gated replay waits for rect.top settle and PASSES');
+
+    const pageB = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await pageB.setContent(SCRUB_FIXTURE);
+    const checksB = (await verifyBehavior(pageB, { interactions: [bfsAbstainGraph] } as STDIRSpec, makeTrace({}), null))
+      .filter(c => c.name.startsWith('interaction:'));
+    await pageB.close();
+    assert.ok(!checksB.some(c => c.name.endsWith(':nav') && c.status === 'fail'), `R-A BFS gate abstention must NOT emit spurious nav fail: ${JSON.stringify(checksB)}`);
+    assert.ok(checksB.some(c => c.name === 'interaction:bfs-ra:1' && c.status === 'unverified'), `dependent edge must be honestly unverified: ${JSON.stringify(checksB)}`);
+    console.log('  ✓ STAGE121: BFS unachievable nav gate abstains cleanly (unverified, zero spurious nav fail)');
+  } finally {
+    await browser.close();
+  }
+}
+
 console.log('[test] All demo-contract tests passed successfully!\n');

@@ -1,6 +1,8 @@
 import type { Page } from 'playwright';
 import { BEHAVIOR_ATTRIBUTES, BEHAVIOR_STYLES, type BehaviorValue, type InteractionGate, type InteractionRecording, type NodeBinding } from './behavior-types.js';
-import { installClickBurst, measureGate, readClickBurst, snapshotTargets, type BurstTarget } from './interactions.js';
+import { EPHEMERAL_DOM_ID_REGEX_SOURCE, installClickBurst, isEphemeralDomId, measureGate, readClickBurst, snapshotTargets, type BurstTarget } from './interactions.js';
+
+export { isEphemeralDomId };
 
 /**
  * Automatic interaction discovery (differential probing).
@@ -24,7 +26,7 @@ export interface DiscoveryOptions {
   maxInterest: number;
 }
 
-export const DEFAULT_DISCOVERY: DiscoveryOptions = { maxClusters: 2, maxControls: 6, settleMs: 900, maxProbes: 28, maxInterest: 32 };
+export const DEFAULT_DISCOVERY: DiscoveryOptions = { maxClusters: 2, maxControls: 8, settleMs: 900, maxProbes: 28, maxInterest: 48 };
 
 export interface DiscoveredCluster {
   containerPath: string;
@@ -54,11 +56,12 @@ export interface DiscoveryPlan {
 }
 
 export async function detectClusters(page: Page): Promise<DiscoveredCluster[]> {
-  return page.evaluate(() => {
+  return page.evaluate((ephemeralSource) => {
+    const ephemeralRe = new RegExp(ephemeralSource, 'i');
     const pathOf = (el: Element): string => {
       const parts: string[] = [];
       for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
-        if (node.id && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
+        if (node.id && !ephemeralRe.test(node.id) && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
         const siblings = Array.from(node.parentElement?.children ?? []);
         parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${siblings.indexOf(node) + 1})`);
       }
@@ -111,19 +114,20 @@ export async function detectClusters(page: Page): Promise<DiscoveredCluster[]> {
       });
     }
     return out;
-  });
+  }, EPHEMERAL_DOM_ID_REGEX_SOURCE);
 }
 
 interface ScopeSnapshot { paths: string[]; values: Record<string, BehaviorValue> }
 
 async function snapshotScope(page: Page, scopePath: string): Promise<ScopeSnapshot> {
-  return page.evaluate(({ scopePath, styles, attributes }) => {
+  return page.evaluate(({ scopePath, styles, attributes, ephemeralSource }) => {
     const scope = document.querySelector(scopePath);
     if (!scope) return { paths: [], values: {} };
+    const ephemeralRe = new RegExp(ephemeralSource, 'i');
     const pathOf = (el: Element): string => {
       const parts: string[] = [];
       for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
-        if (node.id && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
+        if (node.id && !ephemeralRe.test(node.id) && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
         const siblings = Array.from(node.parentElement?.children ?? []);
         parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${siblings.indexOf(node) + 1})`);
       }
@@ -145,7 +149,7 @@ async function snapshotScope(page: Page, scopePath: string): Promise<ScopeSnapsh
       };
     }
     return { paths, values };
-  }, { scopePath, styles: [...BEHAVIOR_STYLES], attributes: [...BEHAVIOR_ATTRIBUTES] });
+  }, { scopePath, styles: [...BEHAVIOR_STYLES], attributes: [...BEHAVIOR_ATTRIBUTES], ephemeralSource: EPHEMERAL_DOM_ID_REGEX_SOURCE });
 }
 
 /** Per-properti equality check (dipakai juga untuk tahu APA yang berubah). */
@@ -235,21 +239,22 @@ export async function prepareDiscovery(page: Page, options: PrepareOptions): Pro
       break;
     }
     if (cluster.members.length > options.maxControls) { skipped.push(`${cluster.label}: too many controls`); continue; }
-    const scopePath = await page.evaluate((containerPath) => {
+    const scopePath = await page.evaluate(({ containerPath, ephemeralSource }) => {
       const container = document.querySelector(containerPath);
       const scope = container?.closest('section,article,main,[role="region"]') ?? container?.parentElement?.parentElement ?? container;
       if (!scope) return '';
+      const ephemeralRe = new RegExp(ephemeralSource, 'i');
       const pathOf = (el: Element): string => {
         const parts: string[] = [];
         for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
-          if (node.id && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
+          if (node.id && !ephemeralRe.test(node.id) && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) { parts.unshift(`#${CSS.escape(node.id)}`); break; }
           const siblings = Array.from(node.parentElement?.children ?? []);
           parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${siblings.indexOf(node) + 1})`);
         }
         return parts.join(' > ');
       };
       return pathOf(scope);
-    }, cluster.containerPath);
+    }, { containerPath: cluster.containerPath, ephemeralSource: EPHEMERAL_DOM_ID_REGEX_SOURCE });
     if (!scopePath) { skipped.push(`${cluster.label}: no section scope`); continue; }
     const changed = new Map<string, Set<string>>();
     const note = (path: string, props: string[]): void => {
@@ -317,18 +322,30 @@ export async function prepareDiscovery(page: Page, options: PrepareOptions): Pro
     await options.reset();
     if (aborted) continue;
     if (changed.size === 0) { skipped.push(`${cluster.label}: no measurable state change`); continue; }
-    // Dedup pewarisan: properti yang diwariskan (color/visibility) pada
-    // keturunan tidak perlu menjadi target tersendiri — runtime mewarnai
-    // ancestor dan CSS mewariskannya. Turunan yang mengubah properti
-    // non-warisan (opacity/transform/bg/attr) tetap target otonom.
+    // Dedup pewarisan & kaskade struktural:
+    //  1. Properti warisan CSS (color/visibility) pada keturunan tidak perlu
+    //     menjadi target tersendiri bila ancestor-nya juga mengubah properti tsb.
+    //  2. STAGE121: saat ancestor mengubah `display` atau muncul/hilang (`*`),
+    //     keturunan yang hanya ikut muncul/hilang (`*`/`display`/`visibility`/
+    //     `color`) otomatis ikut ancestor sehingga tidak membengkak jadi
+    //     "diff too broad". Turunan yang mengubah properti otonom (opacity,
+    //     transform, backgroundColor, attr, height) tetap dipertahankan.
     const inheritedOnly = new Set(['color', 'visibility']);
+    const structuralCascadeOnly = new Set(['*', 'display', 'visibility', 'color']);
     const ordered = [...changed.entries()].sort((a, b) => a[0].length - b[0].length);
     const keptPaths = new Map<string, Set<string>>();
     for (const [path, props] of ordered) {
-      const redundant = [...props].every(prop =>
+      const redundantInherited = [...props].every(prop =>
         inheritedOnly.has(prop) &&
         [...keptPaths.entries()].some(([ancestor, ancestorProps]) => path.startsWith(`${ancestor} > `) && ancestorProps.has(prop)));
-      if (!redundant) keptPaths.set(path, props);
+      const redundantStructural =
+        !redundantInherited &&
+        [...props].every(prop => structuralCascadeOnly.has(prop)) &&
+        [...keptPaths.entries()].some(
+          ([ancestor, ancestorProps]) =>
+            path.startsWith(`${ancestor} > `) && (ancestorProps.has('display') || ancestorProps.has('*')),
+        );
+      if (!redundantInherited && !redundantStructural) keptPaths.set(path, props);
     }
     if (keptPaths.size + cluster.members.length + 1 > options.maxInterest) {
       skipped.push(`${cluster.label}: diff too broad (${keptPaths.size})`);

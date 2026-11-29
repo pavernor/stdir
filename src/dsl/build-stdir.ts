@@ -692,6 +692,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // Host yang segmen inline-nya DISINTESIS dari bukti penanda (emoji ikon-font)
   // — tanpa kanal sensor `inline` (locomotive elem_186).
   const synthesizedSegmentHosts: string[] = [];
+  // STAGE121: kontrol yang direkam di graf interaksi (termasuk overlay
+  // radio/input opacity:0 di dalam kontainer fixed Lenis) wajib tetap
+  // dapat di-hit-test — jangan pernah diberi `pointerEvents: 'none'`.
+  const interactionControlIds = new Set<string>(
+    (trace.interactions ?? []).flatMap((graph) => graph.transitions.map((edge) => edge.controlId)),
+  );
   const toNode = (element: CompactElement, depth: number): STDIRNode => {
     // Anak inline yang teksnya ada DI TENGAH induk ("Kiln & Co."): anak tetap
     // menjadi simpul sendiri (gaya aksennya utuh), dan penggal teks SETELAH
@@ -1497,7 +1503,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         startLum > 0.7 &&
         (element.states ?? []).some((s) => typeof s.col === 'string' && (relativeLuminance(s.col) ?? 1) < 0.2);
       if (element.style?.mbm && !hasLightToDarkColorFlip) visual.mixBlendMode = element.style.mbm;
-      if (element.style?.pe === 'none' || isBackgroundFixedCanvasEl(element)) visual.pointerEvents = 'none';
+      if ((element.style?.pe === 'none' || isBackgroundFixedCanvasEl(element)) && !interactionControlIds.has(element.id)) visual.pointerEvents = 'none';
       if (element.style?.persp) visual.perspective = element.style.persp;
       if (element.style?.tstyle === 'preserve-3d') visual.transformStyle = 'preserve-3d';
       // KANAL BER-TRIGGER: nilai statis DIPERTAHANKAN — referensi MENAHAN
@@ -1548,6 +1554,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       })();
       if (
         hasFixedAncestor &&
+        !interactionControlIds.has(element.id) &&
         elements.some((el) => el.states.length >= 3) &&
         ((element.states.length === 1 && element.states[0]?.s === 0 && !element.pvo && !element.pvc) ||
           (element.states.length > 0 && element.states.every((st) => st.v === 0 && (st.o ?? 1) < 0.05)))

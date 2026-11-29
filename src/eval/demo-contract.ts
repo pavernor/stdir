@@ -58,20 +58,43 @@ export async function verifyBehavior(
     const scopeSelector = `[data-node=${JSON.stringify(graph.scopeId)}]`;
     const readRuntimeState = () => page.locator(scopeSelector).getAttribute('data-behavior-state');
     const controlSelector = (id: string) => `[data-node=${JSON.stringify(id)}]`;
-    const settleScroll = async (): Promise<number> => {
-      let y = -1;
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        const value = await page.evaluate(() => window.scrollY);
-        if (value === y) break;
-        y = value;
+    // STAGE121: tunggu KEDUA scrollY DAN posisi kotak kontrol di viewport
+    // (`getBoundingClientRect().top`) benar-benar diam (2 poll × 80ms <= 0.5px).
+    // Pada driver transform-scroll / GSAP ScrollTrigger `scrub: 0.8`,
+    // `window.scrollY` langsung berubah tetapi `translateY` kontainer butuh
+    // ~800ms untuk konvergen — menunggu `rect.top` mencegah bacaan anchorFrac
+    // mentah di tengah tween maupun Playwright `element is not stable`.
+    const settleControlRect = async (sel?: string): Promise<number> => {
+      let prevY = Number.NaN;
+      let prevTop = Number.NaN;
+      let stableStreak = 0;
+      for (let attempt = 0; attempt < 25; attempt += 1) {
+        const snap = await page.evaluate((selector) => {
+          const el = selector ? document.querySelector(selector) : null;
+          return {
+            y: window.scrollY,
+            top: el ? el.getBoundingClientRect().top : null,
+          };
+        }, sel ?? null);
+        const yStable = snap.y === prevY;
+        const topStable =
+          snap.top === null || (Number.isFinite(prevTop) && Math.abs(snap.top - prevTop) <= 0.5);
+        if (yStable && topStable) {
+          stableStreak += 1;
+          if (stableStreak >= 2) return snap.y;
+        } else {
+          stableStreak = 0;
+        }
+        prevY = snap.y;
+        prevTop = snap.top ?? Number.NaN;
         await page.waitForTimeout(80);
       }
-      return y;
+      return Number.isFinite(prevY) ? prevY : await page.evaluate(() => window.scrollY);
     };
     const clickControl = async (id: string, scroll = true): Promise<{ note: string; y0: number }> => {
       const selector = controlSelector(id);
       if (scroll) await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center', inline: 'nearest' }), selector);
-      const y0 = await settleScroll();
+      const y0 = await settleControlRect(selector);
       await page.locator(selector).click({ timeout: 3000 });
       return { note: scroll ? ' (native hit-test; no DOM repair)' : ' (native hit-test; gate-anchored)', y0 };
     };
@@ -80,39 +103,66 @@ export async function verifyBehavior(
     // fail interaksi (aturan §4 kontrak; urutan keputusan mengikat).
     const establishGate = async (gate: InteractionGate, controlId: string): Promise<{ ok: boolean; why: string }> => {
       const controlSel = controlSelector(controlId);
-      const probe = await page.evaluate(({ sel, anchorFrac }) => {
-        const el = document.querySelector(sel);
-        if (!el) return null;
-        const vh = window.innerHeight || 1;
-        const rect = el.getBoundingClientRect();
-        const frac = (rect.top + rect.height / 2) / vh;
-        const max = Math.max(0, document.documentElement.scrollHeight - vh);
-        const target = Math.max(0, Math.min(max, Math.round(window.scrollY + (frac - anchorFrac) * vh)));
-        window.scrollTo({ top: target, behavior: 'instant' });
-        return { frac, target };
-      }, { sel: controlSel, anchorFrac: gate.anchorFrac });
+      const readGateMetrics = () =>
+        page.evaluate(({ sel, scopeSel }) => {
+          const el = document.querySelector(sel);
+          const scope = document.querySelector(scopeSel);
+          if (!el) return null;
+          const vh = window.innerHeight || 1;
+          const rect = el.getBoundingClientRect();
+          const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+          const controlRatio = rect.height <= 0 ? 1 : visible / rect.height;
+          let scopeRatio = 1;
+          if (scope) {
+            const srect = scope.getBoundingClientRect();
+            scopeRatio = srect.height <= 0 ? 1 : Math.max(0, Math.min(srect.bottom, window.innerHeight) - Math.max(srect.top, 0)) / srect.height;
+          }
+          return {
+            frac: (rect.top + rect.height / 2) / vh,
+            controlRatio,
+            scopeRatio,
+            vh,
+            scrollY: window.scrollY,
+            maxScroll: Math.max(0, document.documentElement.scrollHeight - vh),
+          };
+        }, { sel: controlSel, scopeSel: scopeSelector });
+
+      const scrollTowardGate = () =>
+        page.evaluate(({ sel, anchorFrac }) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const vh = window.innerHeight || 1;
+          const rect = el.getBoundingClientRect();
+          const frac = (rect.top + rect.height / 2) / vh;
+          const max = Math.max(0, document.documentElement.scrollHeight - vh);
+          const prevY = window.scrollY;
+          const target = Math.max(0, Math.min(max, Math.round(prevY + (frac - anchorFrac) * vh)));
+          window.scrollTo({ top: target, behavior: 'instant' });
+          return { frac, prevY, target };
+        }, { sel: controlSel, anchorFrac: gate.anchorFrac });
+
+      const probe = await scrollTowardGate();
       if (!probe) return { ok: false, why: 'kontrol tidak ada di halaman kandidat' };
-      await settleScroll();
-      const final = await page.evaluate(({ sel, scopeSel }) => {
-        const el = document.querySelector(sel);
-        const scope = document.querySelector(scopeSel);
-        if (!el) return null;
-        const vh = window.innerHeight || 1;
-        const rect = el.getBoundingClientRect();
-        const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
-        const controlRatio = rect.height <= 0 ? 1 : visible / rect.height;
-        let scopeRatio = 1;
-        if (scope) {
-          const srect = scope.getBoundingClientRect();
-          scopeRatio = srect.height <= 0 ? 1 : Math.max(0, Math.min(srect.bottom, window.innerHeight) - Math.max(srect.top, 0)) / srect.height;
-        }
-        return {
-          frac: (rect.top + rect.height / 2) / vh,
-          controlRatio,
-          scopeRatio,
-        };
-      }, { sel: controlSel, scopeSel: scopeSelector });
+      await settleControlRect(controlSel);
+      let final = await readGateMetrics();
       if (!final) return { ok: false, why: 'kontrol hilang setelah gulir gate' };
+
+      // Closed-loop refinement (maks 2 iterasi) untuk driver transform-scroll
+      // non-1:1 / parallax atau scrub: bila selisih frac > 0.05 dan masih ada
+      // ruang gulir, koreksi target scrollY lalu tunggu rect.top stabil lagi.
+      for (let refine = 0; refine < 2 && Math.abs(final.frac - gate.anchorFrac) > 0.05; refine += 1) {
+        const nextTarget = Math.max(
+          0,
+          Math.min(final.maxScroll, Math.round(final.scrollY + (final.frac - gate.anchorFrac) * final.vh)),
+        );
+        if (Math.abs(nextTarget - final.scrollY) < 2) break;
+        await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), nextTarget);
+        await settleControlRect(controlSel);
+        const updated = await readGateMetrics();
+        if (!updated) return { ok: false, why: 'kontrol hilang setelah gulir gate' };
+        final = updated;
+      }
+
       const why: string[] = [];
       if (Math.abs(final.frac - gate.anchorFrac) > GATE_FRAC_TOL) {
         why.push(`anchorFrac=${final.frac.toFixed(2)} tak tercapai (rekam ${gate.anchorFrac.toFixed(2)} ±${GATE_FRAC_TOL}; dokumen terlalu pendek atau di tepi)`);
@@ -124,7 +174,7 @@ export async function verifyBehavior(
         why.push(`scopeRatio=${final.scopeRatio.toFixed(2)} < ${gate.scopeRatio.toFixed(2)}−${GATE_RATIO_TOL}`);
       }
       if (why.length) return { ok: false, why: why.join('; ') };
-      return { ok: true, why: `gate ok (y=${await page.evaluate(() => Math.round(window.scrollY))}, frac=${final.frac.toFixed(2)}, cr=${final.controlRatio.toFixed(2)})` };
+      return { ok: true, why: `gate ok (y=${Math.round(final.scrollY)}, frac=${final.frac.toFixed(2)}, cr=${final.controlRatio.toFixed(2)})` };
     };
     // Keadaan awal: gate initial wajib terpenuhi dulu; tak terpenuhi =
     // UNVERIFIED (bukan fail) — konteks pengadilan tidak bisa dibangun.
@@ -227,6 +277,7 @@ export async function verifyBehavior(
         break;
       }
       let navigated = true;
+      let gateAbstained = false;
       for (const step of path) {
         const edge = graph.transitions.find(e => e.from === current && e.controlId === step.controlId);
         // Edge navigasi ber-gate: bangun ulang konteksnya juga; tak
@@ -239,6 +290,7 @@ export async function verifyBehavior(
               checks.push({ name: `interaction:${graph.id}:${edgeIndex(target)}`, status: 'unverified', detail: `${target.from} → ${target.to}; gate edge navigasi (${edge.from} → ${edge.to}) tidak terpenuhi: ${gateResult.why} (R-A)` });
               unverified.splice(unverified.indexOf(target), 1);
             }
+            gateAbstained = true;
             navigated = false;
             break;
           }
@@ -262,6 +314,12 @@ export async function verifyBehavior(
         current = state;
       }
       if (!navigated) {
+        if (gateAbstained) {
+          for (const leftover of unverified.splice(0)) {
+            checks.push({ name: `interaction:${graph.id}:${edgeIndex(leftover)}`, status: 'unverified', detail: `${leftover.from} → ${leftover.to}; jalur navigasi terhalang gate yang tidak terpenuhi (R-A)` });
+          }
+          break;
+        }
         checks.push({ name: `interaction:${graph.id}:nav`, status: 'fail', detail: `navigasi ke state edge tersisa gagal dari ${current}` });
         break;
       }

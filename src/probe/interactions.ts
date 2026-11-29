@@ -43,14 +43,31 @@ export function preservedSelectors(plans: InteractionPlan[]): string[] {
   ]))];
 }
 
+/**
+ * STAGE121: Regex pattern identifying ephemeral / runtime-randomized DOM IDs
+ * (Swiper `swiper-wrapper-<hex>`, React `useId()` `:r0:`, Radix/Headless UI/MUI
+ * auto-IDs, UUID/hex hashes, and 5+ digit numeric suffixes) that change across
+ * reloads and therefore break Pass 1 → Pass 2 selector matching.
+ * Single source of truth shared with `src/probe/discovery.ts`.
+ */
+export const EPHEMERAL_DOM_ID_REGEX_SOURCE =
+  '^:[rR][0-9a-zA-Z_-]+:$|^(?:swiper-wrapper-|radix-|headlessui-|react-aria|mui-)|(?:^|[-_])(?=[0-9a-f]*\\d)[0-9a-f]{8,}(?:$|[-_])|[-_]\\d{5,}$';
+
+const EPHEMERAL_DOM_ID_RE = new RegExp(EPHEMERAL_DOM_ID_REGEX_SOURCE, 'i');
+
+export function isEphemeralDomId(id: string): boolean {
+  return Boolean(id) && EPHEMERAL_DOM_ID_RE.test(id);
+}
+
 /** Stable DOM paths, rather than re-pruning on a reload and reusing ordinal ids. */
 export async function nodeBindings(page: Page): Promise<NodeBinding[]> {
-  return page.evaluate(() => {
+  return page.evaluate((ephemeralSource) => {
+    const ephemeralRe = new RegExp(ephemeralSource, 'i');
     const bridge = window.__PROBE__!;
     return bridge.elements.map((el, index) => {
       const parts: string[] = [];
       for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
-        if (node.id && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) {
+        if (node.id && !ephemeralRe.test(node.id) && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) {
           parts.unshift(`#${CSS.escape(node.id)}`);
           break;
         }
@@ -59,7 +76,7 @@ export async function nodeBindings(page: Page): Promise<NodeBinding[]> {
       }
       return { id: bridge.elementIds[index]!, selector: parts.join(' > '), tag: el.tagName.toLowerCase() };
     });
-  });
+  }, EPHEMERAL_DOM_ID_REGEX_SOURCE);
 }
 
 export function styleValueEqual(key: string, a: string | undefined, b: string | undefined): boolean {

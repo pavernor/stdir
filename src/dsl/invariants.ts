@@ -9,7 +9,8 @@ export type InvariantCode =
   | 'I3_FIXED_S0_POSE_CONSISTENCY'
   | 'I4_SETTLED_TIME_TRACK_CONFLICT'
   | 'I5_RELATIVE_MEDIA_URL'
-  | 'I6_STRUCTURAL_TELEMETRY';
+  | 'I6_STRUCTURAL_TELEMETRY'
+  | 'I7_INTERACTION_CONTROL_CLICKABILITY';
 
 export interface InvariantRepair {
   code: InvariantCode;
@@ -245,9 +246,14 @@ export function reconcileAndAuditSTDIR(
     traceById.set(el.id, el);
   }
 
-  // Interaction-owned visibility/opacity nodes (must not be re-hidden by I2).
+  // Interaction-owned visibility/opacity nodes (must not be re-hidden by I2)
+  // and registered interaction controls (must stay clickable for native hit-test, I7).
   const interactionOwnedVis = new Set<string>();
+  const interactionControlIds = new Set<string>();
   for (const graph of spec.interactions ?? []) {
+    for (const edge of graph.transitions) {
+      interactionControlIds.add(edge.controlId);
+    }
     for (const state of Object.values(graph.states)) {
       for (const [id, value] of Object.entries(state)) {
         if ('visibility' in value.style || 'opacity' in value.style) {
@@ -340,6 +346,16 @@ export function reconcileAndAuditSTDIR(
           }
         }
       }
+    }
+
+    // ── I7: Interaction control clickability ───────────────────────────────
+    if (interactionControlIds.has(node.id) && visual?.pointerEvents === 'none') {
+      delete visual.pointerEvents;
+      repairs.push({
+        code: 'I7_INTERACTION_CONTROL_CLICKABILITY',
+        nodeId: node.id,
+        detail: 'removed pointerEvents="none" on registered interaction control so native hit-test succeeds',
+      });
     }
 
     // ── I5: Bare relative media URL audit (diagnostic warning) ─────────────

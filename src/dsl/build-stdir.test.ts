@@ -4051,4 +4051,122 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 83: STAGE120C — runtime GSAP menolkan xPercent/yPercent pada track piksel x/y');
 }
 
+// ── Test 84: STAGE121 — kontrol interaksi opacity:0 di dalam kontainer fixed ──
+// (mis. overlay <input> radio di dalam div.lenis fixed pada sybiosme) tidak
+// boleh dicap `pointerEvents: 'none'`, sementara sibling inert opacity:0 tetap
+// dicap `pointerEvents: 'none'`.
+{
+  const trace: ProbeOutput = {
+    metadata: {
+      slug: 'stage121-fixed-control',
+      title: 'Fixed Lenis Radio Control',
+      url: 'https://example.test/lenis-radio',
+      viewport: [1440, 900],
+      totalScrollHeight: 2700,
+      scrollSteps: [0, 900, 1800],
+      denseScanCount: 3,
+      keyframeCoverage: 1,
+      elementCount: 4,
+      rawDomNodeCount: 4,
+      domTokensEstimate: 50,
+      estimatedTokens: 50,
+      renderingParadigm: 'dom',
+      dominantFontFamily: 'Inter',
+      consentDismissed: null,
+      userAgent: 'test',
+      sampledAt: new Date(0).toISOString(),
+    },
+    legend: '',
+    elements: [
+      {
+        id: 'elem_0',
+        tag: 'body',
+        d: 0,
+        role: 'container',
+        rect: [0, 0, 1440, 2700],
+        style: { bg: '#ffffff', c: '#111111' },
+        states: [
+          { s: 0, y: 0, v: 1 },
+          { s: 0.5, y: 0, v: 1 },
+          { s: 1, y: 0, v: 1 },
+        ],
+      },
+      {
+        id: 'elem_1',
+        p: 'elem_0',
+        tag: 'div',
+        d: 1,
+        role: 'container',
+        rect: [0, 0, 1440, 900],
+        style: { pos: 'fixed', bg: '#ffffff' },
+        states: [
+          { s: 0, y: 0, v: 1, p: 1 },
+          { s: 0.5, y: 0, v: 1, p: 1 },
+          { s: 1, y: 0, v: 1, p: 1 },
+        ],
+      },
+      {
+        id: 'elem_ctrl',
+        p: 'elem_1',
+        tag: 'input',
+        d: 2,
+        role: 'button',
+        rect: [100, 200, 160, 48],
+        style: { zi: 2 },
+        states: [
+          { s: 0, y: 200, v: 0, o: 0 },
+          { s: 0.5, y: 200, v: 0, o: 0 },
+          { s: 1, y: 200, v: 0, o: 0 },
+        ],
+      },
+      {
+        id: 'elem_inert',
+        p: 'elem_1',
+        tag: 'div',
+        d: 2,
+        role: 'container',
+        rect: [300, 200, 160, 48],
+        style: { zi: 1 },
+        states: [
+          { s: 0, y: 200, v: 0, o: 0 },
+          { s: 0.5, y: 200, v: 0, o: 0 },
+          { s: 1, y: 200, v: 0, o: 0 },
+        ],
+      },
+    ],
+    screenshots: [],
+    interactions: [
+      {
+        id: 'auto-0',
+        scopeId: 'elem_1',
+        initial: 's0',
+        states: {
+          s0: { elem_ctrl: { style: { opacity: '0' }, attributes: {} } },
+          s1: { elem_ctrl: { style: { opacity: '0' }, attributes: { 'aria-selected': 'true' } } },
+        },
+        transitions: [
+          { controlId: 'elem_ctrl', from: 's0', to: 's1', frames: [] },
+        ],
+      },
+    ],
+  };
+
+  const { spec } = buildSTDIR(trace);
+  const findNode = (node: STDIRNode, id: string): STDIRNode | undefined => {
+    if (node.id === id) return node;
+    for (const child of node.children) {
+      const hit = findNode(child, id);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const ctrlNode = findNode(spec.root, 'elem_ctrl');
+  const inertNode = findNode(spec.root, 'elem_inert');
+  assert.ok(ctrlNode, 'elem_ctrl must be present in ST-DIR spec');
+  assert.ok(inertNode, 'elem_inert must be present in ST-DIR spec');
+  assert.notEqual(ctrlNode.visual?.pointerEvents, 'none', 'interaction control inside fixed wrapper must NOT get pointerEvents="none"');
+  assert.equal(inertNode.visual?.pointerEvents, 'none', 'inert opacity:0 sibling inside fixed wrapper still gets pointerEvents="none"');
+  console.log('  ✓ Test 84: STAGE121 — kontrol interaksi opacity:0 di dalam fixed wrapper tetap dapat diklik (bukan pointerEvents:none)');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');
