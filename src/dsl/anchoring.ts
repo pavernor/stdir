@@ -422,7 +422,26 @@ export function classifyAnchoring(params: {
       stickyInfo.set(el.id, { top: evidence.top });
       if (el.states.some((st) => st.t || st.ax)) nativeScaledStickyRoots.push(el.id);
     }
-    for (const id of stickyInfo.keys()) fixedRootIds.delete(id);
+    for (const id of stickyInfo.keys()) {
+      fixedRootIds.delete(id);
+      evidenceFixedIds.delete(id);
+    }
+    // STAGE120B: keturunan non-fixed di dalam leluhur sticky mewarisi kekakuan
+    // secara alami dari induknya — bukti `ys` konstan pada anak `position:
+    // relative`/`absolute` di dalam sticky (pudding-ew elem_87 di elem_7;
+    // abatable elem_167 di elem_166) adalah warisan sticky, BUKAN `position:
+    // fixed` permanen yang bertahan melintasi seluruh halaman.
+    for (const id of [...fixedRootIds]) {
+      const el = byId.get(id);
+      if (el?.style?.pos === 'fixed') continue;
+      for (let cursor = el?.p; cursor; cursor = byId.get(cursor)?.p) {
+        if (stickyInfo.has(cursor)) {
+          fixedRootIds.delete(id);
+          evidenceFixedIds.delete(id);
+          break;
+        }
+      }
+    }
     // Seperti root-only pada fixed: hanya sticky TERLUAR yang diemisikan.
     for (const id of [...stickyInfo.keys()]) {
       let ancestor = byId.get(id)?.p;

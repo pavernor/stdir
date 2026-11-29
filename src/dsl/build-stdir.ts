@@ -237,7 +237,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (st.ax?.r && st.ax.r.some((v) => Math.abs(v) > 2)) return true;
       const m = parseMatrix2D(st.t ?? null);
       if (!m) return false;
-      return Math.abs(m.b) > 0.02 || Math.abs(m.c) > 0.02 || Math.abs(m.a - 1) > 0.05 || Math.abs(m.d - 1) > 0.05;
+      return Math.abs(m.b) > 0.002 || Math.abs(m.c) > 0.002 || Math.abs(m.a - 1) > 0.05 || Math.abs(m.d - 1) > 0.05;
     };
     const hasTransformedAncestor = (() => {
       for (let cur = el.p; cur; cur = byId.get(cur)?.p) {

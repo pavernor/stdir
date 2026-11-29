@@ -3930,14 +3930,30 @@ function walk(node: STDIRNode): STDIRNode[] {
       { s: 0.47, y: -940, v: 0 },
     ],
   });
-  const built = buildSTDIR(makeTrace([body, section, stickyEl], { totalScrollHeight: 16000, scrollProgressMode: 'maxScroll' })).spec;
+  const stickyChild = element({
+    id: 'elem_182', tag: 'img', role: 'media', p: 'elem_181', rect: [647, 3771, 686, 686],
+    style: { pos: 'absolute' }, src: 'https://example.com/media.png',
+    states: [
+      { s: 0.18, y: 971, v: 1 },
+      { s: 0.24, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.27, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.30, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.33, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.36, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.39, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.41, y: 107, v: 1, p: 1, pv: 1 },
+      { s: 0.47, y: -833, v: 0 },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, section, stickyEl, stickyChild], { totalScrollHeight: 16000, scrollProgressMode: 'maxScroll' })).spec;
   const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
     if (n.id === id) return n;
     for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
     return null;
   };
   assert.notEqual(findNode(built.root, 'elem_181')?.layout?.position, 'fixed', 'sticky mid-page dengan fase lepas tidak boleh menjadi fixed permanen');
-  console.log('  ✓ Test 79: STAGE120B — sticky mid-page dengan fase lepas tidak dipromosikan ke fixed permanen');
+  assert.notEqual(findNode(built.root, 'elem_182')?.layout?.position, 'fixed', 'anak non-fixed di dalam sticky tidak boleh menjadi fixed permanen');
+  console.log('  ✓ Test 79: STAGE120B — sticky mid-page dan anak non-fixed-nya tidak dipromosikan ke fixed permanen');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');
