@@ -3956,4 +3956,99 @@ function walk(node: STDIRNode): STDIRNode[] {
   console.log('  ✓ Test 79: STAGE120B — sticky mid-page dan anak non-fixed-nya tidak dipromosikan ke fixed permanen');
 }
 
+// ── Test 80 (STAGE120C): bakedLm tidak membakar residual origin skala (-W/2,-H/2) atau lm non-s=0 ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 25000], style: { bg: '#000', c: '#fff', fs: 16 } });
+  const stage = element({
+    id: 'elem_1', tag: 'div', role: 'container', p: 'elem_0', rect: [12, 12, 1416, 876],
+    style: { pos: 'fixed' },
+    states: [{ s: 0, y: 12, v: 1, p: 1 }, { s: 0.5, y: 12, v: 1, p: 1 }, { s: 1, y: 12, v: 1, p: 1 }],
+  });
+  const zoomWrap = element({
+    id: 'elem_19', tag: 'div', role: 'container', p: 'elem_1', rect: [12, 12, 1416, 876],
+    states: [
+      { s: 0, y: 12, v: 1 },
+      { s: 0.04, y: -6, v: 1, t: 'matrix(1.037, 0, 0, 1.037, 0, 0)', sz: [1468, 908] },
+      { s: 0.07, y: -3504, v: 1, t: 'matrix(8.039, 0, 0, 8.039, 0, 0)', sz: [11383, 7042] },
+    ],
+  });
+  const child = element({
+    id: 'elem_52', tag: 'p', role: 'heading', p: 'elem_19', rect: [553, 774, 334, 77], text: 'Hero copy',
+    states: [
+      { s: 0, y: 774, v: 1 },
+      { s: 0.04, y: 784, v: 1, sz: [347, 80], lm: [-707.8, -438] },
+      { s: 0.07, y: 6295, v: 0, sz: [7355, 1698], lm: [-708.2, -437.5] },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, stage, zoomWrap, child], { totalScrollHeight: 25000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  assert.equal(findNode(built.root, 'elem_19')?.sizing?.width, '1416px', 'skala 1.037x tidak menggelembungkan lebar 1416px ke 1468px');
+  assert.equal(findNode(built.root, 'elem_52')?.layout?.inset, 'left-[541px] top-[762px]', 'residual lm (-708,-438) leluhur berskala tidak dibakar ke inset s=0');
+  console.log('  ✓ Test 80: STAGE120C — bakedLm mengabaikan residual origin skala & lm non-s=0; skala 1.037x tidak menggelembungkan designRect');
+}
+
+// ── Test 81 (STAGE120C): paint skala murni yang menyimpang dari rect (leluhur rotasi ter-prune) memulihkan rect/scale ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const card = element({
+    id: 'elem_65', tag: 'img', role: 'media', p: 'elem_0', rect: [1040, 39, 160, 220],
+    src: 'https://example.com/card.jpg',
+    paint: {
+      size: [141.766, 212.656],
+      offset: [2.6652, 1.4579],
+      transform: 'matrix(0.9624, 0, 0, 0.9624, 0, -2.54)',
+      origin: '70.8828px 106.328px',
+    },
+    states: [{ s: 0, y: 39, v: 1, t: 'matrix(0.9624, 0, 0, 0.9624, 0, -2.54)' }],
+  });
+  const built = buildSTDIR(makeTrace([body, card], { totalScrollHeight: 4000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const node = findNode(built.root, 'elem_65');
+  assert.equal(node?.sizing?.width, '166.25px', 'lebar pra-skala = 160 / 0.9624 = 166.25px');
+  assert.equal(node?.sizing?.minHeight, '228.6px', 'tinggi pra-skala = 220 / 0.9624 = 228.6px');
+  console.log('  ✓ Test 81: STAGE120C — paint skala murni tanpa leluhur rotasi ter-retensi memulihkan ukuran pra-skala dari rect/scale');
+}
+
+// ── Test 82 (STAGE120C): <iframe> eksternal tak-terlokalisasi tidak mengikat src remote mentah ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 2000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const extIframe = element({
+    id: 'elem_253', tag: 'iframe', role: 'media', p: 'elem_0', rect: [500, 1500, 380, 12],
+    src: 'https://js.stripe.com/v3/elements-inner-express-checkout.html',
+  });
+  const built = buildSTDIR(makeTrace([body, extIframe], { totalScrollHeight: 2000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  assert.equal(findNode(built.root, 'elem_253')?.visual?.src, undefined, 'iframe eksternal pihak ketiga tidak memancarkan src https:// mentah');
+  console.log('  ✓ Test 82: STAGE120C — iframe eksternal pihak ketiga tidak membocorkan src remote mentah');
+}
+
+// ── Test 83 (STAGE120C): runtime GSAP menolkan xPercent/yPercent pada track piksel x/y ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const centered = element({
+    id: 'elem_13', tag: 'div', role: 'container', p: 'elem_0', rect: [636, -36, 860, 756],
+    style: { pos: 'fixed' },
+    states: [
+      { s: 0, y: -36, v: 1, p: 1, t: 'matrix(1, 0, 0, 1, -84.4, -378)' },
+      { s: 0.25, y: 90, v: 1, p: 1, t: 'matrix(1, 0, 0, 1, -84.4, -252)' },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, centered], { totalScrollHeight: 4000, scrollProgressMode: 'maxScroll' })).spec;
+  const compiled = compileReact(built);
+  assert.ok(compiled.source.includes('xPercent: 0') && compiled.source.includes('yPercent: 0'), 'runtime GSAP wajib menolkan xPercent/yPercent untuk mencegah double-apply -50%');
+  console.log('  ✓ Test 83: STAGE120C — runtime GSAP menolkan xPercent/yPercent pada track piksel x/y');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

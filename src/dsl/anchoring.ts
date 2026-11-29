@@ -1,4 +1,5 @@
 import type { CompactElement, ProbeOutput } from '../probe/types.js';
+import { parseMatrix2D } from '../probe/matrix.js';
 import { nativeStickyEvidence } from './kinetics-builder.js';
 
 export interface AnchoringOptions {
@@ -512,9 +513,31 @@ export function classifyAnchoring(params: {
   }
 
   // ── Koreksi `lm` KONSTAN yang track-nya pasti dibuang ────────────────────
+  // STAGE120C: jangan membakar `lm` yang:
+  //  (a) berasal dari keturunan leluhur ber-skala/ber-rotasi (residual origin
+  //      skala seperti -W/2, -H/2 pada nesilnoble elem_19 → elem_52 -708,-438),
+  //  (b) tidak hadir di state s=0 ketika s=0 ada (lm yang baru muncul saat
+  //      animasi scroll berjalan bukanlah koreksi pose s=0 yang konstan).
+  const stateScalesOrRotates = (st: CompactElement['states'][number]): boolean => {
+    if (st.ax?.s && st.ax.s.some((v) => Math.abs(v - 1) > 0.015)) return true;
+    if (st.ax?.r && st.ax.r.some((v) => Math.abs(v) > 1)) return true;
+    const m = parseMatrix2D(st.t ?? null);
+    if (!m) return false;
+    return Math.abs(m.b) > 0.002 || Math.abs(m.c) > 0.002 || Math.abs(m.a - 1) > 0.015 || Math.abs(m.d - 1) > 0.015;
+  };
+  const hasScaledOrRotatedAncestor = (el: CompactElement): boolean => {
+    for (let cur = el.p; cur; cur = byId.get(cur)?.p) {
+      const anc = byId.get(cur);
+      if (!anc) break;
+      if (anc.states.some(stateScalesOrRotates)) return true;
+    }
+    return false;
+  };
   for (const el of elements) {
     if (!fixedSubtreeIds.has(el.id) && !stickyInfo.has(el.id)) continue;
-    if (stickyInertIds.has(el.id)) continue;
+    if (stickyInertIds.has(el.id) || unreliableLmIds.has(el.id)) continue;
+    if (hasScaledOrRotatedAncestor(el)) continue;
+    if (el.states[0]?.s === 0 && !el.states[0].lm) continue;
     const withLm = el.states.filter((state) => state.lm);
     if (withLm.length < 2) continue;
     const xs = withLm.map((state) => state.lm![0]);

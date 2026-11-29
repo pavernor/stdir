@@ -224,6 +224,33 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       const dw = Math.abs(el.paint.size[0] - el.rect[2]);
       const dh = Math.abs(el.paint.size[1] - el.rect[3]);
       if (identityScale && (dw > 2 || dh > 2)) return [...designOrigin(el), el.rect[2], el.rect[3]];
+      // STAGE120C: skala 2D murni (tanpa rotasi sendiri) yang ukuran terukurnya
+      // `paint.size * scale` menyimpang >2px dari `rect` — dan TIDAK punya leluhur
+      // ter-retensi yang berotasi (Test 19 tetap utuh) — berarti leluhur perantara
+      // yang ter-prune membawa rotasi/skala (blue2purple elem_65..68: wrapper 7°
+      // ter-prune → paint 141.8×212.7 * 0.9624 = 136.4×204.7 vs rect 160×220).
+      // Pulihkan ukuran pra-skala dari `rect / scale` agar kotak terukur = `rect`.
+      if (pm && Math.abs(pm.b) <= 0.01 && Math.abs(pm.c) <= 0.01 && Math.abs(pm.a) > 0.02 && Math.abs(pm.d) > 0.02) {
+        const sx = Math.abs(pm.a);
+        const sy = Math.abs(pm.d);
+        const scaledW = el.paint.size[0] * sx;
+        const scaledH = el.paint.size[1] * sy;
+        if (Math.abs(scaledW - el.rect[2]) > 2 || Math.abs(scaledH - el.rect[3]) > 2) {
+          let hasRotatedRetainedAnc = false;
+          for (let cur = el.p; cur; cur = byId.get(cur)?.p) {
+            const anc = byId.get(cur);
+            if (!anc) break;
+            const am = parseMatrix2D(anc.paint?.transform ?? (anc.states[0]?.s === 0 ? anc.states[0]?.t ?? null : null));
+            if (am && (Math.abs(am.b) > 0.01 || Math.abs(am.c) > 0.01)) {
+              hasRotatedRetainedAnc = true;
+              break;
+            }
+          }
+          if (!hasRotatedRetainedAnc) {
+            return [...designOrigin(el), Math.round((el.rect[2] / sx) * 100) / 100, Math.round((el.rect[3] / sy) * 100) / 100];
+          }
+        }
+      }
       return [...designOrigin(el), ...el.paint.size];
     }
     // STAGE120B: `state.sz` adalah AABB pasca-transform (getBoundingClientRect).
@@ -233,11 +260,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     // dan anaknya elem_52 → 7.355px). Abaikan `state.sz` pada state/subtree
     // ber-skala atau ber-rotasi agar lebar/tinggi CSS tidak menggelembung.
     const stateHasScaleOrRotation = (st: CompactElement['states'][number]): boolean => {
-      if (st.ax?.s && st.ax.s.some((v) => Math.abs(v - 1) > 0.05)) return true;
-      if (st.ax?.r && st.ax.r.some((v) => Math.abs(v) > 2)) return true;
+      if (st.ax?.s && st.ax.s.some((v) => Math.abs(v - 1) > 0.015)) return true;
+      if (st.ax?.r && st.ax.r.some((v) => Math.abs(v) > 1)) return true;
       const m = parseMatrix2D(st.t ?? null);
       if (!m) return false;
-      return Math.abs(m.b) > 0.002 || Math.abs(m.c) > 0.002 || Math.abs(m.a - 1) > 0.05 || Math.abs(m.d - 1) > 0.05;
+      return Math.abs(m.b) > 0.002 || Math.abs(m.c) > 0.002 || Math.abs(m.a - 1) > 0.015 || Math.abs(m.d - 1) > 0.015;
     };
     const hasTransformedAncestor = (() => {
       for (let cur = el.p; cur; cur = byId.get(cur)?.p) {
@@ -1607,7 +1634,11 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       }
       if (element.src) {
         const localized = localizeMediaUrl(element.src);
-        if (localized) visual.src = localized;
+        // STAGE120C: <iframe> pihak ketiga yang gagal dilokalisasi (URL eksternal
+        // http(s):// seperti Stripe Express Checkout) tidak boleh diikat mentah —
+        // memicu kebocoran jaringan & kegagalan HTTP/MIME di preview offline.
+        const isExternalIframe = element.tag === 'iframe' && /^https?:\/\//i.test(localized ?? '');
+        if (localized && !isExternalIframe) visual.src = localized;
       }
       // R-B: video yang sumbernya tetap intermediate (HLS/mov tidak
       // terlokalisasi ke aset mp4) = TIDAK decodable offline — deklarasikan

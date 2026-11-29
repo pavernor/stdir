@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import fs from 'fs-extra';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -887,9 +888,49 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         ...(descriptor.weight ? { weight: descriptor.weight } : {}),
       };
     });
-    if (capturedAssets.fonts.length > 0) {
+    // STAGE120C: ekstrak font inline `data:font/...;base64,...` dari aturan @font-face
+    // CSSOM (bundling zero-FOUT Astro/Next.js/Vite — mis. nesilnoble) yang tidak
+    // memicu network response HTTP sehingga luput dari interceptor `capturedAssets.fonts`.
+    const inlineFontsDir = path.join(config.outDir, 'assets', 'fonts');
+    const seenInlineFonts = new Set<string>();
+    let inlineFontCount = 0;
+    for (const [url, descriptor] of fontDescriptors) {
+      const dataMatch = /^data:(font\/[a-z0-9.+-]+|application\/(?:font-[a-z0-9.+-]+|x-font-[a-z0-9.+-]+|octet-stream));base64,(.+)$/i.exec(url);
+      if (!dataMatch || !descriptor.family) continue;
+      const mime = dataMatch[1]!.toLowerCase();
+      const buf = Buffer.from(dataMatch[2]!, 'base64');
+      if (buf.length < 100) continue;
+      const hash = createHash('sha256').update(buf).digest('hex').slice(0, 12);
+      const dedupKey = `${hash}:${descriptor.family}:${descriptor.style ?? 'normal'}:${descriptor.weight ?? '400'}`;
+      if (seenInlineFonts.has(dedupKey)) continue;
+      seenInlineFonts.add(dedupKey);
+      const ext = mime.includes('woff2')
+        ? 'woff2'
+        : mime.includes('woff')
+          ? 'woff'
+          : mime.includes('otf') || mime.includes('opentype')
+            ? 'otf'
+            : 'ttf';
+      const safeFam = descriptor.family.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'font';
+      const fileName = `${hash}_${safeFam}.${ext}`;
+      await fs.ensureDir(inlineFontsDir);
+      await fs.writeFile(path.join(inlineFontsDir, fileName), buf);
+      manifestFonts.push({
+        url: `inline://${fileName}`,
+        path: `assets/fonts/${fileName}`,
+        bytes: buf.length,
+        family: descriptor.family,
+        ...(descriptor.style ? { style: descriptor.style } : {}),
+        ...(descriptor.weight ? { weight: descriptor.weight } : {}),
+      });
+      inlineFontCount += 1;
+    }
+    if (manifestFonts.length > 0) {
       const described = manifestFonts.filter((font) => font.family || font.style || font.weight).length;
-      console.log(`[probe] font descriptors: ${described} of ${capturedAssets.fonts.length} captured font(s) resolved`);
+      console.log(
+        `[probe] font descriptors: ${described} of ${manifestFonts.length} captured font(s) resolved` +
+          (inlineFontCount > 0 ? ` (+${inlineFontCount} inline data-URI)` : ''),
+      );
     }
     await fs.ensureDir(path.join(config.outDir, 'assets'));
     await fs.writeJson(
@@ -945,7 +986,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         renderingParadigm,
         dominantFontFamily,
         capturedAssets: {
-          fonts: capturedAssets.fonts.length,
+          fonts: manifestFonts.length,
           models: capturedAssets.models.length,
           media: capturedAssets.media.length,
         },

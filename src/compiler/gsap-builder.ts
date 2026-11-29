@@ -173,11 +173,19 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
       const first = track.pivots[0];
       const last = track.pivots[track.pivots.length - 1];
       if (!first) continue;
+      // STAGE120C: GSAP otomatis mengonversi CSS inline matrix(1,0,0,1,-W/2,-H/2)
+      // menjadi xPercent:-50 / yPercent:-50, lalu MENJUMLAHKAN track piksel
+      // x/y di atasnya (double-apply -50% pada elemen terpusat ber-track,
+      // mis. switchblade elem_13 tinggi 756px dengan y=-378 -> drift -378px).
+      // Semua track ST-DIR memakai piksel absolut: selalu nolkan xPercent/yPercent.
+      const resetPercent =
+        track.property === 'x' ? { xPercent: 0 } : track.property === 'y' ? { yPercent: 0 } : {};
       if (timeline.isTrigger && last) {
         tl.fromTo(
           target,
-          { [track.property]: first.value },
+          { ...resetPercent, [track.property]: first.value },
           { 
+            ...resetPercent,
             [track.property]: last.value, 
             duration: (timeline.triggerData?.duration || 800) / 1000, 
             ease: timeline.triggerData?.ease || "power2.out", 
@@ -190,7 +198,7 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
           0
         );
       } else {
-        tl.set(target, { [track.property]: first.value }, 0);
+        tl.set(target, { ...resetPercent, [track.property]: first.value }, 0);
         let previousProgress = first.progress;
         let previousValue = first.value;
         for (let index = 1; index < track.pivots.length; index += 1) {
@@ -198,8 +206,9 @@ function applyKinetics(scope: HTMLElement | null, timelines: KinematicsTimeline[
           if (!pivot) continue;
           tl.fromTo(
             target,
-            { [track.property]: previousValue },
+            { ...resetPercent, [track.property]: previousValue },
             {
+              ...resetPercent,
               [track.property]: pivot.value,
               ease: 'none',
               duration: Math.max(0.0001, pivot.progress - previousProgress),
