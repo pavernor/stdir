@@ -120,6 +120,9 @@ All benchmarks enforce frozen tolerances (`MIN_LIFT = 0.25`, `VACUOUS_BASELINE =
   - Total fails across the 5 initially completed targets dropped **`68 → 23 (120B) → 13 (120C)` (`-80.9%`)** while eliminating `sybiosme`'s 420s multi-canvas timeout (`TIMEOUT → 40/7` in `334s`, pin 25/25 `0.4px`).
   - `matthieugivelet` `43/18 → 43/0 FULL PASS`, `blue2purple` `31/16 → 45/1` (visual 5/5 + pin PASS), `abatable` `27/19 → 42/3` (layout 25/25 + occlusion 3/3 PASS), `nesilnoble` `38/13 → 42/7` (hero shift `-708,-438 → 0px` + inline base64 `@font-face` extraction), `switchblade` `pin` 14/15 boxes `0px` (GSAP `xPercent/yPercent` zeroing).
   - Full details in [`docs/STAGE115_120_CLOSURE.md`](docs/STAGE115_120_CLOSURE.md).
+- **STAGE124 Fresh GPU Re-verification (Pc-D-Alvin NVIDIA A30, `--gpu-angle gl-egl`, one fresh probe per site, strict profile, `--offline`)** — cumulative STAGE121–124 on fresh traces (`403274a`); frozen `STAGE120C` contracts are the baseline:
+  - `sybiosme` `40/7/8 → 54/2/0` (pass/fail/unverified): all 9 `interaction:*` checks pass — `auto-0:initial` now anchors on the measured control (`anchorId`; candidate `scopeRatio 0.85` vs `0.69` with the old `transitions[0]` anchor, below the `0.744` gate) — and `stage:elem_3:phase-parity` is `5/5` (last frame `18323px` vs `maxScroll 18293px`, inside the document-end tolerance). At 1024px `<main>` stacks its 12 sections (6 of them full-width 1440px) instead of splitting into 2 columns; tablet spill `0.0%` at 768/1024.
+  - `nesilnoble` `42/7/1 → 46/7/0` with the identical 7 failures and visual scores within `±0.02`: 5 WebGL canvas frames recovered (`phase-parity 5/5`), 2 of 5 measured `display:grid` nodes (full-width sections, mixed-width container) no longer forced into tablet columns; tablet spill `0.0%`.
 
 ---
 
