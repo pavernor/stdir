@@ -350,6 +350,110 @@ test('I4 drops one-shot timeTrack contradicting settledGeometry while keeping sc
   assert.equal(reconcileAndAuditSTDIR(spec, trace).repairs.length, 0);
 });
 
+test('I4b drops scroll timeTrack when pre-trigger settledGeometry already moved away from from', () => {
+  const trace = makeBaseTrace(
+    [
+      { id: 'elem_header', tag: 'header', d: 1, role: 'container', rect: [0, 0, 1440, 72], style: { pos: 'fixed' }, states: [] },
+    ],
+    {
+      settledGeometry: [
+        { progress: 0, scrollY: 0, boxes: { elem_header: { layout: [0, 0, 1440, 72], rendered: [0, 0, 1440, 72] } } },
+        { progress: 0.25, scrollY: 675, boxes: { elem_header: { layout: [0, 0, 1440, 72], rendered: [0, -72, 1440, 72] } } },
+        { progress: 0.5, scrollY: 1350, boxes: { elem_header: { layout: [0, 0, 1440, 72], rendered: [0, -72, 1440, 72] } } },
+        { progress: 1, scrollY: 2700, boxes: { elem_header: { layout: [0, 0, 1440, 72], rendered: [0, -72, 1440, 72] } } },
+      ],
+    },
+  );
+  const spec = makeBaseSpec([
+    { id: 'elem_header', tag: 'header', kind: 'container', role: 'section', layout: { position: 'fixed', inset: 'top-[0px] left-[0px]' }, children: [] },
+  ]);
+  spec.kinetics = [
+    {
+      id: 'tl_elem_header',
+      triggerId: 'elem_header',
+      start: 'top top',
+      end: 'bottom top',
+      scrub: true,
+      tracks: [
+        { targetId: 'elem_header', property: 'translateY', pivots: [{ progress: 0, value: 0 }, { progress: 0.25, value: -72 }] },
+      ],
+    },
+  ];
+  spec.timeTracks = [
+    {
+      targetId: 'elem_header',
+      property: 'translateY',
+      from: -1.35,
+      to: -72,
+      durationMs: 300,
+      delayMs: 0,
+      trigger: { kind: 'scroll', progress: 0.5 },
+    },
+  ];
+  const audit = reconcileAndAuditSTDIR(spec, trace);
+  assert.equal(spec.timeTracks, undefined, 'pre-trigger contradicting timeTrack dropped so scroll track owns s=0.25');
+  assert.equal(audit.repairs.length, 1);
+  assert.equal(audit.repairs[0]!.code, 'I4_SETTLED_TIME_TRACK_CONFLICT');
+  assert.equal(reconcileAndAuditSTDIR(spec, trace).repairs.length, 0);
+});
+
+test('I4c drops phantom scroll timeTracks on stationary nodes while keeping genuine scroll slide-ins', () => {
+  const trace = makeBaseTrace(
+    [
+      { id: 'elem_nav', tag: 'nav', d: 1, role: 'container', rect: [0, 0, 1440, 140], style: { pos: 'fixed' }, states: [] },
+      { id: 'elem_title', tag: 'div', d: 1, role: 'container', rect: [201, 167, 405, 158], states: [] },
+      { id: 'elem_slide', tag: 'div', d: 1, role: 'container', rect: [100, 1240, 400, 200], states: [] },
+    ],
+    {
+      settledGeometry: [
+        {
+          progress: 0,
+          scrollY: 0,
+          boxes: {
+            elem_nav: { layout: [0, 0, 1440, 140], rendered: [0, 0, 1440, 140] },
+            elem_title: { layout: [0, 0, 405, 158], rendered: [201, 167, 405, 158] },
+            elem_slide: { layout: [0, 0, 400, 200], rendered: [100, 1240, 400, 200] },
+          },
+        },
+        {
+          progress: 0.5,
+          scrollY: 1000,
+          boxes: {
+            elem_nav: { layout: [0, 0, 1440, 140], rendered: [0, 0, 1440, 140] },
+            elem_title: { layout: [0, 0, 405, 158], rendered: [201, -833, 405, 158] },
+            // Genuine -40px slide-in: docY drops 1240 -> 1200 (rendered 200 + scrollY 1000 = 1200)
+            elem_slide: { layout: [0, 0, 400, 200], rendered: [100, 200, 400, 200] },
+          },
+        },
+        {
+          progress: 1,
+          scrollY: 2000,
+          boxes: {
+            elem_nav: { layout: [0, 0, 1440, 140], rendered: [0, 0, 1440, 140] },
+            elem_title: { layout: [0, 0, 405, 158], rendered: [201, -1833, 405, 158] },
+            elem_slide: { layout: [0, 0, 400, 200], rendered: [100, -800, 400, 200] },
+          },
+        },
+      ],
+    },
+  );
+  const spec = makeBaseSpec([
+    { id: 'elem_nav', tag: 'nav', kind: 'container', role: 'section', layout: { position: 'fixed', inset: 'top-[0px] left-[0px]' }, children: [] },
+    { id: 'elem_title', tag: 'div', kind: 'container', role: 'section', layout: { position: 'absolute', inset: 'left-[201px] top-[167px]' }, children: [] },
+    { id: 'elem_slide', tag: 'div', kind: 'container', role: 'section', layout: { position: 'absolute', inset: 'left-[100px] top-[1200px]' }, children: [] },
+  ]);
+  spec.timeTracks = [
+    { targetId: 'elem_nav', property: 'translateY', from: -0.5, to: -140.2, durationMs: 300, delayMs: 0, trigger: { kind: 'scroll', progress: 0.5 } },
+    { targetId: 'elem_title', property: 'translateX', from: 47.79, to: 0, durationMs: 400, delayMs: 0, trigger: { kind: 'scroll', progress: 0.5 } },
+    { targetId: 'elem_slide', property: 'translateY', from: 40, to: 0, durationMs: 400, delayMs: 0, trigger: { kind: 'scroll', progress: 0.5 } },
+  ];
+  const audit = reconcileAndAuditSTDIR(spec, trace);
+  assert.equal(spec.timeTracks?.length, 1, 'phantom stationary timeTracks dropped; genuine slide-in kept');
+  assert.equal(spec.timeTracks?.[0]!.targetId, 'elem_slide');
+  assert.equal(audit.repairs.length, 2);
+  assert.equal(reconcileAndAuditSTDIR(spec, trace).repairs.length, 0);
+});
+
 // ── I5: Bare relative media URL audit ───────────────────────────────────────
 test('I5 flags bare relative media URLs while accepting root-relative, absolute, and data URLs', () => {
   const spec = makeBaseSpec([

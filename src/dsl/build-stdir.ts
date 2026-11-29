@@ -226,12 +226,35 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (identityScale && (dw > 2 || dh > 2)) return [...designOrigin(el), el.rect[2], el.rect[3]];
       return [...designOrigin(el), ...el.paint.size];
     }
+    // STAGE120B: `state.sz` adalah AABB pasca-transform (getBoundingClientRect).
+    // Pada state yang membawa rotasi atau skala (atau di dalam leluhur berskala/
+    // berotasi), `state.sz` jauh lebih besar dari kotak CSS asli (switchblade
+    // elem_13 berotasi 756px → AABB 930px; nesilnoble elem_19 zoom 22× → 31.152px
+    // dan anaknya elem_52 → 7.355px). Abaikan `state.sz` pada state/subtree
+    // ber-skala atau ber-rotasi agar lebar/tinggi CSS tidak menggelembung.
+    const stateHasScaleOrRotation = (st: CompactElement['states'][number]): boolean => {
+      if (st.ax?.s && st.ax.s.some((v) => Math.abs(v - 1) > 0.05)) return true;
+      if (st.ax?.r && st.ax.r.some((v) => Math.abs(v) > 2)) return true;
+      const m = parseMatrix2D(st.t ?? null);
+      if (!m) return false;
+      return Math.abs(m.b) > 0.02 || Math.abs(m.c) > 0.02 || Math.abs(m.a - 1) > 0.05 || Math.abs(m.d - 1) > 0.05;
+    };
+    const hasTransformedAncestor = (() => {
+      for (let cur = el.p; cur; cur = byId.get(cur)?.p) {
+        const anc = byId.get(cur);
+        if (!anc) break;
+        if (anc.states.some(stateHasScaleOrRotation)) return true;
+      }
+      return false;
+    })();
     let maxW = el.rect[2];
     let maxH = el.rect[3];
-    for (const state of el.states) {
-      if (state.sz) {
-        maxW = Math.max(maxW, state.sz[0]);
-        maxH = Math.max(maxH, state.sz[1]);
+    if (!hasTransformedAncestor || maxW <= 0 || maxH <= 0) {
+      for (const state of el.states) {
+        if (state.sz && !stateHasScaleOrRotation(state)) {
+          maxW = Math.max(maxW, state.sz[0]);
+          maxH = Math.max(maxH, state.sz[1]);
+        }
       }
     }
     // Bila !el.paint dan state awal punya matriks skala murni (tanpa rotasi),
@@ -963,15 +986,24 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             : lockedY <= 1
               ? `top-[0px] left-[${Math.max(0, Math.round(x))}px] h-[${Math.round(height)}px]${spillsHorizontally ? '' : ' overflow-hidden'}`
             // Elemen terkunci di PITA ATAS viewport (logo/nav child, APC
-            // elem_2 y=31 h=41): anchor TOP, bukan bottom. `bottom-[828px]`
-            // hanya benar bila containing block = viewport trace; di dalam
-            // induk fixed ber-transform (`transform-gpu`) — yang menjadi
-            // containing block `position:fixed` descendant — bottom diukur
-            // dari kotak INDUK (nav 80px) → logo melayang −820px di atas
-            // layar. `top-[lockedY]` benar pada kedua jenis containing block
-            // dan pada viewport lain (argumen RCI yang sama dengan cabang
-            // tepi-atas di atas).
-            : lockedY + height <= frameHeight / 2
+            // elem_2 y=31 h=41) ATAU keturunan `position:fixed` di dalam leluhur
+            // fixed (blue2purple elem_19/31/37 di dalam nav 140px): anchor TOP,
+            // bukan bottom. `bottom-[...]` hanya benar bila containing block =
+            // viewport trace; di dalam induk fixed ber-transform (`transform-gpu`)
+            // — yang menjadi containing block `position:fixed` descendant — bottom
+            // diukur dari kotak INDUK (mis. nav 140px) → panel melayang −760px di
+            // atas layar. `top-[lockedY]` benar pada kedua jenis containing block
+            // dan pada viewport lain (argumen RCI yang sama dengan cabang tepi-atas).
+            : (() => {
+                if (lockedY + height <= frameHeight / 2) return true;
+                if (fixedSubtreeIds.has(element.id) && !fixedRootIds.has(element.id)) return true;
+                for (let cur = element.p; cur; cur = byId.get(cur)?.p) {
+                  const anc = byId.get(cur);
+                  if (!anc) break;
+                  if (fixedRootIds.has(cur) || anc.style?.pos === 'fixed') return true;
+                }
+                return false;
+              })()
               ? `top-[${Math.max(0, Math.round(lockedY))}px] left-[${Math.max(0, Math.round(x))}px]`
               : `bottom-[${bottom}px] right-[${right}px]`;
         // STAGE112A: hanya cabang preX/preY yang mengurangi translasi awal — dan
@@ -2463,9 +2495,12 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         h: lastSample.boxes[element.id]!.layout[3] > 0 ? lastSample.boxes[element.id]!.layout[3] : local[3],
       });
     }
-    const applySettledPose = (node: STDIRNode): void => {
+    const s0Sample = settledSamples[0];
+    const applySettledPose = (node: STDIRNode, parentOverridden = false): void => {
       const pose = settledPose.get(node.id);
       const inset = node.layout?.inset;
+      const round1 = (value: number): string => `${Math.round(value * 10) / 10}px`;
+      let overriddenHere = false;
       if (pose && node.layout?.position === 'absolute' && inset && /left-\[-?\d/.test(inset) && /top-\[-?\d/.test(inset)) {
         // STAGE111: pose.x/y dari settledGeometry adalah kotak PASCA-transform
         // (getBoundingClientRect). Bila simpul membawa transform statis 2D murni
@@ -2483,7 +2518,6 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           (!el || el.states.length <= 1 || el.states.every((st) => st.t === el.states[0]?.t && !st.ax?.t));
         const adjX = staticPureTranslate ? pose.x - mStatic.e : pose.x;
         const adjY = staticPureTranslate ? pose.y - mStatic.f : pose.y;
-        const round1 = (value: number): string => `${Math.round(value * 10) / 10}px`;
         node.layout.inset = inset
           .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(adjX)}]`)
           .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(adjY)}]`);
@@ -2496,8 +2530,50 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           if (node.sizing.minHeight !== undefined) node.sizing.minHeight = round1(pose.h);
         }
         settledOverridden.add(node.id);
+        overriddenHere = true;
+      } else if (
+        parentOverridden &&
+        !pose &&
+        node.layout?.position === 'absolute' &&
+        inset &&
+        /left-\[-?\d/.test(inset) &&
+        /top-\[-?\d/.test(inset)
+      ) {
+        // STAGE120B: induk baru saja dipindahkan ke kerangka koordinat `settledGeometry`,
+        // sedangkan anak absolute di viewport awal dilewati `settledPose` sehingga
+        // inset-nya masih relatif terhadap `parent.rect` lama (abatable elem_21 rect.y=1615
+        // vs sg0.y=182 → elem_22 terlempar -1433px). Sinkronkan inset anak ke posisi
+        // lokal `settledGeometry` pada s=0 (fallback lastSample).
+        const syncLocal = (s0Sample ? localOf(s0Sample, node.id) : null) ?? localOf(lastSample, node.id);
+        if (syncLocal) {
+          const el = byId.get(node.id);
+          const mStatic = node.visual?.transform ? parseMatrix2D(node.visual.transform) : null;
+          const staticPureTranslate =
+            mStatic !== null &&
+            Math.abs(mStatic.a - 1) <= 0.02 &&
+            Math.abs(mStatic.d - 1) <= 0.02 &&
+            Math.abs(mStatic.b) <= 0.01 &&
+            Math.abs(mStatic.c) <= 0.01 &&
+            (Math.abs(mStatic.e) > 0.5 || Math.abs(mStatic.f) > 0.5) &&
+            (!el || el.states.length <= 1 || el.states.every((st) => st.t === el.states[0]?.t && !st.ax?.t));
+          const adjX = staticPureTranslate ? syncLocal[0] - mStatic.e : syncLocal[0];
+          const adjY = staticPureTranslate ? syncLocal[1] - mStatic.f : syncLocal[1];
+          node.layout.inset = inset
+            .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(adjX)}]`)
+            .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(adjY)}]`);
+          if (staticPureTranslate) settledStaticSubtracted.add(node.id);
+          settledOverridden.add(node.id);
+          const s0Box = s0Sample?.boxes[node.id];
+          if (
+            el &&
+            s0Box &&
+            (Math.abs(s0Box.rendered[0] - el.rect[0]) > 2 || Math.abs(s0Box.rendered[1] - el.rect[1]) > 2)
+          ) {
+            overriddenHere = true;
+          }
+        }
       }
-      for (const child of node.children) applySettledPose(child);
+      for (const child of node.children) applySettledPose(child, overriddenHere);
     };
     applySettledPose(rootNode);
   }

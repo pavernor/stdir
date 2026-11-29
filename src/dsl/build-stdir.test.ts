@@ -3800,4 +3800,144 @@ function walk(node: STDIRNode): STDIRNode[] {
   }
 }
 
+// ── Test 76 (STAGE120B): Keturunan fixed di dalam leluhur fixed memilih anchor top-[...], bukan bottom-[...] ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const nav = element({
+    id: 'elem_1', tag: 'nav', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 140],
+    style: { pos: 'fixed', zi: 100 },
+    states: [{ s: 0, y: 0, v: 1, p: 1 }, { s: 0.5, y: 0, v: 1, p: 1 }, { s: 1, y: 0, v: 1, p: 1 }],
+  });
+  const dropdown = element({
+    id: 'elem_19', tag: 'div', role: 'container', p: 'elem_1', rect: [0, 119, 1440, 488],
+    style: { pos: 'fixed' },
+    states: [{ s: 0, y: 119, v: 0, p: 1 }, { s: 0.5, y: 119, v: 0, p: 1 }, { s: 1, y: 119, v: 0, p: 1 }],
+  });
+  const built = buildSTDIR(makeTrace([body, nav, dropdown], { totalScrollHeight: 4000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const ddNode = findNode(built.root, 'elem_19');
+  assert.ok(ddNode?.layout?.inset?.includes('top-[119px]'), `keturunan fixed di dalam nav fixed harus memakai top-[119px], bukan bottom-[...]: got ${ddNode?.layout?.inset}`);
+  assert.ok(!ddNode?.layout?.inset?.includes('bottom-['), 'tidak boleh memakai bottom-[...] di dalam leluhur fixed');
+  console.log('  ✓ Test 76: STAGE120B — keturunan fixed di dalam leluhur fixed memakai anchor top-[...], bukan bottom-[...]');
+}
+
+// ── Test 77 (STAGE120B): applySettledPose menyinkronkan anak inInitialViewport saat induk berpindah frame ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const nav = element({ id: 'elem_1', tag: 'header', role: 'container', p: 'elem_0', rect: [0, 0, 1440, 100], style: { pos: 'fixed' }, states: [{ s: 0, y: 0, v: 1, p: 1 }, { s: 1, y: 0, v: 1, p: 1 }] });
+  // Parent rect terekam mid-scroll di y=1615 (di luar viewport awal → masuk settledPose), sedangkan di s=0 sebenarnya di y=182.
+  const btn = element({ id: 'elem_21', tag: 'div', role: 'container', p: 'elem_1', rect: [84, 1615, 48, 48], states: [{ s: 0, y: 182, v: 1 }, { s: 1, y: 76, v: 1 }] });
+  // Child rect di y=196 (di dalam viewport awal → inInitialViewport = true), tanpa states.
+  const icon = element({ id: 'elem_22', tag: 'img', role: 'media', p: 'elem_21', rect: [98, 196, 20, 20], src: 'https://example.com/icon.svg', states: [] });
+  const trace = makeTrace([body, nav, btn, icon], {
+    totalScrollHeight: 4000,
+    scrollProgressMode: 'maxScroll',
+    settledGeometry: [
+      {
+        progress: 0, scrollY: 0,
+        boxes: {
+          elem_1: { layout: [0, 0, 1440, 100], rendered: [0, 0, 1440, 100] },
+          elem_21: { layout: [84, 182, 48, 48], rendered: [84, 182, 48, 48] },
+          elem_22: { layout: [14, 14, 20, 20], rendered: [98, 196, 20, 20] },
+        },
+      },
+      {
+        progress: 0.75, scrollY: 2325,
+        boxes: {
+          elem_1: { layout: [0, 0, 1440, 100], rendered: [0, 0, 1440, 100] },
+          elem_21: { layout: [84, 76, 48, 48], rendered: [84, 76, 48, 48] },
+          elem_22: { layout: [14, 14, 20, 20], rendered: [98, 90, 20, 20] },
+        },
+      },
+      {
+        progress: 1, scrollY: 3100,
+        boxes: {
+          elem_1: { layout: [0, 0, 1440, 100], rendered: [0, 0, 1440, 100] },
+          elem_21: { layout: [84, 76, 48, 48], rendered: [84, 76, 48, 48] },
+          elem_22: { layout: [14, 14, 20, 20], rendered: [98, 90, 20, 20] },
+        },
+      },
+    ],
+  });
+  const built = buildSTDIR(trace).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const iconNode = findNode(built.root, 'elem_22');
+  assert.equal(iconNode?.layout?.inset, 'left-[14px] top-[14px]', `anak absolute harus tersinkron ke lokal s=0 (14,14), bukan -1419px: got ${iconNode?.layout?.inset}`);
+  console.log('  ✓ Test 77: STAGE120B — applySettledPose menyinkronkan anak inInitialViewport saat frame induk berpindah');
+}
+
+// ── Test 78 (STAGE120B): designRect mengabaikan state.sz dari state/leluhur ber-skala atau ber-rotasi ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 4000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const rotated = element({
+    id: 'elem_13', tag: 'div', role: 'container', p: 'elem_0', rect: [636, 100, 860, 756],
+    states: [
+      { s: 0, y: 100, v: 1, t: 'matrix(1, 0, 0, 1, 0, 0)' },
+      { s: 0.6, y: 140, v: 1, t: 'matrix(0.984, -0.178, 0.178, 0.984, 0, 0)', sz: [1008, 930] },
+    ],
+  });
+  const zoomed = element({
+    id: 'elem_19', tag: 'div', role: 'container', p: 'elem_0', rect: [12, 12, 1416, 876],
+    states: [
+      { s: 0, y: 12, v: 1, t: 'matrix(1, 0, 0, 1, 0, 0)' },
+      { s: 0.5, y: 12, v: 1, t: 'matrix(22, 0, 0, 22, 0, 0)', sz: [31152, 19272] },
+    ],
+  });
+  const zoomedChild = element({
+    id: 'elem_52', tag: 'div', role: 'container', p: 'elem_19', rect: [553, 774, 334, 77],
+    states: [
+      { s: 0, y: 774, v: 1 },
+      { s: 0.5, y: 774, v: 1, sz: [7355, 1698] },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, rotated, zoomed, zoomedChild], { totalScrollHeight: 4000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  assert.equal(findNode(built.root, 'elem_13')?.sizing?.minHeight, '756px', 'rotasi tidak menggelembungkan tinggi CSS ke 930px');
+  assert.equal(findNode(built.root, 'elem_19')?.sizing?.width, '1416px', 'skala 22x tidak menggelembungkan lebar CSS ke 31152px');
+  assert.equal(findNode(built.root, 'elem_52')?.sizing?.width, '334px', 'keturunan leluhur berskala tidak menggelembung ke 7355px');
+  console.log('  ✓ Test 78: STAGE120B — designRect mengabaikan AABB state.sz dari rotasi dan skala (termasuk keturunan)');
+}
+
+// ── Test 79 (STAGE120B): sticky mid-page dengan fase lepas tidak dipromosikan menjadi position:fixed permanen ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 16000], style: { bg: '#fff', c: '#111', fs: 16 } });
+  const section = element({ id: 'elem_175', tag: 'section', role: 'container', p: 'elem_0', rect: [44, 3664, 1352, 3600], states: [] });
+  const stickyEl = element({
+    id: 'elem_181', tag: 'div', role: 'container', p: 'elem_175', rect: [585, 3664, 810, 900],
+    style: { pos: 'sticky' },
+    pin: [[3700, 6300, 0.24, 0.409]],
+    states: [
+      { s: 0.18, y: 864, v: 1 },
+      { s: 0.24, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.27, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.30, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.33, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.36, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.39, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.41, y: 0, v: 1, p: 1, pv: 1 },
+      { s: 0.47, y: -940, v: 0 },
+    ],
+  });
+  const built = buildSTDIR(makeTrace([body, section, stickyEl], { totalScrollHeight: 16000, scrollProgressMode: 'maxScroll' })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  assert.notEqual(findNode(built.root, 'elem_181')?.layout?.position, 'fixed', 'sticky mid-page dengan fase lepas tidak boleh menjadi fixed permanen');
+  console.log('  ✓ Test 79: STAGE120B — sticky mid-page dengan fase lepas tidak dipromosikan ke fixed permanen');
+}
+
 console.log('[test] All build-stdir tests passed successfully!\n');

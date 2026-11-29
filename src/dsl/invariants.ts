@@ -64,11 +64,20 @@ function extractCssUrls(value: string | undefined): string[] {
  * Invariant I4 — Authoritative `settledGeometry` reconciliation for `timeTracks`
  * vs `scrollTracks`.
  *
- * One-shot `timeTracks` (`onEnter`, settling permanently at `to`) MUST NOT
- * override a scroll-driven `translateX`/`translateY` track on the same target
- * when `settledGeometry` proves the element's displacement after `triggerProgress`
- * reverses or diverges from `t.to` by `> 4px` (e.g. fixed show/hide navbars
- * measured under 60fps GPU probes).
+ * Enforces three symmetric geometric consistency rules against `settledGeometry`:
+ *  - I4a (post-trigger vs `t.to` with scroll track): a one-shot `timeTrack`
+ *    MUST NOT override a scroll-driven `translateX`/`translateY` track when any
+ *    `afterStop` (`sg.progress > triggerProgress + 0.01`) contradicts `t.to`
+ *    by `> 4px` (e.g. reversing show/hide navbars).
+ *  - I4b (pre-trigger vs `t.from` with scroll track): a scroll-triggered
+ *    `timeTrack` (`triggerProgress > 0.01`) MUST NOT shadow a scroll track when
+ *    a non-zero `beforeStop` (`0.01 < sg.progress < triggerProgress - 0.01`)
+ *    already moved away from `t.from` by `> 4px` (e.g. navbar hiding at s=0.25
+ *    while timeTrack claims trigger at s=0.50).
+ *  - I4c (zero net delta without scroll track): a scroll-triggered `timeTrack`
+ *    claiming `|t.to - t.from| > 4px` with no scroll track MUST NOT survive when
+ *    scroll-invariant `settledGeometry` across `beforeStops` and ALL `afterStops`
+ *    proves the element never displaced (`|pos(after) - pos(before)| <= 2px`).
  */
 export function reconcileTimeTracksAgainstSettled(
   spec: STDIRSpec,
@@ -87,30 +96,110 @@ export function reconcileTimeTracksAgainstSettled(
     }
   }
 
+  const traceById = new Map<string, CompactElement>();
+  for (const el of trace?.elements ?? []) traceById.set(el.id, el);
+
+  const fixedOrInFixed = new Set<string>();
+  const stickyOrInSticky = new Set<string>();
+  const markPositionContext = (node: STDIRNode, inFixed: boolean, inSticky: boolean): void => {
+    const nextFixed = inFixed || node.layout?.position === 'fixed';
+    const nextSticky = inSticky || node.layout?.position === 'sticky';
+    if (nextFixed) fixedOrInFixed.add(node.id);
+    if (nextSticky) stickyOrInSticky.add(node.id);
+    for (const child of node.children) markPositionContext(child, nextFixed, nextSticky);
+  };
+  markPositionContext(spec.root, false, false);
+
+  const isHorizontalScroll = trace?.metadata.scrollDriver?.driver === 'x-window';
+
   const kept = timeTracks.filter((t) => {
     if (t.property !== 'translateX' && t.property !== 'translateY') return true;
-    if (!scrollTrackKeys.has(`${t.targetId}:${t.property}`)) return true;
     const axis = t.property === 'translateX' ? 0 : 1;
     const triggerProgress = t.trigger?.kind === 'scroll' ? t.trigger.progress : 0;
-    const afterStops = settledGeoms.filter(
-      (sg) => sg.progress > triggerProgress + 0.01 && Boolean(sg.boxes?.[t.targetId]),
-    );
-    if (afterStops.length === 0) return true;
-    const contradicting = afterStops.find((sg) => {
-      const box = sg.boxes[t.targetId]!;
-      const disp = (box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0);
-      return Math.abs(disp - t.to) > 4;
-    });
-    if (contradicting) {
-      const box = contradicting.boxes[t.targetId]!;
-      const disp = Math.round(((box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0)) * 10) / 10;
-      repairs.push({
-        code: 'I4_SETTLED_TIME_TRACK_CONFLICT',
-        nodeId: t.targetId,
-        detail: `dropped one-shot timeTrack ${t.property} (to=${t.to}) contradicting settledGeometry disp=${disp}px at s=${contradicting.progress}`,
+    const hasScrollTrack = scrollTrackKeys.has(`${t.targetId}:${t.property}`);
+
+    if (hasScrollTrack) {
+      // I4a: post-trigger stops contradicting `t.to`
+      const afterStops = settledGeoms.filter(
+        (sg) => sg.progress > triggerProgress + 0.01 && Boolean(sg.boxes?.[t.targetId]),
+      );
+      const contradictingAfter = afterStops.find((sg) => {
+        const box = sg.boxes[t.targetId]!;
+        const disp = (box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0);
+        return Math.abs(disp - t.to) > 4;
       });
-      return false;
+      if (contradictingAfter) {
+        const box = contradictingAfter.boxes[t.targetId]!;
+        const disp = Math.round(((box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0)) * 10) / 10;
+        repairs.push({
+          code: 'I4_SETTLED_TIME_TRACK_CONFLICT',
+          nodeId: t.targetId,
+          detail: `dropped one-shot timeTrack ${t.property} (to=${t.to}) contradicting settledGeometry disp=${disp}px at s=${contradictingAfter.progress}`,
+        });
+        return false;
+      }
+
+      // I4b: non-zero pre-trigger stops contradicting `t.from`
+      if (t.trigger?.kind === 'scroll' && triggerProgress > 0.01) {
+        const beforeStops = settledGeoms.filter(
+          (sg) => sg.progress > 0.01 && sg.progress < triggerProgress - 0.01 && Boolean(sg.boxes?.[t.targetId]),
+        );
+        const contradictingBefore = beforeStops.find((sg) => {
+          const box = sg.boxes[t.targetId]!;
+          const disp = (box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0);
+          return Math.abs(disp - t.from) > 4;
+        });
+        if (contradictingBefore) {
+          const box = contradictingBefore.boxes[t.targetId]!;
+          const disp = Math.round(((box.rendered?.[axis] ?? 0) - (box.layout?.[axis] ?? 0)) * 10) / 10;
+          repairs.push({
+            code: 'I4_SETTLED_TIME_TRACK_CONFLICT',
+            nodeId: t.targetId,
+            detail: `dropped one-shot timeTrack ${t.property} (from=${t.from} @ s=${triggerProgress}) contradicting pre-trigger settledGeometry disp=${disp}px at s=${contradictingBefore.progress}`,
+          });
+          return false;
+        }
+      }
+      return true;
     }
+
+    // I4c: scroll-triggered timeTrack with NO scroll track where scroll-invariant
+    // settledGeometry proves zero net displacement across `triggerProgress`.
+    if (t.trigger?.kind === 'scroll' && triggerProgress > 0.01 && Math.abs(t.to - t.from) > 4) {
+      const el = traceById.get(t.targetId);
+      const isFixed = fixedOrInFixed.has(t.targetId) || el?.style?.pos === 'fixed';
+      const isStickyOrPinned = stickyOrInSticky.has(t.targetId) || el?.style?.pos === 'sticky' || Boolean(el?.pin?.length);
+      const canMeasureInvariantPos =
+        (axis === 0 && !isHorizontalScroll) ||
+        (axis === 1 && (isFixed || !isStickyOrPinned));
+      if (canMeasureInvariantPos) {
+        const invariantPos = (sg: (typeof settledGeoms)[number]): number => {
+          const box = sg.boxes[t.targetId]!;
+          if (axis === 0) return box.rendered?.[0] ?? 0;
+          return isFixed ? (box.rendered?.[1] ?? 0) : (box.rendered?.[1] ?? 0) + (sg.scrollY ?? 0);
+        };
+        const beforeStops = settledGeoms.filter(
+          (sg) => sg.progress < triggerProgress - 0.01 && Boolean(sg.boxes?.[t.targetId]),
+        );
+        const afterStops = settledGeoms.filter(
+          (sg) => sg.progress >= triggerProgress - 0.01 && Boolean(sg.boxes?.[t.targetId]),
+        );
+        if (beforeStops.length > 0 && afterStops.length > 0) {
+          const basePos = invariantPos(beforeStops[0]!);
+          const allStationary = afterStops.every((sg) => Math.abs(invariantPos(sg) - basePos) <= 2);
+          if (allStationary) {
+            const claimed = Math.round((t.to - t.from) * 10) / 10;
+            repairs.push({
+              code: 'I4_SETTLED_TIME_TRACK_CONFLICT',
+              nodeId: t.targetId,
+              detail: `dropped phantom scroll timeTrack ${t.property} (from=${t.from} to=${t.to}, delta=${claimed}px @ s=${triggerProgress}): settledGeometry stationary across ${afterStops.length} post-trigger stops`,
+            });
+            return false;
+          }
+        }
+      }
+    }
+
     return true;
   });
 

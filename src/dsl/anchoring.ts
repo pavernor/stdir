@@ -193,6 +193,17 @@ export function classifyAnchoring(params: {
           continue;
         }
         if (ys.length < 8) continue;
+        // STAGE120B: elemen CSS `position: sticky` yang punya fase lepas
+        // (bergerak sebelum/sesudah pita pin) atau sampelnya hanya mencakup
+        // <60% halaman adalah domain sticky natif (baris 385), BUKAN `position:
+        // fixed` permanen — bila dipromosikan ke `evidenceFixedIds`, ia bertahan
+        // di viewport hingga s=1.00 dan menimpa seksi di bawahnya (abatable elem_181).
+        if (el.style?.pos === 'sticky') {
+          const sVals = (el.states ?? []).map((st) => st.s).filter((s): s is number => typeof s === 'number');
+          const sSpan = sVals.length >= 2 ? Math.max(...sVals) - Math.min(...sVals) : 0;
+          const allSameY = Math.max(...ys) - Math.min(...ys) <= 4;
+          if (!allSameY || sSpan < 0.6) continue;
+        }
         const buckets = new Map<number, number>();
         for (const y of ys) {
           const key = Math.round(y / 2) * 2;

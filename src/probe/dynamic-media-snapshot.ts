@@ -249,6 +249,15 @@ export async function snapshotDynamicMedia(
   const perTargetBudgetMs = 120_000;
   const phaseT0 = Date.now();
   const perTargetMs: Record<string, number> = {};
+  // STAGE120B: anggaran multi-kanvas lintas target agar halaman dengan banyak
+  // kanvas WebGL tak ter-render (mis. sybiosme: 17 target, 13 unrendered) tidak
+  // membakar >160 dtk dan menabrak batas waktu probe, sembari menjaga kualitas
+  // penuh 100% pada target kanvas hero pertama (completedCanvasTargets === 0).
+  let canvasPhaseMs = 0;
+  let completedCanvasTargets = 0;
+  let consecutiveUnrenderedCanvases = 0;
+  const MULTI_CANVAS_SOFT_BUDGET_MS = 45_000;
+  const MULTI_CANVAS_HARD_BUDGET_MS = 75_000;
 
   // 1) Tandai target di halaman: kanvas, video, dan kontainer counter/odometer.
   // Counter = animasi hitung berbasis WAKTU (tak punya padanan scrub); snapshot
@@ -550,6 +559,21 @@ export async function snapshotDynamicMedia(
   for (const target of targets) {
     const targetT0 = Date.now();
     const selector = `[data-probe-shot="${target.key}"]`;
+    if (
+      target.kind === 'canvas' &&
+      completedCanvasTargets >= 1 &&
+      canvasPhaseMs >= MULTI_CANVAS_HARD_BUDGET_MS
+    ) {
+      perTargetMs[target.key] = 0;
+      console.log(
+        `[probe] canvas budget: skipping ${target.key} after ${completedCanvasTargets} canvases (${(canvasPhaseMs / 1000).toFixed(1)}s >= ${(MULTI_CANVAS_HARD_BUDGET_MS / 1000).toFixed(0)}s)`,
+      );
+      continue;
+    }
+    const canvasSettleDeadlineMs =
+      consecutiveUnrenderedCanvases >= 2 || canvasPhaseMs >= MULTI_CANVAS_SOFT_BUDGET_MS
+        ? 2000
+        : 6000;
     try {
       if (target.kind === 'dense') {
         // STAGE97: satu snapshot raster statis untuk kontainer dense showcase
@@ -759,23 +783,39 @@ export async function snapshotDynamicMedia(
           window.scrollBy(0, 24);
           window.scrollBy(0, -24);
         }, selector);
-        // STAGE114A (A2): snapshot DASAR memakai protokol yang sama dengan frame
-        // per-stop — pump jam sintetis ke target stop + freeze, baru ukur kotak dan
-        // tangkap. Sebelumnya: goyangan scroll + waitForCanvasSettle (deadline) tanpa
-        // pump — pada halaman dengan entrance berbasis waktu, frame stop-0 direkam
-        // pada fase yang berbeda dari frame stop lain (sondaven svg-svg-1: 718×77
-        // setengah terungkap vs s000 824×88 utuh, keduanya ber-progress 0).
-        await pumpUntilSynthetic(page, syntheticTargetMs(0));
-        await pumpFrames(page, 60);
-        // STAGE113: scene lazily-loaded baru muncul beberapa detik setelah kembali
-        // ke s=0 — tunggu konten kanvas berhenti berubah (dan tidak polos) sebelum
-        // snapshot dasar; lihat waitForCanvasSettle.
-        const baseSettle = await waitForCanvasSettle(page, selector, viewport);
-        if (!baseSettle.settled) {
-          baseCanvasNeedsCleanArm =
-            !baseSettle.unrendered ||
-            (rect.width >= viewport.width * 0.5 && rect.height >= viewport.height * 0.5);
-          console.log(`[probe] canvas settle: base shot not settled (${baseSettle.unrendered ? 'unrendered' : 'changing'}@${baseSettle.waitedMs}ms)`);
+        // STAGE120B: pre-check geometri & visibilitas gaya sebelum pump+settle
+        // kanvas dasar — kanvas tersembunyi/di luar layar tidak perlu membakar
+        // 60 frame + 6 dtk deadline settle.
+        if (await canvasIntersectsViewport(page, selector, viewport)) {
+          // STAGE114A (A2): snapshot DASAR memakai protokol yang sama dengan frame
+          // per-stop — pump jam sintetis ke target stop + freeze, baru ukur kotak dan
+          // tangkap. Sebelumnya: goyangan scroll + waitForCanvasSettle (deadline) tanpa
+          // pump — pada halaman dengan entrance berbasis waktu, frame stop-0 direkam
+          // pada fase yang berbeda dari frame stop lain (sondaven svg-svg-1: 718×77
+          // setengah terungkap vs s000 824×88 utuh, keduanya ber-progress 0).
+          await pumpUntilSynthetic(page, syntheticTargetMs(0));
+          await pumpFrames(page, 60);
+          // STAGE113: scene lazily-loaded baru muncul beberapa detik setelah kembali
+          // ke s=0 — tunggu konten kanvas berhenti berubah (dan tidak polos) sebelum
+          // snapshot dasar; lihat waitForCanvasSettle.
+          const baseSettle = await waitForCanvasSettle(page, selector, viewport, {
+            deadlineMs: canvasSettleDeadlineMs,
+          });
+          if (baseSettle.unrendered) {
+            consecutiveUnrenderedCanvases += 1;
+          } else if (baseSettle.settled && !baseSettle.offscreen) {
+            consecutiveUnrenderedCanvases = 0;
+          }
+          if (!baseSettle.settled) {
+            baseCanvasNeedsCleanArm =
+              !baseSettle.unrendered ||
+              (completedCanvasTargets === 0 &&
+                rect.width >= viewport.width * 0.5 &&
+                rect.height >= viewport.height * 0.5);
+            console.log(
+              `[probe] canvas settle: base shot not settled (${baseSettle.unrendered ? 'unrendered' : 'changing'}@${baseSettle.waitedMs}ms)`,
+            );
+          }
         }
       }
       // STAGE114A (A2): setelah pump+freeze, re-ukur kotak SETELAH fase beku agar clip
@@ -1140,7 +1180,9 @@ export async function snapshotDynamicMedia(
             // STAGE113: scene WebGL lazily-loaded — tunggu konten kanvas berhenti
             // berubah (dan tidak polos) sebelum dibekukan; lihat waitForCanvasSettle.
             if (target.kind === 'canvas') {
-              const canvasSettle = await waitForCanvasSettle(page, selector, viewport);
+              const canvasSettle = await waitForCanvasSettle(page, selector, viewport, {
+                deadlineMs: canvasSettleDeadlineMs,
+              });
               if (!canvasSettle.settled) {
                 canvasSettleNotes.push(`${stop.progress}:${canvasSettle.unrendered ? 'unrendered' : 'changing'}@${canvasSettle.waitedMs}ms`);
               }
@@ -1276,9 +1318,14 @@ export async function snapshotDynamicMedia(
     } finally {
       // STAGE114 (B5): anggaran wall-clock per target — bila habis, target berikutnya
       // tetap jalan, target ini berhenti di sini (dicatat di telemetri).
-      perTargetMs[target.key] = Date.now() - targetT0;
-      if (Date.now() - targetT0 > perTargetBudgetMs) {
-        console.log(`[probe] snapshotDynamicMedia: target ${target.key} melewati anggaran ${(perTargetBudgetMs / 1000).toFixed(0)}s (${((Date.now() - targetT0) / 1000).toFixed(1)}s) — berhenti lebih awal`);
+      const targetElapsed = Date.now() - targetT0;
+      perTargetMs[target.key] = targetElapsed;
+      if (target.kind === 'canvas') {
+        canvasPhaseMs += targetElapsed;
+        completedCanvasTargets += 1;
+      }
+      if (targetElapsed > perTargetBudgetMs) {
+        console.log(`[probe] snapshotDynamicMedia: target ${target.key} melewati anggaran ${(perTargetBudgetMs / 1000).toFixed(0)}s (${(targetElapsed / 1000).toFixed(1)}s) — berhenti lebih awal`);
       }
       // STAGE112A: video yang berakhir tanpa poster (jalur dasar melewatkannya
       // lewat `continue` — mis. tak muat utuh di viewport — atau gagal) →
