@@ -75,6 +75,25 @@ Urutan halaman untuk kurva belajar = urutan selesainya probe (tercatat di log ra
 | AUC ≥ 0,90 pada ≥ 40 halaman generik dari ≥ 15 domain | Target tercapai; berhenti, validasi ulang dengan probe segar |
 | Sumber habis atau target tercapai sebelum ambang | Laporkan apa adanya |
 
+## Amandemen sebelum probe batch 2 (30 Nov 2026, pukul 23:10; sesi 1 baru memprobe sumber 1–6)
+
+**Perubahan daftar sumber.** Enam domain di tabel atas dikeluarkan karena indeksnya dirender JS, tidak bisa
+diekstrak, dan tidak ada URL demo publik yang terverifikasi: `styleshout.com`, `avada.theme-fusion.com`,
+`qodeinteractive.com`, `elegantthemes.com`, `cruip.com`, `*.webflow.io`, `websitedemos.net`. Enam domain lain
+masuk dengan kriteria yang sama (halaman demo/contoh publik, HTTP 200): `creative-tim.com`, `tabler.io`,
+`adminlte.io`, `adminkit.io`, `flowbite.com`, `preline.co`. Daftar akhir: sumber 1–6, `bootstrapmade.com`,
+`www.w3schools.com`, `kriesi.at`, `*.framer.website`, `colorlib.com`, `*.ghost.io`, `*.wordpress.com`, dan
+enam domain baru itu — 19 domain.
+
+**Cara menyusun daftar kandidat.** Bila indeks sumber bisa diekstrak statis (W3.CSS, BootstrapMade, Enfold,
+Framer): semua tautan demo dari indeks, alfabetis. Bila tidak: URL demo publik yang terdokumentasi, alfabetis.
+Keduanya lalu disaring HTTP 200 dari Pc-D (batch 2: 142 dari 172 hidup). Maksimal 8 kandidat diprobe per sumber
+(alfabetis), jadi otomatis ≤ 8 lolos per sumber. Lampiran: `campaign-generic-urls-batch2.json`.
+Tidak ada kandidat yang dipilih berdasarkan tampilan atau skor.
+
+**Konsekuensi yang ditulis di depan:** "generik" sekarang juga mencakup halaman tema admin dan kit UI, bukan
+hanya halaman pemasaran. Itu tetap contoh/template publik, tetapi komposisinya bergeser.
+
 ## Keterbatasan yang ditulis di depan
 
 1. "Generik" = contoh resmi dan template populer dari 20 domain. Bukan semua halaman generik.
