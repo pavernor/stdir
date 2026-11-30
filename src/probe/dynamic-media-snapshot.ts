@@ -6,7 +6,7 @@ import {
   waitForSplashPreloader,
   waitForViewportImages,
 } from './scroll-sampler.js';
-import { jumpToScrollProgress, readScrollMax, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
+import { arriveAtScrollProgress, readScrollMax, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import {
   freezePage,
   freezeVideosOnPage,
@@ -541,7 +541,7 @@ export async function snapshotDynamicMedia(
       const offsetPx = stopByKey.get(step) ?? 0;
       if (offsetPx === undefined) continue;
       const maxScroll = await readScrollMax(page, owner);
-      await jumpToScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
+      await arriveAtScrollProgress(page, Math.min(1, offsetPx / maxScroll), owner);
       // STAGE114 (B4): pre-check geometri video per stop — bila kotak video tidak
       // memotong viewport pada stop ini, lewati SEGERA (tanpa dua freeze + tunggu + tangkap).
       const vPre = await page.evaluate((sel: string) => {
@@ -709,20 +709,12 @@ export async function snapshotDynamicMedia(
             const fraction = Math.min(1, (stop.offsetY ?? stop.progress * maxScroll) / maxScroll);
             const targetDist = fraction * maxScroll;
             const vh = viewport.height;
-            const waypoints =
-              targetDist > vh * 3
-                ? (() => {
-                    const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (vh * 2.5))));
-                    return Array.from({ length: nSteps - 1 }, (_, i) => ((i + 1) / nSteps) * fraction);
-                  })()
-                : [0.35 * fraction, 0.7 * fraction];
-            await jumpToScrollProgress(page, 0, owner);
+            // STAGE126: kembali ke s=0 dan menuju stop dengan protokol kedatangan
+            // (langkah ≤400px) — frame per-stop direkam di dunia yang sama dengan
+            // lengan referensi, bukan fase basi pasca-lompatan.
+            await arriveAtScrollProgress(page, 0, owner);
             await page.waitForTimeout(260);
-            for (const wp of waypoints) {
-              await jumpToScrollProgress(page, wp, owner);
-              await page.waitForTimeout(180);
-            }
-            await jumpToScrollProgress(page, fraction, owner);
+            await arriveAtScrollProgress(page, fraction, owner);
             await page.waitForTimeout(500);
             await waitForViewportImages(page, 5000);
             await pumpUntilSynthetic(page, syntheticTargetMs(stop.progress));
@@ -754,7 +746,7 @@ export async function snapshotDynamicMedia(
             } finally {
               await unfreezePage(page);
             }
-            await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
+            await arriveAtScrollProgress(page, 0, owner).catch(() => undefined);
           }
           const sizes = denseFrames.map((f) => f.size);
           if (denseFrames.length >= 2 && Math.max(...sizes) - Math.min(...sizes) > 512) {
@@ -762,7 +754,7 @@ export async function snapshotDynamicMedia(
             if (item) item.canvasFrames = denseFrames.map(({ progress, path: fp }) => ({ progress, path: fp }));
           }
         }
-        await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
+        await arriveAtScrollProgress(page, 0, owner).catch(() => undefined);
         continue;
       }
       if (((target.kind === 'canvas' || target.kind === 'video') && target.y < viewport.height * 1.5) || target.kind === 'svg') {
@@ -774,7 +766,7 @@ export async function snapshotDynamicMedia(
         // elem_15) tidak dapat dicapai `scrollIntoView` (kotak fixed tidak
         // digulirkan), sehingga halaman tertinggal di posisi target sebelumnya
         // dan video terukur jauh di luar viewport → tanpa poster.
-        await jumpToScrollProgress(page, 0, owner);
+        await arriveAtScrollProgress(page, 0, owner);
         await page.waitForTimeout(260);
       }
       if (target.kind === 'video') {
@@ -1249,25 +1241,17 @@ export async function snapshotDynamicMedia(
             const fraction = Math.min(1, (stop.offsetY ?? step * maxScroll) / maxScroll);
             const targetDist = fraction * maxScroll;
             const vh = viewport.height;
-            const waypoints =
-              targetDist > vh * 3
-                ? (() => {
-                    const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (vh * 2.5))));
-                    return Array.from({ length: nSteps - 1 }, (_, i) => ((i + 1) / nSteps) * fraction);
-                  })()
-                : [0.35 * fraction, 0.7 * fraction];
-            await jumpToScrollProgress(page, 0, owner);
+            // STAGE126: kembali ke s=0 dan menuju stop dengan protokol kedatangan
+            // (langkah ≤400px) — frame per-stop direkam di dunia yang sama dengan
+            // lengan referensi, bukan fase basi pasca-lompatan.
+            await arriveAtScrollProgress(page, 0, owner);
             await page.waitForTimeout(260);
-            for (const wp of waypoints) {
-              await jumpToScrollProgress(page, wp, owner);
-              await page.waitForTimeout(180);
-            }
-            await jumpToScrollProgress(page, fraction, owner);
+            await arriveAtScrollProgress(page, fraction, owner);
             await page.waitForTimeout(500);
             const maxAfterWp = await readMax();
             const fraction2 = Math.min(1, (stop.offsetY ?? stop.progress * maxAfterWp) / maxAfterWp);
             if (Math.abs(fraction2 * maxAfterWp - targetDist) > 20) {
-              await jumpToScrollProgress(page, fraction2, owner);
+              await arriveAtScrollProgress(page, fraction2, owner);
               await page.waitForTimeout(500);
             }
             // (b) tunggu transisi scrollama/D3 tuntas sebelum beku. pumpUntilSynthetic
@@ -1470,7 +1454,7 @@ export async function snapshotDynamicMedia(
       }
     })
     .catch(() => undefined);
-  await jumpToScrollProgress(page, 0, owner).catch(() => undefined);
+  await arriveAtScrollProgress(page, 0, owner).catch(() => undefined);
   // STAGE114 (B5): telemetri — durasi per target + total fase snapshotDynamicMedia.
   const perTargetSorted = Object.entries(perTargetMs).sort((a, b) => b[1] - a[1]);
   const totalMs = Date.now() - phaseT0;

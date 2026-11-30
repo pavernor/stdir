@@ -7,7 +7,7 @@ import type {
   ScrollDriverEvidence,
   SettledGeometrySample,
 } from './types.js';
-import { isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
+import { arriveAtScrollProgress, glideArrivalEnabled, glideWaypoints, isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
 import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 import { calibrateScrollDriver } from './scroll-calibration.js';
@@ -60,6 +60,8 @@ export interface SettledFrameOptions {
   pruneOptions?: Record<string, unknown>;
   /** Rekam kotak semua elemen jembatan per stop (layout expand scroll-jack). */
   boxSampling?: boolean;
+  /** STAGE126: selector path DOM per id prune halaman utama — kotak elemen yang sama diukur di lengan pada s=0 (paritas lengan). */
+  paritySelectors?: Record<string, string>;
   /** Similarity of two PNG frames in [0,1]; 1 = identical. The optional
    *  third argument lists viewport rects whose pixels are KNOWN-AMBIENT
    *  (mis. `<video>` loop di fold awal) dan harus dikecualikan dari
@@ -137,11 +139,10 @@ export async function captureSettledGeometry(
   const steps = [...options.steps].sort((a, b) => a - b);
   const samples: SettledGeometrySample[] = [];
   for (const progress of steps) {
-    for (const waypoint of [0.35, 0.7]) {
-      await jumpToScrollProgress(page, progress * waypoint, options.scrollOwner);
-      await page.waitForTimeout(300);
-    }
-    await jumpToScrollProgress(page, progress, options.scrollOwner);
+    // STAGE126: menuju stop dengan protokol kedatangan (langkah ≤400px) — dua
+    // waypoint (0.35/0.7) adalah lompatan ribuan px yang bisa meninggalkan mesin
+    // keadaan scroll situs di fase basi sebelum kotak dibaca.
+    await arriveAtScrollProgress(page, progress, options.scrollOwner);
     await page.waitForTimeout(500);
     // Offset wajib BERTAHAN (dua bacaan sama) — halaman yang menahan scroll
     // (intro snap) tidak boleh direkam pada offset semu.
@@ -185,7 +186,7 @@ export async function captureSettledGeometry(
     const scrollY = await readScrollOffset(page, options.scrollOwner);
     samples.push({ progress, scrollY, boxes: readBoxes });
   }
-  await jumpToScrollProgress(page, 0, options.scrollOwner);
+  await arriveAtScrollProgress(page, 0, options.scrollOwner);
   return samples;
 }
 
@@ -318,7 +319,7 @@ export async function waitForViewportImages(page: Page, maxWaitMs = 5000): Promi
 export async function captureSettledFrames(
   context: BrowserContext,
   options: SettledFrameOptions,
-): Promise<{ frames: ReferenceFrameEvidence[]; boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> }> }> {
+): Promise<{ frames: ReferenceFrameEvidence[]; boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> }> }> {
   const deadlineMs = options.stabilityDeadlineMs ?? 20000;
   const readyAfterNav = options.driver?.readySinceNavigationMs ?? 0;
   const steps = [...options.steps].sort((a, b) => a - b);
@@ -388,14 +389,18 @@ export async function captureSettledFrames(
         const frameViewport = page.viewportSize() ?? { width: 1440, height: 900 };
         const xMax = await readScrollMax(page, xOwner);
         const targetDist = xMax * progress;
-        const waypoints =
-          targetDist > frameViewport.height * 3
+        // STAGE126: lengan referensi memakai protokol kedatangan yang sama dengan
+        // halaman utama (fraksi ekuivalen langkah ≤400px), agar kedua lengan mengukur
+        // dunia yang sama pada situs yang keadaan scroll-nya riwayat-dependent.
+        const waypoints = glideArrivalEnabled()
+          ? glideWaypoints(targetDist)
+          : targetDist > frameViewport.height * 3
             ? (() => {
                 const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (frameViewport.height * 2.5))));
                 return Array.from({ length: nSteps - 1 }, (_, i) => (i + 1) / nSteps);
               })()
             : [0.35, 0.7];
-        const waypointWaitMs = waypoints.length > 2 ? 180 : 300;
+        const waypointWaitMs = waypoints.length > 2 ? (glideArrivalEnabled() ? 60 : 180) : 300;
         const xStickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
         let target = 0;
         for (let attempt = 0; ; attempt += 1) {
@@ -511,6 +516,12 @@ export async function captureSettledFrames(
               await page.waitForTimeout(250);
               await waitForViewportImages(page, 1500);
             }
+            // STAGE126: turun kembali per 0.1 — satu lompatan 1.0 → 0 meninggalkan
+            // keadaan scroll situs basi sebelum frame referensi stop ini dipotret.
+            for (let stop = 0.9; stop >= 0.0999; stop = Math.round((stop - 0.1) * 10) / 10) {
+              await jumpTo(stop);
+              await page.waitForTimeout(80);
+            }
             await jumpTo(0);
             await page.waitForTimeout(250);
             // Stabilisasi scrollHeight berbatas waktu (maks 2500ms; berhenti begitu
@@ -551,14 +562,16 @@ export async function captureSettledFrames(
                 { sel: selector, p: progress },
               )
               .catch(() => ({ targetDist: 0, vh: 900 }));
-        const waypoints =
-          initialSpan.targetDist > initialSpan.vh * 3
+        // STAGE126: fraksi ekuivalen glide (lihat cabang pemilik horizontal).
+        const waypoints = glideArrivalEnabled()
+          ? glideWaypoints(initialSpan.targetDist)
+          : initialSpan.targetDist > initialSpan.vh * 3
             ? (() => {
                 const nSteps = Math.min(12, Math.max(3, Math.ceil(initialSpan.targetDist / (initialSpan.vh * 2.5))));
                 return Array.from({ length: nSteps - 1 }, (_, i) => (i + 1) / nSteps);
               })()
             : [0.35, 0.7];
-        const waypointWaitMs = waypoints.length > 2 ? 180 : 300;
+        const waypointWaitMs = waypoints.length > 2 ? (glideArrivalEnabled() ? 60 : 180) : 300;
 
         for (let attempt = 0; ; attempt += 1) {
           const hopList = attempt === 0 ? waypoints : [0.35, 0.7];
@@ -730,13 +743,13 @@ export async function captureSettledFrames(
       await fs.writeFile(file, prev);
       // Kanal layout expand (scroll-jack): kotak semua elemen jembatan pada
       // halaman beku ini — dok = scrollY + viewport y.
-      let boxSample: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> } | undefined;
+      let boxSample: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> } | undefined;
       if (options.boxSampling && options.pruneOptions) {
         boxSample = await page
-          .evaluate((sy) => {
+          .evaluate(({ sy, selectors }) => {
             const bridge = (window as unknown as { __PROBE__?: { elements: Array<HTMLElement | null>; elementIds: Array<string> } }).__PROBE__;
             const out: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> = {};
-            if (!bridge?.elements || !bridge?.elementIds) return out;
+            if (!bridge?.elements || !bridge?.elementIds) return { boxes: out, parity: {} as Record<string, { x: number; y: number; w: number; h: number }> };
             for (let index = 0; index < bridge.elements.length; index += 1) {
               const el = bridge.elements[index];
               const id = bridge.elementIds[index];
@@ -753,9 +766,31 @@ export async function captureSettledFrames(
                 ...(cs.display && cs.display !== 'inline' && cs.display !== 'block' ? { display: cs.display } : {}),
               };
             }
-            return out;
-          }, Math.round(offsetY))
-          .then((boxes) => ({ progress, scrollY: Math.round(offsetY), boxes }))
+            // STAGE126: paritas lengan — kotak elemen halaman utama (selector path
+            // DOM) di lengan referensi ini. Selector yang tak cocok dilewati (belum
+            // dirender pada muatan segar) dan dihitung sebagai tanpa pasangan.
+            const parity: Record<string, { x: number; y: number; w: number; h: number }> = {};
+            if (selectors) {
+              for (const [id, selector] of Object.entries(selectors)) {
+                let target: Element | null = null;
+                try {
+                  target = document.querySelector(selector);
+                } catch {
+                  target = null;
+                }
+                if (!target) continue;
+                const box = target.getBoundingClientRect();
+                parity[id] = {
+                  x: Math.round((box.x + window.scrollX) * 10) / 10,
+                  y: Math.round((box.y + window.scrollY) * 10) / 10,
+                  w: Math.round(box.width * 10) / 10,
+                  h: Math.round(box.height * 10) / 10,
+                };
+              }
+            }
+            return { boxes: out, parity };
+          }, { sy: Math.round(offsetY), selectors: options.paritySelectors })
+          .then(({ boxes, parity }) => ({ progress, scrollY: Math.round(offsetY), boxes, parityBoxes: parity }))
           .catch(() => undefined);
       }
       return {
@@ -800,7 +835,7 @@ export async function captureSettledFrames(
   const hasZero = steps.some((step) => step === 0);
   const rest = steps.filter((step) => step !== 0);
 
-  const boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> }> = [];
+  const boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> }> = [];
   if (hasZero) {
     const zero = await captureOne(0, 0.995);
     evidence.push(zero.evidence);

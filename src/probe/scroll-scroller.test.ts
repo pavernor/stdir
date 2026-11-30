@@ -1411,6 +1411,53 @@ try {
       console.log('  ✓ e2e STAGE113: freeze menunda rAF/timer (tidak membuang) — unfreeze menghidupkan kembali; cancel saat beku tetap batal');
     }
   }
+  // ── STAGE126: protokol kedatangan — glide, daftar waypoint, tunggu kotak stabil ──
+  {
+    const { glideToScrollProgress, glideWaypoints, waitForBoxesStable } = await import('./scroll-owner.js');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await page.setContent(
+        '<!doctype html><html><body style="margin:0;height:12000px"><div style="position:absolute;top:6000px;left:40px;width:200px;height:100px;background:#333"></div></body></html>',
+      );
+      await page.evaluate(() => {
+        (window as unknown as { __ys: number[] }).__ys = [];
+        addEventListener('scroll', () => (window as unknown as { __ys: number[] }).__ys.push(Math.round(scrollY)), { passive: true });
+      });
+      await jumpToScrollProgress(page, 1);
+      await page.evaluate(() => {
+        (window as unknown as { __ys: number[] }).__ys = [];
+      });
+      await glideToScrollProgress(page, 0);
+      assert.equal(await readScrollOffset(page), 0, 'glide berakhir tepat di target');
+      const ys = await page.evaluate(() => (window as unknown as { __ys: number[] }).__ys);
+      const hops = ys.slice(1).map((y, index) => Math.abs(y - ys[index]!));
+      assert.ok(ys.length >= 20, `glide melewati posisi antara (event scroll=${ys.length})`);
+      assert.ok(Math.max(...hops) <= 400, `setiap langkah ≤400px (langkah maks=${Math.max(...hops)})`);
+      assert.equal(await waitForBoxesStable(page, { deadlineMs: 1500 }), true, 'halaman statis: kotak stabil');
+
+      await page.evaluate(() => {
+        const dot = document.createElement('div');
+        dot.style.cssText = 'position:fixed;top:0;left:0;width:10px;height:10px;background:red';
+        document.body.appendChild(dot);
+        const tick = () => {
+          dot.style.transform = `translateX(${Math.sin(performance.now() / 50) * 100}px)`;
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      const startedAt = Date.now();
+      assert.equal(await waitForBoxesStable(page, { deadlineMs: 400, pollMs: 60 }), false, 'animasi ambien: tidak pernah stabil → false setelah deadline');
+      assert.ok(Date.now() - startedAt >= 350, `deadline dihormati (tunggu ${Date.now() - startedAt}ms)`);
+
+      assert.deepEqual(glideWaypoints(300), [0.5], 'jarak < 1 langkah → satu waypoint tengah');
+      assert.deepEqual(glideWaypoints(800).map((value) => Math.round(value * 1000) / 1000), [0.333, 0.667], '800px → 3 langkah (2 waypoint)');
+      assert.equal(glideWaypoints(13400).length, 34, '13400px → 35 langkah (34 waypoint)');
+      assert.equal(glideWaypoints(60000).length, 119, 'halaman sangat panjang dibatasi GLIDE_MAX_STEPS (120 langkah)');
+    } finally {
+      await page.close();
+    }
+    console.log('  ✓ STAGE126 protokol kedatangan: glide ≤400px/langkah menuju target, glideWaypoints, waitForBoxesStable (stabil vs ambien)');
+  }
 } finally {
   await browser.close();
 }

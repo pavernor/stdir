@@ -22,8 +22,9 @@ import { prepareDiscovery, recordDiscovered, stampOpenBoxes, type DiscoveryPlan 
 import type { InteractionRecording, TimeObservation } from './behavior-types.js';
 import { captureEnvironment, waitForMeasurementProtocol } from './protocol.js';
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
-import { jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
+import { jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, waitForBoxesStable, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { validateProbeTrace } from './trace-contract.js';
+import { computeArmParity, describeArmParity } from './arm-parity.js';
 import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
 import {
   captureFontDescriptors,
@@ -436,6 +437,10 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         delete w.__probePreSweepScrolls;
       }).catch(() => undefined);
     }
+    // STAGE126: geometri diam (prune) dibaca SETELAH kotak berhenti bergerak —
+    // setelah kembali bertahap ke s=0, lerp situs masih bisa sedang konvergen.
+    const boxesStable = await waitForBoxesStable(page, { deadlineMs: 1500 });
+    if (!boxesStable) console.log('[probe] pre-sweep: boxes still changing after 1.5s (ambient animation) — measuring as-is');
     const webglReport = await extractWebglAndBundleIntelligence(page, config.outDir, renderingParadigm).catch(() => null);
 
     await page.evaluate(installDomPruner);
@@ -783,6 +788,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         // STAGE114A (A4): boxSampling aktif agar lengan referensi merekam opacity
         // per stop (metadata.expandedLayout) — otoritas bagi builder (buildTracks).
         boxSampling: true,
+        // STAGE126: paritas lengan — selector path DOM per id prune halaman utama.
+        paritySelectors: Object.fromEntries(bindings.map((binding) => [binding.id, binding.selector])),
         pruneOptions: {
           maxElements: config.maxElements,
           minWidth: 0.5,
@@ -1041,6 +1048,19 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       }
       if (settledResult?.boxSamples?.length) {
         output.metadata.expandedLayout = settledResult.boxSamples;
+      }
+      // STAGE126: paritas lengan s=0 — geometri halaman utama (rect prune) vs kotak
+      // elemen yang sama di lengan referensi. Selisih = dua lengan mengukur dunia
+      // berbeda (keadaan scroll riwayat-dependent); kandidat dibangun dari dunia
+      // halaman utama tetapi diadili terhadap screenshot lengan.
+      const zeroParityBoxes = settledResult?.boxSamples?.find((sample) => sample.progress === 0)?.parityBoxes;
+      if (zeroParityBoxes) {
+        const armParity = computeArmParity(
+          pruned.map((item) => ({ id: item.id, tag: item.tagName, rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height] })),
+          zeroParityBoxes,
+        );
+        output.metadata.armParity = armParity;
+        console.log(`[probe] arm-parity s=0: ${describeArmParity(armParity)}`);
       }
     }
     output.metadata.estimatedTokens = estimateTokens(output);

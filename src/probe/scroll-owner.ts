@@ -178,6 +178,112 @@ export function scrollOwnerMetrics(owner: ScrollOwner): { maxScroll: number; vie
   };
 }
 
+/**
+ * STAGE126 — Protokol kedatangan. Probe berpindah dengan langkah kecil, bukan
+ * satu lompatan, setiap kali jaraknya besar. Mesin keadaan scroll situs (pinned
+ * hero ber-smoothing — switchblade) tertinggal di fase basi setelah lompatan
+ * besar: pre-sweep melompat 1.0 → 0, rect prune mengukur hero di x=636 padahal
+ * muatan segar x=290 (lengan referensi memotret 290), dan kandidat setia
+ * merekonstruksi dunia basi itu (visual:0.25 gagal di setiap run). Langkah
+ * ≤400px dengan jeda 60ms memulihkan keadaan benar (6/6 percobaan di situs
+ * hidup). Penerapan harus menyeluruh: bila hanya satu fase yang bertahap,
+ * trace jadi campuran dunia bersih + basi (terukur: pin drift 345px di s=0).
+ *
+ * `STDIR_GLIDE_ARRIVAL=0` mematikan (A/B); tanpa variabel lingkungan aktif.
+ */
+export const GLIDE_STEP_PX = 400;
+export const GLIDE_STEP_MS = 60;
+export const GLIDE_MAX_STEPS = 120;
+
+export function glideArrivalEnabled(): boolean {
+  return process.env.STDIR_GLIDE_ARRIVAL !== '0';
+}
+
+export async function glideToScrollProgress(
+  page: Page,
+  progress: number,
+  owner: ScrollOwner = WINDOW_OWNER,
+  options: { maxStepPx?: number; maxSteps?: number; stepMs?: number } = {},
+): Promise<{ y: number; maxScroll: number; driver: ScrollDriverKind }> {
+  const maxStepPx = options.maxStepPx ?? GLIDE_STEP_PX;
+  const maxSteps = options.maxSteps ?? GLIDE_MAX_STEPS;
+  const stepMs = options.stepMs ?? GLIDE_STEP_MS;
+  const maxScroll = await readScrollMax(page, owner);
+  const from = await readScrollOffset(page, owner);
+  const to = progress * maxScroll;
+  const steps = Math.min(maxSteps, Math.max(1, Math.ceil(Math.abs(to - from) / maxStepPx)));
+  for (let index = 1; index < steps; index += 1) {
+    await jumpToScrollProgress(page, (from + ((to - from) * index) / steps) / maxScroll, owner);
+    await page.waitForTimeout(stepMs);
+  }
+  return jumpToScrollProgress(page, progress, owner);
+}
+
+/**
+ * Menuju posisi scroll sesuai protokol: bertahap bila jaraknya > satu langkah
+ * (dan protokol aktif), ditutup lompatan presisi ke posisi target.
+ */
+export async function arriveAtScrollProgress(
+  page: Page,
+  progress: number,
+  owner: ScrollOwner = WINDOW_OWNER,
+): Promise<{ y: number; maxScroll: number; driver: ScrollDriverKind }> {
+  if (!glideArrivalEnabled()) return jumpToScrollProgress(page, progress, owner);
+  return glideToScrollProgress(page, progress, owner);
+}
+
+/**
+ * Daftar fraksi perhentian (tanpa 1) untuk rutinitas yang sudah memiliki loop
+ * waypoint sendiri (lengan referensi): fraksi ekuivalen glide ≤ `stepPx`.
+ */
+export function glideWaypoints(targetDistancePx: number, stepPx = GLIDE_STEP_PX): number[] {
+  const steps = Math.min(GLIDE_MAX_STEPS, Math.max(2, Math.ceil(Math.max(0, targetDistancePx) / stepPx) + 1));
+  return Array.from({ length: steps - 1 }, (_, index) => (index + 1) / steps);
+}
+
+/**
+ * STAGE126: tunggu kotak SEMUA elemen berhenti berubah (dua sidik jari identik,
+ * `pollMs` terpisah) sebelum geometri diam dibaca (prune setelah pre-sweep).
+ * Halaman dengan animasi ambien tak pernah stabil → `false` setelah deadline;
+ * pemanggil tetap melanjutkan (perilaku lama), hanya tanpa jaminan diam.
+ */
+export async function waitForBoxesStable(
+  page: Page,
+  options: { pollMs?: number; deadlineMs?: number } = {},
+): Promise<boolean> {
+  const pollMs = options.pollMs ?? 120;
+  const deadlineMs = options.deadlineMs ?? 2500;
+  const fingerprint = (): Promise<string> =>
+    page
+      .evaluate(() => {
+        let hash = 0;
+        let count = 0;
+        const prime = 2166136261;
+        for (const el of Array.from(document.body?.querySelectorAll('*') ?? [])) {
+          if (count >= 20000) break;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 && r.height === 0) continue;
+          count += 1;
+          const values = [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
+          for (const value of values) {
+            const rounded = Math.round(value * 2);
+            hash = (Math.imul(hash ^ (rounded & 0xffff), prime) + (rounded >>> 16)) | 0;
+          }
+        }
+        return `${count}:${hash}`;
+      })
+      .catch(() => '');
+  const startedAt = Date.now();
+  let previous = await fingerprint();
+  while (Date.now() - startedAt < deadlineMs) {
+    await page.waitForTimeout(pollMs);
+    const current = await fingerprint();
+    if (current !== '' && current === previous) return true;
+    previous = current;
+  }
+  return false;
+}
+
 export async function jumpToScrollProgress(
   page: Page,
   progress: number,

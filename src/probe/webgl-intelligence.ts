@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import type { Page } from 'playwright';
-import { jumpToScrollProgress, readScrollOffset, WINDOW_OWNER, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
+import { arriveAtScrollProgress, jumpToScrollProgress, readScrollOffset, WINDOW_OWNER, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
 import type { RenderingParadigm } from './types.js';
 
 export interface PreSweepResult {
@@ -286,7 +286,10 @@ export async function preSweepScrollDom(
 
     const settleDeadline = Date.now() + 2500;
     while (Date.now() < settleDeadline) {
-      await jumpToScrollProgress(page, 0, owner);
+      // STAGE126: kembali ke s=0 dengan protokol kedatangan (langkah ≤400px) — satu
+      // lompatan 1.0 → 0 meninggalkan mesin keadaan scroll situs di fase basi,
+      // dan rect prune (dibaca setelah ini) mengukur dunia basi tersebut.
+      await arriveAtScrollProgress(page, 0, owner);
       const offset = await readScrollOffset(page, owner);
       const curTop = await page.evaluate(
         () => (document.querySelector('main') ?? document.body.firstElementChild ?? document.body).getBoundingClientRect().top,

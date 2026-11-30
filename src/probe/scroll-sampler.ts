@@ -8,7 +8,7 @@ import type {
   ScrollSettleSummary,
   ScrollState,
 } from './types.js';
-import { isHorizontalOwner, jumpToScrollProgress, readScrollMax, readScrollOffset, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
+import { GLIDE_MAX_STEPS, GLIDE_STEP_MS, GLIDE_STEP_PX, glideArrivalEnabled, isHorizontalOwner, jumpToScrollProgress, readScrollMax, readScrollOffset, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
 import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
 import {
   calibrateHorizontalScroll,
@@ -970,11 +970,32 @@ export async function sampleScrollStates(
 
   const captured = new Map<string, { fingerprint: string }>();
 
+  // STAGE126: jarak jauh ditempuh dengan langkah ≤400px (protokol kedatangan) —
+  // lompatan besar (coarse ±3350px, kembali ke awal segmen refine) meninggalkan
+  // mesin keadaan scroll situs di fase basi sebelum sampel direkam.
+  const glideDense = async (progress: number): Promise<void> => {
+    if (!glideArrivalEnabled()) return;
+    const current = await page
+      .evaluate(() => ({ y: window.__PROBE__!.readScrollY(), max: window.__PROBE__!.readScrollMetrics().maxScroll }))
+      .catch(() => null);
+    if (!current || current.max <= 0) return;
+    const to = current.max * Math.min(1, Math.max(0, progress));
+    const steps = Math.min(GLIDE_MAX_STEPS, Math.ceil(Math.abs(to - current.y) / GLIDE_STEP_PX));
+    for (let index = 1; index < steps; index += 1) {
+      await page.evaluate(
+        (value) => window.__PROBE__!.scrollToProgress(value),
+        (current.y + ((to - current.y) * index) / steps) / current.max,
+      );
+      await page.waitForTimeout(GLIDE_STEP_MS);
+    }
+  };
+
   const captureAt = async (progress: number): Promise<string> => {
     const key = progress.toFixed(6);
     if (captured.has(key)) return captured.get(key)!.fingerprint;
 
     const isVisual = isVisualStep(progress);
+    await glideDense(progress);
     const target = await page.evaluate(
       (value) => window.__PROBE__!.scrollToProgress(value),
       progress,

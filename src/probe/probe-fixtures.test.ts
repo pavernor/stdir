@@ -342,6 +342,43 @@ const FIXTURE_STICKY_HTML = `<!doctype html>
 </body>
 </html>`;
 
+// STAGE126: mesin keadaan scroll ala pinned hero ber-smoothing (switchblade) —
+// mengikuti scroll selama perpindahan per event kecil (x=636 di bawah 3000px,
+// x=290 di atas), tetapi LOMPATAN BESAR ke atas (teleport > 500px dalam satu
+// event scroll) membuatnya berhenti mengikuti: keadaan tertinggal di fase basi
+// sampai halaman dimuat ulang. Pre-sweep lama melompat 1.0 → 0, sehingga rect
+// prune mengukur hero di x=636 padahal muatan segar (lengan referensi) x=290.
+const FIXTURE_ARRIVAL_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Arrival Protocol</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #111111; font-family: sans-serif; }
+    body { height: 6000px; }
+    #hero { position: fixed; left: 290px; top: 60px; width: 400px; height: 220px; background: #1d4ed8; color: #ffffff; }
+    #card { position: absolute; left: 120px; top: 2500px; width: 320px; height: 160px; background: #dbeafe; }
+  </style>
+</head>
+<body>
+  <div id="hero">HERO</div>
+  <div id="card">CARD</div>
+  <script>
+    let last = window.scrollY;
+    let stuck = false;
+    const apply = () => { document.getElementById('hero').style.left = (window.scrollY > 3000 ? 636 : 290) + 'px'; };
+    window.addEventListener('scroll', () => {
+      const delta = window.scrollY - last;
+      last = window.scrollY;
+      if (delta < -500) stuck = true;
+      if (stuck) return;
+      apply();
+    }, { passive: true });
+    apply();
+  </script>
+</body>
+</html>`;
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
   if (pathname === '/lenis') {
@@ -359,6 +396,9 @@ const server = http.createServer((req, res) => {
   } else if (pathname === '/sticky') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(FIXTURE_STICKY_HTML);
+  } else if (pathname === '/arrival') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_ARRIVAL_HTML);
   } else {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
@@ -501,6 +541,41 @@ try {
     assert.equal(report.invariants?.lockedCompensationTracks.length, 0);
     assert.equal(report.invariants?.duplicateTextNodes.length, 0);
     pass('Fixture 4 (sticky stage track): 0 contract errors, 0 lockedCompensationTracks, 0 duplicateTextNodes');
+  }
+
+  // Fixture 5 (STAGE126): protokol kedatangan — mesin keadaan scroll yang berhenti
+  // mengikuti setelah lompatan besar ke atas. Dengan protokol aktif, rect prune
+  // hero = keadaan s=0 yang benar (290) dan paritas lengan 0 selisih; dengan
+  // STDIR_GLIDE_ARRIVAL=0 (perilaku lama) hero tertinggal di 636 — bukti test ini
+  // membedakan, bukan lulus tanpa syarat.
+  {
+    // captureScreenshots = true → lengan referensi dijalankan (paritas lengan diukur di sana).
+    const probed = await runProbe(fastProbeOpts(`${baseUrl}/arrival`, 'arrival', true));
+    assert.ok(probed.contract, 'runProbe must attach contract result');
+    assert.equal(probed.contract.valid, true, `arrival contract errors: ${JSON.stringify(probed.contract.errors)}`);
+    const hero = probed.elements.find((e) => (e.text ?? '').includes('HERO'));
+    assert.ok(hero, 'hero lolos prune');
+    assert.equal(Math.round(hero.rect[0]!), 290, `rect prune hero harus keadaan s=0 yang benar (290), bukan fase basi pasca-lompatan (got ${JSON.stringify(hero.rect)})`);
+    const parity = probed.metadata.armParity;
+    assert.ok(parity, 'trace membawa bukti armParity (STAGE126)');
+    assert.ok(parity.compared >= 2 && parity.unmatched === 0, `hero dan kartu berpasangan dengan lengan referensi (got compared=${parity.compared}, unmatched=${parity.unmatched})`);
+    assert.equal(parity.differ, 0, `paritas lengan s=0 harus 0 selisih: ${JSON.stringify(parity.top)}`);
+    const settledZero = (probed.metadata.settledGeometry ?? []).find((sample) => sample.progress === 0);
+    const heroSettled = settledZero?.boxes[hero.id];
+    assert.ok(heroSettled, 'geometri settle s=0 membawa kotak hero');
+    assert.equal(Math.round(heroSettled.rendered[0]!), 290, `geometri settle s=0 hero juga 290 (got ${JSON.stringify(heroSettled.rendered)})`);
+
+    process.env.STDIR_GLIDE_ARRIVAL = '0';
+    try {
+      const legacy = await runProbe(fastProbeOpts(`${baseUrl}/arrival`, 'arrival-legacy', true));
+      const legacyHero = legacy.elements.find((e) => (e.text ?? '').includes('HERO'));
+      assert.ok(legacyHero, 'hero lolos prune (mode lama)');
+      assert.equal(Math.round(legacyHero.rect[0]!), 636, `tanpa protokol kedatangan hero tertinggal di fase basi 636 (got ${JSON.stringify(legacyHero.rect)})`);
+      assert.ok(legacy.metadata.armParity && legacy.metadata.armParity.differ >= 1, 'paritas lengan mendeteksi dunia basi (≥1 elemen berselisih)');
+    } finally {
+      delete process.env.STDIR_GLIDE_ARRIVAL;
+    }
+    pass('Fixture 5 (arrival protocol): rect prune + geometri settle s=0 hero = 290, arm-parity 0 selisih; mode lama = 636 dan terdeteksi');
   }
 } finally {
   server.close();
