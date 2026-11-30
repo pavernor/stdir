@@ -51,6 +51,8 @@ export interface ArmParityReport {
    * segar — SVG lazy nesilnoble) — tidak dapat dibandingkan, bukan selisih.
    */
   notLaidOut: number;
+  /** Elemen yang dikecualikan pemanggil (mis. sedang bergerak saat diam — animasi ambien): posisinya bukan kontrak geometri. */
+  excluded: number;
   /**
    * Elemen TERLIHAT di viewport s=0 lengan yang berselisih > toleransi — inilah
    * yang diadili: hanya kotak di dalam viewport yang dirujuk oleh screenshot
@@ -88,12 +90,14 @@ export function computeArmParity(
   armBoxes: Record<string, ArmBox> | undefined | null,
   tolerancePx = ARM_PARITY_TOLERANCE_PX,
   viewport?: { width: number; height: number },
+  exclude?: Set<string>,
 ): ArmParityReport {
   const report: ArmParityReport = {
     compared: 0,
     visibleCompared: 0,
     unmatched: 0,
     notLaidOut: 0,
+    excluded: 0,
     differ: 0,
     differOffScreen: 0,
     byAxis: { x: 0, y: 0, w: 0, h: 0 },
@@ -109,6 +113,10 @@ export function computeArmParity(
     const arm = armBoxes?.[element.id];
     if (!arm || !element.rect) {
       report.unmatched += 1;
+      continue;
+    }
+    if (exclude?.has(element.id)) {
+      report.excluded += 1;
       continue;
     }
     if (arm.w < 0.5 || arm.h < 0.5 || element.rect[2] < 0.5 || element.rect[3] < 0.5) {
@@ -162,7 +170,7 @@ export function describeArmParity(report: ArmParityReport): string {
     : '';
   return (
     `${report.differ}/${report.visibleCompared} elemen terlihat di s=0 berselisih >${report.tolerancePx}px dengan lengan referensi ` +
-    `(${report.compared} dibandingkan; ${report.unmatched} tanpa pasangan${report.notLaidOut ? `, ${report.notLaidOut} belum terlayar di lengan` : ''}; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
+    `(${report.compared} dibandingkan; ${report.unmatched} tanpa pasangan${report.notLaidOut ? `, ${report.notLaidOut} belum terlayar di lengan` : ''}${report.excluded ? `, ${report.excluded} sedang bergerak (tidak diadili)` : ''}; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
     offScreen +
     (worst ? ` — ${worst}` : '')
   );

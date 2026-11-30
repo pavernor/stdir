@@ -612,22 +612,34 @@ export async function evaluateCandidateArmParity(page: Page, trace: ProbeOutput)
   if (!armBoxes || Object.keys(armBoxes).length === 0) {
     return { name, status: 'not-applicable', detail: 'trace tanpa kotak paritas lengan (probe < STAGE126) — paritas kandidat tidak dapat diukur' };
   }
-  const candidate = await page
-    .evaluate((ids: string[]) => {
-      const out: Record<string, [number, number, number, number]> = {};
-      for (const id of ids) {
-        const el = document.querySelector<HTMLElement>(`[data-node=${JSON.stringify(id)}]`);
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        out[id] = [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
-      }
-      return out;
-    }, Object.keys(armBoxes))
-    .catch(() => ({}) as Record<string, [number, number, number, number]>);
+  const readBoxes = (): Promise<Record<string, [number, number, number, number]>> =>
+    page
+      .evaluate((ids: string[]) => {
+        const out: Record<string, [number, number, number, number]> = {};
+        for (const id of ids) {
+          const el = document.querySelector<HTMLElement>(`[data-node=${JSON.stringify(id)}]`);
+          if (!el) continue;
+          const r = el.getBoundingClientRect();
+          out[id] = [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
+        }
+        return out;
+      }, Object.keys(armBoxes))
+      .catch(() => ({}) as Record<string, [number, number, number, number]>);
+  const candidate = await readBoxes();
+  // Elemen yang SEDANG BERGERAK saat diam (loop ambien: gelembung, marquee) tidak
+  // diadili — posisinya pada satu instan bukan kontrak geometri; dua bacaan
+  // berjeda memisahkannya dari elemen statis yang salah tempat.
+  await page.waitForTimeout(350);
+  const later = await readBoxes();
+  const inMotion = new Set<string>();
+  for (const [id, rect] of Object.entries(candidate)) {
+    const next = later[id];
+    if (next && next.some((value, axis) => Math.abs(value - rect[axis]!) > 0.5)) inMotion.add(id);
+  }
   const tags = new Map((trace.elements ?? []).map((element) => [element.id, element.tag]));
   const main = Object.entries(candidate).map(([id, rect]) => ({ id, ...(tags.get(id) ? { tag: tags.get(id)! } : {}), rect }));
   const viewport = trace.metadata?.viewport;
-  const report = computeArmParity(main, armBoxes, undefined, viewport ? { width: viewport[0], height: viewport[1] } : undefined);
+  const report = computeArmParity(main, armBoxes, undefined, viewport ? { width: viewport[0], height: viewport[1] } : undefined, inMotion);
   if (report.compared === 0) {
     return { name, status: 'unverified', detail: `tidak ada elemen kandidat yang berpasangan dengan lengan referensi (${report.unmatched} tanpa pasangan) — paritas tidak dapat diadili` };
   }

@@ -633,10 +633,14 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    const fixture = (heroLeft: number, pillLeft: number) => `<!doctype html><html><body style="margin:0;height:3000px">
+    const fixture = (heroLeft: number, pillLeft: number, withLoop = false) => `<!doctype html><html><head><style>
+      @keyframes drift { from { transform: translateX(0); } to { transform: translateX(200px); } }
+      #loop { animation: drift 1.2s linear infinite alternate; }
+    </style></head><body style="margin:0;height:3000px">
       <div data-node="elem_1" style="position:absolute;left:${heroLeft}px;top:-36px;width:860px;height:756px;background:#246"></div>
       <div data-node="elem_2" style="position:absolute;left:40px;top:100px;width:120px;height:30px;background:#888"></div>
       <div data-node="elem_9" style="position:absolute;left:${pillLeft}px;top:1492px;width:57px;height:28px;background:#ccc"></div>
+      ${withLoop ? '<div id="loop" data-node="elem_7" style="position:absolute;left:600px;top:300px;width:40px;height:40px;background:#c24"></div>' : ''}
     </body></html>`;
     await page.setContent(fixture(290, 978));
     const passing = await evaluateCandidateArmParity(page, traceArm(armZero));
@@ -647,6 +651,16 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
     assert.equal(failing.status, 'fail', 'hero kandidat 636 vs lengan 290 = fail yang terlihat');
     assert.equal(failing.name, 'candidate: arm-parity');
     assert.match(failing.detail, /elem_1<div> Δ\[-346,0,0,0\]/, 'Δ = lengan − kandidat');
+    // Loop ambien (gelembung/marquee): posisi pada satu instan bukan kontrak geometri →
+    // elemen yang bergerak saat diam tidak diadili, elemen statis tetap diadili.
+    await page.setContent(fixture(290, 978, true));
+    const loopArm = { ...armZero, elem_7: { x: 100, y: 900 - 40, w: 40, h: 40 } };
+    const withLoop = await evaluateCandidateArmParity(page, traceArm(loopArm));
+    assert.equal(withLoop.status, 'pass', `elemen yang bergerak saat diam tidak diadili: ${withLoop.detail}`);
+    assert.match(withLoop.detail, /1 sedang bergerak \(tidak diadili\)/);
+    const excluded = computeArmParity(main, { elem_1: { x: 290, y: -36, w: 860, h: 756 }, elem_2: { x: 40, y: 100, w: 120, h: 30 } }, 2, undefined, new Set(['elem_1']));
+    assert.equal(excluded.excluded, 1);
+    assert.equal(excluded.differ, 0, 'elemen yang dikecualikan tidak dihitung berselisih');
     await page.setContent('<!doctype html><html><body>tanpa data-node</body></html>');
     assert.equal((await evaluateCandidateArmParity(page, traceArm(armZero))).status, 'unverified', 'tanpa satu pun elemen kandidat → tidak dapat diadili');
     await page.setContent(fixture(290, 978));
