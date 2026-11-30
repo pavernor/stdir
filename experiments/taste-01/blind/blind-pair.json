@@ -1,0 +1,187 @@
+{
+  "protocol": "taste-01b",
+  "model": "glm-4.6v",
+  "generatedAt": "2026-11-30T07:46:13.862Z",
+  "singleFamily": true,
+  "question": "You are shown two screenshots of web pages, Frame 1 and Frame 2. Question: which of these two pages has a stronger visual identity — one you would recognise again from a single frame? Answer with strict JSON only: {\"winner\":1|2|\"tie\",\"evidence\":\"what you saw that decided it, one sentence\"}. Do not measure pixels, sizes or counts. If a detail is unclear say \"unclear\" — never invent. No flattery.",
+  "results": [
+    {
+      "id": "N1",
+      "kind": "negative-control",
+      "a": "frames/house.jpg",
+      "b": "frames/house.jpg",
+      "aLabel": "house",
+      "bLabel": "house",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "a→a",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "Both frames have identical layout, text, colors, and icons, so their visual identities are indistinguishable."
+        },
+        {
+          "rep": 2,
+          "order": "a→a",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "Both frames have identical layouts, text, buttons, and icons, so neither has a stronger visual identity."
+        },
+        {
+          "rep": 3,
+          "order": "a→a",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "Both pages are identical in layout, text, and visual elements, so neither has a stronger visual identity."
+        }
+      ],
+      "counts": {
+        "tie": 3
+      }
+    },
+    {
+      "id": "N2",
+      "kind": "negative-control",
+      "a": "frames/sybiosme.jpg",
+      "b": "frames/sybiosme.jpg",
+      "aLabel": "sybiosme",
+      "bLabel": "sybiosme",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "a→a",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "Both frames display identical visual elements (logo, text, buttons, background) with no differences in design or content."
+        },
+        {
+          "rep": 2,
+          "order": "a→a",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "Both frames display identical visual elements including layout, text, colors, and graphics, making their visual identities indistinguishable."
+        },
+        {
+          "rep": 3,
+          "order": "a→a",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "Both frames show identical content, layout, and design elements, so neither has a stronger visual identity than the other."
+        }
+      ],
+      "counts": {
+        "tie": 3
+      }
+    },
+    {
+      "id": "S1",
+      "kind": "real",
+      "a": "frames/house.jpg",
+      "b": "frames/sybiosme.jpg",
+      "aLabel": "house",
+      "bLabel": "sybiosme",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "a→b",
+          "pick": "frame2",
+          "chosen": "sybiosme",
+          "evidence": "Frame 2 has a large, bold brand name (SYBIOSME) and a distinctive dotted graphic that create a more memorable visual identity than Frame 1’s minimal design."
+        },
+        {
+          "rep": 1,
+          "order": "b→a",
+          "pick": "frame1",
+          "chosen": "sybiosme",
+          "evidence": "Frame 1 has a distinct large bold text (SYBIOSME), unique dotted graphic, and consistent gray/orange color scheme, making it more recognizable than Frame 2’s generic layout."
+        },
+        {
+          "rep": 2,
+          "order": "a→b",
+          "pick": "frame2",
+          "chosen": "sybiosme",
+          "evidence": "Frame 2 has a bold, unique dotted graphic and large, prominent typography (\"SYBIOSME\") that creates a more distinct and memorable visual identity compared to Frame 1’s minimal, generic design."
+        },
+        {
+          "rep": 2,
+          "order": "b→a",
+          "pick": "frame1",
+          "chosen": "sybiosme",
+          "evidence": "Frame 1 has a large, prominent brand name (SYBIOSME) and a distinctive dotted graphic, creating a more memorable visual identity than Frame 2’s standard layout."
+        },
+        {
+          "rep": 3,
+          "order": "a→b",
+          "pick": "frame2",
+          "chosen": "sybiosme",
+          "evidence": "Frame 2 has a large, bold brand name (SYBIOSME) and a distinctive stylized graphic, creating a more memorable and unique visual identity compared to Frame 1’s standard minimal design."
+        },
+        {
+          "rep": 3,
+          "order": "b→a",
+          "pick": "frame1",
+          "chosen": "sybiosme",
+          "evidence": "Frame 1 has a large, bold brand name (SYBIOSME), a distinctive dotted graphic, and a unique color scheme (gray background with orange accents) that create a more memorable visual identity compared to Frame 2’s standard, minimal layout."
+        }
+      ],
+      "counts": {
+        "sybiosme": 6
+      }
+    },
+    {
+      "id": "S2",
+      "kind": "real",
+      "a": "frames/house.jpg",
+      "b": "frames/switchblade-025.jpg",
+      "aLabel": "house",
+      "bLabel": "switchblade-025",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "a→b",
+          "pick": "frame2",
+          "chosen": "switchblade-025",
+          "evidence": "Frame 2 has a distinct, central star-like symbol that creates a more memorable visual identity compared to Frame 1’s generic landing page layout."
+        },
+        {
+          "rep": 1,
+          "order": "b→a",
+          "pick": "frame1",
+          "chosen": "switchblade-025",
+          "evidence": "Frame 1 has a distinct, memorable star-shaped icon with accompanying text, making it more visually unique than Frame 2’s generic landing page layout."
+        },
+        {
+          "rep": 2,
+          "order": "a→b",
+          "pick": "frame2",
+          "chosen": "switchblade-025",
+          "evidence": "Frame 2 has a large, unique star-like symbol as its central visual element, which is more distinctive than the generic layout and elements in Frame 1."
+        },
+        {
+          "rep": 2,
+          "order": "b→a",
+          "pick": "frame1",
+          "chosen": "switchblade-025",
+          "evidence": "Frame 1 has a unique, memorable star-like symbol as its central visual element, which is more distinctive than Frame 2’s generic SaaS landing page layout."
+        },
+        {
+          "rep": 3,
+          "order": "a→b",
+          "pick": "frame2",
+          "chosen": "switchblade-025",
+          "evidence": "Frame 2 has a large, unique star-like symbol as its central visual element, which is more distinctive than Frame 1’s standard SaaS landing page layout."
+        },
+        {
+          "rep": 3,
+          "order": "b→a",
+          "pick": "frame1",
+          "chosen": "switchblade-025",
+          "evidence": "Frame 1 has a unique, prominent star-shaped mark as its central visual element, making it more memorable than Frame 2's generic landing page layout."
+        }
+      ],
+      "counts": {
+        "switchblade-025": 6
+      }
+    }
+  ]
+}

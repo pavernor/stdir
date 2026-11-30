@@ -1,0 +1,522 @@
+{
+ "fake": false,
+ "n_primary": 34,
+ "n_generic": 9,
+ "min_elements": 100,
+ "excluded_below_threshold": [
+  {
+   "name": "bs-album",
+   "n": 96
+  },
+  {
+   "name": "bs-carousel",
+   "n": 58
+  },
+  {
+   "name": "bs-checkout",
+   "n": 80
+  },
+  {
+   "name": "bs-cover",
+   "n": 15
+  },
+  {
+   "name": "sb-clean-blog",
+   "n": 51
+  },
+  {
+   "name": "sb-coming-soon",
+   "n": 12
+  },
+  {
+   "name": "sb-freelancer",
+   "n": 79
+  },
+  {
+   "name": "sb-grayscale",
+   "n": 65
+  },
+  {
+   "name": "twui-cta-sections",
+   "n": 15
+  },
+  {
+   "name": "twui-footers",
+   "n": 15
+  },
+  {
+   "name": "twui-headers",
+   "n": 15
+  },
+  {
+   "name": "twui-heroes",
+   "n": 15
+  },
+  {
+   "name": "wp-hello-elementor",
+   "n": 29
+  },
+  {
+   "name": "wp-hestia",
+   "n": 68
+  }
+ ],
+ "generic": [
+  {
+   "name": "bs-blog",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 178,
+   "url": "https://getbootstrap.com/docs/5.3/examples/blog/"
+  },
+  {
+   "name": "bs-dashboard",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 141,
+   "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/"
+  },
+  {
+   "name": "h5u-editorial",
+   "source": "h5u",
+   "domain": "html5up.net",
+   "n": 116,
+   "url": "https://html5up.net/uploads/demos/editorial/"
+  },
+  {
+   "name": "sb-agency",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 100,
+   "url": "https://startbootstrap.github.io/startbootstrap-agency/"
+  },
+  {
+   "name": "sb-business-frontpage",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 106,
+   "url": "https://startbootstrap.github.io/startbootstrap-business-frontpage/"
+  },
+  {
+   "name": "shadcn-blocks-sidebar",
+   "source": "shadcn",
+   "domain": "shadcn.com",
+   "n": 122,
+   "url": "https://ui.shadcn.com/blocks/sidebar"
+  },
+  {
+   "name": "shadcn-blocks",
+   "source": "shadcn",
+   "domain": "shadcn.com",
+   "n": 122,
+   "url": "https://ui.shadcn.com/blocks"
+  },
+  {
+   "name": "wp-kadence",
+   "source": "wp",
+   "domain": "wp-themes.com",
+   "n": 138,
+   "url": "https://wp-themes.com/kadence/"
+  },
+  {
+   "name": "wp-neve",
+   "source": "wp",
+   "domain": "wp-themes.com",
+   "n": 130,
+   "url": "https://wp-themes.com/neve/"
+  }
+ ],
+ "p1": {
+  "auc_mean": 0.5326797385620915,
+  "auc_sd": 0.027921580867050773,
+  "auc_pooled": 0.5261437908496732,
+  "curated_scores": {
+   "howvideo-works": 0.9400781540052412,
+   "locomotive-ca-en": 0.8091678334366313,
+   "nesilnoble-com": 0.9095058193746516,
+   "sondaven-com-en": 0.860243913806368,
+   "two26-studio": 0.5840359380108366,
+   "www-artocea-com": 0.5242238587401108,
+   "www-shopify-com-editions-winter2026": 0.9064578351984002,
+   "archivio-garonzi1925-com": 0.680628285343665,
+   "blue2purple-com": 0.8504358546985221,
+   "cuberto-com": 0.7331457297317693,
+   "overreacted-io": 0.32175053008672116,
+   "supabase-com": 0.5687550528041047,
+   "www-studioblunt-com-story-melvaer-co": 0.020267096975306355,
+   "www-sybiosme-com-en": 0.9879614798459558,
+   "14islands-com": 0.6872637630572855,
+   "abatable-com": 0.5331064309750733,
+   "floema-com-en": 0.9145083051899162,
+   "lume-land": 0.8985932459421014,
+   "premotio-com": 0.9506457058171701,
+   "resend-com": 0.9522989331180765,
+   "superlist-com": 0.3685715060583436,
+   "illoca-unseen-co": 0.9326331290503438,
+   "linear-app": 0.7108210696114615,
+   "stripe-com": 0.7636788139582369,
+   "switchblade-awwwards-vercel-app": 0.9187649307196524,
+   "www-dixonbaxi-com": 0.8773962210564984,
+   "www-polpharmabiologics-com": 0.8943364884464083,
+   "www-raycast-com": 0.8082229420941759,
+   "brittanychiang-com": 0.7962038257572157,
+   "clerk-com": 0.9301978158607209,
+   "ottoobjects-com": 0.49506382821836964,
+   "pudding-cool-2026-07-essential-words": 0.20888606720969657,
+   "rive-app": 0.6636706255634676,
+   "vercel-com": 0.8077096767444738
+  },
+  "generic_scores": {
+   "bs-blog": 0.9499216168814968,
+   "bs-dashboard": 0.9835872084382786,
+   "h5u-editorial": 0.6909698218433583,
+   "sb-agency": 0.20207386022916485,
+   "sb-business-frontpage": 0.6987661969022266,
+   "shadcn-blocks-sidebar": 0.9067444037638698,
+   "shadcn-blocks": 0.8925707003268398,
+   "wp-kadence": 0.5423563485253537,
+   "wp-neve": 0.3104828666249105
+  },
+  "generic_percentile": {
+   "bs-blog": 91.17647058823529,
+   "bs-dashboard": 97.05882352941177,
+   "h5u-editorial": 35.294117647058826,
+   "sb-agency": 2.941176470588235,
+   "sb-business-frontpage": 35.294117647058826,
+   "shadcn-blocks-sidebar": 73.52941176470588,
+   "shadcn-blocks": 64.70588235294117,
+   "wp-kadence": 20.588235294117645,
+   "wp-neve": 5.88235294117647
+  },
+  "generic_below_curated_median": 0.5555555555555556,
+  "median_percentile": 35.294117647058826
+ },
+ "p2": {
+  "arms": {
+   "logistic": {
+    "mean": 0.773941798941799,
+    "std": 0.15615010734247883,
+    "n": 9
+   },
+   "A0_deepsets": {
+    "mean": 0.8145502645502645,
+    "std": 0.13478258317450104,
+    "n": 9
+   },
+   "A1_quantile_phi": {
+    "mean": 0.6976190476190476,
+    "std": 0.1713725290523012,
+    "n": 9
+   }
+  },
+  "A1_minus_logistic": {
+   "mean": -0.07632275132275132,
+   "se": 0.07116586512431736,
+   "n": 9,
+   "positive": 4
+  },
+  "A0_minus_logistic": {
+   "mean": 0.04060846560846562,
+   "se": 0.06875463647197298,
+   "n": 9,
+   "positive": 4
+  },
+  "source_auc_logistic": {
+   "bs": {
+    "n_pages": 2,
+    "auc_logistic": 0.8425925925925926
+   },
+   "h5u": {
+    "n_pages": 1,
+    "auc_logistic": 0.8148148148148149
+   },
+   "sb": {
+    "n_pages": 2,
+    "auc_logistic": 0.5980392156862745
+   },
+   "shadcn": {
+    "n_pages": 2,
+    "auc_logistic": 0.6578947368421053
+   },
+   "wp": {
+    "n_pages": 2,
+    "auc_logistic": 0.8137254901960784
+   }
+  },
+  "coefficients": {
+   "type_range": 0.13941945509773487,
+   "head_body_ratio": 0.016829630268486464,
+   "font_entropy": 0.10313166042696915,
+   "log_font_variety": -0.2777916257089574,
+   "heading_scale": 0.18793171889315408,
+   "log_density_fold": 1.4955730787050878,
+   "asymmetry": 0.1446175973918389,
+   "centered_mass": 0.2904307684179935,
+   "equal_row_fraction": -0.06692951989553629,
+   "gap_cv": -0.2541451047842048,
+   "log_median_gap": 1.2633558134416372,
+   "y_on_grid8": 0.006738748280319615,
+   "card_height_cv": -0.404259272174698
+  },
+  "coefficient_rank": [
+   "log_density_fold",
+   "log_median_gap",
+   "card_height_cv",
+   "centered_mass",
+   "log_font_variety",
+   "gap_cv",
+   "heading_scale",
+   "asymmetry",
+   "type_range",
+   "font_entropy",
+   "equal_row_fraction",
+   "head_body_ratio",
+   "y_on_grid8"
+  ],
+  "control_scores": {
+   "logistic": {
+    "mean": 0.5181166829998375,
+    "std": 0.3416060118114387,
+    "n": 60
+   },
+   "A0_deepsets": {
+    "mean": 0.4141314743552357,
+    "std": 0.16032310603710342,
+    "n": 60
+   },
+   "A1_quantile_phi": {
+    "mean": 0.4602762202421824,
+    "std": 0.18464103534463047,
+    "n": 60
+   }
+  },
+  "folds": [
+   {
+    "seed": 0,
+    "fold": 0,
+    "n_train_pos": 22,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 1,
+    "n_train_pos": 23,
+    "n_train_neg": 5,
+    "logistic": {
+     "auc": 0.8571428571428571
+    },
+    "A0_deepsets": {
+     "auc": 0.7142857142857143
+    },
+    "A1_quantile_phi": {
+     "auc": 0.42857142857142855
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 2,
+    "n_train_pos": 23,
+    "n_train_neg": 4,
+    "logistic": {
+     "auc": 1.0
+    },
+    "A0_deepsets": {
+     "auc": 1.0
+    },
+    "A1_quantile_phi": {
+     "auc": 1.0
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 3,
+    "n_train_pos": 21,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 4,
+    "n_train_pos": 24,
+    "n_train_neg": 3,
+    "logistic": {
+     "auc": 0.65
+    },
+    "A0_deepsets": {
+     "auc": 0.95
+    },
+    "A1_quantile_phi": {
+     "auc": 0.6
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 0,
+    "n_train_pos": 24,
+    "n_train_neg": 3,
+    "logistic": {
+     "auc": 0.6666666666666666
+    },
+    "A0_deepsets": {
+     "auc": 0.8333333333333334
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8333333333333334
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 1,
+    "n_train_pos": 23,
+    "n_train_neg": 3,
+    "logistic": {
+     "auc": 0.8333333333333334
+    },
+    "A0_deepsets": {
+     "auc": 0.8333333333333334
+    },
+    "A1_quantile_phi": {
+     "auc": 0.875
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 2,
+    "n_train_pos": 22,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 3,
+    "n_train_pos": 22,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 4,
+    "n_train_pos": 24,
+    "n_train_neg": 6,
+    "logistic": {
+     "auc": 1.0
+    },
+    "A0_deepsets": {
+     "auc": 0.8333333333333334
+    },
+    "A1_quantile_phi": {
+     "auc": 0.6666666666666666
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 0,
+    "n_train_pos": 23,
+    "n_train_neg": 3,
+    "logistic": {
+     "auc": 0.7083333333333333
+    },
+    "A0_deepsets": {
+     "auc": 0.8333333333333333
+    },
+    "A1_quantile_phi": {
+     "auc": 0.7083333333333334
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 1,
+    "n_train_pos": 22,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 2,
+    "n_train_pos": 21,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 3,
+    "n_train_pos": 23,
+    "n_train_neg": 4,
+    "logistic": {
+     "auc": 0.5
+    },
+    "A0_deepsets": {
+     "auc": 0.8333333333333334
+    },
+    "A1_quantile_phi": {
+     "auc": 0.6666666666666666
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 4,
+    "n_train_pos": 23,
+    "n_train_neg": 5,
+    "logistic": {
+     "auc": 0.75
+    },
+    "A0_deepsets": {
+     "auc": 0.5
+    },
+    "A1_quantile_phi": {
+     "auc": 0.5
+    }
+   }
+  ]
+ },
+ "elapsed_s": 298.0
+}

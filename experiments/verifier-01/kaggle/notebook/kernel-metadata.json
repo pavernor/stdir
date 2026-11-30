@@ -1,0 +1,14 @@
+{
+ "id": "alvinreba/verifier-01",
+ "title": "verifier-01",
+ "code_file": "train.py",
+ "language": "python",
+ "kernel_type": "script",
+ "is_private": "true",
+ "enable_gpu": "true",
+ "enable_internet": "false",
+ "dataset_sources": ["alvinreba/stdir-verifier-01-pages"],
+ "competition_sources": [],
+ "kernel_sources": [],
+ "machine_shape": "NvidiaTeslaT4"
+}

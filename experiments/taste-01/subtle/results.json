@@ -1,0 +1,455 @@
+{
+  "protocol": "taste-01",
+  "model": "glm-4.6v",
+  "generatedAt": "2026-11-30T08:00:35.296Z",
+  "singleFamily": true,
+  "results": [
+    {
+      "id": "A-switchblade-025",
+      "kind": "real",
+      "mode": "diff",
+      "question": "You are shown two screenshots, Frame 1 and Frame 2 — two renders of the same web page at the same scroll position. List the concrete visible differences between them: what is present, missing, moved, or different. Do not judge which is better. Do not measure pixels. If an area looks the same, say nothing about it. Never invent. Answer with strict JSON only: {\"differences\":[{\"where\":\"region of the page\",\"frame1\":\"what Frame 1 shows\",\"frame2\":\"what Frame 2 shows\"}]}",
+      "a": "frames/switchblade-025-ref.jpg",
+      "b": "frames/switchblade-025-cand.jpg",
+      "aLabel": "ref",
+      "bLabel": "cand",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "ref→cand",
+          "count": 4,
+          "differences": [
+            {
+              "where": "top portion of the star",
+              "frame1": "dark",
+              "frame2": "green"
+            },
+            {
+              "where": "right side of the star",
+              "frame1": "\"Care\" text",
+              "frame2": "\"Collaboration\" text"
+            },
+            {
+              "where": "below the star",
+              "frame1": "\"Clarity\" text",
+              "frame2": "\"Care\" text"
+            },
+            {
+              "where": "left side of the star",
+              "frame1": "no text",
+              "frame2": "\"Clarity\" text"
+            }
+          ]
+        },
+        {
+          "rep": 1,
+          "order": "cand→ref",
+          "count": 2,
+          "differences": [
+            {
+              "where": "star icon",
+              "frame1": "star with a green top",
+              "frame2": "star without a green top (all dark)"
+            },
+            {
+              "where": "text label positions",
+              "frame1": "\"Clarity\" to the left of the star, \"Collaboration\" to the right of the star, \"Care\" below the star",
+              "frame2": "\"Clarity\" below the star, \"Care\" to the right of the star, no \"Collaboration\" label"
+            }
+          ]
+        },
+        {
+          "rep": 2,
+          "order": "ref→cand",
+          "count": 4,
+          "differences": [
+            {
+              "where": "top of the star-shaped image",
+              "frame1": "dark top section",
+              "frame2": "green top section"
+            },
+            {
+              "where": "right side of the star-shaped image",
+              "frame1": "text \"Care\"",
+              "frame2": "text \"Collaboration\""
+            },
+            {
+              "where": "left side of the star-shaped image",
+              "frame1": "no text",
+              "frame2": "text \"Clarity\""
+            },
+            {
+              "where": "below the star-shaped image",
+              "frame1": "text \"Clarity\"",
+              "frame2": "text \"Care\""
+            }
+          ]
+        },
+        {
+          "rep": 2,
+          "order": "cand→ref",
+          "count": 2,
+          "differences": [
+            {
+              "where": "star-shaped object",
+              "frame1": "has a green section at the top",
+              "frame2": "does not have the green section at the top (entirely dark)"
+            },
+            {
+              "where": "text label positions",
+              "frame1": "'Clarity' is on the left side of the star, 'Collaboration' is on the right side of the star, 'Care' is below the star",
+              "frame2": "'Clarity' is below the star, 'Care' is on the right side of the star, 'Collaboration' is not present"
+            }
+          ]
+        },
+        {
+          "rep": 3,
+          "order": "ref→cand",
+          "count": 4,
+          "differences": [
+            {
+              "where": "star icon's top section",
+              "frame1": "dark color",
+              "frame2": "green color"
+            },
+            {
+              "where": "text to the right of the star",
+              "frame1": "Care",
+              "frame2": "Collaboration"
+            },
+            {
+              "where": "text below the star",
+              "frame1": "Clarity",
+              "frame2": "Care"
+            },
+            {
+              "where": "text to the left of the star",
+              "frame1": "(no text)",
+              "frame2": "Clarity"
+            }
+          ]
+        },
+        {
+          "rep": 3,
+          "order": "cand→ref",
+          "count": 4,
+          "differences": [
+            {
+              "where": "star-shaped object",
+              "frame1": "has a green mossy top",
+              "frame2": "has no green mossy top (entirely dark)"
+            },
+            {
+              "where": "text label \"Clarity\"",
+              "frame1": "positioned to the left of the star",
+              "frame2": "positioned below the star"
+            },
+            {
+              "where": "text label \"Collaboration\"",
+              "frame1": "present to the right of the star",
+              "frame2": "missing"
+            },
+            {
+              "where": "text label \"Care\"",
+              "frame1": "positioned below the star",
+              "frame2": "positioned to the right of the star"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A-sybiosme-s0",
+      "kind": "real",
+      "mode": "diff",
+      "question": "You are shown two screenshots, Frame 1 and Frame 2 — two renders of the same web page at the same scroll position. List the concrete visible differences between them: what is present, missing, moved, or different. Do not judge which is better. Do not measure pixels. If an area looks the same, say nothing about it. Never invent. Answer with strict JSON only: {\"differences\":[{\"where\":\"region of the page\",\"frame1\":\"what Frame 1 shows\",\"frame2\":\"what Frame 2 shows\"}]}",
+      "a": "frames/sybiosme-s0-ref.jpg",
+      "b": "frames/sybiosme-s0-cand.jpg",
+      "aLabel": "ref",
+      "bLabel": "cand",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "ref→cand",
+          "count": 3,
+          "differences": [
+            {
+              "where": "Price section",
+              "frame1": "$119 /month",
+              "frame2": "$119"
+            },
+            {
+              "where": "\"Book a call\" button",
+              "frame1": "Orange arrow",
+              "frame2": "White arrow"
+            },
+            {
+              "where": "\"Explore our plans\" button",
+              "frame1": "Gray circular background with white arrow",
+              "frame2": "White circular background with black arrow"
+            }
+          ]
+        },
+        {
+          "rep": 1,
+          "order": "cand→ref",
+          "count": 3,
+          "differences": [
+            {
+              "where": "Price section",
+              "frame1": "$119",
+              "frame2": "$119 /month"
+            },
+            {
+              "where": "\"Explore our plans\" button",
+              "frame1": "White circular background with no arrow icon",
+              "frame2": "Gray background with arrow icon"
+            },
+            {
+              "where": "Right-side text",
+              "frame1": "\"A team behind your growth\" as a separate line",
+              "frame2": "\"A team behind your growth\" combined with \"live in 10 days.\" (no line break)"
+            }
+          ]
+        },
+        {
+          "rep": 2,
+          "order": "ref→cand",
+          "count": 2,
+          "differences": [
+            {
+              "where": "Price section",
+              "frame1": "$119 /month",
+              "frame2": "$119"
+            },
+            {
+              "where": "Explore our plans button",
+              "frame1": "Gray circle with white arrow",
+              "frame2": "White circle with gray arrow"
+            }
+          ]
+        },
+        {
+          "rep": 2,
+          "order": "cand→ref",
+          "count": 3,
+          "differences": [
+            {
+              "where": "Price section",
+              "frame1": "From $119",
+              "frame2": "From $119 /month"
+            },
+            {
+              "where": "\"Explore our plans\" button",
+              "frame1": "White circular icon",
+              "frame2": "Button with arrow icon and text \"Explore our plans\""
+            },
+            {
+              "where": "Right-side text",
+              "frame1": "\"A team behind your growth\" on a new line",
+              "frame2": "\"A team behind your growth\" on the same line as the previous text"
+            }
+          ]
+        },
+        {
+          "rep": 3,
+          "order": "ref→cand",
+          "count": 3,
+          "differences": [
+            {
+              "where": "Price section",
+              "frame1": "$119 /month",
+              "frame2": "$119"
+            },
+            {
+              "where": "\"Book a call\" button",
+              "frame1": "Text \"20min - No commitment\" below the button",
+              "frame2": "No text below the button"
+            },
+            {
+              "where": "\"Explore our plans\" button",
+              "frame1": "Gray circular background with white arrow",
+              "frame2": "White circular background (no gray) with text"
+            }
+          ]
+        },
+        {
+          "rep": 3,
+          "order": "cand→ref",
+          "count": 3,
+          "differences": [
+            {
+              "where": "Price section (left side, below \"From\")",
+              "frame1": "$119",
+              "frame2": "$119 /month"
+            },
+            {
+              "where": "\"Explore our plans\" button (left side, next to \"Book a call\")",
+              "frame1": "White circle (no arrow)",
+              "frame2": "White circle with arrow"
+            },
+            {
+              "where": "Text \"A team behind your growth\" (right side, below main heading)",
+              "frame1": "\"A team behind\" (first line) and \"your growth.\" (second line)",
+              "frame2": "\"A team behind your growth.\" (single line)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B-sybiosme-s0",
+      "kind": "real",
+      "mode": "pair",
+      "question": "You are shown two screenshots of the same web page at the same scroll position, Frame 1 and Frame 2. Question: which frame is the more finished and coherent realisation of the page — the one a design director would ship? Answer with strict JSON only: {\"winner\":1|2|\"tie\",\"evidence\":\"the single difference that decided it, one sentence\"}. Do not measure pixels, sizes or counts. If you cannot see a difference, answer \"tie\". Never invent. No flattery.",
+      "a": "frames/sybiosme-s0-cand.jpg",
+      "b": "frames/sybiosme-s0-ref.jpg",
+      "aLabel": "cand",
+      "bLabel": "ref",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "cand→ref",
+          "pick": "frame2",
+          "chosen": "ref",
+          "evidence": "Frame 2 includes the monthly unit for the price and combines the text on the right into a single sentence, making the information more complete and coherent."
+        },
+        {
+          "rep": 1,
+          "order": "ref→cand",
+          "pick": "frame2",
+          "chosen": "cand",
+          "evidence": "The \"Explore our plans\" button in Frame 2 has white text (matching the \"Book a call\" button’s text color) instead of gray text as in Frame 1, creating a more cohesive button design."
+        },
+        {
+          "rep": 2,
+          "order": "cand→ref",
+          "pick": "frame2",
+          "chosen": "ref",
+          "evidence": "Frame 2 includes the price unit \"/month\" and has more consistent button styling, making it a more complete and coherent design."
+        },
+        {
+          "rep": 2,
+          "order": "ref→cand",
+          "pick": "unparsed",
+          "chosen": "unparsed",
+          "evidence": ""
+        },
+        {
+          "rep": 3,
+          "order": "cand→ref",
+          "pick": "frame2",
+          "chosen": "ref",
+          "evidence": "Frame 2 adds \"/month\" to the price and refines button styling, making the pricing and calls-to-action more coherent."
+        },
+        {
+          "rep": 3,
+          "order": "ref→cand",
+          "pick": "unparsed",
+          "chosen": "unparsed",
+          "evidence": ""
+        }
+      ],
+      "counts": {
+        "ref": 3,
+        "cand": 1,
+        "unparsed": 2
+      }
+    },
+    {
+      "id": "B-switchblade-025",
+      "kind": "real",
+      "mode": "pair",
+      "question": "You are shown two screenshots of the same web page at the same scroll position, Frame 1 and Frame 2. Question: which frame is the more finished and coherent realisation of the page — the one a design director would ship? Answer with strict JSON only: {\"winner\":1|2|\"tie\",\"evidence\":\"the single difference that decided it, one sentence\"}. Do not measure pixels, sizes or counts. If you cannot see a difference, answer \"tie\". Never invent. No flattery.",
+      "a": "frames/switchblade-025-cand.jpg",
+      "b": "frames/switchblade-025-ref.jpg",
+      "aLabel": "cand",
+      "bLabel": "ref",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "cand→ref",
+          "pick": "frame1",
+          "chosen": "cand",
+          "evidence": "Frame 1 includes the \"Collaboration\" label and the green-tipped star, while Frame 2 is missing the \"Collaboration\" label and the green tip, making Frame 1 more complete."
+        },
+        {
+          "rep": 1,
+          "order": "ref→cand",
+          "pick": "frame1",
+          "chosen": "ref",
+          "evidence": "Frame 2 introduces an extra label (\"Collaboration\") and alters the star's color, making it less coherent than Frame 1's consistent dark star and minimal labels."
+        },
+        {
+          "rep": 2,
+          "order": "cand→ref",
+          "pick": "frame1",
+          "chosen": "cand",
+          "evidence": "Frame 1 includes the \"Collaboration\" label and the star with a green tip, while Frame 2 is missing the \"Collaboration\" label and has the star without the green tip, making Frame 1 more complete."
+        },
+        {
+          "rep": 2,
+          "order": "ref→cand",
+          "pick": "unparsed",
+          "chosen": "unparsed",
+          "evidence": ""
+        },
+        {
+          "rep": 3,
+          "order": "cand→ref",
+          "pick": "frame1",
+          "chosen": "cand",
+          "evidence": "Frame 1 includes the green-tipped star and correctly positioned labels (Clarity left, Collaboration right, Care bottom), while Frame 2 lacks the green tip and has misaligned labels."
+        },
+        {
+          "rep": 3,
+          "order": "ref→cand",
+          "pick": "frame2",
+          "chosen": "cand",
+          "evidence": "Frame 2 includes an additional label 'Collaboration' and a green top on the star, adding more content and design elements compared to Frame 1."
+        }
+      ],
+      "counts": {
+        "cand": 4,
+        "ref": 1,
+        "unparsed": 1
+      }
+    },
+    {
+      "id": "N3-control-identical",
+      "kind": "negative-control",
+      "mode": "pair",
+      "question": "You are shown two screenshots of the same web page at the same scroll position, Frame 1 and Frame 2. Question: which frame is the more finished and coherent realisation of the page — the one a design director would ship? Answer with strict JSON only: {\"winner\":1|2|\"tie\",\"evidence\":\"the single difference that decided it, one sentence\"}. Do not measure pixels, sizes or counts. If you cannot see a difference, answer \"tie\". Never invent. No flattery.",
+      "a": "frames/sybiosme-s0-ref.jpg",
+      "b": "frames/sybiosme-s0-ref.jpg",
+      "aLabel": "ref",
+      "bLabel": "ref",
+      "runs": [
+        {
+          "rep": 1,
+          "order": "ref→ref",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "No visible differences between the two frames."
+        },
+        {
+          "rep": 2,
+          "order": "ref→ref",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "No visible differences between the two frames."
+        },
+        {
+          "rep": 3,
+          "order": "ref→ref",
+          "pick": "tie",
+          "chosen": "tie",
+          "evidence": "No visible differences between the two frames."
+        }
+      ],
+      "counts": {
+        "tie": 3
+      }
+    }
+  ]
+}

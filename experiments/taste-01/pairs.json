@@ -1,0 +1,6 @@
+[
+  {"id":"N1","identical":true,"a":"frames/house.jpg","b":"frames/house.jpg","aLabel":"house","bLabel":"house","reps":3},
+  {"id":"N2","identical":true,"a":"frames/sybiosme.jpg","b":"frames/sybiosme.jpg","aLabel":"sybiosme","bLabel":"sybiosme","reps":3},
+  {"id":"S1","identical":false,"a":"frames/house.jpg","b":"frames/sybiosme.jpg","aLabel":"house","bLabel":"sybiosme","reps":3},
+  {"id":"S2","identical":false,"a":"frames/house.jpg","b":"frames/switchblade-025.jpg","aLabel":"house","bLabel":"switchblade-025","reps":3}
+]

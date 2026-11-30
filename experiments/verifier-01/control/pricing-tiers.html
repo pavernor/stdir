@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Control — pricing tiers</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Inter, system-ui, sans-serif; color: #111827; background: #f9fafb; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; height: 72px; }
+  .logo { font-weight: 700; font-size: 20px; }
+  nav { display: flex; gap: 28px; font-size: 15px; color: #4b5563; }
+  .hero { text-align: center; padding: 64px 0 40px; }
+  .hero h1 { font-size: 44px; margin-bottom: 14px; }
+  .hero p { font-size: 18px; color: #6b7280; margin-bottom: 24px; }
+  .toggle { display: inline-flex; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; font-size: 14px; }
+  .toggle span { padding: 10px 18px; background: #fff; }
+  .toggle span.on { background: #4f46e5; color: #fff; }
+  .tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding-bottom: 80px; }
+  .tier { background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 32px 28px; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
+  .tier.pop { border: 2px solid #4f46e5; position: relative; }
+  .pop-label { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); background: #4f46e5; color: #fff; font-size: 12px; padding: 4px 12px; border-radius: 999px; }
+  .tier h3 { font-size: 18px; margin-bottom: 6px; }
+  .tier .desc { font-size: 14px; color: #6b7280; min-height: 42px; margin-bottom: 18px; }
+  .price { font-size: 40px; font-weight: 700; }
+  .price small { font-size: 15px; font-weight: 400; color: #6b7280; }
+  .tier .btn { margin: 20px 0 24px; padding: 12px; border-radius: 10px; text-align: center; font-size: 15px; font-weight: 600; }
+  .btn.solid { background: #4f46e5; color: #fff; }
+  .btn.line { border: 1px solid #e5e7eb; color: #374151; }
+  .tier ul { list-style: none; }
+  .tier li { font-size: 14px; color: #374151; padding: 8px 0 8px 24px; position: relative; }
+  .tier li::before { content: "✓"; position: absolute; left: 0; color: #4f46e5; font-weight: 700; }
+  .faq { background: #fff; border-top: 1px solid #e5e7eb; padding: 64px 0 80px; }
+  .faq h2 { text-align: center; font-size: 32px; margin-bottom: 32px; }
+  .faq details { max-width: 720px; margin: 0 auto 12px; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 20px; font-size: 15px; }
+  .faq summary { font-weight: 600; cursor: pointer; }
+  .faq p { color: #6b7280; margin-top: 8px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">Pulse</div>
+      <nav><span>Product</span><span>Pricing</span><span>Docs</span><span>Blog</span></nav>
+    </header>
+    <section class="hero">
+      <h1>Simple, transparent pricing</h1>
+      <p>Start free. Upgrade when you grow.</p>
+      <div class="toggle"><span class="on">Monthly</span><span>Yearly</span></div>
+    </section>
+    <section class="tiers">
+      <div class="tier">
+        <h3>Starter</h3><div class="desc">For individuals and small projects.</div>
+        <div class="price">$0<small>/month</small></div>
+        <div class="btn line">Get started</div>
+        <ul><li>1 project</li><li>1,000 events</li><li>Community support</li><li>Basic analytics</li></ul>
+      </div>
+      <div class="tier pop">
+        <div class="pop-label">Most popular</div>
+        <h3>Pro</h3><div class="desc">For growing teams that need more.</div>
+        <div class="price">$29<small>/month</small></div>
+        <div class="btn solid">Start free trial</div>
+        <ul><li>Unlimited projects</li><li>100,000 events</li><li>Email support</li><li>Advanced analytics</li><li>Custom reports</li></ul>
+      </div>
+      <div class="tier">
+        <h3>Enterprise</h3><div class="desc">For organisations with advanced needs.</div>
+        <div class="price">Custom</div>
+        <div class="btn line">Contact sales</div>
+        <ul><li>Unlimited events</li><li>SSO and audit logs</li><li>Dedicated manager</li><li>SLA 99.9%</li></ul>
+      </div>
+    </section>
+  </div>
+  <section class="faq">
+    <div class="wrap">
+      <h2>Frequently asked questions</h2>
+      <details><summary>Can I change my plan later?</summary><p>Yes. You can upgrade or downgrade at any time and the change is prorated.</p></details>
+      <details><summary>Is there a free trial?</summary><p>Every paid plan includes a 14-day trial with no credit card required.</p></details>
+      <details><summary>What payment methods do you accept?</summary><p>We accept all major credit cards and invoicing for annual plans.</p></details>
+      <details><summary>Do you offer discounts for startups or education?</summary><p>Yes, eligible teams receive up to 50% off. Contact us to apply.</p></details>
+    </div>
+  </section>
+</body>
+</html>

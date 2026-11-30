@@ -1,0 +1,16 @@
+# Data turunan situs pihak ketiga tetap di luar git (lihat README: Licensing / Provenance).
+# Pola di berkas ini relatif terhadap direktori experiments/.
+# Kode, protokol, dan laporan boleh masuk; halaman bisa diekstrak ulang dari trace di mesin riset.
+verifier-01/pages-*/
+verifier-01/control-traces/
+verifier-01/forensic/
+verifier-01/kaggle/dataset/pages.zip
+taste-01/frames/
+taste-01/forensic/
+**/__pycache__/
+**/*.pyc
+# Uji pipeline dan log pemasangan: bukan bukti
+verifier-01/local/quick/
+verifier-01/local/arch-smoke/
+verifier-01/local/arch/venv.log
+verifier-01/local/generic-fake/

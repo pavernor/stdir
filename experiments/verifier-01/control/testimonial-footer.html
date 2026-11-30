@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Control — testimonial grid, CTA banner, four-column footer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Inter, system-ui, sans-serif; color: #111827; background: #fff; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; height: 72px; }
+  .logo { font-weight: 700; font-size: 20px; }
+  nav { display: flex; gap: 28px; font-size: 15px; color: #4b5563; }
+  .cta { padding: 8px 16px; border-radius: 8px; background: #16a34a; color: #fff; font-size: 14px; }
+  .hero { text-align: center; padding: 64px 0 48px; }
+  .hero h1 { font-size: 44px; margin-bottom: 14px; }
+  .hero p { font-size: 18px; color: #6b7280; }
+  .quotes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 72px; }
+  .quote { padding: 28px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
+  .stars { color: #f59e0b; letter-spacing: 2px; margin-bottom: 14px; }
+  .quote p { font-size: 15px; line-height: 1.65; color: #374151; margin-bottom: 18px; }
+  .who { display: flex; align-items: center; gap: 12px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #dbeafe; }
+  .who b { display: block; font-size: 14px; }
+  .who span { font-size: 13px; color: #6b7280; }
+  .banner { border-radius: 20px; padding: 56px 32px; text-align: center; color: #fff; background: linear-gradient(135deg, #0ea5e9, #6366f1); margin-bottom: 80px; }
+  .banner h2 { font-size: 34px; margin-bottom: 12px; }
+  .banner p { font-size: 17px; opacity: .9; margin-bottom: 24px; }
+  .banner .btn { display: inline-block; padding: 14px 28px; border-radius: 10px; background: #fff; color: #1d4ed8; font-weight: 600; }
+  footer { border-top: 1px solid #e5e7eb; padding: 56px 0 40px; }
+  .cols { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 24px; }
+  .cols h4 { font-size: 14px; margin-bottom: 14px; }
+  .cols a { display: block; font-size: 14px; color: #6b7280; margin-bottom: 10px; }
+  .cols p { font-size: 14px; color: #6b7280; max-width: 260px; margin-top: 10px; line-height: 1.6; }
+  .legal { display: flex; justify-content: space-between; margin-top: 40px; padding-top: 24px; border-top: 1px solid #f3f4f6; font-size: 13px; color: #9ca3af; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">Haven</div>
+      <nav><span>Home</span><span>Customers</span><span>Pricing</span><span>About</span><span>Careers</span></nav>
+      <div class="cta">Try it free</div>
+    </header>
+    <section class="hero">
+      <h1>Loved by teams everywhere</h1>
+      <p>Thousands of teams use Haven to deliver better work, faster.</p>
+    </section>
+    <section class="quotes">
+      <div class="quote"><div class="stars">★★★★★</div><p>Haven completely changed how our team collaborates. We ship twice as fast and with far fewer meetings.</p><div class="who"><div class="avatar"></div><div><b>Ava Lindqvist</b><span>Head of Product, Northwind</span></div></div></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>Setup took ten minutes and the whole team adopted it in a week. The reporting alone is worth the price.</p><div class="who"><div class="avatar"></div><div><b>Marcus Bell</b><span>Engineering Lead, Cobalt</span></div></div></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>Support is outstanding. Every question was answered within the hour, and the roadmap is shaped by customers.</p><div class="who"><div class="avatar"></div><div><b>Priya Raman</b><span>Operations Director, Lumen</span></div></div></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>We replaced three tools with Haven. Fewer tabs, clearer ownership, and nothing falls through the cracks.</p><div class="who"><div class="avatar"></div><div><b>Tomás Herrera</b><span>Founder, Fieldset</span></div></div></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>The automations are simple to build and save us hours every week. Our onboarding time dropped by half.</p><div class="who"><div class="avatar"></div><div><b>Hana Kobayashi</b><span>People Lead, Parallel</span></div></div></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>Reliable, fast and a pleasure to use. It is the first tool the team opens every morning.</p><div class="who"><div class="avatar"></div><div><b>Daniel Osei</b><span>CTO, Marrow</span></div></div></div>
+    </section>
+    <section class="banner">
+      <h2>Ready to get started?</h2>
+      <p>Join thousands of teams already using Haven. Free for 14 days, no credit card required.</p>
+      <span class="btn">Start your free trial</span>
+    </section>
+    <footer>
+      <div class="cols">
+        <div><div class="logo">Haven</div><p>The modern way for teams to plan, track and deliver work together.</p></div>
+        <div><h4>Product</h4><a>Features</a><a>Integrations</a><a>Pricing</a><a>Changelog</a></div>
+        <div><h4>Company</h4><a>About</a><a>Careers</a><a>Blog</a><a>Press</a></div>
+        <div><h4>Resources</h4><a>Docs</a><a>Guides</a><a>Community</a><a>Status</a></div>
+        <div><h4>Legal</h4><a>Privacy</a><a>Terms</a><a>Security</a><a>Cookies</a></div>
+      </div>
+      <div class="legal"><span>© 2026 Haven Labs, Inc.</span><span>English · USD</span></div>
+    </footer>
+  </div>
+</body>
+</html>

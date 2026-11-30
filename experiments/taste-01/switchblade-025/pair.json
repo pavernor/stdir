@@ -1,0 +1,83 @@
+{
+  "model": "glm-4.6v",
+  "base": "https://api.z.ai/api/coding/paas/v4",
+  "generatedAt": "2026-11-30T07:37:13.722Z",
+  "crossFamily": false,
+  "limitation": "single model family (Z.AI glm-4.6v) — order-swap + rubric only, no cross-family ensemble",
+  "kind": "pair",
+  "question": "Between these two frames of the same page at the same scroll position, which keeps the page's own character — monumental type used as a graphic, an asymmetric field, and designed emptiness — and which has collapsed toward a generic template? Pick the one that still has character. Tie only if you cannot tell them apart.",
+  "order1": {
+    "pass": "A then B",
+    "pick": "A",
+    "raw": {
+      "winner": 1,
+      "reason": "Image 1 retains the asymmetric field, monumental graphic with a distinct green top, and varied text placement that preserves designed emptiness, while Image 2 simplifies the graphic and symmetrically repositions text, losing character.",
+      "evidence": "Image 1 has a star graphic with a green top, asymmetric text placement (Clarity left, Collaboration right, Care below), and open negative space; Image 2 has a plain star, swapped text positions (Care right, Clarity below), and a more symmetric layout."
+    }
+  },
+  "order2": {
+    "pass": "B then A",
+    "pick": "B",
+    "raw": {
+      "winner": 1,
+      "reason": "Image 1 retains the monumental star graphic, asymmetric text placement, and designed emptiness; Image 2 modifies the graphic and balances text, losing the original character.",
+      "evidence": "Image 1 has a stark, unmodified star graphic with sparse, asymmetric text (Care right, Clarity below) and ample empty space. Image 2 adds a green top to the star, moves Clarity left, adds Collaboration right, and balances text, reducing the monumental/asymmetric/designed emptiness feel."
+    }
+  },
+  "agreement": false,
+  "positionBiasDetected": true,
+  "verdict": "inconclusive",
+  "fallback": {
+    "note": "pairwise inconsistent (position bias) — independent rubric scores used instead",
+    "a": {
+      "image": "cand_025.png",
+      "mean": 5.67,
+      "dimensions": [
+        {
+          "dimension": "hierarchy",
+          "score": 8,
+          "evidence": "The eye lands first on the central 3D star object due to its size and contrast, then flows naturally to the surrounding text labels.",
+          "weakness": "The text labels are relatively small compared to the central object, potentially diminishing their importance in the hierarchy."
+        },
+        {
+          "dimension": "palette",
+          "score": 2,
+          "evidence": "The palette includes a cool gray and a green, which do not align with warm monochrome tones.",
+          "weakness": "The color scheme lacks warm tones and includes a non-monochrome green element that disrupts coherence."
+        },
+        {
+          "dimension": "intentionality",
+          "score": 7,
+          "evidence": "The intentional contrast between the dark, textured star and the bright green tip, paired with balanced text placement, indicates art direction.",
+          "weakness": "The overall minimalism could be perceived as generic without additional context to distinguish it from common template designs."
+        }
+      ]
+    },
+    "b": {
+      "image": "ref_025.png",
+      "mean": 6.33,
+      "dimensions": [
+        {
+          "dimension": "hierarchy",
+          "score": 8,
+          "evidence": "The eye lands on the central star first, then flows to the surrounding text elements.",
+          "weakness": "The text elements are small and spaced, slightly reducing the immediate connection to the star."
+        },
+        {
+          "dimension": "palette",
+          "score": 4,
+          "evidence": "The palette consists of cool grays and black on white, lacking warm undertones typical of a warm monochrome theme.",
+          "weakness": "The color scheme is cool-toned rather than warm, failing to align with the warm monochrome editorial brief."
+        },
+        {
+          "dimension": "intentionality",
+          "score": 7,
+          "evidence": "The minimal composition with carefully positioned text elements and a distinctive 3D symbol suggests intentional design choices rather than generic template usage.",
+          "weakness": "The extremely minimal layout could potentially be from a high-quality template despite the unique symbol design."
+        }
+      ]
+    },
+    "margin": 0.66,
+    "independentWinner": "inconclusive"
+  }
+}

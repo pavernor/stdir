@@ -1,0 +1,595 @@
+{
+ "fake": false,
+ "n_primary": 34,
+ "n_generic": 23,
+ "min_elements": 1,
+ "excluded_below_threshold": [],
+ "generic": [
+  {
+   "name": "bs-album",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 96,
+   "url": "https://getbootstrap.com/docs/5.3/examples/album/"
+  },
+  {
+   "name": "bs-blog",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 178,
+   "url": "https://getbootstrap.com/docs/5.3/examples/blog/"
+  },
+  {
+   "name": "bs-carousel",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 58,
+   "url": "https://getbootstrap.com/docs/5.3/examples/carousel/"
+  },
+  {
+   "name": "bs-checkout",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 80,
+   "url": "https://getbootstrap.com/docs/5.3/examples/checkout/"
+  },
+  {
+   "name": "bs-cover",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 15,
+   "url": "https://getbootstrap.com/docs/5.3/examples/cover/"
+  },
+  {
+   "name": "bs-dashboard",
+   "source": "bs",
+   "domain": "getbootstrap.com",
+   "n": 141,
+   "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/"
+  },
+  {
+   "name": "h5u-editorial",
+   "source": "h5u",
+   "domain": "html5up.net",
+   "n": 116,
+   "url": "https://html5up.net/uploads/demos/editorial/"
+  },
+  {
+   "name": "sb-agency",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 100,
+   "url": "https://startbootstrap.github.io/startbootstrap-agency/"
+  },
+  {
+   "name": "sb-business-frontpage",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 106,
+   "url": "https://startbootstrap.github.io/startbootstrap-business-frontpage/"
+  },
+  {
+   "name": "sb-clean-blog",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 51,
+   "url": "https://startbootstrap.github.io/startbootstrap-clean-blog/"
+  },
+  {
+   "name": "sb-coming-soon",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 12,
+   "url": "https://startbootstrap.github.io/startbootstrap-coming-soon/"
+  },
+  {
+   "name": "sb-freelancer",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 79,
+   "url": "https://startbootstrap.github.io/startbootstrap-freelancer/"
+  },
+  {
+   "name": "sb-grayscale",
+   "source": "sb",
+   "domain": "github.io",
+   "n": 39,
+   "url": "https://startbootstrap.github.io/startbootstrap-grayscale/"
+  },
+  {
+   "name": "shadcn-blocks-sidebar",
+   "source": "shadcn",
+   "domain": "shadcn.com",
+   "n": 122,
+   "url": "https://ui.shadcn.com/blocks/sidebar"
+  },
+  {
+   "name": "shadcn-blocks",
+   "source": "shadcn",
+   "domain": "shadcn.com",
+   "n": 122,
+   "url": "https://ui.shadcn.com/blocks"
+  },
+  {
+   "name": "twui-cta-sections",
+   "source": "twui",
+   "domain": "tailwindui.com",
+   "n": 15,
+   "url": "https://tailwindui.com/components/marketing/sections/cta-sections"
+  },
+  {
+   "name": "twui-footers",
+   "source": "twui",
+   "domain": "tailwindui.com",
+   "n": 15,
+   "url": "https://tailwindui.com/components/marketing/sections/footers"
+  },
+  {
+   "name": "twui-headers",
+   "source": "twui",
+   "domain": "tailwindui.com",
+   "n": 15,
+   "url": "https://tailwindui.com/components/marketing/sections/headers"
+  },
+  {
+   "name": "twui-heroes",
+   "source": "twui",
+   "domain": "tailwindui.com",
+   "n": 15,
+   "url": "https://tailwindui.com/components/marketing/sections/heroes"
+  },
+  {
+   "name": "wp-hello-elementor",
+   "source": "wp",
+   "domain": "wp-themes.com",
+   "n": 29,
+   "url": "https://wp-themes.com/hello-elementor/"
+  },
+  {
+   "name": "wp-hestia",
+   "source": "wp",
+   "domain": "wp-themes.com",
+   "n": 68,
+   "url": "https://wp-themes.com/hestia/"
+  },
+  {
+   "name": "wp-kadence",
+   "source": "wp",
+   "domain": "wp-themes.com",
+   "n": 138,
+   "url": "https://wp-themes.com/kadence/"
+  },
+  {
+   "name": "wp-neve",
+   "source": "wp",
+   "domain": "wp-themes.com",
+   "n": 130,
+   "url": "https://wp-themes.com/neve/"
+  }
+ ],
+ "p1": {
+  "auc_mean": 0.7259164535379369,
+  "auc_sd": 0.00812129534665712,
+  "auc_pooled": 0.7289002557544757,
+  "curated_scores": {
+   "howvideo-works": 0.9400781540052412,
+   "locomotive-ca-en": 0.8091678334366313,
+   "nesilnoble-com": 0.9095058193746516,
+   "sondaven-com-en": 0.860243913806368,
+   "two26-studio": 0.5840359380108366,
+   "www-artocea-com": 0.5242238587401108,
+   "www-shopify-com-editions-winter2026": 0.9064578351984002,
+   "archivio-garonzi1925-com": 0.680628285343665,
+   "blue2purple-com": 0.8504358546985221,
+   "cuberto-com": 0.7331457297317693,
+   "overreacted-io": 0.32175053008672116,
+   "supabase-com": 0.5687550528041047,
+   "www-studioblunt-com-story-melvaer-co": 0.020267096975306355,
+   "www-sybiosme-com-en": 0.9879614798459558,
+   "14islands-com": 0.6872637630572855,
+   "abatable-com": 0.5331064309750733,
+   "floema-com-en": 0.9145083051899162,
+   "lume-land": 0.8985932459421014,
+   "premotio-com": 0.9506457058171701,
+   "resend-com": 0.9522989331180765,
+   "superlist-com": 0.3685715060583436,
+   "illoca-unseen-co": 0.9326331290503438,
+   "linear-app": 0.7108210696114615,
+   "stripe-com": 0.7636788139582369,
+   "switchblade-awwwards-vercel-app": 0.9187649307196524,
+   "www-dixonbaxi-com": 0.8773962210564984,
+   "www-polpharmabiologics-com": 0.8943364884464083,
+   "www-raycast-com": 0.8082229420941759,
+   "brittanychiang-com": 0.7962038257572157,
+   "clerk-com": 0.9301978158607209,
+   "ottoobjects-com": 0.49506382821836964,
+   "pudding-cool-2026-07-essential-words": 0.20888606720969657,
+   "rive-app": 0.6636706255634676,
+   "vercel-com": 0.8077096767444738
+  },
+  "generic_scores": {
+   "bs-album": 0.2137475561409199,
+   "bs-blog": 0.9500100256234988,
+   "bs-carousel": 0.1642198103491599,
+   "bs-checkout": 0.3319960551141708,
+   "bs-cover": 0.03115503388615456,
+   "bs-dashboard": 0.9845665196384265,
+   "h5u-editorial": 0.7079160768289797,
+   "sb-agency": 0.2074018846364997,
+   "sb-business-frontpage": 0.6913253317842739,
+   "sb-clean-blog": 0.16286645604345326,
+   "sb-coming-soon": 0.9071364703935362,
+   "sb-freelancer": 0.10041005674132669,
+   "sb-grayscale": 0.3008807163465039,
+   "shadcn-blocks-sidebar": 0.9030939191966213,
+   "shadcn-blocks": 0.9057836841250512,
+   "twui-cta-sections": 0.3628953224552652,
+   "twui-footers": 0.3493444004472302,
+   "twui-headers": 0.3239372607097885,
+   "twui-heroes": 0.32480941823392667,
+   "wp-hello-elementor": 0.6600984233939956,
+   "wp-hestia": 0.6237369363582991,
+   "wp-kadence": 0.5379418880387807,
+   "wp-neve": 0.3087229855505516
+  },
+  "generic_percentile": {
+   "bs-album": 5.88235294117647,
+   "bs-blog": 91.17647058823529,
+   "bs-carousel": 2.941176470588235,
+   "bs-checkout": 8.823529411764707,
+   "bs-cover": 2.941176470588235,
+   "bs-dashboard": 97.05882352941177,
+   "h5u-editorial": 35.294117647058826,
+   "sb-agency": 2.941176470588235,
+   "sb-business-frontpage": 35.294117647058826,
+   "sb-clean-blog": 2.941176470588235,
+   "sb-coming-soon": 73.52941176470588,
+   "sb-freelancer": 2.941176470588235,
+   "sb-grayscale": 5.88235294117647,
+   "shadcn-blocks-sidebar": 70.58823529411765,
+   "shadcn-blocks": 70.58823529411765,
+   "twui-cta-sections": 8.823529411764707,
+   "twui-footers": 8.823529411764707,
+   "twui-headers": 8.823529411764707,
+   "twui-heroes": 8.823529411764707,
+   "wp-hello-elementor": 26.47058823529412,
+   "wp-hestia": 26.47058823529412,
+   "wp-kadence": 20.588235294117645,
+   "wp-neve": 5.88235294117647
+  },
+  "generic_below_curated_median": 0.782608695652174,
+  "median_percentile": 8.823529411764707
+ },
+ "p2": {
+  "arms": {
+   "logistic": {
+    "mean": 0.8955891330891331,
+    "std": 0.09014678248030977,
+    "n": 13
+   },
+   "A0_deepsets": {
+    "mean": 0.8855006105006105,
+    "std": 0.089386609033911,
+    "n": 13
+   },
+   "A1_quantile_phi": {
+    "mean": 0.838354700854701,
+    "std": 0.11620229633994748,
+    "n": 13
+   }
+  },
+  "A1_minus_logistic": {
+   "mean": -0.05723443223443224,
+   "se": 0.04365449705508811,
+   "n": 13,
+   "positive": 3
+  },
+  "A0_minus_logistic": {
+   "mean": -0.01008852258852257,
+   "se": 0.031983776081273785,
+   "n": 13,
+   "positive": 5
+  },
+  "source_auc_logistic": {
+   "bs": {
+    "n_pages": 6,
+    "auc_logistic": 0.8487654320987654
+   },
+   "h5u": {
+    "n_pages": 1,
+    "auc_logistic": 0.9206349206349207
+   },
+   "sb": {
+    "n_pages": 6,
+    "auc_logistic": 0.9027777777777777
+   },
+   "shadcn": {
+    "n_pages": 2,
+    "auc_logistic": 0.6666666666666667
+   },
+   "twui": {
+    "n_pages": 4,
+    "auc_logistic": 0.9912280701754386
+   },
+   "wp": {
+    "n_pages": 4,
+    "auc_logistic": 0.9605263157894737
+   }
+  },
+  "coefficients": {
+   "type_range": 0.7205191030718264,
+   "head_body_ratio": -0.10909361453760559,
+   "font_entropy": 0.03285614789206571,
+   "log_font_variety": -0.09435674083386689,
+   "heading_scale": -0.09313531730287157,
+   "log_density_fold": 2.874142361310228,
+   "asymmetry": 0.18806448124185288,
+   "centered_mass": 0.1651435305373948,
+   "equal_row_fraction": -0.13231080461452777,
+   "gap_cv": 0.09404110353437277,
+   "log_median_gap": 0.945165188772289,
+   "y_on_grid8": -0.057444565870200706,
+   "card_height_cv": -0.03463713832547084
+  },
+  "coefficient_rank": [
+   "log_density_fold",
+   "log_median_gap",
+   "type_range",
+   "asymmetry",
+   "centered_mass",
+   "equal_row_fraction",
+   "head_body_ratio",
+   "log_font_variety",
+   "gap_cv",
+   "heading_scale",
+   "y_on_grid8",
+   "card_height_cv",
+   "font_entropy"
+  ],
+  "control_scores": {
+   "logistic": {
+    "mean": 0.21091561207281212,
+    "std": 0.2353890778191182,
+    "n": 60
+   },
+   "A0_deepsets": {
+    "mean": 0.34865578763807814,
+    "std": 0.17366567350133888,
+    "n": 60
+   },
+   "A1_quantile_phi": {
+    "mean": 0.3463477383988599,
+    "std": 0.2268270564038739,
+    "n": 60
+   }
+  },
+  "folds": [
+   {
+    "seed": 0,
+    "fold": 0,
+    "n_train_pos": 22,
+    "n_train_neg": 13,
+    "logistic": {
+     "auc": 0.9047619047619048
+    },
+    "A0_deepsets": {
+     "auc": 0.8571428571428572
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8095238095238095
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 1,
+    "n_train_pos": 21,
+    "n_train_neg": 19,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 2,
+    "n_train_pos": 24,
+    "n_train_neg": 13,
+    "logistic": {
+     "auc": 0.7777777777777778
+    },
+    "A0_deepsets": {
+     "auc": 0.8055555555555556
+    },
+    "A1_quantile_phi": {
+     "auc": 0.6944444444444445
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 3,
+    "n_train_pos": 23,
+    "n_train_neg": 16,
+    "logistic": {
+     "auc": 0.8571428571428571
+    },
+    "A0_deepsets": {
+     "auc": 0.8571428571428571
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8571428571428571
+    }
+   },
+   {
+    "seed": 0,
+    "fold": 4,
+    "n_train_pos": 24,
+    "n_train_neg": 7,
+    "logistic": {
+     "auc": 0.8666666666666667
+    },
+    "A0_deepsets": {
+     "auc": 0.9666666666666667
+    },
+    "A1_quantile_phi": {
+     "auc": 0.9500000000000001
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 0,
+    "n_train_pos": 23,
+    "n_train_neg": 20,
+    "logistic": {
+     "auc": 0.8571428571428571
+    },
+    "A0_deepsets": {
+     "auc": 0.7857142857142857
+    },
+    "A1_quantile_phi": {
+     "auc": 1.0
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 1,
+    "n_train_pos": 22,
+    "n_train_neg": 18,
+    "logistic": {
+     "auc": 0.8571428571428571
+    },
+    "A0_deepsets": {
+     "auc": 1.0
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8571428571428571
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 2,
+    "n_train_pos": 24,
+    "n_train_neg": 12,
+    "logistic": {
+     "auc": 1.0
+    },
+    "A0_deepsets": {
+     "auc": 0.9666666666666668
+    },
+    "A1_quantile_phi": {
+     "auc": 0.9333333333333333
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 3,
+    "n_train_pos": 21,
+    "n_train_neg": 19,
+    "logistic": {
+     "auc": NaN
+    },
+    "A0_deepsets": {
+     "auc": NaN
+    },
+    "A1_quantile_phi": {
+     "auc": NaN
+    }
+   },
+   {
+    "seed": 1,
+    "fold": 4,
+    "n_train_pos": 23,
+    "n_train_neg": 9,
+    "logistic": {
+     "auc": 0.9833333333333334
+    },
+    "A0_deepsets": {
+     "auc": 0.85
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8833333333333333
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 0,
+    "n_train_pos": 22,
+    "n_train_neg": 13,
+    "logistic": {
+     "auc": 0.8095238095238095
+    },
+    "A0_deepsets": {
+     "auc": 0.8333333333333334
+    },
+    "A1_quantile_phi": {
+     "auc": 0.6904761904761905
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 1,
+    "n_train_pos": 22,
+    "n_train_neg": 15,
+    "logistic": {
+     "auc": 1.0
+    },
+    "A0_deepsets": {
+     "auc": 0.7142857142857143
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8571428571428571
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 2,
+    "n_train_pos": 23,
+    "n_train_neg": 13,
+    "logistic": {
+     "auc": 1.0
+    },
+    "A0_deepsets": {
+     "auc": 1.0
+    },
+    "A1_quantile_phi": {
+     "auc": 0.5714285714285714
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 3,
+    "n_train_pos": 23,
+    "n_train_neg": 20,
+    "logistic": {
+     "auc": 1.0
+    },
+    "A0_deepsets": {
+     "auc": 1.0
+    },
+    "A1_quantile_phi": {
+     "auc": 0.8571428571428571
+    }
+   },
+   {
+    "seed": 2,
+    "fold": 4,
+    "n_train_pos": 24,
+    "n_train_neg": 14,
+    "logistic": {
+     "auc": 0.7291666666666666
+    },
+    "A0_deepsets": {
+     "auc": 0.875
+    },
+    "A1_quantile_phi": {
+     "auc": 0.9375
+    }
+   }
+  ]
+ },
+ "elapsed_s": 295.1
+}

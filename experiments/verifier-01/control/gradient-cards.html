@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Control — gradient hero, icon cards, logo row</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Inter, system-ui, sans-serif; color: #111827; background: #fff; }
+  .wrap { max-width: 1152px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; height: 72px; }
+  .logo { font-weight: 700; font-size: 20px; }
+  nav { display: flex; gap: 28px; font-size: 15px; color: #4b5563; }
+  .hero { text-align: center; padding: 88px 0 56px; }
+  .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: #eef2ff; color: #4f46e5; font-size: 13px; margin-bottom: 20px; }
+  .hero h1 { font-size: 56px; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 20px; }
+  .grad { background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { font-size: 20px; color: #6b7280; max-width: 640px; margin: 0 auto 32px; }
+  .btns { display: flex; gap: 14px; justify-content: center; }
+  .btn { padding: 14px 28px; border-radius: 10px; font-size: 16px; font-weight: 600; }
+  .btn.primary { background: linear-gradient(90deg, #6366f1, #8b5cf6); color: #fff; box-shadow: 0 10px 30px rgba(99,102,241,.35); }
+  .btn.ghost { border: 1px solid #e5e7eb; color: #374151; }
+  .logos { padding: 40px 0 72px; text-align: center; }
+  .logos p { font-size: 13px; color: #9ca3af; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 20px; }
+  .logo-row { display: flex; justify-content: center; gap: 56px; color: #9ca3af; font-weight: 700; font-size: 20px; }
+  h2.section { text-align: center; font-size: 36px; margin-bottom: 12px; }
+  p.section { text-align: center; color: #6b7280; font-size: 18px; margin-bottom: 48px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 96px; }
+  .card { padding: 36px 28px; border: 1px solid #e5e7eb; border-radius: 16px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
+  .icon { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 18px; }
+  .i1 { background: #eef2ff; } .i2 { background: #fdf2f8; } .i3 { background: #ecfdf5; }
+  .card h3 { font-size: 20px; margin-bottom: 10px; }
+  .card p { font-size: 15px; color: #6b7280; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">Nimbus</div>
+      <nav><span>Features</span><span>Solutions</span><span>Pricing</span><span>Company</span></nav>
+      <div class="btn primary" style="padding:10px 18px;font-size:14px">Sign up</div>
+    </header>
+    <section class="hero">
+      <div class="badge">New: AI workflows</div>
+      <h1>Build smarter, with <span class="grad">AI at the core</span></h1>
+      <p>Nimbus brings your data, models and team into one workspace so you can ship AI features in days, not months.</p>
+      <div class="btns"><div class="btn primary">Start for free</div><div class="btn ghost">Watch demo</div></div>
+    </section>
+    <section class="logos">
+      <p>Trusted by teams at</p>
+      <div class="logo-row"><span>Acme</span><span>Vertex</span><span>Lumina</span><span>Orbit</span><span>Nexa</span><span>Pulse</span></div>
+    </section>
+    <h2 class="section">Everything you need to ship</h2>
+    <p class="section">Powerful features, zero configuration.</p>
+    <section class="cards">
+      <div class="card"><div class="icon i1">&#9889;</div><h3>Instant setup</h3><p>Connect your data in minutes. No pipelines to write, no infrastructure to manage.</p></div>
+      <div class="card"><div class="icon i2">&#127912;</div><h3>Flexible by design</h3><p>Adapt workflows to your team with a visual builder and a full API.</p></div>
+      <div class="card"><div class="icon i3">&#128200;</div><h3>Built to scale</h3><p>From prototype to production with enterprise-grade reliability and support.</p></div>
+    </section>
+  </div>
+</body>
+</html>
