@@ -3,7 +3,7 @@ import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { BehaviorValue, InteractionGate } from '../probe/behavior-types.js';
 import { diffBehavior, sameBehavior } from '../probe/interactions.js';
-import { computeArmParity, describeArmParity } from '../probe/arm-parity.js';
+import { classifyArmParityExclusions, computeArmParity, describeArmParity, describeArmParityExclusions } from '../probe/arm-parity.js';
 
 /**
  * Gate replay (R-A, `docs/STAGE76_R-A_REPLAY_CONTRACT.md`) — ambang beku
@@ -595,56 +595,50 @@ export function evaluatePinContract(
 }
 
 /**
- * STAGE126 — paritas lengan, diukur pada KANDIDAT: kotak s=0 elemen yang
- * terlihat di viewport (kandidat dalam keadaan diam, scroll 0) harus sama dengan
- * kotak elemen yang sama di lengan referensi (muatan segar, s=0 — geometri di
- * balik screenshot yang menjadi hakim visual). Selisih = pandangan pertama
- * kandidat berbeda dari referensi; inilah yang sebelumnya lolos diam-diam
- * (hero switchblade 346px ke kanan). Diukur pada kandidat, bukan pada rect probe:
- * pipeline memodelkan sebagian perbedaan (animasi masuk, scrub yang "terpasang"
- * setelah kembali ke atas — huruf hero sybiosme 597 di halaman utama pasca-sweep
- * tetapi 321 di kandidat dan di lengan), sehingga perbandingan rect probe vs
- * lengan menghasilkan positif palsu. Trace tanpa bukti = not-applicable.
+ * STAGE126 — paritas lengan, diukur pada DUA LENGAN PROBE: pose diam s=0
+ * halaman utama harus sama dengan kotak lengan referensi (muatan segar, s=0 —
+ * geometri di balik screenshot hakim visual). Selisih = kandidat akan
+ * merekonstruksi dunia basi dan lolos layout, karena layout membandingkan
+ * kandidat dengan trace dunia itu sendiri (hero switchblade 346px).
+ *
+ * Bukan render kandidat: selisih kandidat vs lengan saat kedua lengan sudah
+ * sepakat adalah drift kompilator, tugas layout/visual (howvideo 11px, tinggi
+ * teks 2.3px). Elemen yang bukan kontrak pose (gelisah, skala ambien, tinggi
+ * dokumen, dekorasi penunjuk) dikecualikan — gelembung lume-land dan label
+ * kursor bukan dunia basi. Trace tanpa bukti = not-applicable.
  */
-export async function evaluateCandidateArmParity(page: Page, trace: ProbeOutput): Promise<DemoCheck> {
-  const name = 'candidate: arm-parity';
+export function evaluateArmParity(trace: ProbeOutput): DemoCheck {
+  const name = 'probe: arm-parity';
   const armBoxes = trace.metadata?.expandedLayout?.find((sample) => sample.progress === 0)?.parityBoxes;
   if (!armBoxes || Object.keys(armBoxes).length === 0) {
-    return { name, status: 'not-applicable', detail: 'trace tanpa kotak paritas lengan (probe < STAGE126) — paritas kandidat tidak dapat diukur' };
+    return { name, status: 'not-applicable', detail: 'trace tanpa kotak paritas lengan (probe < STAGE126) — paritas tidak dapat diukur' };
   }
-  const readBoxes = (): Promise<Record<string, [number, number, number, number]>> =>
-    page
-      .evaluate((ids: string[]) => {
-        const out: Record<string, [number, number, number, number]> = {};
-        for (const id of ids) {
-          const el = document.querySelector<HTMLElement>(`[data-node=${JSON.stringify(id)}]`);
-          if (!el) continue;
-          const r = el.getBoundingClientRect();
-          out[id] = [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
-        }
-        return out;
-      }, Object.keys(armBoxes))
-      .catch(() => ({}) as Record<string, [number, number, number, number]>);
-  const candidate = await readBoxes();
-  // Elemen yang SEDANG BERGERAK saat diam (loop ambien: gelembung, marquee) tidak
-  // diadili — posisinya pada satu instan bukan kontrak geometri; dua bacaan
-  // berjeda memisahkannya dari elemen statis yang salah tempat.
-  await page.waitForTimeout(350);
-  const later = await readBoxes();
-  const inMotion = new Set<string>();
-  for (const [id, rect] of Object.entries(candidate)) {
-    const next = later[id];
-    if (next && next.some((value, axis) => Math.abs(value - rect[axis]!) > 0.5)) inMotion.add(id);
-  }
-  const tags = new Map((trace.elements ?? []).map((element) => [element.id, element.tag]));
-  const main = Object.entries(candidate).map(([id, rect]) => ({ id, ...(tags.get(id) ? { tag: tags.get(id)! } : {}), rect }));
+  const settledZero = trace.metadata?.settledGeometry?.find((sample) => sample.progress === 0);
+  const useSettled = settledZero?.scrollY === 0;
+  const elements = trace.elements ?? [];
+  const main = elements.flatMap((element) => {
+    const rendered = useSettled ? settledZero?.boxes[element.id]?.rendered : undefined;
+    const rect = rendered ?? element.rect;
+    if (!rect) return [];
+    return [{ id: element.id, ...(element.tag ? { tag: element.tag } : {}), rect: [rect[0], rect[1], rect[2], rect[3]] as [number, number, number, number] }];
+  });
   const viewport = trace.metadata?.viewport;
-  const report = computeArmParity(main, armBoxes, undefined, viewport ? { width: viewport[0], height: viewport[1] } : undefined, inMotion);
-  if (report.compared === 0) {
-    return { name, status: 'unverified', detail: `tidak ada elemen kandidat yang berpasangan dengan lengan referensi (${report.unmatched} tanpa pasangan) — paritas tidak dapat diadili` };
+  const viewportBox = viewport ? { width: viewport[0], height: viewport[1] } : undefined;
+  const exclusions = classifyArmParityExclusions({
+    elements,
+    main,
+    armBoxes,
+    observations: trace.timeObservations,
+    ...(viewportBox ? { viewport: viewportBox } : {}),
+  });
+  const report = computeArmParity(main, armBoxes, undefined, viewportBox, exclusions.ids);
+  const breakdown = describeArmParityExclusions(exclusions.counts);
+  const suffix = breakdown ? `; dikecualikan: ${breakdown}` : '';
+  if (report.compared === 0 && report.excluded === 0) {
+    return { name, status: 'unverified', detail: `tidak ada elemen yang berpasangan dengan lengan referensi (${report.unmatched} tanpa pasangan) — paritas tidak dapat diadili` };
   }
-  const summary = describeArmParity(report);
+  const summary = describeArmParity(report) + suffix;
   return report.differ === 0
     ? { name, status: 'pass', detail: summary }
-    : { name, status: 'fail', detail: `pandangan pertama kandidat ≠ lengan referensi di s=0 — ${summary}` };
+    : { name, status: 'fail', detail: `geometri s=0 halaman utama ≠ lengan referensi — ${summary}` };
 }

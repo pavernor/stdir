@@ -586,9 +586,10 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
 }
 
 // ── STAGE126 — paritas lengan: hitungan murni + check evaluator ────────────────
-// Kontrak: geometri s=0 halaman utama (asal kandidat) = kotak elemen yang sama di
-// lengan referensi (asal screenshot hakim visual). Selisih = probe mengukur dua
-// dunia berbeda (keadaan scroll riwayat-dependent). Trace tanpa bukti = not-applicable.
+// Kontrak: pose diam s=0 halaman utama = kotak elemen yang sama di lengan
+// referensi (asal screenshot hakim visual). Selisih = dua lengan mengukur dunia
+// berbeda (keadaan scroll riwayat-dependent) dan layout akan lolos terhadap
+// dunia basi itu. Bukan render kandidat. Trace tanpa bukti = not-applicable.
 {
   const { computeArmParity, describeArmParity } = await import('../probe/arm-parity.js');
   const main: Array<{ id: string; tag?: string; rect: [number, number, number, number] }> = [
@@ -616,60 +617,153 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
   assert.match(describeArmParity(stale), /1\/2 elemen terlihat di s=0 berselisih >2px dengan lengan referensi \(2 dibandingkan; 1 tanpa pasangan;/);
 
 
-  // Check evaluator mengukur KANDIDAT (scroll 0) terhadap kotak lengan di trace —
-  // bukan rect probe: pipeline memodelkan animasi masuk/scrub, sehingga rect probe
-  // vs lengan bisa positif palsu (huruf hero sybiosme 597 vs 321).
-  const { evaluateCandidateArmParity } = await import('./demo-contract.js');
-  const armZero = {
-    elem_1: { x: 290, y: -36, w: 860, h: 756 },
-    elem_2: { x: 40, y: 100, w: 120, h: 30 },
-    elem_9: { x: 463, y: 1492, w: 57, h: 28 },
-  };
-  const traceArm = (parityBoxes?: unknown): ProbeOutput =>
+  const excluded = computeArmParity(main, { elem_1: { x: 290, y: -36, w: 860, h: 756 }, elem_2: { x: 40, y: 100, w: 120, h: 30 } }, 2, undefined, new Set(['elem_1']));
+  assert.equal(excluded.excluded, 1);
+  assert.equal(excluded.differ, 0, 'elemen yang dikecualikan tidak dihitung berselisih');
+  // maks |Δ| hanya yang diadili: pill di luar viewport tidak menuliskan 500px ke sinyal kontrak.
+  const offScreenMax = computeArmParity(
+    [{ id: 'elem_9', tag: 'span', rect: [978, 1492, 57, 28] }, { id: 'elem_2', tag: 'span', rect: [40, 100, 120, 30] }],
+    { elem_9: { x: 463, y: 1492, w: 57, h: 28 }, elem_2: { x: 40, y: 100, w: 120, h: 30 } },
+    2,
+    { width: 1440, height: 900 },
+  );
+  assert.equal(offScreenMax.differ, 0);
+  assert.equal(offScreenMax.differOffScreen, 1);
+  assert.equal(offScreenMax.maxAbs.x, 0, 'selisih di luar viewport bukan maks |Δ| yang diadili');
+
+  // Check evaluator mengadili dua lengan, bukan render kandidat. Hero basi gagal;
+  // gelembung yang tumbuh, cangkang dokumen, overlay gelisah, dan label kursor tidak.
+  const { evaluateArmParity } = await import('./demo-contract.js');
+  const { classifyArmParityExclusions } = await import('../probe/arm-parity.js');
+  const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  const rendered = (x: number, y: number, w: number, h: number): [number, number, number, number] => [x, y, w, h];
+  const traceOf = (partial: {
+    parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }>;
+    settled?: Record<string, [number, number, number, number]>;
+    elements?: ProbeOutput['elements'];
+    observations?: ProbeOutput['timeObservations'];
+  }): ProbeOutput =>
     ({
-      metadata: { viewport: [1440, 900], expandedLayout: [{ progress: 0, scrollY: 0, boxes: {}, ...(parityBoxes ? { parityBoxes } : {}) }] },
-      elements: [{ id: 'elem_1', tag: 'div' }, { id: 'elem_2', tag: 'span' }] as unknown as ProbeOutput['elements'],
-    } as unknown as ProbeOutput);
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    const fixture = (heroLeft: number, pillLeft: number, withLoop = false) => `<!doctype html><html><head><style>
-      @keyframes drift { from { transform: translateX(0); } to { transform: translateX(200px); } }
-      #loop { animation: drift 1.2s linear infinite alternate; }
-    </style></head><body style="margin:0;height:3000px">
-      <div data-node="elem_1" style="position:absolute;left:${heroLeft}px;top:-36px;width:860px;height:756px;background:#246"></div>
-      <div data-node="elem_2" style="position:absolute;left:40px;top:100px;width:120px;height:30px;background:#888"></div>
-      <div data-node="elem_9" style="position:absolute;left:${pillLeft}px;top:1492px;width:57px;height:28px;background:#ccc"></div>
-      ${withLoop ? '<div id="loop" data-node="elem_7" style="position:absolute;left:600px;top:300px;width:40px;height:40px;background:#c24"></div>' : ''}
-    </body></html>`;
-    await page.setContent(fixture(290, 978));
-    const passing = await evaluateCandidateArmParity(page, traceArm(armZero));
-    assert.equal(passing.status, 'pass', `kandidat = lengan → pass; pill di bawah lipatan tidak diadili: ${passing.detail}`);
-    assert.match(passing.detail, /0\/2 elemen terlihat di s=0 berselisih/);
-    await page.setContent(fixture(636, 463));
-    const failing = await evaluateCandidateArmParity(page, traceArm(armZero));
-    assert.equal(failing.status, 'fail', 'hero kandidat 636 vs lengan 290 = fail yang terlihat');
-    assert.equal(failing.name, 'candidate: arm-parity');
-    assert.match(failing.detail, /elem_1<div> Δ\[-346,0,0,0\]/, 'Δ = lengan − kandidat');
-    // Loop ambien (gelembung/marquee): posisi pada satu instan bukan kontrak geometri →
-    // elemen yang bergerak saat diam tidak diadili, elemen statis tetap diadili.
-    await page.setContent(fixture(290, 978, true));
-    const loopArm = { ...armZero, elem_7: { x: 100, y: 900 - 40, w: 40, h: 40 } };
-    const withLoop = await evaluateCandidateArmParity(page, traceArm(loopArm));
-    assert.equal(withLoop.status, 'pass', `elemen yang bergerak saat diam tidak diadili: ${withLoop.detail}`);
-    assert.match(withLoop.detail, /1 sedang bergerak \(tidak diadili\)/);
-    const excluded = computeArmParity(main, { elem_1: { x: 290, y: -36, w: 860, h: 756 }, elem_2: { x: 40, y: 100, w: 120, h: 30 } }, 2, undefined, new Set(['elem_1']));
-    assert.equal(excluded.excluded, 1);
-    assert.equal(excluded.differ, 0, 'elemen yang dikecualikan tidak dihitung berselisih');
-    await page.setContent('<!doctype html><html><body>tanpa data-node</body></html>');
-    assert.equal((await evaluateCandidateArmParity(page, traceArm(armZero))).status, 'unverified', 'tanpa satu pun elemen kandidat → tidak dapat diadili');
-    await page.setContent(fixture(290, 978));
-    assert.equal((await evaluateCandidateArmParity(page, traceArm())).status, 'not-applicable', 'trace lama tanpa kotak paritas → bukan unverified');
-    await page.close();
-  } finally {
-    await browser.close();
-  }
-  console.log('  ✓ STAGE126 arm-parity: hitungan murni (0 selisih / fase basi Δ-346, terlihat vs luar viewport) + check kandidat pass/fail/unverified/not-applicable');
+      metadata: {
+        viewport: [1440, 900],
+        expandedLayout: partial.parityBoxes
+          ? [{ progress: 0, scrollY: 0, boxes: {}, parityBoxes: partial.parityBoxes }]
+          : [],
+        settledGeometry: partial.settled
+          ? [{
+              progress: 0,
+              scrollY: 0,
+              boxes: Object.fromEntries(Object.entries(partial.settled).map(([id, rect]) => [id, { layout: rect, rendered: rect }])),
+            }]
+          : [],
+      },
+      elements: partial.elements ?? [],
+      ...(partial.observations ? { timeObservations: partial.observations } : {}),
+    }) as unknown as ProbeOutput;
+
+  const heroElements = [
+    { id: 'elem_1', tag: 'div', rect: rendered(636, -36, 860, 756) },
+    { id: 'elem_2', tag: 'span', rect: rendered(40, 100, 120, 30) },
+    { id: 'elem_9', tag: 'span', rect: rendered(978, 1492, 57, 28) },
+  ] as unknown as ProbeOutput['elements'];
+  const armZero = {
+    elem_1: box(290, -36, 860, 756),
+    elem_2: box(40, 100, 120, 30),
+    elem_9: box(463, 1492, 57, 28),
+  };
+  const failing = evaluateArmParity(traceOf({
+    parityBoxes: armZero,
+    settled: { elem_1: rendered(636, -36, 860, 756), elem_2: rendered(40, 100, 120, 30), elem_9: rendered(978, 1492, 57, 28) },
+    elements: heroElements,
+  }));
+  assert.equal(failing.status, 'fail', 'hero halaman utama 636 vs lengan 290 = dunia basi');
+  assert.equal(failing.name, 'probe: arm-parity');
+  assert.match(failing.detail, /elem_1<div> Δ\[-346,0,0,0\]/);
+  assert.doesNotMatch(failing.detail, /elem_9/, 'pill di bawah lipatan tidak diadili');
+
+  const passing = evaluateArmParity(traceOf({
+    parityBoxes: { elem_1: box(290, -36, 860, 756), elem_2: box(40, 100, 120, 30) },
+    settled: { elem_1: rendered(290, -36, 860, 756), elem_2: rendered(40, 100, 120, 30) },
+    elements: heroElements.slice(0, 2),
+  }));
+  assert.equal(passing.status, 'pass', passing.detail);
+
+  // Gelembung (skala isotropik) + body (tinggi dokumen) tidak menggagalkan; huruf yang bergeser tetap gagal.
+  const mixed = evaluateArmParity(traceOf({
+    parityBoxes: {
+      elem_1: box(290, -36, 860, 756),
+      elem_35: box(964, 173, 20, 20),
+      elem_0: box(0, 0, 1440, 8693),
+    },
+    settled: {
+      elem_1: rendered(636, -36, 860, 756),
+      elem_35: rendered(902, 383, 143, 143),
+      elem_0: rendered(0, 0, 1440, 8679),
+    },
+    elements: [
+      { id: 'elem_1', tag: 'div', rect: rendered(636, -36, 860, 756) },
+      { id: 'elem_35', tag: 'div', rect: rendered(902, 383, 143, 143) },
+      { id: 'elem_0', tag: 'body', rect: rendered(0, 0, 1440, 8679) },
+    ] as unknown as ProbeOutput['elements'],
+  }));
+  assert.equal(mixed.status, 'fail', 'hero tetap diadili saat gelembung dan body dikecualikan');
+  assert.match(mixed.detail, /1 skala ambien/);
+  assert.match(mixed.detail, /1 tinggi dokumen/);
+  assert.match(mixed.detail, /elem_1<div>/);
+  assert.doesNotMatch(mixed.detail, /elem_35|elem_0/);
+
+  const onlyAmbient = evaluateArmParity(traceOf({
+    parityBoxes: { elem_35: box(964, 173, 20, 20), elem_0: box(0, 0, 1440, 8693) },
+    settled: { elem_35: rendered(902, 383, 143, 143), elem_0: rendered(0, 0, 1440, 8679) },
+    elements: [
+      { id: 'elem_35', tag: 'div', rect: rendered(902, 383, 143, 143) },
+      { id: 'elem_0', tag: 'body', rect: rendered(0, 0, 1440, 8679) },
+    ] as unknown as ProbeOutput['elements'],
+  }));
+  assert.equal(onlyAmbient.status, 'pass', `skala + cangkang saja bukan dunia basi: ${onlyAmbient.detail}`);
+
+  const restless = evaluateArmParity(traceOf({
+    parityBoxes: { elem_6: box(-464, -629, 3115, 1927), elem_2: box(40, 100, 120, 30) },
+    settled: { elem_6: rendered(-682, -668, 3115, 1927), elem_2: rendered(40, 100, 120, 30) },
+    elements: [
+      { id: 'elem_6', tag: 'i', rect: rendered(-682, -668, 3115, 1927) },
+      { id: 'elem_2', tag: 'span', rect: rendered(40, 100, 120, 30) },
+    ] as unknown as ProbeOutput['elements'],
+    observations: [{ targetId: 'elem_6', trigger: { kind: 'load' }, samples: [{ t: 0, opacity: 1, x: -343, y: -154 }, { t: 100, opacity: 1, x: 374, y: 193 }] }],
+  }));
+  assert.equal(restless.status, 'pass', `overlay yang bergerak di jendela load tidak diadili: ${restless.detail}`);
+  assert.match(restless.detail, /1 gelisah saat diam/);
+
+  const pointer = evaluateArmParity(traceOf({
+    parityBoxes: { elem_60: box(1165, 365, 40, 23), elem_1: box(290, -36, 860, 756) },
+    settled: { elem_60: rendered(4596, 1551, 40, 23), elem_1: rendered(636, -36, 860, 756) },
+    elements: [
+      { id: 'elem_60', tag: 'b', rect: rendered(4596, 1551, 40, 23), style: { pe: 'none' } },
+      { id: 'elem_1', tag: 'div', rect: rendered(636, -36, 860, 756) },
+    ] as unknown as ProbeOutput['elements'],
+  }));
+  assert.equal(pointer.status, 'fail', 'label kursor dikecualikan, hero besar yang bergeser tetap gagal');
+  assert.match(pointer.detail, /1 dekorasi penunjuk/);
+  assert.match(pointer.detail, /elem_1<div>/);
+  const pointerOnly = classifyArmParityExclusions({
+    elements: [{ id: 'elem_60', style: { pe: 'none' } }, { id: 'elem_1' }],
+    main: [
+      { id: 'elem_60', rect: rendered(4596, 1551, 40, 23) },
+      { id: 'elem_1', rect: rendered(636, -36, 860, 756) },
+    ],
+    armBoxes: { elem_60: box(1165, 365, 40, 23), elem_1: box(290, -36, 860, 756) },
+    viewport: { width: 1440, height: 900 },
+  });
+  assert.equal(pointerOnly.ids.has('elem_60'), true);
+  assert.equal(pointerOnly.ids.has('elem_1'), false, 'hero 860px bukan dekorasi penunjuk meski bergeser 346px');
+
+  assert.equal(evaluateArmParity(traceOf({ elements: heroElements })).status, 'not-applicable', 'trace lama tanpa kotak paritas → bukan unverified');
+  assert.equal(
+    evaluateArmParity(traceOf({ parityBoxes: armZero, elements: [] })).status,
+    'unverified',
+    'kotak lengan tanpa satu pun elemen berpasangan → tidak dapat diadili',
+  );
+  console.log('  ✓ STAGE126 arm-parity: hitungan murni (0 selisih / fase basi Δ-346, terlihat vs luar viewport) + check dua lengan pass/fail/unverified/not-applicable; skala, cangkang, gelisah, penunjuk dikecualikan');
 }
 
 console.log('[test] All demo-contract tests passed successfully!\n');

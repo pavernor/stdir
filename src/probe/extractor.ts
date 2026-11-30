@@ -24,7 +24,7 @@ import { captureEnvironment, waitForMeasurementProtocol } from './protocol.js';
 import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-intelligence.js';
 import { jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, waitForBoxesStable, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { validateProbeTrace } from './trace-contract.js';
-import { computeArmParity, describeArmParity } from './arm-parity.js';
+import { classifyArmParityExclusions, computeArmParity, describeArmParity, describeArmParityExclusions } from './arm-parity.js';
 import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
 import {
   captureFontDescriptors,
@@ -1055,22 +1055,27 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       // halaman utama tetapi diadili terhadap screenshot lengan.
       const zeroParityBoxes = settledResult?.boxSamples?.find((sample) => sample.progress === 0)?.parityBoxes;
       if (zeroParityBoxes) {
-        // Kotak halaman utama = pose DIAM s=0 (settledGeometry, setelah animasi masuk
-        // selesai), bukan rect prune (yang bisa menangkap keadaan pra-masuk: huruf hero
-        // sybiosme 597 sebelum naik ke 321) — lengan referensi memotret keadaan diam.
+        // Kotak halaman utama = pose DIAM s=0 (settledGeometry), bukan rect prune
+        // (pra-animasi-masuk). Lengan referensi memotret muatan segar. Selisih yang
+        // tersisa setelah pengecualian (gelisah / skala / cangkang / penunjuk) =
+        // keadaan riwayat-dependent yang glide tidak memulihkan.
         const settledZero = settledGeometry?.find((sample) => sample.progress === 0);
         const restRect = (item: (typeof pruned)[number]): [number, number, number, number] => {
           const rendered = settledZero?.scrollY === 0 ? settledZero.boxes[item.id]?.rendered : undefined;
           return rendered ? [rendered[0]!, rendered[1]!, rendered[2]!, rendered[3]!] : [item.rect.x, item.rect.y, item.rect.width, item.rect.height];
         };
-        const armParity = computeArmParity(
-          pruned.map((item) => ({ id: item.id, tag: item.tagName, rect: restRect(item) })),
-          zeroParityBoxes,
-          undefined,
-          config.viewport,
-        );
+        const main = pruned.map((item) => ({ id: item.id, tag: item.tagName, rect: restRect(item) }));
+        const exclusions = classifyArmParityExclusions({
+          elements: pruned.map((item) => ({ id: item.id, style: item.styles })),
+          main,
+          armBoxes: zeroParityBoxes,
+          observations: timeObservations,
+          viewport: config.viewport,
+        });
+        const armParity = computeArmParity(main, zeroParityBoxes, undefined, config.viewport, exclusions.ids);
         output.metadata.armParity = armParity;
-        console.log(`[probe] arm-parity s=0 (diagnostik: pose diam halaman utama vs lengan): ${describeArmParity(armParity)}`);
+        const breakdown = describeArmParityExclusions(exclusions.counts);
+        console.log(`[probe] arm-parity s=0 (pose diam halaman utama vs lengan): ${describeArmParity(armParity)}${breakdown ? `; dikecualikan: ${breakdown}` : ''}`);
       }
     }
     output.metadata.estimatedTokens = estimateTokens(output);
