@@ -1411,9 +1411,9 @@ try {
       console.log('  ✓ e2e STAGE113: freeze menunda rAF/timer (tidak membuang) — unfreeze menghidupkan kembali; cancel saat beku tetap batal');
     }
   }
-  // ── STAGE126: protokol kedatangan — glide, daftar waypoint, tunggu kotak stabil ──
+  // ── STAGE126: protokol kedatangan — glide, tunggu kotak stabil ──
   {
-    const { glideToScrollProgress, glideWaypoints, waitForBoxesStable } = await import('./scroll-owner.js');
+    const { glideToScrollProgress, waitForBoxesStable } = await import('./scroll-owner.js');
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     try {
       await page.setContent(
@@ -1449,14 +1449,18 @@ try {
       assert.equal(await waitForBoxesStable(page, { deadlineMs: 400, pollMs: 60 }), false, 'animasi ambien: tidak pernah stabil → false setelah deadline');
       assert.ok(Date.now() - startedAt >= 350, `deadline dihormati (tunggu ${Date.now() - startedAt}ms)`);
 
-      assert.deepEqual(glideWaypoints(300), [0.5], 'jarak < 1 langkah → satu waypoint tengah');
-      assert.deepEqual(glideWaypoints(800).map((value) => Math.round(value * 1000) / 1000), [0.333, 0.667], '800px → 3 langkah (2 waypoint)');
-      assert.equal(glideWaypoints(13400).length, 34, '13400px → 35 langkah (34 waypoint)');
-      assert.equal(glideWaypoints(60000).length, 119, 'halaman sangat panjang dibatasi GLIDE_MAX_STEPS (120 langkah)');
+      // jarak kecil (≤ satu langkah) = tanpa langkah antara: langsung ke target
+      await jumpToScrollProgress(page, 1);
+      await page.evaluate(() => {
+        (window as unknown as { __ys: number[] }).__ys = [];
+      });
+      await glideToScrollProgress(page, 0.97);
+      const few = await page.evaluate(() => (window as unknown as { __ys: number[] }).__ys);
+      assert.ok(few.length <= 3, `jarak 400px: tanpa langkah antara berlebih (event=${few.length})`);
     } finally {
       await page.close();
     }
-    console.log('  ✓ STAGE126 protokol kedatangan: glide ≤400px/langkah menuju target, glideWaypoints, waitForBoxesStable (stabil vs ambien)');
+    console.log('  ✓ STAGE126 protokol kedatangan: glide ≤400px/langkah menuju target (jarak kecil tanpa langkah antara), waitForBoxesStable (stabil vs ambien)');
   }
 } finally {
   await browser.close();

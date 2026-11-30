@@ -233,15 +233,6 @@ export async function arriveAtScrollProgress(
 }
 
 /**
- * Daftar fraksi perhentian (tanpa 1) untuk rutinitas yang sudah memiliki loop
- * waypoint sendiri (lengan referensi): fraksi ekuivalen glide ≤ `stepPx`.
- */
-export function glideWaypoints(targetDistancePx: number, stepPx = GLIDE_STEP_PX): number[] {
-  const steps = Math.min(GLIDE_MAX_STEPS, Math.max(2, Math.ceil(Math.max(0, targetDistancePx) / stepPx) + 1));
-  return Array.from({ length: steps - 1 }, (_, index) => (index + 1) / steps);
-}
-
-/**
  * STAGE126: tunggu kotak SEMUA elemen berhenti berubah (dua sidik jari identik,
  * `pollMs` terpisah) sebelum geometri diam dibaca (prune setelah pre-sweep).
  * Halaman dengan animasi ambien tak pernah stabil → `false` setelah deadline;

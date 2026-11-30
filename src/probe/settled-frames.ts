@@ -7,7 +7,7 @@ import type {
   ScrollDriverEvidence,
   SettledGeometrySample,
 } from './types.js';
-import { arriveAtScrollProgress, glideArrivalEnabled, glideWaypoints, isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
+import { arriveAtScrollProgress, isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
 import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
 import { installDomPruner } from './dom-pruner.js';
 import { calibrateScrollDriver } from './scroll-calibration.js';
@@ -389,18 +389,20 @@ export async function captureSettledFrames(
         const frameViewport = page.viewportSize() ?? { width: 1440, height: 900 };
         const xMax = await readScrollMax(page, xOwner);
         const targetDist = xMax * progress;
-        // STAGE126: lengan referensi memakai protokol kedatangan yang sama dengan
-        // halaman utama (fraksi ekuivalen langkah ≤400px), agar kedua lengan mengukur
-        // dunia yang sama pada situs yang keadaan scroll-nya riwayat-dependent.
-        const waypoints = glideArrivalEnabled()
-          ? glideWaypoints(targetDist)
-          : targetDist > frameViewport.height * 3
+        // STAGE126: lengan referensi tetap memakai hop progresif kasar (≤2,5×vh) untuk
+        // mendekati stop dari muatan segar. Protokol kedatangan (langkah ≤400px) hanya
+        // untuk gerak MUNDUR/riwayat-dependent di halaman utama: di lengan, langkah
+        // halus memicu hidrasi lazy banyak section bersamaan dan SPA runtuh ("This page
+        // couldn't load" — switchblade stop 0.75/1.0 pada 2/2 run), sedangkan hop kasar
+        // dari muatan segar tidak pernah meninggalkan keadaan basi (terukur).
+        const waypoints =
+          targetDist > frameViewport.height * 3
             ? (() => {
                 const nSteps = Math.min(12, Math.max(3, Math.ceil(targetDist / (frameViewport.height * 2.5))));
                 return Array.from({ length: nSteps - 1 }, (_, i) => (i + 1) / nSteps);
               })()
             : [0.35, 0.7];
-        const waypointWaitMs = waypoints.length > 2 ? (glideArrivalEnabled() ? 60 : 180) : 300;
+        const waypointWaitMs = waypoints.length > 2 ? 180 : 300;
         const xStickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
         let target = 0;
         for (let attempt = 0; ; attempt += 1) {
@@ -562,16 +564,14 @@ export async function captureSettledFrames(
                 { sel: selector, p: progress },
               )
               .catch(() => ({ targetDist: 0, vh: 900 }));
-        // STAGE126: fraksi ekuivalen glide (lihat cabang pemilik horizontal).
-        const waypoints = glideArrivalEnabled()
-          ? glideWaypoints(initialSpan.targetDist)
-          : initialSpan.targetDist > initialSpan.vh * 3
+        const waypoints =
+          initialSpan.targetDist > initialSpan.vh * 3
             ? (() => {
                 const nSteps = Math.min(12, Math.max(3, Math.ceil(initialSpan.targetDist / (initialSpan.vh * 2.5))));
                 return Array.from({ length: nSteps - 1 }, (_, i) => (i + 1) / nSteps);
               })()
             : [0.35, 0.7];
-        const waypointWaitMs = waypoints.length > 2 ? (glideArrivalEnabled() ? 60 : 180) : 300;
+        const waypointWaitMs = waypoints.length > 2 ? 180 : 300;
 
         for (let attempt = 0; ; attempt += 1) {
           const hopList = attempt === 0 ? waypoints : [0.35, 0.7];
