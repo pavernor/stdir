@@ -15,6 +15,13 @@
  * id prune lengan referensi diurutkan dari DOM-nya sendiri (dipangkas lebih
  * awal, sebelum konten lazy), sehingga `elem_N` bisa bergeser antar lengan.
  *
+ * Yang diadili: elemen TERLIHAT di viewport s=0 lengan dan terlayar di kedua
+ * sisi. Kotak halaman utama = pose diam s=0 (settledGeometry), karena rect prune
+ * bisa menangkap keadaan pra-animasi-masuk (huruf hero sybiosme 597 → 321) yang
+ * direkam sebagai timeTrack dan dirender kandidat dengan benar. Selisih elemen di
+ * luar viewport s=0 hanya informasi: keadaan di bawah lipatan boleh
+ * riwayat-dependent di situs (pill switchblade) dan diadili per stop lain.
+ *
  * Murni (tanpa dependensi) — dipakai probe (log + metadata) dan evaluator.
  */
 export interface ArmBox {
@@ -24,46 +31,85 @@ export interface ArmBox {
   h: number;
 }
 
+export interface ArmParityEntry {
+  id: string;
+  tag?: string;
+  delta: [number, number, number, number];
+  arm: ArmBox;
+  main: [number, number, number, number];
+}
+
 export interface ArmParityReport {
   /** Elemen halaman utama yang kotak lengan-referensinya ditemukan. */
   compared: number;
   /** Elemen halaman utama tanpa pasangan di lengan (belum dirender / selector tak stabil). */
   unmatched: number;
-  /** Elemen dengan selisih > toleransi pada sumbu mana pun. */
+  /**
+   * Elemen berpasangan yang belum terlayar di lengan (lebar/tinggi 0 pada muatan
+   * segar — SVG lazy nesilnoble) — tidak dapat dibandingkan, bukan selisih.
+   */
+  notLaidOut: number;
+  /**
+   * Elemen TERLIHAT di viewport s=0 lengan yang berselisih > toleransi — inilah
+   * yang diadili: hanya kotak di dalam viewport yang dirujuk oleh screenshot
+   * referensi s=0.
+   */
   differ: number;
-  /** Jumlah elemen berselisih per sumbu (> toleransi). */
+  /**
+   * Elemen berselisih di luar viewport s=0 — informasi, bukan kegagalan: keadaan
+   * elemen di bawah lipatan boleh riwayat-dependent di situs (pill section
+   * switchblade bertukar posisi setelah dilewati) dan diadili per stop lain.
+   */
+  differOffScreen: number;
+  /** Jumlah elemen terlihat berselisih per sumbu (> toleransi). */
   byAxis: { x: number; y: number; w: number; h: number };
   maxAbs: { x: number; y: number; w: number; h: number };
   /** Toleransi px yang dipakai. */
   tolerancePx: number;
-  /** 8 elemen berselisih terbesar (bukti untuk laporan). */
-  top: Array<{ id: string; tag?: string; delta: [number, number, number, number]; arm: ArmBox; main: [number, number, number, number] }>;
+  /** Viewport s=0 yang dipakai memilah terlihat / di luar lipatan (tanpa ini semua elemen dianggap terlihat). */
+  viewport?: { width: number; height: number };
+  /** 8 elemen TERLIHAT berselisih terbesar (bukti untuk laporan). */
+  top: ArmParityEntry[];
+  /** 4 elemen di luar viewport berselisih terbesar (informasi). */
+  topOffScreen: ArmParityEntry[];
 }
 
 export const ARM_PARITY_TOLERANCE_PX = 2;
 const TOP_LIMIT = 8;
+const TOP_OFF_SCREEN_LIMIT = 4;
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
+const largest = (entry: ArmParityEntry): number => Math.max(...entry.delta.map(Math.abs));
 
 export function computeArmParity(
   main: Array<{ id: string; tag?: string; rect: [number, number, number, number] }>,
   armBoxes: Record<string, ArmBox> | undefined | null,
   tolerancePx = ARM_PARITY_TOLERANCE_PX,
+  viewport?: { width: number; height: number },
 ): ArmParityReport {
   const report: ArmParityReport = {
     compared: 0,
     unmatched: 0,
+    notLaidOut: 0,
     differ: 0,
+    differOffScreen: 0,
     byAxis: { x: 0, y: 0, w: 0, h: 0 },
     maxAbs: { x: 0, y: 0, w: 0, h: 0 },
     tolerancePx,
+    ...(viewport ? { viewport } : {}),
     top: [],
+    topOffScreen: [],
   };
-  const differing: ArmParityReport['top'] = [];
+  const onScreen: ArmParityEntry[] = [];
+  const offScreen: ArmParityEntry[] = [];
   for (const element of main) {
     const arm = armBoxes?.[element.id];
     if (!arm || !element.rect) {
       report.unmatched += 1;
+      continue;
+    }
+    if (arm.w < 0.5 || arm.h < 0.5 || element.rect[2] < 0.5 || element.rect[3] < 0.5) {
+      report.notLaidOut += 1;
       continue;
     }
     report.compared += 1;
@@ -77,17 +123,26 @@ export function computeArmParity(
     (['x', 'y', 'w', 'h'] as const).forEach((axis, index) => {
       const magnitude = Math.abs(delta[index]!);
       report.maxAbs[axis] = Math.max(report.maxAbs[axis], round1(magnitude));
-      if (magnitude > tolerancePx) {
-        report.byAxis[axis] += 1;
-        differs = true;
-      }
+      if (magnitude > tolerancePx) differs = true;
     });
     if (!differs) continue;
-    report.differ += 1;
-    differing.push({ id: element.id, ...(element.tag ? { tag: element.tag } : {}), delta, arm, main: element.rect });
+    const visible = !viewport || (arm.y < viewport.height && arm.y + arm.h > 0 && arm.x < viewport.width && arm.x + arm.w > 0);
+    const entry: ArmParityEntry = { id: element.id, ...(element.tag ? { tag: element.tag } : {}), delta, arm, main: element.rect };
+    if (!visible) {
+      offScreen.push(entry);
+      continue;
+    }
+    onScreen.push(entry);
+    (['x', 'y', 'w', 'h'] as const).forEach((axis, index) => {
+      if (Math.abs(delta[index]!) > tolerancePx) report.byAxis[axis] += 1;
+    });
   }
-  differing.sort((a, b) => Math.max(...b.delta.map(Math.abs)) - Math.max(...a.delta.map(Math.abs)));
-  report.top = differing.slice(0, TOP_LIMIT);
+  onScreen.sort((a, b) => largest(b) - largest(a));
+  offScreen.sort((a, b) => largest(b) - largest(a));
+  report.differ = onScreen.length;
+  report.differOffScreen = offScreen.length;
+  report.top = onScreen.slice(0, TOP_LIMIT);
+  report.topOffScreen = offScreen.slice(0, TOP_OFF_SCREEN_LIMIT);
   return report;
 }
 
@@ -98,9 +153,13 @@ export function describeArmParity(report: ArmParityReport): string {
     .slice(0, 4)
     .map((entry) => `${entry.id}<${entry.tag ?? '?'}> Δ[${entry.delta.join(',')}]`)
     .join('; ');
+  const offScreen = report.differOffScreen
+    ? `; ${report.differOffScreen} elemen lain berselisih di luar viewport s=0 (riwayat-dependent di bawah lipatan — tidak diadili di sini)`
+    : '';
   return (
-    `${report.differ}/${report.compared} elemen berselisih >${report.tolerancePx}px dengan lengan referensi di s=0 ` +
-    `(${report.unmatched} tanpa pasangan; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
+    `${report.differ}/${report.compared} elemen terlihat di s=0 berselisih >${report.tolerancePx}px dengan lengan referensi ` +
+    `(${report.unmatched} tanpa pasangan${report.notLaidOut ? `, ${report.notLaidOut} belum terlayar di lengan` : ''}; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
+    offScreen +
     (worst ? ` — ${worst}` : '')
   );
 }

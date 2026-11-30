@@ -1055,9 +1055,19 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       // halaman utama tetapi diadili terhadap screenshot lengan.
       const zeroParityBoxes = settledResult?.boxSamples?.find((sample) => sample.progress === 0)?.parityBoxes;
       if (zeroParityBoxes) {
+        // Kotak halaman utama = pose DIAM s=0 (settledGeometry, setelah animasi masuk
+        // selesai), bukan rect prune (yang bisa menangkap keadaan pra-masuk: huruf hero
+        // sybiosme 597 sebelum naik ke 321) — lengan referensi memotret keadaan diam.
+        const settledZero = settledGeometry?.find((sample) => sample.progress === 0);
+        const restRect = (item: (typeof pruned)[number]): [number, number, number, number] => {
+          const rendered = settledZero?.scrollY === 0 ? settledZero.boxes[item.id]?.rendered : undefined;
+          return rendered ? [rendered[0]!, rendered[1]!, rendered[2]!, rendered[3]!] : [item.rect.x, item.rect.y, item.rect.width, item.rect.height];
+        };
         const armParity = computeArmParity(
-          pruned.map((item) => ({ id: item.id, tag: item.tagName, rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height] })),
+          pruned.map((item) => ({ id: item.id, tag: item.tagName, rect: restRect(item) })),
           zeroParityBoxes,
+          undefined,
+          config.viewport,
         );
         output.metadata.armParity = armParity;
         console.log(`[probe] arm-parity s=0: ${describeArmParity(armParity)}`);

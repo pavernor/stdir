@@ -613,10 +613,31 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
   assert.equal(stale.differ, 1);
   assert.equal(stale.byAxis.x, 1);
   assert.deepEqual(stale.top[0]?.delta, [-346, 0, 0, 0], 'hero switchblade: 636 (halaman utama) vs 290 (lengan)');
-  assert.match(describeArmParity(stale), /1\/2 elemen berselisih >2px/);
+  assert.match(describeArmParity(stale), /1\/2 elemen terlihat di s=0 berselisih >2px/);
+
 
   const { evaluateArmParity } = await import('./demo-contract.js');
   const traceWith = (armParity?: unknown): ProbeOutput => ({ metadata: { ...(armParity ? { armParity } : {}) } } as ProbeOutput);
+
+  // Hanya kotak di dalam viewport s=0 yang dirujuk screenshot referensi s=0; elemen
+  // di bawah lipatan boleh riwayat-dependent di situs (pill switchblade) → informasi.
+  const mixed = computeArmParity(
+    [...main, { id: 'elem_9', tag: 'div', rect: [463, 1492, 57, 28] }],
+    {
+      elem_1: { x: 636, y: -36, w: 860, h: 756 },
+      elem_2: { x: 40, y: 100, w: 120, h: 30 },
+      elem_3: { x: 0, y: 0, w: 10, h: 10 },
+      elem_9: { x: 978, y: 1492, w: 57, h: 28 },
+    },
+    2,
+    { width: 1440, height: 900 },
+  );
+  assert.equal(mixed.differ, 0, 'selisih di luar viewport s=0 tidak diadili');
+  assert.equal(mixed.differOffScreen, 1);
+  assert.equal(mixed.byAxis.x, 0);
+  assert.equal(mixed.topOffScreen[0]?.id, 'elem_9');
+  assert.equal(evaluateArmParity(traceWith(mixed)).status, 'pass');
+  assert.match(describeArmParity(mixed), /1 elemen lain berselisih di luar viewport/);
   assert.equal(evaluateArmParity(traceWith(same)).status, 'pass');
   const failed = evaluateArmParity(traceWith(stale));
   assert.equal(failed.status, 'fail', 'dunia basi = fail yang terlihat, bukan lolos diam-diam');
