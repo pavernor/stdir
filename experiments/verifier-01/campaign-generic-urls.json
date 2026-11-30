@@ -1,0 +1,42 @@
+{
+ "getbootstrap.com": [
+  "https://getbootstrap.com/docs/5.3/examples/navbar-fixed/",
+  "https://getbootstrap.com/docs/5.3/examples/navbar-static/",
+  "https://getbootstrap.com/docs/5.3/examples/navbars/",
+  "https://getbootstrap.com/docs/5.3/examples/offcanvas/",
+  "https://getbootstrap.com/docs/5.3/examples/pricing/",
+  "https://getbootstrap.com/docs/5.3/examples/product/"
+ ],
+ "startbootstrap.github.io": [
+  "https://startbootstrap.github.io/startbootstrap-heroic-features/",
+  "https://startbootstrap.github.io/startbootstrap-landing-page/",
+  "https://startbootstrap.github.io/startbootstrap-modern-business/",
+  "https://startbootstrap.github.io/startbootstrap-one-page-wonder/",
+  "https://startbootstrap.github.io/startbootstrap-portfolio-item/",
+  "https://startbootstrap.github.io/startbootstrap-resume/",
+  "https://startbootstrap.github.io/startbootstrap-shop-homepage/",
+  "https://startbootstrap.github.io/startbootstrap-small-business/"
+ ],
+ "wp-themes.com": [
+  "https://wp-themes.com/astra/",
+  "https://wp-themes.com/blocksy/",
+  "https://wp-themes.com/colormag/",
+  "https://wp-themes.com/generatepress/",
+  "https://wp-themes.com/oceanwp/",
+  "https://wp-themes.com/storefront/",
+  "https://wp-themes.com/sydney/",
+  "https://wp-themes.com/twentytwentyfive/",
+  "https://wp-themes.com/twentytwentyfour/",
+  "https://wp-themes.com/twentytwentythree/"
+ ],
+ "html5up.net": [
+  "https://html5up.net/uploads/demos/dimension/",
+  "https://html5up.net/uploads/demos/future-imperfect/",
+  "https://html5up.net/uploads/demos/massively/",
+  "https://html5up.net/uploads/demos/phantom/",
+  "https://html5up.net/uploads/demos/story/"
+ ],
+ "tailwindui.com": [
+  "https://tailwindui.com/components/marketing/page-examples"
+ ]
+}
