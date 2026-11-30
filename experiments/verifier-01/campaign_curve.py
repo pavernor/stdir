@@ -22,17 +22,21 @@ SEEDS, FOLDS, STEP, CAP_PER_SOURCE = (0, 1, 2), 5, 20, 8
 
 
 def completion_order(log_paths):
-    """slug → detik sejak mulai rantai (urutan selesainya probe), dari baris '[exit slug=.. @ Ns]'."""
-    order, offset = {}, 0
+    """slug → waktu epoch selesainya probe, dari cap waktu di baris '[exit slug=..]'.
+    Detik per sesi tidak dipakai: angkanya di-nol-kan tiap sesi, dan sesi sekarang banyak."""
+    from datetime import datetime, timezone
+    order = {}
     for path in log_paths:
         if not os.path.isfile(path):
             continue
         with open(path, encoding="utf-8", errors="replace") as handle:
             for line in handle:
-                match = re.search(r"\[exit (\S+)=\d+ @ (\d+)s\]", line)
-                if match:
-                    order[match.group(1)] = offset + int(match.group(2))
-        offset += 10 ** 7
+                match = re.match(r"\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)([^\]]*)\].*\[exit (\S+)=\d+ @ \d+s\]", line)
+                if not match:
+                    continue
+                stamp = datetime.fromisoformat(match.group(1) + match.group(2)).astimezone(timezone.utc).timestamp()
+                slug = match.group(3)
+                order[slug] = min(order.get(slug, stamp), stamp)  # probe ulang (mis. validasi) tidak mengubah urutan
     return order
 
 
