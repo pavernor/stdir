@@ -379,6 +379,39 @@ const FIXTURE_ARRIVAL_HTML = `<!doctype html>
 </body>
 </html>`;
 
+// STAGE126: dokumen RUNTUH setelah scroll (halaman error SPA mengganti isi —
+// "This page couldn't load"). Lengan referensi lama memotretnya sebagai frame
+// "stabil" (halaman error memang diam) → stop visual diadili terhadap halaman
+// error (terukur switchblade @0.75).
+const FIXTURE_COLLAPSE_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Collapse</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #111111; font-family: sans-serif; }
+    /* Tinggi dokumen berasal dari section (4 × 1500px) — setelah isi diganti halaman
+       error, dokumen menyusut ke 100vh seperti halaman error SPA sungguhan. */
+    section { height: 1500px; padding: 48px; box-sizing: border-box; border-bottom: 1px solid #e5e7eb; }
+    .error { height: 100vh; display: grid; place-items: center; font-size: 24px; }
+  </style>
+</head>
+<body>
+  <section><h1>Collapse Fixture Top</h1></section>
+  <section><h2>Second</h2></section>
+  <section><h2>Third</h2></section>
+  <section><h2>Fourth</h2></section>
+  <script>
+    let collapsed = false;
+    window.addEventListener('scroll', () => {
+      if (collapsed || window.scrollY < 2500) return;
+      collapsed = true;
+      document.body.innerHTML = "<div class='error'>This page couldn't load</div>";
+    }, { passive: true });
+  </script>
+</body>
+</html>`;
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
   if (pathname === '/lenis') {
@@ -399,6 +432,9 @@ const server = http.createServer((req, res) => {
   } else if (pathname === '/arrival') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(FIXTURE_ARRIVAL_HTML);
+  } else if (pathname === '/collapse') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_COLLAPSE_HTML);
   } else {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
@@ -576,6 +612,48 @@ try {
       delete process.env.STDIR_GLIDE_ARRIVAL;
     }
     pass('Fixture 5 (arrival protocol): rect prune + geometri settle s=0 hero = 290, arm-parity 0 selisih; mode lama = 636 dan terdeteksi');
+  }
+
+  // Fixture 6 (STAGE126): penjaga dokumen runtuh di lengan referensi — frame stop
+  // yang halamannya runtuh = tidak stabil (stop visual jadi vacuous), tanpa kotak
+  // expandedLayout, dan dicoba ulang sekali pada muatan segar.
+  {
+    const { chromium } = await import('playwright');
+    const { captureSettledFrames } = await import('./settled-frames.js');
+    const browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const shotsDir = path.join(tmpRoot, 'collapse-shots');
+    await fs.ensureDir(shotsDir);
+    try {
+      const { frames, boxSamples } = await captureSettledFrames(context, {
+        url: `${baseUrl}/collapse`,
+        steps: [0, 0.5],
+        driver: null,
+        screenshotsDirAbs: shotsDir,
+        timeoutMs: 15000,
+        expect: { title: 'Fixture Collapse', scrollRange: 5100 },
+        boxSampling: true,
+        pruneOptions: { maxElements: 40, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 }, preserveSelectors: [] },
+        stabilityDeadlineMs: 2500,
+        parallel: 1,
+        similarity: async () => 1,
+      });
+      const zero = frames.find((frame) => frame.progress === 0);
+      const half = frames.find((frame) => frame.progress === 0.5);
+      assert.ok(zero && half, 'kedua stop menghasilkan frame');
+      assert.equal(zero.documentCollapsed, undefined, 'stop 0 tidak runtuh');
+      assert.equal(zero.stable, true);
+      assert.ok(half.documentCollapsed, `stop 0.5 terdeteksi runtuh: ${JSON.stringify(half)}`);
+      assert.equal(half.stable, false, 'frame runtuh tidak boleh lolos sebagai referensi stabil');
+      assert.equal(half.settleClass, 'unstable');
+      assert.match(half.note ?? '', /document collapsed after arrival/);
+      assert.ok(!boxSamples.some((sample) => sample.progress === 0.5), 'frame runtuh tidak membawa kotak expandedLayout');
+      assert.ok(boxSamples.some((sample) => sample.progress === 0), 'stop yang sehat tetap membawa kotak');
+      pass('Fixture 6 (document collapse guard): frame stop runtuh = unstable tanpa kotak (visual stop = vacuous), dicoba ulang sekali');
+    } finally {
+      await context.close();
+      await browser.close();
+    }
   }
 } finally {
   server.close();

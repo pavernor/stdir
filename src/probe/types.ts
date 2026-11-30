@@ -593,6 +593,12 @@ export interface ReferenceFrameEvidence {
   /** R-D sticky-offset: target gulir tak tercapai karena dokumen menyusut;
    *  stabilitas diadili di posisi aktual (ujung dokumen). */
   offsetAdjusted?: { target: number; actual: number };
+  /**
+   * STAGE126: dokumen RUN TUH setelah kedatangan (halaman error SPA — terukur
+   * switchblade @0.75: scrollRange 13400 → 0, frame tetap "stabil"). Frame
+   * begini bukan referensi: `stable=false`, stop visual = vacuous.
+   */
+  documentCollapsed?: { expected: number; actual: number };
   waitedMs: number;
   /** Skor kemiripan pasangan frame terakhir (1 = identik). */
   lastStability: number;

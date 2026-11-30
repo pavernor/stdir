@@ -624,6 +624,25 @@ export async function captureSettledFrames(
         }
       }
 
+      // STAGE126: dokumen RUNTUH setelah kedatangan? Halaman error SPA ("This page
+      // couldn't load") mengganti dokumen setelah scroll — terukur pada switchblade
+      // @0.75: offset 0, rentang gulir 13400 → 0, tetapi frame "stabil" (halaman
+      // error memang diam) dan lolos sebagai referensi → visual:0.75 gagal karena
+      // diadili terhadap halaman error. Deteksi: rentang gulir kini < 50% rentang
+      // yang diharapkan (penyusutan lazy yang sah jauh lebih kecil dari itu).
+      let documentCollapsed: { expected: number; actual: number } | undefined;
+      const expectedRange = options.expect?.scrollRange;
+      const viewportHeightNow = page.viewportSize()?.height ?? 900;
+      if (!xOwner && !tOwner && expectedRange !== undefined && expectedRange > viewportHeightNow * 3) {
+        const rangeNow = await page
+          .evaluate((sel) => {
+            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+            return Math.round(el ? Math.max(0, el.scrollHeight - el.clientHeight) : Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+          }, selector)
+          .catch(() => expectedRange);
+        if (rangeNow < expectedRange * 0.5) documentCollapsed = { expected: expectedRange, actual: rangeNow };
+      }
+
       // Determinisme: majukan jam animasi sintetis ke jadwal stop (fase
       // slideshow/timer situs = f(jam sintetis) — sama di kedua lengan) lalu
       // BEKUKAN halaman — screenshot referensi dan poster kandidat melihat
@@ -744,7 +763,7 @@ export async function captureSettledFrames(
       // Kanal layout expand (scroll-jack): kotak semua elemen jembatan pada
       // halaman beku ini — dok = scrollY + viewport y.
       let boxSample: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> } | undefined;
-      if (options.boxSampling && options.pruneOptions) {
+      if (options.boxSampling && options.pruneOptions && !documentCollapsed) {
         boxSample = await page
           .evaluate(({ sy, selectors }) => {
             const bridge = (window as unknown as { __PROBE__?: { elements: Array<HTMLElement | null>; elementIds: Array<string> } }).__PROBE__;
@@ -799,8 +818,8 @@ export async function captureSettledFrames(
           progress,
           source: 'settled-arm',
           offsetY,
-          stable: stable && !note?.includes('did not stick') && !note?.includes('not found'),
-          settleClass,
+          stable: stable && !note?.includes('did not stick') && !note?.includes('not found') && !documentCollapsed,
+          settleClass: documentCollapsed ? ('unstable' as const) : settleClass,
           waitedMs: Date.now() - t0,
           lastStability: Number(last.toFixed(4)),
           threshold: Number((progress === 0 ? 0.995 : stabilityThreshold).toFixed(4)),
@@ -808,8 +827,12 @@ export async function captureSettledFrames(
           ...(ambientAmplitude !== undefined ? { ambientAmplitude } : {}),
           ...(seen.length > 0 ? { stabilitySeries: seen.map((value) => Number(value.toFixed(4))) } : {}),
           ...(offsetAdjusted ? { offsetAdjusted } : {}),
+          ...(documentCollapsed ? { documentCollapsed } : {}),
           ...(ambientMasked ? { note: `stability excludes ${videoRects.length} ambient video region(s)` } : {}),
           ...(note ? { note } : {}),
+          ...(documentCollapsed
+            ? { note: `document collapsed after arrival (scroll range ${documentCollapsed.expected} → ${documentCollapsed.actual}) — bukan halaman yang diharapkan` }
+            : {}),
         },
         ambientFloor,
       };
@@ -836,8 +859,20 @@ export async function captureSettledFrames(
   const rest = steps.filter((step) => step !== 0);
 
   const boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> }> = [];
+  // STAGE126: dokumen runtuh (halaman error) → satu percobaan ulang dengan muatan
+  // segar; bila tetap runtuh, frame ditandai tidak stabil (stop = vacuous).
+  const captureGuarded = async (progress: number, localThreshold: number): Promise<Awaited<ReturnType<typeof captureOne>>> => {
+    let item = await captureOne(progress, localThreshold);
+    if (item.evidence.documentCollapsed) {
+      console.log(`[probe] reference frame ${progress}: document collapsed after arrival — retrying once on a fresh load`);
+      item = await captureOne(progress, localThreshold);
+      if (item.evidence.documentCollapsed) console.log(`[probe] reference frame ${progress}: still collapsed after retry — marked unstable`);
+    }
+    return item;
+  };
+
   if (hasZero) {
-    const zero = await captureOne(0, 0.995);
+    const zero = await captureGuarded(0, 0.995);
     evidence.push(zero.evidence);
     if (zero.ambientFloor !== undefined) threshold = zero.ambientFloor;
     if (zero.boxSample) boxSamples.push(zero.boxSample);
@@ -846,7 +881,7 @@ export async function captureSettledFrames(
   const concurrency = Math.max(1, Math.min(options.parallel ?? 2, rest.length || 1));
   for (let index = 0; index < rest.length; index += concurrency) {
     const batch = rest.slice(index, index + concurrency);
-    const captured = await Promise.all(batch.map((progress) => captureOne(progress, threshold)));
+    const captured = await Promise.all(batch.map((progress) => captureGuarded(progress, threshold)));
     for (const item of captured) {
       evidence.push(item.evidence);
       if (item.boxSample) boxSamples.push(item.boxSample);
