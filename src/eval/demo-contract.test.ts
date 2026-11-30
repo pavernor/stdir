@@ -585,4 +585,46 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
   }
 }
 
+// ── STAGE126 — paritas lengan: hitungan murni + check evaluator ────────────────
+// Kontrak: geometri s=0 halaman utama (asal kandidat) = kotak elemen yang sama di
+// lengan referensi (asal screenshot hakim visual). Selisih = probe mengukur dua
+// dunia berbeda (keadaan scroll riwayat-dependent). Trace tanpa bukti = not-applicable.
+{
+  const { computeArmParity, describeArmParity } = await import('../probe/arm-parity.js');
+  const main: Array<{ id: string; tag?: string; rect: [number, number, number, number] }> = [
+    { id: 'elem_1', tag: 'div', rect: [636, -36, 860, 756] },
+    { id: 'elem_2', tag: 'span', rect: [40, 100, 120, 30] },
+    { id: 'elem_3', tag: 'i', rect: [0, 0, 10, 10] },
+  ];
+  const same = computeArmParity(main, {
+    elem_1: { x: 636, y: -36, w: 860, h: 756 },
+    elem_2: { x: 40.4, y: 100, w: 120, h: 30 },
+    elem_3: { x: 0, y: 0.2, w: 10, h: 10 },
+  });
+  assert.equal(same.compared, 3);
+  assert.equal(same.unmatched, 0);
+  assert.equal(same.differ, 0, 'sub-px round-off bukan selisih');
+  const stale = computeArmParity(main, {
+    elem_1: { x: 290, y: -36, w: 860, h: 756 },
+    elem_2: { x: 40, y: 100, w: 120, h: 30 },
+  });
+  assert.equal(stale.compared, 2);
+  assert.equal(stale.unmatched, 1, 'elemen tanpa pasangan dihitung, bukan dianggap sama');
+  assert.equal(stale.differ, 1);
+  assert.equal(stale.byAxis.x, 1);
+  assert.deepEqual(stale.top[0]?.delta, [-346, 0, 0, 0], 'hero switchblade: 636 (halaman utama) vs 290 (lengan)');
+  assert.match(describeArmParity(stale), /1\/2 elemen berselisih >2px/);
+
+  const { evaluateArmParity } = await import('./demo-contract.js');
+  const traceWith = (armParity?: unknown): ProbeOutput => ({ metadata: { ...(armParity ? { armParity } : {}) } } as ProbeOutput);
+  assert.equal(evaluateArmParity(traceWith(same)).status, 'pass');
+  const failed = evaluateArmParity(traceWith(stale));
+  assert.equal(failed.status, 'fail', 'dunia basi = fail yang terlihat, bukan lolos diam-diam');
+  assert.equal(failed.name, 'probe: arm-parity');
+  assert.match(failed.detail, /elem_1<div> Δ\[-346,0,0,0\]/);
+  assert.equal(evaluateArmParity(traceWith()).status, 'not-applicable', 'trace lama tanpa bukti bukan unverified');
+  assert.equal(evaluateArmParity(traceWith(computeArmParity(main, {}))).status, 'unverified', 'tanpa satu pun pasangan → tidak dapat diadili');
+  console.log('  ✓ STAGE126 arm-parity: hitungan murni (0 selisih / fase basi Δ-346) + check evaluator pass/fail/not-applicable/unverified');
+}
+
 console.log('[test] All demo-contract tests passed successfully!\n');

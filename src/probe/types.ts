@@ -671,6 +671,8 @@ export interface TraceMetadata {
   scrollSettle?: ScrollSettleSummary;
   /** Asal + kestabilan tiap screenshot referensi. */
   referenceFrames?: ReferenceFrameEvidence[];
+  /** STAGE126: paritas lengan s=0 (rect prune halaman utama vs lengan referensi) — bukti dua lengan mengukur dunia yang sama. */
+  armParity?: import('./arm-parity.js').ArmParityReport;
   /**
    * Lengan geometri SETTLE: kotak tiap elemen ter-jembatan diukur pada
    * keadaan diam tiap stop (waypoint + tunggu settle, rezim sama dengan

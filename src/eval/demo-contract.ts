@@ -3,6 +3,7 @@ import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { BehaviorValue, InteractionGate } from '../probe/behavior-types.js';
 import { diffBehavior, sameBehavior } from '../probe/interactions.js';
+import { describeArmParity } from '../probe/arm-parity.js';
 
 /**
  * Gate replay (R-A, `docs/STAGE76_R-A_REPLAY_CONTRACT.md`) — ambang beku
@@ -591,4 +592,27 @@ export function evaluatePinContract(
     `viewport parity ${parityCompared} box(es) across ${stops.length} stop(s), max drift ${Math.round(parityMaxDrift * 10) / 10}px (tol ${PIN_PARITY_TOLERANCE_PX}); ` +
     `mismatched=${failures.length === 0 ? 'none' : failures.join(' | ')}`;
   return { name, status: failures.length === 0 ? 'pass' : 'fail', detail };
+}
+
+/**
+ * STAGE126 — paritas lengan: geometri s=0 halaman utama (asal kandidat) harus
+ * sama dengan kotak elemen yang sama di lengan referensi (asal screenshot yang
+ * menjadi hakim visual). Selisih = probe mengukur dua dunia berbeda (keadaan
+ * scroll riwayat-dependent; switchblade: hero 636 vs 290) — kandidat lalu salah
+ * di s=0 tanpa ada check lain yang menangkapnya. Trace tanpa bukti (probe <
+ * STAGE126) = not-applicable, bukan unverified.
+ */
+export function evaluateArmParity(trace: ProbeOutput): DemoCheck {
+  const name = 'probe: arm-parity';
+  const report = trace.metadata?.armParity;
+  if (!report) {
+    return { name, status: 'not-applicable', detail: 'trace tanpa bukti armParity (probe < STAGE126) — paritas lengan tidak diukur' };
+  }
+  if (report.compared === 0) {
+    return { name, status: 'unverified', detail: `tidak ada elemen yang berpasangan dengan lengan referensi (${report.unmatched} tanpa pasangan) — paritas tidak dapat diadili` };
+  }
+  const summary = describeArmParity(report);
+  return report.differ === 0
+    ? { name, status: 'pass', detail: summary }
+    : { name, status: 'fail', detail: `geometri s=0 halaman utama ≠ lengan referensi — ${summary}` };
 }
