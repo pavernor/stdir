@@ -18,7 +18,7 @@ import { buildFontScaffold } from '../src/compiler/font-scaffold.js';
 import { resolveGpuAngleArgs } from '../src/probe/extractor.js';
 import type { STDIRSpec } from '../src/dsl/types.js';
 import type { ProbeOutput } from '../src/probe/types.js';
-import { evaluateArmParity, evaluatePinContract, verifyBehavior, type DemoCheck, type PinStopBoxes } from '../src/eval/demo-contract.js';
+import { evaluateCandidateArmParity, evaluatePinContract, verifyBehavior, type DemoCheck, type PinStopBoxes } from '../src/eval/demo-contract.js';
 import { verifyForegroundOcclusion, verifyLayout } from '../src/eval/layout-contract.js';
 import { evaluateVisualDiff, maskDataUrlPairOnPage, summarizeSettledFrames } from '../src/eval/visual-diff.js';
 import { summarizeContract } from '../src/eval/verdict.js';
@@ -204,6 +204,9 @@ async function main(): Promise<void> {
   const settleTail = Math.max(0, ...(stdir.timeTracks ?? []).map(t => t.delayMs + t.durationMs));
   await page.waitForTimeout(2500 + settleTail);
   const layoutChecks = await verifyLayout(page, stdir, trace);
+  // STAGE126: paritas lengan pada kandidat (keadaan diam s=0) — kotak elemen terlihat
+  // harus sama dengan lengan referensi; diukur sebelum halaman digulir.
+  const candidateArmParity = await evaluateCandidateArmParity(page, trace);
 
   const proofDir = path.join(options.specDir, 'proof');
   await fs.ensureDir(proofDir);
@@ -496,8 +499,7 @@ async function main(): Promise<void> {
   // STAGE113: kontrak pin = terkunci (sendiri / lewat leluhur fixed) + tinggi terukur
   // + paritas posisi viewport antar stop (lihat evaluatePinContract).
   checks.push(evaluatePinContract(trace, metrics.pinNodes, pinStops));
-  // STAGE126: paritas lengan s=0 — bukti dua lengan probe mengukur dunia yang sama.
-  checks.push(evaluateArmParity(trace));
+  checks.push(candidateArmParity);
   checks.push({
     name: 'runtime errors', status: errors.length ? 'fail' : 'pass', detail: errors.join(' | ') || 'none',
   });

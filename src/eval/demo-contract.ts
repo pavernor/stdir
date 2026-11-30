@@ -3,7 +3,7 @@ import type { ProbeOutput } from '../probe/types.js';
 import type { STDIRSpec } from '../dsl/types.js';
 import type { BehaviorValue, InteractionGate } from '../probe/behavior-types.js';
 import { diffBehavior, sameBehavior } from '../probe/interactions.js';
-import { describeArmParity } from '../probe/arm-parity.js';
+import { computeArmParity, describeArmParity } from '../probe/arm-parity.js';
 
 /**
  * Gate replay (R-A, `docs/STAGE76_R-A_REPLAY_CONTRACT.md`) — ambang beku
@@ -595,24 +595,44 @@ export function evaluatePinContract(
 }
 
 /**
- * STAGE126 — paritas lengan: geometri s=0 halaman utama (asal kandidat) harus
- * sama dengan kotak elemen yang sama di lengan referensi (asal screenshot yang
- * menjadi hakim visual). Selisih = probe mengukur dua dunia berbeda (keadaan
- * scroll riwayat-dependent; switchblade: hero 636 vs 290) — kandidat lalu salah
- * di s=0 tanpa ada check lain yang menangkapnya. Trace tanpa bukti (probe <
- * STAGE126) = not-applicable, bukan unverified.
+ * STAGE126 — paritas lengan, diukur pada KANDIDAT: kotak s=0 elemen yang
+ * terlihat di viewport (kandidat dalam keadaan diam, scroll 0) harus sama dengan
+ * kotak elemen yang sama di lengan referensi (muatan segar, s=0 — geometri di
+ * balik screenshot yang menjadi hakim visual). Selisih = pandangan pertama
+ * kandidat berbeda dari referensi; inilah yang sebelumnya lolos diam-diam
+ * (hero switchblade 346px ke kanan). Diukur pada kandidat, bukan pada rect probe:
+ * pipeline memodelkan sebagian perbedaan (animasi masuk, scrub yang "terpasang"
+ * setelah kembali ke atas — huruf hero sybiosme 597 di halaman utama pasca-sweep
+ * tetapi 321 di kandidat dan di lengan), sehingga perbandingan rect probe vs
+ * lengan menghasilkan positif palsu. Trace tanpa bukti = not-applicable.
  */
-export function evaluateArmParity(trace: ProbeOutput): DemoCheck {
-  const name = 'probe: arm-parity';
-  const report = trace.metadata?.armParity;
-  if (!report) {
-    return { name, status: 'not-applicable', detail: 'trace tanpa bukti armParity (probe < STAGE126) — paritas lengan tidak diukur' };
+export async function evaluateCandidateArmParity(page: Page, trace: ProbeOutput): Promise<DemoCheck> {
+  const name = 'candidate: arm-parity';
+  const armBoxes = trace.metadata?.expandedLayout?.find((sample) => sample.progress === 0)?.parityBoxes;
+  if (!armBoxes || Object.keys(armBoxes).length === 0) {
+    return { name, status: 'not-applicable', detail: 'trace tanpa kotak paritas lengan (probe < STAGE126) — paritas kandidat tidak dapat diukur' };
   }
+  const candidate = await page
+    .evaluate((ids: string[]) => {
+      const out: Record<string, [number, number, number, number]> = {};
+      for (const id of ids) {
+        const el = document.querySelector<HTMLElement>(`[data-node=${JSON.stringify(id)}]`);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        out[id] = [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
+      }
+      return out;
+    }, Object.keys(armBoxes))
+    .catch(() => ({}) as Record<string, [number, number, number, number]>);
+  const tags = new Map((trace.elements ?? []).map((element) => [element.id, element.tag]));
+  const main = Object.entries(candidate).map(([id, rect]) => ({ id, ...(tags.get(id) ? { tag: tags.get(id)! } : {}), rect }));
+  const viewport = trace.metadata?.viewport;
+  const report = computeArmParity(main, armBoxes, undefined, viewport ? { width: viewport[0], height: viewport[1] } : undefined);
   if (report.compared === 0) {
-    return { name, status: 'unverified', detail: `tidak ada elemen yang berpasangan dengan lengan referensi (${report.unmatched} tanpa pasangan) — paritas tidak dapat diadili` };
+    return { name, status: 'unverified', detail: `tidak ada elemen kandidat yang berpasangan dengan lengan referensi (${report.unmatched} tanpa pasangan) — paritas tidak dapat diadili` };
   }
   const summary = describeArmParity(report);
   return report.differ === 0
     ? { name, status: 'pass', detail: summary }
-    : { name, status: 'fail', detail: `geometri s=0 halaman utama ≠ lengan referensi — ${summary}` };
+    : { name, status: 'fail', detail: `pandangan pertama kandidat ≠ lengan referensi di s=0 — ${summary}` };
 }

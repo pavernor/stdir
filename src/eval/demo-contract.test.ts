@@ -613,39 +613,49 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
   assert.equal(stale.differ, 1);
   assert.equal(stale.byAxis.x, 1);
   assert.deepEqual(stale.top[0]?.delta, [-346, 0, 0, 0], 'hero switchblade: 636 (halaman utama) vs 290 (lengan)');
-  assert.match(describeArmParity(stale), /1\/2 elemen terlihat di s=0 berselisih >2px/);
+  assert.match(describeArmParity(stale), /1\/2 elemen terlihat di s=0 berselisih >2px dengan lengan referensi \(2 dibandingkan; 1 tanpa pasangan;/);
 
 
-  const { evaluateArmParity } = await import('./demo-contract.js');
-  const traceWith = (armParity?: unknown): ProbeOutput => ({ metadata: { ...(armParity ? { armParity } : {}) } } as ProbeOutput);
-
-  // Hanya kotak di dalam viewport s=0 yang dirujuk screenshot referensi s=0; elemen
-  // di bawah lipatan boleh riwayat-dependent di situs (pill switchblade) → informasi.
-  const mixed = computeArmParity(
-    [...main, { id: 'elem_9', tag: 'div', rect: [463, 1492, 57, 28] }],
-    {
-      elem_1: { x: 636, y: -36, w: 860, h: 756 },
-      elem_2: { x: 40, y: 100, w: 120, h: 30 },
-      elem_3: { x: 0, y: 0, w: 10, h: 10 },
-      elem_9: { x: 978, y: 1492, w: 57, h: 28 },
-    },
-    2,
-    { width: 1440, height: 900 },
-  );
-  assert.equal(mixed.differ, 0, 'selisih di luar viewport s=0 tidak diadili');
-  assert.equal(mixed.differOffScreen, 1);
-  assert.equal(mixed.byAxis.x, 0);
-  assert.equal(mixed.topOffScreen[0]?.id, 'elem_9');
-  assert.equal(evaluateArmParity(traceWith(mixed)).status, 'pass');
-  assert.match(describeArmParity(mixed), /1 elemen lain berselisih di luar viewport/);
-  assert.equal(evaluateArmParity(traceWith(same)).status, 'pass');
-  const failed = evaluateArmParity(traceWith(stale));
-  assert.equal(failed.status, 'fail', 'dunia basi = fail yang terlihat, bukan lolos diam-diam');
-  assert.equal(failed.name, 'probe: arm-parity');
-  assert.match(failed.detail, /elem_1<div> Δ\[-346,0,0,0\]/);
-  assert.equal(evaluateArmParity(traceWith()).status, 'not-applicable', 'trace lama tanpa bukti bukan unverified');
-  assert.equal(evaluateArmParity(traceWith(computeArmParity(main, {}))).status, 'unverified', 'tanpa satu pun pasangan → tidak dapat diadili');
-  console.log('  ✓ STAGE126 arm-parity: hitungan murni (0 selisih / fase basi Δ-346) + check evaluator pass/fail/not-applicable/unverified');
+  // Check evaluator mengukur KANDIDAT (scroll 0) terhadap kotak lengan di trace —
+  // bukan rect probe: pipeline memodelkan animasi masuk/scrub, sehingga rect probe
+  // vs lengan bisa positif palsu (huruf hero sybiosme 597 vs 321).
+  const { evaluateCandidateArmParity } = await import('./demo-contract.js');
+  const armZero = {
+    elem_1: { x: 290, y: -36, w: 860, h: 756 },
+    elem_2: { x: 40, y: 100, w: 120, h: 30 },
+    elem_9: { x: 463, y: 1492, w: 57, h: 28 },
+  };
+  const traceArm = (parityBoxes?: unknown): ProbeOutput =>
+    ({
+      metadata: { viewport: [1440, 900], expandedLayout: [{ progress: 0, scrollY: 0, boxes: {}, ...(parityBoxes ? { parityBoxes } : {}) }] },
+      elements: [{ id: 'elem_1', tag: 'div' }, { id: 'elem_2', tag: 'span' }] as unknown as ProbeOutput['elements'],
+    } as unknown as ProbeOutput);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const fixture = (heroLeft: number, pillLeft: number) => `<!doctype html><html><body style="margin:0;height:3000px">
+      <div data-node="elem_1" style="position:absolute;left:${heroLeft}px;top:-36px;width:860px;height:756px;background:#246"></div>
+      <div data-node="elem_2" style="position:absolute;left:40px;top:100px;width:120px;height:30px;background:#888"></div>
+      <div data-node="elem_9" style="position:absolute;left:${pillLeft}px;top:1492px;width:57px;height:28px;background:#ccc"></div>
+    </body></html>`;
+    await page.setContent(fixture(290, 978));
+    const passing = await evaluateCandidateArmParity(page, traceArm(armZero));
+    assert.equal(passing.status, 'pass', `kandidat = lengan → pass; pill di bawah lipatan tidak diadili: ${passing.detail}`);
+    assert.match(passing.detail, /0\/2 elemen terlihat di s=0 berselisih/);
+    await page.setContent(fixture(636, 463));
+    const failing = await evaluateCandidateArmParity(page, traceArm(armZero));
+    assert.equal(failing.status, 'fail', 'hero kandidat 636 vs lengan 290 = fail yang terlihat');
+    assert.equal(failing.name, 'candidate: arm-parity');
+    assert.match(failing.detail, /elem_1<div> Δ\[-346,0,0,0\]/, 'Δ = lengan − kandidat');
+    await page.setContent('<!doctype html><html><body>tanpa data-node</body></html>');
+    assert.equal((await evaluateCandidateArmParity(page, traceArm(armZero))).status, 'unverified', 'tanpa satu pun elemen kandidat → tidak dapat diadili');
+    await page.setContent(fixture(290, 978));
+    assert.equal((await evaluateCandidateArmParity(page, traceArm())).status, 'not-applicable', 'trace lama tanpa kotak paritas → bukan unverified');
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+  console.log('  ✓ STAGE126 arm-parity: hitungan murni (0 selisih / fase basi Δ-346, terlihat vs luar viewport) + check kandidat pass/fail/unverified/not-applicable');
 }
 
 console.log('[test] All demo-contract tests passed successfully!\n');

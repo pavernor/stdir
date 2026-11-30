@@ -40,8 +40,10 @@ export interface ArmParityEntry {
 }
 
 export interface ArmParityReport {
-  /** Elemen halaman utama yang kotak lengan-referensinya ditemukan. */
+  /** Elemen halaman utama yang kotak lengan-referensinya ditemukan dan terlayar di kedua sisi. */
   compared: number;
+  /** Dari itu, elemen yang terlihat di viewport s=0 lengan (denumerator pengadilan). */
+  visibleCompared: number;
   /** Elemen halaman utama tanpa pasangan di lengan (belum dirender / selector tak stabil). */
   unmatched: number;
   /**
@@ -89,6 +91,7 @@ export function computeArmParity(
 ): ArmParityReport {
   const report: ArmParityReport = {
     compared: 0,
+    visibleCompared: 0,
     unmatched: 0,
     notLaidOut: 0,
     differ: 0,
@@ -113,6 +116,8 @@ export function computeArmParity(
       continue;
     }
     report.compared += 1;
+    const visible = !viewport || (arm.y < viewport.height && arm.y + arm.h > 0 && arm.x < viewport.width && arm.x + arm.w > 0);
+    if (visible) report.visibleCompared += 1;
     const delta: [number, number, number, number] = [
       round1(arm.x - element.rect[0]),
       round1(arm.y - element.rect[1]),
@@ -126,7 +131,6 @@ export function computeArmParity(
       if (magnitude > tolerancePx) differs = true;
     });
     if (!differs) continue;
-    const visible = !viewport || (arm.y < viewport.height && arm.y + arm.h > 0 && arm.x < viewport.width && arm.x + arm.w > 0);
     const entry: ArmParityEntry = { id: element.id, ...(element.tag ? { tag: element.tag } : {}), delta, arm, main: element.rect };
     if (!visible) {
       offScreen.push(entry);
@@ -157,8 +161,8 @@ export function describeArmParity(report: ArmParityReport): string {
     ? `; ${report.differOffScreen} elemen lain berselisih di luar viewport s=0 (riwayat-dependent di bawah lipatan — tidak diadili di sini)`
     : '';
   return (
-    `${report.differ}/${report.compared} elemen terlihat di s=0 berselisih >${report.tolerancePx}px dengan lengan referensi ` +
-    `(${report.unmatched} tanpa pasangan${report.notLaidOut ? `, ${report.notLaidOut} belum terlayar di lengan` : ''}; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
+    `${report.differ}/${report.visibleCompared} elemen terlihat di s=0 berselisih >${report.tolerancePx}px dengan lengan referensi ` +
+    `(${report.compared} dibandingkan; ${report.unmatched} tanpa pasangan${report.notLaidOut ? `, ${report.notLaidOut} belum terlayar di lengan` : ''}; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
     offScreen +
     (worst ? ` — ${worst}` : '')
   );

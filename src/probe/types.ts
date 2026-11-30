@@ -786,6 +786,8 @@ export interface TraceMetadata {
     progress: number;
     scrollY: number;
     boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>;
+    /** STAGE126: kotak elemen halaman utama (kunci = id prune utama) di lengan pada stop ini — paritas lengan (di s=0). */
+    parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }>;
   }>;
   /**
    * Kontrak videoFreeze: semua video dibekukan (pause + seek 0.5 dtk) sebelum

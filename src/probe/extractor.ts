@@ -1070,7 +1070,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
           config.viewport,
         );
         output.metadata.armParity = armParity;
-        console.log(`[probe] arm-parity s=0: ${describeArmParity(armParity)}`);
+        console.log(`[probe] arm-parity s=0 (diagnostik: pose diam halaman utama vs lengan): ${describeArmParity(armParity)}`);
       }
     }
     output.metadata.estimatedTokens = estimateTokens(output);
