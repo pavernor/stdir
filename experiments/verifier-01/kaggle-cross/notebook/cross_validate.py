@@ -20,7 +20,8 @@ import time
 import traceback
 
 WORK = "/kaggle/working"
-DATA = "/kaggle/input/stdir-probe-cross"
+DATA = None   # ditemukan saat berjalan: Kaggle memasang dataset di jalur yang tidak persis sama dengan slug
+CHROME_VERSION = "154.0.8037.97"   # versi Chrome di Pc-D
 TMP = "/kaggle/tmp" if os.path.isdir("/kaggle/tmp") and os.access("/kaggle/tmp", os.W_OK) else "/tmp/stdir"
 REPO = f"{TMP}/repo"
 TRACES = f"{TMP}/traces"
@@ -69,6 +70,15 @@ try:
     sh("lsb_release -ds 2>/dev/null; echo \"cpu $(nproc) | $(free -g | awk '/Mem:/ {print $2}') GB | disk $(df -h /kaggle | awk 'NR==2 {print $4}') bebas\"")
     log("GPU: " + gpu_query("name,driver_version,memory.total").replace(",", " | "))
     os.makedirs(TMP, exist_ok=True)
+    # ── temukan dataset: jalur pemasangan Kaggle tidak selalu /kaggle/input/<slug> ──
+    _, listing = sh("find /kaggle/input -maxdepth 3 2>/dev/null | head -40")
+    hits = [os.path.dirname(os.path.join(root, name)) for root, _, files in os.walk("/kaggle/input") for name in files if name == "validate.json"]
+    if not hits:
+        raise SystemExit("dataset tidak terpasang: tidak ada validate.json di bawah /kaggle/input")
+    globals()["DATA"] = hits[0]
+    log(f"DATA: {DATA}")
+    for required in ("fonts.txt", "reference.json", "src.tar.gz"):
+        log(f"  {required}: {'ada' if os.path.exists(os.path.join(DATA, required)) else 'tidak ada'}")
     os.makedirs(TRACES, exist_ok=True)
     os.makedirs(f"{WORK}/traces", exist_ok=True)
     env = dict(os.environ)
@@ -85,10 +95,18 @@ try:
 
     # ── Google Chrome stabil (probe memakai --channel chrome) ───────────
     sh("apt-get update -qq 2>&1 | tail -2; true", timeout=600)   # repo pihak ketiga boleh gagal; jangan hentikan
+    _, version = sh("google-chrome --version 2>&1 || true")
+    if CHROME_VERSION not in version:
+        # versi PERSIS dengan Pc-D dari pool resmi Google (mesin beda versi Chrome = perancu yang tak perlu)
+        deb = f"{TMP}/google-chrome-stable_{CHROME_VERSION}-1_amd64.deb"
+        sh(f"cd {TMP} && wget -q 'https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_{CHROME_VERSION}-1_amd64.deb' -O {deb}", timeout=600)
+        code, _ = sh(f"apt-get install -y -qq --allow-downgrades {deb} 2>&1 | tail -8", timeout=900)
+        if code or CHROME_VERSION not in sh('google-chrome --version 2>&1 || true')[1]:
+            log("  cadangan Chrome: versi stabil terbaru")
+            code, _ = sh(f"cd {TMP} && wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O {TMP}/google-chrome-stable_current_amd64.deb && apt-get install -y -qq --allow-downgrades {TMP}/google-chrome-stable_current_amd64.deb 2>&1 | tail -8", timeout=900)
+    else:
+        code = 0
     if not chrome_present():
-        deb = f"{TMP}/google-chrome-stable_current_amd64.deb"
-        sh(f"cd {TMP} && wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -O {deb}", timeout=600)
-        code, _ = sh(f"apt-get install -y -qq {deb} 2>&1 | tail -12", timeout=900)
         if code or not chrome_present():
             log("  cadangan 1: apt-get -f install")
             sh("apt-get -f install -y -qq 2>&1 | tail -6", timeout=900)
@@ -115,8 +133,17 @@ try:
     # ── kode probe ──────────────────────────────────────────────────────
     if not os.path.exists(f"{REPO}/package.json"):
         os.makedirs(REPO, exist_ok=True)
-        with tarfile.open(f"{DATA}/src.tar.gz") as archive:
-            archive.extractall(REPO)
+        if os.path.exists(f"{DATA}/src.tar.gz"):
+            with tarfile.open(f"{DATA}/src.tar.gz") as archive:
+                archive.extractall(REPO)
+        else:
+            # Kaggle mengekstrak arsip saat unggah: cari pohon yang memuat package.json + src/
+            candidates = [os.path.dirname(os.path.join(root, name)) for root, _, files in os.walk(DATA) for name in files
+                          if name == "package.json" and os.path.isdir(os.path.join(root, "src"))]
+            if not candidates:
+                raise SystemExit("sumber probe tidak ditemukan di dataset (tidak ada src.tar.gz maupun package.json + src/)")
+            shutil.copytree(candidates[0], REPO, dirs_exist_ok=True)
+            log(f"sumber: pohon terekstrak di {candidates[0]}")
     code, _ = sh("npm ci --no-audit --no-fund 2>&1 | tail -4", cwd=REPO, env=env, timeout=900)
     log(f"NPM CI: exit {code}")
 
