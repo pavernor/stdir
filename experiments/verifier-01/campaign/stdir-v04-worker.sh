@@ -49,10 +49,12 @@ while IFS=$'\t' read -r cls slug url; do
     fi
     if [ -z "$busy" ]; then t=$(TEMP); [ "$t" -ge "$THERMAL" ] && busy="${t}°C"; fi
     [ -z "$busy" ] && break
-    [ "$waited" -ge 60 ] && break
-    echo "[$(date -Is)] [$TAG] GPU dipakai orang lain / panas ($busy) — tunggu ($slug)" >> "$LOG"; sleep 60; waited=$((waited + 1))
+    # Jangan berhenti permanen: GPU bersama boleh sibuk berjam-jam dan tak ada yang menjalankan ulang.
+    # Tunggu (catat tiap 10 menit) sampai GPU lapang atau anggaran pekerja habis.
+    if [ $(( $(date +%s) - START )) -ge $BUDGET ]; then echo "[$(date -Is)] [$TAG] anggaran habis saat menunggu GPU ($busy)" >> "$LOG"; break 2; fi
+    if [ $(( waited % 10 )) -eq 0 ]; then echo "[$(date -Is)] [$TAG] GPU dipakai orang lain / panas ($busy) — menunggu, sudah $waited menit ($slug)" >> "$LOG"; fi
+    sleep 60; waited=$((waited + 1))
   done
-  if [ -n "$busy" ]; then echo "[$(date -Is)] [$TAG] GPU tetap sibuk 60 menit ($busy) — pekerja berhenti" >> "$LOG"; break; fi
   echo "[$(date -Is)] [$TAG] === $slug === ($cls, $MODE)" >> "$LOG"
   if [ "$MODE" = light ]; then
     timeout 600 npx tsx /tmp/stdir-probe-light.ts "$url" "$BASE/traces/$slug" > "$BASE/logs/$slug.log" 2>&1; code=$?

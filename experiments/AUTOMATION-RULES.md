@@ -43,6 +43,11 @@ ini dan `experiments/verifier-01/PROTOCOL-04.md` sebelum menyusun perintah.**
     pemasang dan `node_modules` di `/kaggle/tmp`; ambil keluaran dengan `--file-pattern`. Di mesin asing,
     cetak keadaan lebih dulu (`find /kaggle/input`, versi Chrome), jangan berasumsi.
 
+11. **Pekerja tanpa pengawasan tidak boleh berhenti permanen karena kondisi sementara** (GPU sibuk, panas):
+    tunggu dan catat, sampai anggaran habis. Beri penanda unik per peluncuran, dan hapus penanda lama
+    sebelum meluncurkan ulang. Berikan jalur **absolut** ke skrip latar (skrip sering `cd` lebih dulu).
+    Tulis penunggu di bash (`read a b <<<"$OUT"`); zsh tidak memecah variabel tak dikutip.
+
 ## Post-mortem
 
 | Kapan | Apa | Biaya |
@@ -58,3 +63,7 @@ ini dan `experiments/verifier-01/PROTOCOL-04.md` sebelum menyusun perintah.**
 | 1 Des | Unduh seluruh keluaran Kaggle (pohon Node) → API 429 | log tertunda >1 jam |
 | 1 Des | Asumsi Chrome sama; Kaggle 158 vs Pc-D 154 | diperbaiki di v3 (154.0.8037.97) |
 | 1 Des | Asumsi Kaggle merender dengan GPU; nyatanya `llvmpipe` | validasi 5/8, ~0,7 jam kuota |
+| 2 Des | Pekerja berhenti permanen setelah 60 menit menunggu GPU orang lain; tak ada yang menjalankan ulang | **≈15 jam kampanye berhenti** |
+| 2 Des | Peluncuran ulang memakai jalur antrean relatif (skrip `cd` dulu) → 0 baris → selesai | 1 putaran |
+| 2 Des | Penanda `done-<tag>` sisa dari peluncuran gagal membuat penunggu baru kembali seketika | 1 putaran |
+| 2 Des | Penunggu zsh: `set -- $OUT` tak memecah variabel → tak pernah berhenti lebih awal | penunggu mati |

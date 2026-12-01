@@ -1,19 +1,39 @@
 {
  "n_curated": 52,
  "n_curated_new": 18,
- "n_generic": 21,
+ "n_generic": 39,
  "domains": [
+  "adminkit.io",
+  "adminlte.io",
+  "creative-tim.com",
+  "flowbite.com",
+  "framer.website",
   "getbootstrap.com",
+  "ghost.io",
   "github.io",
   "html5up.net",
+  "kriesi.at",
+  "preline.co",
   "shadcn.com",
+  "tabler.io",
+  "w3schools.com",
   "wp-themes.com"
  ],
  "per_domain": {
+  "adminkit.io": 1,
+  "adminlte.io": 2,
+  "creative-tim.com": 2,
+  "flowbite.com": 3,
+  "framer.website": 3,
   "getbootstrap.com": 4,
+  "ghost.io": 1,
   "github.io": 3,
   "html5up.net": 4,
+  "kriesi.at": 2,
+  "preline.co": 1,
   "shadcn.com": 2,
+  "tabler.io": 2,
+  "w3schools.com": 1,
   "wp-themes.com": 8
  },
  "generic_order": [
@@ -37,7 +57,25 @@
   "wp-twentytwentyfive",
   "h5u-future-imperfect",
   "h5u-massively",
-  "h5u-story"
+  "h5u-story",
+  "adminkit-demo-basic-adminkit-io",
+  "adminlte-v3",
+  "ct-argon-dashboard",
+  "flowbite-banner",
+  "framer-aboutdean-framer-website",
+  "ghost-demo-ghost-io",
+  "enfold-blog",
+  "preline-examples-html",
+  "tabler-preview-tabler-io",
+  "w3css-tryw3css-templates-analytics-htm",
+  "adminlte-invoice-html",
+  "ct-argon-design-system",
+  "flowbite-cta",
+  "framer-agnos-wbs-framer-website",
+  "enfold-cart",
+  "tabler-layout-horizontal-html",
+  "flowbite-faq",
+  "framer-arpeggio-framer-website"
  ],
  "curated_names": [
   "cur-adammount-org",
@@ -60,6 +98,10 @@
   "cur-wearebou-com"
  ],
  "excluded_below_threshold": [
+  {
+   "name": "adminlte-login-html",
+   "n": 18
+  },
   {
    "name": "bs-album",
    "n": 96
@@ -93,6 +135,26 @@
    "n": 93
   },
   {
+   "name": "bsm-appdashboard",
+   "n": 11
+  },
+  {
+   "name": "bsm-aster",
+   "n": 11
+  },
+  {
+   "name": "bsm-furni",
+   "n": 11
+  },
+  {
+   "name": "colorlib-lf",
+   "n": 2
+  },
+  {
+   "name": "ct-black-dashboard",
+   "n": 98
+  },
+  {
    "name": "cur-11moissanstoit-com",
    "n": 68
   },
@@ -123,6 +185,10 @@
   {
    "name": "cur-g-ieffe-dev",
    "n": 67
+  },
+  {
+   "name": "ghost-editorial-ghost-io",
+   "n": 87
   },
   {
    "name": "h5u-dimension",
@@ -191,6 +257,10 @@
   {
    "name": "twui-heroes",
    "n": 15
+  },
+  {
+   "name": "w3css-tryw3css-templates-apartment-rental-htm",
+   "n": 63
   },
   {
    "name": "wp-blocksy",
@@ -275,67 +345,107 @@
    ]
   },
   {
-   "n_generic": 21,
-   "n_domains": 5,
+   "n_generic": 39,
+   "n_domains": 15,
    "n_curated": 52,
-   "auc_mean": 0.861043375816103,
-   "auc_sd": 0.09134645657705956,
-   "n_folds": 11,
+   "auc_mean": 0.883277751055529,
+   "auc_sd": 0.09179375089440879,
+   "n_folds": 15,
    "per_source": {
+    "adminkit.io": {
+     "n": 1,
+     "auc": 0.9583333333333334
+    },
+    "adminlte.io": {
+     "n": 2,
+     "auc": 1.0
+    },
+    "creative-tim.com": {
+     "n": 2,
+     "auc": 0.9597701149425287
+    },
+    "flowbite.com": {
+     "n": 3,
+     "auc": 0.7739463601532568
+    },
+    "framer.website": {
+     "n": 3,
+     "auc": 0.7471264367816092
+    },
     "getbootstrap.com": {
      "n": 4,
-     "auc": 0.8880208333333333
+     "auc": 0.8682795698924731
+    },
+    "ghost.io": {
+     "n": 1,
+     "auc": 0.8641975308641976
     },
     "github.io": {
      "n": 3,
-     "auc": 0.8412698412698412
+     "auc": 0.8690476190476191
     },
     "html5up.net": {
      "n": 4,
-     "auc": 0.8304597701149425
+     "auc": 0.9059139784946235
+    },
+    "kriesi.at": {
+     "n": 2,
+     "auc": 0.9807692307692308
+    },
+    "preline.co": {
+     "n": 1,
+     "auc": 0.9259259259259259
     },
     "shadcn.com": {
      "n": 2,
-     "auc": 0.8690476190476191
+     "auc": 0.625
+    },
+    "tabler.io": {
+     "n": 2,
+     "auc": 0.96875
+    },
+    "w3schools.com": {
+     "n": 1,
+     "auc": 0.9629629629629629
     },
     "wp-themes.com": {
      "n": 8,
-     "auc": 0.8580246913580246
+     "auc": 0.8764367816091954
     }
    },
    "coefficients": {
-    "type_range": 1.3141436246754084,
-    "head_body_ratio": -0.11123143363397295,
-    "font_entropy": 0.09149093758629304,
-    "log_font_variety": -0.3469387835276813,
-    "heading_scale": -0.15610038534061002,
-    "log_density_fold": 1.8274357591714874,
-    "asymmetry": 0.040198438248535834,
-    "centered_mass": 0.1558748117243315,
-    "equal_row_fraction": -0.06931921667623285,
-    "gap_cv": -0.18332848619921174,
-    "log_median_gap": 0.8166593593201367,
-    "y_on_grid8": 0.004070772906341161,
-    "card_height_cv": -0.025068869921145553
+    "type_range": 1.8217577619353875,
+    "head_body_ratio": 0.3898410408927177,
+    "font_entropy": 0.059174146939854746,
+    "log_font_variety": -0.4722828161531609,
+    "heading_scale": 0.14718558333350656,
+    "log_density_fold": 1.590412366965004,
+    "asymmetry": 0.071242056240429,
+    "centered_mass": 0.09089547616607936,
+    "equal_row_fraction": -0.16141582450807354,
+    "gap_cv": -0.3802484779156183,
+    "log_median_gap": 0.5485098432379004,
+    "y_on_grid8": 0.002683299424849017,
+    "card_height_cv": -0.11607491832889077
    },
    "coefficient_rank": [
-    "log_density_fold",
     "type_range",
+    "log_density_fold",
     "log_median_gap",
     "log_font_variety",
-    "gap_cv",
-    "heading_scale",
-    "centered_mass",
     "head_body_ratio",
-    "font_entropy",
+    "gap_cv",
     "equal_row_fraction",
-    "asymmetry",
+    "heading_scale",
     "card_height_cv",
+    "centered_mass",
+    "asymmetry",
+    "font_entropy",
     "y_on_grid8"
    ]
   }
  ],
- "verdict": "belum: butuh \u2265 40 halaman generik dari \u2265 15 domain",
+ "verdict": "LANJUT: ambang jumlah halaman belum tercapai",
  "torch": null,
- "elapsed_s": 10.5
+ "elapsed_s": 11.3
 }
