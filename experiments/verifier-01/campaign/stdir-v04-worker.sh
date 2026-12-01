@@ -26,6 +26,8 @@ sweep() {  # ekstraksi susulan untuk trace yang belum punya berkas halaman
     fi
   done
 }
+echo $$ > "$BASE/run-$TAG.pid"   # aturan 1: status lewat berkas, bukan pencocokan pola proses
+trap 'rm -f "$BASE/run-$TAG.pid"; touch "$BASE/done-$TAG"' EXIT   # aturan 2: penanda selesai, nama dari variabel
 echo "[$(date -Is)] [$TAG] PEKERJA MULAI | resep $MODE | $(grep -vc '^$' "$QUEUE") baris | VRAM $(VRAM) MiB $(TEMP)°C" >> "$LOG"
 sweep
 while IFS=$'\t' read -r cls slug url; do
