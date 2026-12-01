@@ -34,4 +34,4 @@ for phase in "$@"; do
   esac
 done
 echo "[$(date -Is)] === FASE SELESAI: $* ===" >> "$LOG"
-touch "$VAL/done-${*// /-}"
+phases="$*"; touch "$VAL/done-${phases// /-}"

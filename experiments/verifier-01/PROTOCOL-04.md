@@ -94,6 +94,35 @@ Tidak ada kandidat yang dipilih berdasarkan tampilan atau skor.
 **Konsekuensi yang ditulis di depan:** "generik" sekarang juga mencakup halaman tema admin dan kit UI, bukan
 hanya halaman pemasaran. Itu tetap contoh/template publik, tetapi komposisinya bergeser.
 
+## Amandemen 1 Des 2026: resep ringan ditolak, urutan antrean diubah (ditulis setelah pengukuran titik 20–21)
+
+**Resep ringan — diuji dan DITOLAK.** Alasan mencoba: satu probe ketat menahan A30 di 89 °C (*software thermal
+slowdown*, batas operasi 90 °C) dan ~65% waktunya untuk frame referensi yang tidak dipakai verifier. Resep ringan
+(`probe_light.ts`): tanpa screenshot dan frame referensi, tanpa lengan waktu, tanpa discovery interaksi.
+Ambang ditetapkan sebelum uji: 8 halaman pertama yang selesai (4 kurasi + 4 generik) diprobe ulang ringan;
+lulus bila id elemen sama dan ≥ 99% kotak cocok ≤ 0,5 px; semua harus lulus. Pembanding: 2 probe ketat ulang.
+
+| halaman | hasil ringan vs ketat |
+|---|---|
+| cur-bande-digital, cur-ethanwong-photography | identik |
+| bs-navbar-fixed, bs-navbar-static, bs-navbars, bs-offcanvas | identik |
+| **cur-wearebou-com** | 594 vs 590 elemen; hanya 56% kotak cocok; geser maks 6.157 px |
+| **cur-11moissanstoit-com** | 83 vs 83 elemen; hanya 41 kotak settle cocok, 7% dalam 0,5 px |
+| ketat-ulang (bande-digital, navbar-fixed) | identik 2/2 |
+
+6/8 lulus. Keduanya yang gagal adalah halaman **kurasi beranimasi**: resep ringan mengubah keadaan terukur.
+Memakainya hanya untuk kelas generik akan menjadi perancu resep-antara-kelas. Kampanye tetap pada resep ketat.
+Suhu saat probe ringan: 59–67 °C (ketat: 52–61 °C di akhir probe).
+
+**Bug otomasi.** Penanda selesai validasi salah nama (`done-light compare`, spasi — `${*// /-}` menerapkan
+substitusi per argumen). Orkestrator menunggu nama yang salah sampai 5 habis, lalu memilih resep ketat lewat
+cabang "validasi tidak terjadi". Keputusannya kebetulan benar, tetapi pekerja mulai 06:06 padahal GPU lapang
+sejak 01:57: **≈ 4 jam hilang**. Penanda diperbaiki.
+
+**Urutan antrean diubah (09:59).** Aturan berhenti dibatasi jumlah **domain generik** (baru 5; kurasi sudah 52).
+38 dari 52 halaman generik gugur karena < 100 elemen. Maka 62 halaman generik tersisa (14 domain batch 2)
+diprobe lebih dulu, 56 kurasi menyusul. Tidak ada halaman yang dibuang; hanya urutan waktu.
+
 ## Keterbatasan yang ditulis di depan
 
 1. "Generik" = contoh resmi dan template populer dari 20 domain. Bukan semua halaman generik.

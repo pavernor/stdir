@@ -1,0 +1,341 @@
+{
+ "n_curated": 52,
+ "n_curated_new": 18,
+ "n_generic": 21,
+ "domains": [
+  "getbootstrap.com",
+  "github.io",
+  "html5up.net",
+  "shadcn.com",
+  "wp-themes.com"
+ ],
+ "per_domain": {
+  "getbootstrap.com": 4,
+  "github.io": 3,
+  "html5up.net": 4,
+  "shadcn.com": 2,
+  "wp-themes.com": 8
+ },
+ "generic_order": [
+  "bs-blog",
+  "bs-dashboard",
+  "bs-navbars",
+  "bs-pricing",
+  "h5u-editorial",
+  "sb-agency",
+  "sb-business-frontpage",
+  "sb-resume",
+  "shadcn-blocks",
+  "shadcn-blocks-sidebar",
+  "wp-astra",
+  "wp-colormag",
+  "wp-generatepress",
+  "wp-kadence",
+  "wp-neve",
+  "wp-storefront",
+  "wp-sydney",
+  "wp-twentytwentyfive",
+  "h5u-future-imperfect",
+  "h5u-massively",
+  "h5u-story"
+ ],
+ "curated_names": [
+  "cur-adammount-org",
+  "cur-axiom-power-template-webflow-io",
+  "cur-bitnomial-com",
+  "cur-builtenvirons-com-au",
+  "cur-charmling-app",
+  "cur-clubcharlestown-com-au",
+  "cur-danielkiss-hu",
+  "cur-daqconsulting-com",
+  "cur-disko-media",
+  "cur-drasa-uk",
+  "cur-driessenarchitectuur-nl",
+  "cur-electronicmaterialsoffice-com",
+  "cur-foodnia-co-jp",
+  "cur-format-obys-agency",
+  "cur-global-honda",
+  "cur-indevelopment-studio",
+  "cur-indisea-com",
+  "cur-wearebou-com"
+ ],
+ "excluded_below_threshold": [
+  {
+   "name": "bs-album",
+   "n": 96
+  },
+  {
+   "name": "bs-carousel",
+   "n": 58
+  },
+  {
+   "name": "bs-checkout",
+   "n": 80
+  },
+  {
+   "name": "bs-cover",
+   "n": 15
+  },
+  {
+   "name": "bs-navbar-fixed",
+   "n": 18
+  },
+  {
+   "name": "bs-navbar-static",
+   "n": 18
+  },
+  {
+   "name": "bs-offcanvas",
+   "n": 65
+  },
+  {
+   "name": "bs-product",
+   "n": 93
+  },
+  {
+   "name": "cur-11moissanstoit-com",
+   "n": 68
+  },
+  {
+   "name": "cur-aptransit-co",
+   "n": 56
+  },
+  {
+   "name": "cur-ascension-pegassi-be",
+   "n": 51
+  },
+  {
+   "name": "cur-bande-digital",
+   "n": 39
+  },
+  {
+   "name": "cur-emotion-agency-com",
+   "n": 79
+  },
+  {
+   "name": "cur-ethanwong-photography",
+   "n": 97
+  },
+  {
+   "name": "cur-fontwidget-com",
+   "n": 19
+  },
+  {
+   "name": "cur-g-ieffe-dev",
+   "n": 67
+  },
+  {
+   "name": "h5u-dimension",
+   "n": 17
+  },
+  {
+   "name": "h5u-phantom",
+   "n": 87
+  },
+  {
+   "name": "sb-clean-blog",
+   "n": 51
+  },
+  {
+   "name": "sb-coming-soon",
+   "n": 12
+  },
+  {
+   "name": "sb-freelancer",
+   "n": 79
+  },
+  {
+   "name": "sb-grayscale",
+   "n": 65
+  },
+  {
+   "name": "sb-heroic-features",
+   "n": 48
+  },
+  {
+   "name": "sb-landing-page",
+   "n": 61
+  },
+  {
+   "name": "sb-modern-business",
+   "n": 98
+  },
+  {
+   "name": "sb-one-page-wonder",
+   "n": 28
+  },
+  {
+   "name": "sb-portfolio-item",
+   "n": 25
+  },
+  {
+   "name": "sb-shop-homepage",
+   "n": 72
+  },
+  {
+   "name": "sb-small-business",
+   "n": 39
+  },
+  {
+   "name": "twui-cta-sections",
+   "n": 15
+  },
+  {
+   "name": "twui-footers",
+   "n": 15
+  },
+  {
+   "name": "twui-headers",
+   "n": 15
+  },
+  {
+   "name": "twui-heroes",
+   "n": 15
+  },
+  {
+   "name": "wp-blocksy",
+   "n": 68
+  },
+  {
+   "name": "wp-hello-elementor",
+   "n": 29
+  },
+  {
+   "name": "wp-hestia",
+   "n": 68
+  },
+  {
+   "name": "wp-oceanwp",
+   "n": 77
+  },
+  {
+   "name": "wp-twentytwentythree",
+   "n": 45
+  }
+ ],
+ "points": [
+  {
+   "n_generic": 20,
+   "n_domains": 5,
+   "n_curated": 52,
+   "auc_mean": 0.8554987520896611,
+   "auc_sd": 0.08606592618247919,
+   "n_folds": 11,
+   "per_source": {
+    "getbootstrap.com": {
+     "n": 4,
+     "auc": 0.8541666666666667
+    },
+    "github.io": {
+     "n": 3,
+     "auc": 0.8214285714285714
+    },
+    "html5up.net": {
+     "n": 3,
+     "auc": 0.8045977011494252
+    },
+    "shadcn.com": {
+     "n": 2,
+     "auc": 0.8928571428571429
+    },
+    "wp-themes.com": {
+     "n": 8,
+     "auc": 0.8595679012345679
+    }
+   },
+   "coefficients": {
+    "type_range": 1.3557426290329277,
+    "head_body_ratio": -0.1521011652314472,
+    "font_entropy": 0.07325828228019078,
+    "log_font_variety": -0.30791270953031724,
+    "heading_scale": -0.12105232408019403,
+    "log_density_fold": 1.9531056856614273,
+    "asymmetry": 0.048974249644398664,
+    "centered_mass": 0.12535212446398372,
+    "equal_row_fraction": -0.034500125895810814,
+    "gap_cv": -0.16722469623341538,
+    "log_median_gap": 0.8276858496851811,
+    "y_on_grid8": -0.004703313667209697,
+    "card_height_cv": -0.10467860976952116
+   },
+   "coefficient_rank": [
+    "log_density_fold",
+    "type_range",
+    "log_median_gap",
+    "log_font_variety",
+    "gap_cv",
+    "head_body_ratio",
+    "centered_mass",
+    "heading_scale",
+    "card_height_cv",
+    "font_entropy",
+    "asymmetry",
+    "equal_row_fraction",
+    "y_on_grid8"
+   ]
+  },
+  {
+   "n_generic": 21,
+   "n_domains": 5,
+   "n_curated": 52,
+   "auc_mean": 0.861043375816103,
+   "auc_sd": 0.09134645657705956,
+   "n_folds": 11,
+   "per_source": {
+    "getbootstrap.com": {
+     "n": 4,
+     "auc": 0.8880208333333333
+    },
+    "github.io": {
+     "n": 3,
+     "auc": 0.8412698412698412
+    },
+    "html5up.net": {
+     "n": 4,
+     "auc": 0.8304597701149425
+    },
+    "shadcn.com": {
+     "n": 2,
+     "auc": 0.8690476190476191
+    },
+    "wp-themes.com": {
+     "n": 8,
+     "auc": 0.8580246913580246
+    }
+   },
+   "coefficients": {
+    "type_range": 1.3141436246754084,
+    "head_body_ratio": -0.11123143363397295,
+    "font_entropy": 0.09149093758629304,
+    "log_font_variety": -0.3469387835276813,
+    "heading_scale": -0.15610038534061002,
+    "log_density_fold": 1.8274357591714874,
+    "asymmetry": 0.040198438248535834,
+    "centered_mass": 0.1558748117243315,
+    "equal_row_fraction": -0.06931921667623285,
+    "gap_cv": -0.18332848619921174,
+    "log_median_gap": 0.8166593593201367,
+    "y_on_grid8": 0.004070772906341161,
+    "card_height_cv": -0.025068869921145553
+   },
+   "coefficient_rank": [
+    "log_density_fold",
+    "type_range",
+    "log_median_gap",
+    "log_font_variety",
+    "gap_cv",
+    "heading_scale",
+    "centered_mass",
+    "head_body_ratio",
+    "font_entropy",
+    "equal_row_fraction",
+    "asymmetry",
+    "card_height_cv",
+    "y_on_grid8"
+   ]
+  }
+ ],
+ "verdict": "belum: butuh \u2265 40 halaman generik dari \u2265 15 domain",
+ "torch": null,
+ "elapsed_s": 10.5
+}

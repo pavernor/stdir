@@ -1,0 +1,114 @@
+{
+ "rows": [
+  {
+   "slug": "cur-bande-digital",
+   "mode": "ringan",
+   "matched": 45,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0.0,
+   "pass": true
+  },
+  {
+   "slug": "cur-ethanwong-photography",
+   "mode": "ringan",
+   "matched": 106,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 0.9905660377358491,
+   "max_diff": 0.0,
+   "pass": true
+  },
+  {
+   "slug": "cur-wearebou-com",
+   "mode": "ringan",
+   "matched": 590,
+   "only_a": 4,
+   "only_b": 0,
+   "settle_frac_ok": 0.5610169491525424,
+   "rect_frac_ok": 0.5610169491525424,
+   "max_diff": 6157.799999999999,
+   "pass": false
+  },
+  {
+   "slug": "cur-11moissanstoit-com",
+   "mode": "ringan",
+   "matched": 41,
+   "only_a": 1,
+   "only_b": 0,
+   "settle_frac_ok": 0.07317073170731707,
+   "rect_frac_ok": 0.1927710843373494,
+   "max_diff": 1301.3,
+   "pass": false
+  },
+  {
+   "slug": "bs-navbar-fixed",
+   "mode": "ringan",
+   "matched": 19,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0,
+   "pass": true
+  },
+  {
+   "slug": "bs-navbar-static",
+   "mode": "ringan",
+   "matched": 19,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0,
+   "pass": true
+  },
+  {
+   "slug": "bs-navbars",
+   "mode": "ringan",
+   "matched": 156,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0.0,
+   "pass": true
+  },
+  {
+   "slug": "bs-offcanvas",
+   "mode": "ringan",
+   "matched": 66,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0,
+   "pass": true
+  },
+  {
+   "slug": "cur-bande-digital",
+   "mode": "ketat-ulang",
+   "matched": 45,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0.0,
+   "pass": true
+  },
+  {
+   "slug": "bs-navbar-fixed",
+   "mode": "ketat-ulang",
+   "matched": 19,
+   "only_a": 0,
+   "only_b": 0,
+   "settle_frac_ok": 1.0,
+   "rect_frac_ok": 1.0,
+   "max_diff": 0,
+   "pass": true
+  }
+ ]
+}
