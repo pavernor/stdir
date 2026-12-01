@@ -19,3 +19,7 @@ verifier-01/local/generic-fake/
 verifier-01/kaggle-cross/dataset/src.tar.gz
 verifier-01/kaggle-cross/dataset/reference.json
 verifier-01/kaggle-cross/output/
+
+# jejak probe = data turunan situs; laporan & log saja yang disimpan
+verifier-01/kaggle-cross/output-logs/
+verifier-01/kaggle-cross/results-v3/*.console.log

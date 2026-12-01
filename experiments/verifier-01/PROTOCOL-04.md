@@ -141,6 +141,29 @@ tidak dicampur; laporkan penyebabnya (font? perender?).
 **Dicatat:** ini mengubah aturan proyek "pekerjaan GPU hanya di A30" — diizinkan pengguna, 1 Des 2026 ("uji dengan
 gpu kaggle dulu"). Biaya: T4 ~1,1 unit/jam; validasi ini ≈ 0,5–0,7 jam.
 
+### Hasil validasi silang-mesin (1 Des 2026, 11:54) — TIDAK SETARA
+
+Lingkungan yang tercapai di Kaggle T4: Chrome **154.0.8037.97** (identik dengan Pc-D), Node 24.14.1, 106 paket font
+semua terpasang (196 keluarga vs 208 di Pc-D; sans bawaan sama: DejaVu Sans), Ubuntu 24.04 (Pc-D 22.04).
+
+**Penyebab yang terukur:** `gl-egl` jatuh ke perangkat lunak — `WebGL: ANGLE (Mesa, llvmpipe (LLVM 20.1.2),
+OpenGL ES 3.2)`; `libEGL_nvidia` tidak ada di kontainer Kaggle. T4 tidak dipakai untuk render (suhu puncak 37 °C).
+
+| halaman | Pc-D / Kaggle | hasil |
+|---|---|---|
+| bs-navbar-fixed, bs-navbar-static, bs-navbars, bs-offcanvas (statis) | elemen & tinggi sama | **identik 4/4** (0,00 px) |
+| cur-ethanwong-photography | 106 / 106 | lolos tipis: 99,06% dalam 0,5 px |
+| cur-bande-digital | 45 / 45, tinggi 900 / **1148** | gagal (64% kotak; font web 1/4 vs 1/5 terresolve di kedua mesin) |
+| cur-wearebou-com | 594 / 592 | gagal (57% kotak; font web 1/1 terresolve di kedua mesin) |
+| cur-11moissanstoit-com | 83 / **73** | gagal (10% kotak; font web 7/7 terresolve di kedua mesin) |
+
+Font web bukan penyebab pada dua halaman terakhir. Halaman **statis identik; halaman beranimasi tidak.**
+Durasi di Kaggle: 98–121 s (statis) sampai 791 s (bande-digital) — tidak lebih cepat dari Pc-D.
+
+**Keputusan menurut ambang:** korpus dua mesin **tidak dicampur**. Kampanye tetap di A30. Kaggle tidak dipakai
+untuk korpus. Melampirkan `libEGL_nvidia` ke kontainer Kaggle tidak dicoba: versi driver tamu harus persis sama
+dengan modul kernel host, dan GPU-nya pun berbeda (T4 lawan A30) — tidak akan menghapus perbedaan waktu render.
+
 ## Keterbatasan yang ditulis di depan
 
 1. "Generik" = contoh resmi dan template populer dari 20 domain. Bukan semua halaman generik.

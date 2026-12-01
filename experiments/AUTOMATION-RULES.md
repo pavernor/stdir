@@ -36,6 +36,13 @@ ini dan `experiments/verifier-01/PROTOCOL-04.md` sebelum menyusun perintah.**
 9. **Polarisasi resep diukur, bukan diasumsikan.** Resep ringan tanpa frame referensi identik pada halaman
    statis tetapi mengubah geometri halaman kurasi beranimasi (2/4) → ditolak. Validasi dulu, ambang ditulis dulu.
 
+10. **Kaggle bukan lingkungan render GPU.** Dataset terpasang di `/kaggle/input/datasets/<pemilik>/<slug>`
+    (bukan `/kaggle/input/<slug>`); arsip diekstrak otomatis saat unggah; WebGL jatuh ke `llvmpipe` (perangkat
+    lunak — `libEGL_nvidia` tidak ada). Halaman statis identik dengan Pc-D, halaman beranimasi tidak (5/8).
+    Jangan pernah mengunduh seluruh `/kaggle/working` buta-butaan (ribuan berkas → API dibatasi 429); simpan
+    pemasang dan `node_modules` di `/kaggle/tmp`; ambil keluaran dengan `--file-pattern`. Di mesin asing,
+    cetak keadaan lebih dulu (`find /kaggle/input`, versi Chrome), jangan berasumsi.
+
 ## Post-mortem
 
 | Kapan | Apa | Biaya |
@@ -46,3 +53,8 @@ ini dan `experiments/verifier-01/PROTOCOL-04.md` sebelum menyusun perintah.**
 | 1 Des | `${*// /-}` → penanda `done-light compare`; orkestrator menunggu 5 jam | ≈ 4 jam GPU |
 | 1 Des | Skrip `.ts` di `/tmp` pakai `await` tingkat atas | 1 putaran |
 | 1 Des | `done`-penanda & penunggu tidak pernah diuji end-to-end | semua di atas |
+| 1 Des | Kernel Kaggle v1: `apt-get update` sebagian gagal dianggap fatal | 1 putaran |
+| 1 Des | Kernel Kaggle v2: jalur dataset `/kaggle/input/<slug>` keliru | 1 putaran |
+| 1 Des | Unduh seluruh keluaran Kaggle (pohon Node) → API 429 | log tertunda >1 jam |
+| 1 Des | Asumsi Chrome sama; Kaggle 158 vs Pc-D 154 | diperbaiki di v3 (154.0.8037.97) |
+| 1 Des | Asumsi Kaggle merender dengan GPU; nyatanya `llvmpipe` | validasi 5/8, ~0,7 jam kuota |

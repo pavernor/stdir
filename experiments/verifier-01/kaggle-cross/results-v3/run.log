@@ -1,0 +1,143 @@
+=== verifier: validasi silang-mesin v2 (Kaggle GPU vs Pc-D A30) ===
+whoami=root | cwd=/kaggle/working | python=3.13.16
+$ lsb_release -ds 2>/dev/null; echo "cpu $(nproc) | $(free -g | awk '/Mem:/ {print $2}') GB | disk $(df -h /kaggle | awk 'NR==2 {print $4}') bebas"
+  Ubuntu 24.04.4 LTS
+  cpu 4 | 31 GB | disk 2.5T bebas
+  → exit 0
+GPU: Tesla T4 |  580.178.04 |  15360
+$ find /kaggle/input -maxdepth 3 2>/dev/null | head -40
+  /kaggle/input
+  /kaggle/input/datasets
+  /kaggle/input/datasets/alvinreba
+  /kaggle/input/datasets/alvinreba/stdir-probe-cross
+  → exit 0
+DATA: /kaggle/input/datasets/alvinreba/stdir-probe-cross
+  fonts.txt: ada
+  reference.json: ada
+  src.tar.gz: tidak ada
+$ cd /tmp/stdir && wget -q https://nodejs.org/dist/v24.14.1/node-v24.14.1-linux-x64.tar.xz && tar xJf node-v24.14.1-linux-x64.tar.xz
+  → exit 0
+$ node -v; npm -v
+  v24.14.1
+  11.11.0
+  → exit 0
+$ apt-get update -qq 2>&1 | tail -2; true
+  W: Skipping acquire of configured file 'main/source/Sources' as repository 'https://r2u.stat.illinois.edu/ubuntu noble InRelease' does not seem to provide it (sources.list entry misspelt?)
+  → exit 0
+$ google-chrome --version 2>&1 || true
+  /bin/sh: 1: google-chrome: not found
+  → exit 0
+$ cd /tmp/stdir && wget -q 'https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_154.0.8037.97-1_amd64.deb' -O /tmp/stdir/google-chr
+  → exit 0
+$ apt-get install -y -qq --allow-downgrades /tmp/stdir/google-chrome-stable_154.0.8037.97-1_amd64.deb 2>&1 | tail -8
+  /sbin/ldconfig.real: /usr/local/lib/libtbbmalloc.so.2 is not a symbolic link
+  
+  /sbin/ldconfig.real: /usr/local/lib/libhwloc.so.15 is not a symbolic link
+  
+  Processing triggers for man-db (2.12.0-4build2) ...
+  Processing triggers for libglib2.0-0t64:amd64 (2.80.0-6ubuntu3.10) ...
+  Setting up at-spi2-core (2.52.0-1build1) ...
+  → exit 0
+$ google-chrome --version 2>&1 || true
+  Google Chrome 154.0.8037.97
+  → exit 0
+$ google-chrome --version 2>&1 || google-chrome-stable --version 2>&1
+  Google Chrome 154.0.8037.97
+  → exit 0
+CHROME TERPASANG: True
+$ apt-cache pkgnames fonts- 2>/dev/null | sort -u
+  fonts-unfonts-extra
+  fonts-unifont
+  fonts-unikurdweb
+  fonts-uniol
+  fonts-uralic
+  fonts-urw-base35
+  fonts-vazirmatn
+  fonts-vlgothic
+  fonts-vollkorn
+  fonts-wine
+  fonts-woowa-bm
+  fonts-wqy-microhei
+  fonts-wqy-zenhei
+  fonts-xfree86-nonfree
+  fonts-xfree86-nonfree-syriac
+  fonts-yanone-kaffeesatz
+  fonts-yas
+  fonts-yozvox-yozfont
+  fonts-yozvox-yozfont-antique
+  fonts-yozvox-yozfont-cute
+  fonts-yozvox-yozfont-edu
+  fonts-yozvox-yozfont-new-kana
+  fonts-yozvox-yozfont-standard-kana
+  fonts-yrsa-rasa
+  fonts-yusei-magic
+  → exit 0
+font Pc-D: 106 paket | dikenal apt: 106 | tidak ada di sini (0): []
+$ apt-get install -y -qq fonts-beng fonts-beng-extra fonts-cantarell fonts-dejavu-core fonts-dejavu-extra fonts-deva fonts-deva-extra fonts-droid-fallback fonts-freefont-tt
+  Setting up fonts-thai-tlwg (1:0.7.3-1) ...
+  Setting up fonts-indic (2:1.4) ...
+  Processing triggers for fontconfig (2.15.0-1.1ubuntu2) ...
+  → exit 0
+$ echo "fontconfig: $(fc-list : family 2>/dev/null | sort -u | wc -l) keluarga (Pc-D: 208) | sans→ $(fc-match sans-serif | cut -d: -f1) | serif→ $(fc-match serif | cut -d: 
+  fontconfig: 196 keluarga (Pc-D: 208) | sans→ DejaVuSans.ttf | serif→ DejaVuSerif.ttf | mono→ DejaVuSansMono.ttf
+  → exit 0
+sumber: pohon terekstrak di /kaggle/input/datasets/alvinreba/stdir-probe-cross/src
+$ npm ci --no-audit --no-fund 2>&1 | tail -4
+  npm notice New minor version of npm available! 11.11.0 -> 11.21.3
+  npm notice Changelog: https://github.com/npm/cli/releases/tag/v11.21.3
+  npm notice To update run: npm install -g npm@11.21.3
+  npm notice
+  → exit 0
+NPM CI: exit 0
+$ node webgl-check.mjs 2>&1 | tail -3
+  WebGL: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+  → exit 0
+$ ls /usr/lib/x86_64-linux-gnu/libEGL_nvidia* 2>/dev/null | head -1 || echo "libEGL_nvidia: tidak ada"
+  → exit 0
+=== probe cur-bande-digital ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'http://bande.digital' --out /tmp/stdir/traces/cur-bande-digital --viewport 1440x900 --max-elements 600 --max-text-length 0 --d
+  → exit 0
+[exit cur-bande-digital=0 @ 791s | puncak suhu 38°C | trace: True]
+=== probe cur-ethanwong-photography ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'http://ethanwong.photography' --out /tmp/stdir/traces/cur-ethanwong-photography --viewport 1440x900 --max-elements 600 --max-t
+  → exit 0
+[exit cur-ethanwong-photography=0 @ 169s | puncak suhu 37°C | trace: True]
+=== probe cur-wearebou-com ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'http://wearebou.com' --out /tmp/stdir/traces/cur-wearebou-com --viewport 1440x900 --max-elements 600 --max-text-length 0 --den
+  → exit 0
+[exit cur-wearebou-com=0 @ 608s | puncak suhu 37°C | trace: True]
+=== probe cur-11moissanstoit-com ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'https://11moissanstoit.com' --out /tmp/stdir/traces/cur-11moissanstoit-com --viewport 1440x900 --max-elements 600 --max-text-l
+  → exit 0
+[exit cur-11moissanstoit-com=0 @ 335s | puncak suhu 37°C | trace: True]
+=== probe bs-navbar-fixed ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'https://getbootstrap.com/docs/5.3/examples/navbar-fixed/' --out /tmp/stdir/traces/bs-navbar-fixed --viewport 1440x900 --max-el
+  → exit 0
+[exit bs-navbar-fixed=0 @ 98s | puncak suhu 37°C | trace: True]
+=== probe bs-navbar-static ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'https://getbootstrap.com/docs/5.3/examples/navbar-static/' --out /tmp/stdir/traces/bs-navbar-static --viewport 1440x900 --max-
+  → exit 0
+[exit bs-navbar-static=0 @ 98s | puncak suhu 37°C | trace: True]
+=== probe bs-navbars ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'https://getbootstrap.com/docs/5.3/examples/navbars/' --out /tmp/stdir/traces/bs-navbars --viewport 1440x900 --max-elements 600
+  → exit 0
+[exit bs-navbars=0 @ 120s | puncak suhu 37°C | trace: True]
+=== probe bs-offcanvas ===
+$ timeout 900 npx tsx src/probe/run.ts --url 'https://getbootstrap.com/docs/5.3/examples/offcanvas/' --out /tmp/stdir/traces/bs-offcanvas --viewport 1440x900 --max-elements
+  → exit 0
+[exit bs-offcanvas=0 @ 121s | puncak suhu 37°C | trace: True]
+# Validasi silang-mesin: Kaggle GPU vs Pc-D A30
+
+| halaman | elemen (Pc-D / Kaggle) | tinggi (Pc-D / Kaggle) | cocok | hanya satu sisi | settle ≤0,5px | rect ≤0,5px | maks Δ | terburuk | lulus |
+|---|---|---|---|---|---|---|---|---|---|
+| cur-bande-digital | 45 / 45 | 900 / 1148 | 45 | 0 / 0 | 0.6444 | 1.0000 | 193.00 | i | TIDAK |
+| cur-ethanwong-photography | 106 / 106 | 900 / 900 | 106 | 0 / 0 | 0.9906 | 0.9906 | 2.20 | span | YA |
+| cur-wearebou-com | 594 / 592 | 7714 / 7714 | 592 | 2 / 0 | 0.5676 | 0.5676 | 6748.20 | h3 | TIDAK |
+| cur-11moissanstoit-com | 83 / 73 | 2011 / 2011 | 31 | 11 / 0 | 0.0968 | 0.0411 | 4564.90 | div | TIDAK |
+| bs-navbar-fixed | 19 / 19 | 1200 / 1200 | 19 | 0 / 0 | 1.0000 | 1.0000 | 0.00 | p | YA |
+| bs-navbar-static | 19 / 19 | 1200 / 1200 | 19 | 0 / 0 | 1.0000 | 1.0000 | 0.00 | p | YA |
+| bs-navbars | 156 / 156 | 1414 / 1414 | 156 | 0 / 0 | 1.0000 | 1.0000 | 0.00 | nav | YA |
+| bs-offcanvas | 66 / 66 | 900 / 900 | 66 | 0 / 0 | 1.0000 | 1.0000 | 0.00 | small | YA |
+
+**5/8 lulus → TIDAK SETARA — korpus dua mesin tidak boleh dicampur**
+
