@@ -14,3 +14,8 @@ verifier-01/local/quick/
 verifier-01/local/arch-smoke/
 verifier-01/local/arch/venv.log
 verifier-01/local/generic-fake/
+
+# dibangun ulang dari repo (git archive 157ef48); jangan disimpan
+verifier-01/kaggle-cross/dataset/src.tar.gz
+verifier-01/kaggle-cross/dataset/reference.json
+verifier-01/kaggle-cross/output/

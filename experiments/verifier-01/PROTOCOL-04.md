@@ -123,6 +123,24 @@ sejak 01:57: **≈ 4 jam hilang**. Penanda diperbaiki.
 38 dari 52 halaman generik gugur karena < 100 elemen. Maka 62 halaman generik tersisa (14 domain batch 2)
 diprobe lebih dulu, 56 kurasi menyusul. Tidak ada halaman yang dibuang; hanya urutan waktu.
 
+## Amandemen 1 Des 2026, 10:40: validasi silang-mesin (Kaggle GPU) — ditulis sebelum hasil
+
+**Alasan.** A30 dipakai bersama dan passif (89 °C); pekerja 118 menit menunggu GPU orang lain. Mesin lain hanya boleh
+dipakai bila geometrinya **terbukti sama** — pelajaran resep ringan: lingkungan render lain (font sistem, GPU,
+driver) bisa mengubah kotak tanpa terlihat.
+
+**Uji.** 8 halaman yang sama dengan validasi resep ringan, resep ketat yang sama, **berurutan** (bukan paralel,
+supaya yang diuji hanya efek mesin), di Kaggle T4. Lingkungan direplikasi dari Pc-D: Node 24.14.1, Chrome stabil,
+paket font yang sama (106 paket, disaring ke yang dikenal apt), argumen peluncuran Chrome yang sama (`gl-egl`).
+Referensi: geometri Pc-D dari trace kampanye. Pencatat suhu per probe.
+
+**Ambang (sama dengan resep ringan):** id elemen sama dan ≥ 99% kotak cocok ≤ 0,5 px; **semua 8** harus lulus.
+Lolos → sisa kampanye boleh diprobe di Kaggle (Paralel 4 diuji terpisah sebelum dipakai). Gagal → korpus dua mesin
+tidak dicampur; laporkan penyebabnya (font? perender?).
+
+**Dicatat:** ini mengubah aturan proyek "pekerjaan GPU hanya di A30" — diizinkan pengguna, 1 Des 2026 ("uji dengan
+gpu kaggle dulu"). Biaya: T4 ~1,1 unit/jam; validasi ini ≈ 0,5–0,7 jam.
+
 ## Keterbatasan yang ditulis di depan
 
 1. "Generik" = contoh resmi dan template populer dari 20 domain. Bukan semua halaman generik.
