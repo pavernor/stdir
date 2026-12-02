@@ -1,7 +1,7 @@
 {
- "n_curated": 52,
- "n_curated_new": 18,
- "n_generic": 39,
+ "n_curated": 55,
+ "n_curated_new": 21,
+ "n_generic": 61,
  "domains": [
   "adminkit.io",
   "adminlte.io",
@@ -21,19 +21,19 @@
  ],
  "per_domain": {
   "adminkit.io": 1,
-  "adminlte.io": 2,
-  "creative-tim.com": 2,
-  "flowbite.com": 3,
-  "framer.website": 3,
+  "adminlte.io": 4,
+  "creative-tim.com": 5,
+  "flowbite.com": 8,
+  "framer.website": 8,
   "getbootstrap.com": 4,
   "ghost.io": 1,
   "github.io": 3,
   "html5up.net": 4,
-  "kriesi.at": 2,
+  "kriesi.at": 7,
   "preline.co": 1,
   "shadcn.com": 2,
-  "tabler.io": 2,
-  "w3schools.com": 1,
+  "tabler.io": 3,
+  "w3schools.com": 2,
   "wp-themes.com": 8
  },
  "generic_order": [
@@ -75,7 +75,29 @@
   "enfold-cart",
   "tabler-layout-horizontal-html",
   "flowbite-faq",
-  "framer-arpeggio-framer-website"
+  "framer-arpeggio-framer-website",
+  "enfold-features",
+  "tabler-layout-vertical-html",
+  "adminlte-profile-html",
+  "ct-material-kit",
+  "flowbite-footer",
+  "framer-artemis1-framer-website",
+  "adminlte-projects-html",
+  "ct-now-ui-kit",
+  "flowbite-header",
+  "framer-artvyra-framer-website",
+  "enfold-forums",
+  "ct-paper-kit-2",
+  "flowbite-hero",
+  "framer-ashervale-framer-website",
+  "enfold-headers",
+  "w3css-tryw3css-templates-black-htm",
+  "flowbite-newsletter",
+  "framer-bergberg-framer-website",
+  "enfold-homepage",
+  "flowbite-pricing",
+  "framer-cobalt-web-framer-website",
+  "enfold-pages"
  ],
  "curated_names": [
   "cur-adammount-org",
@@ -95,12 +117,19 @@
   "cur-global-honda",
   "cur-indevelopment-studio",
   "cur-indisea-com",
+  "cur-kardev-com-tr",
+  "cur-m3-pg-de",
+  "cur-maisonauge-com",
   "cur-wearebou-com"
  ],
  "excluded_below_threshold": [
   {
    "name": "adminlte-login-html",
    "n": 18
+  },
+  {
+   "name": "adminlte-register-html",
+   "n": 22
   },
   {
    "name": "bs-album",
@@ -147,6 +176,18 @@
    "n": 11
   },
   {
+   "name": "bsm-iportfolio",
+   "n": 11
+  },
+  {
+   "name": "bsm-loom",
+   "n": 11
+  },
+  {
+   "name": "bsm-splash",
+   "n": 11
+  },
+  {
    "name": "colorlib-lf",
    "n": 2
   },
@@ -185,6 +226,10 @@
   {
    "name": "cur-g-ieffe-dev",
    "n": 67
+  },
+  {
+   "name": "enfold-feed",
+   "n": 1
   },
   {
    "name": "ghost-editorial-ghost-io",
@@ -243,6 +288,10 @@
    "n": 39
   },
   {
+   "name": "tabler-sign-in-html",
+   "n": 28
+  },
+  {
    "name": "twui-cta-sections",
    "n": 15
   },
@@ -261,6 +310,26 @@
   {
    "name": "w3css-tryw3css-templates-apartment-rental-htm",
    "n": 63
+  },
+  {
+   "name": "w3css-tryw3css-templates-app-launch-htm",
+   "n": 75
+  },
+  {
+   "name": "w3css-tryw3css-templates-architect-htm",
+   "n": 58
+  },
+  {
+   "name": "w3css-tryw3css-templates-band-htm",
+   "n": 48
+  },
+  {
+   "name": "w3css-tryw3css-templates-blog-htm",
+   "n": 70
+  },
+  {
+   "name": "w3css-tryw3css-templates-bw-portfolio-htm",
+   "n": 87
   },
   {
    "name": "wp-blocksy",
@@ -287,46 +356,46 @@
   {
    "n_generic": 20,
    "n_domains": 5,
-   "n_curated": 52,
-   "auc_mean": 0.8554987520896611,
-   "auc_sd": 0.08606592618247919,
-   "n_folds": 11,
+   "n_curated": 55,
+   "auc_mean": 0.8771590909090908,
+   "auc_sd": 0.045552379790922144,
+   "n_folds": 12,
    "per_source": {
     "getbootstrap.com": {
      "n": 4,
-     "auc": 0.8541666666666667
+     "auc": 0.890625
     },
     "github.io": {
      "n": 3,
-     "auc": 0.8214285714285714
+     "auc": 0.8619528619528619
     },
     "html5up.net": {
      "n": 3,
-     "auc": 0.8045977011494252
+     "auc": 0.8458781362007168
     },
     "shadcn.com": {
      "n": 2,
-     "auc": 0.8928571428571429
+     "auc": 0.9516129032258064
     },
     "wp-themes.com": {
      "n": 8,
-     "auc": 0.8595679012345679
+     "auc": 0.8606770833333333
     }
    },
    "coefficients": {
-    "type_range": 1.3557426290329277,
-    "head_body_ratio": -0.1521011652314472,
-    "font_entropy": 0.07325828228019078,
-    "log_font_variety": -0.30791270953031724,
-    "heading_scale": -0.12105232408019403,
-    "log_density_fold": 1.9531056856614273,
-    "asymmetry": 0.048974249644398664,
-    "centered_mass": 0.12535212446398372,
-    "equal_row_fraction": -0.034500125895810814,
-    "gap_cv": -0.16722469623341538,
-    "log_median_gap": 0.8276858496851811,
-    "y_on_grid8": -0.004703313667209697,
-    "card_height_cv": -0.10467860976952116
+    "type_range": 1.236045027671415,
+    "head_body_ratio": -0.1111719136515351,
+    "font_entropy": 0.049934090417372984,
+    "log_font_variety": -0.32807235791003714,
+    "heading_scale": -0.02422230921425546,
+    "log_density_fold": 1.9842465737591344,
+    "asymmetry": 0.02733025706258527,
+    "centered_mass": 0.05669875536048132,
+    "equal_row_fraction": -0.04933680781912536,
+    "gap_cv": -0.14557244875560663,
+    "log_median_gap": 0.9400218213357979,
+    "y_on_grid8": -0.011308748202110431,
+    "card_height_cv": -0.04937001698185731
    },
    "coefficient_rank": [
     "log_density_fold",
@@ -336,97 +405,97 @@
     "gap_cv",
     "head_body_ratio",
     "centered_mass",
-    "heading_scale",
-    "card_height_cv",
     "font_entropy",
-    "asymmetry",
+    "card_height_cv",
     "equal_row_fraction",
+    "asymmetry",
+    "heading_scale",
     "y_on_grid8"
    ]
   },
   {
-   "n_generic": 39,
+   "n_generic": 40,
    "n_domains": 15,
-   "n_curated": 52,
-   "auc_mean": 0.883277751055529,
-   "auc_sd": 0.09179375089440879,
-   "n_folds": 15,
+   "n_curated": 55,
+   "auc_mean": 0.8888418399782037,
+   "auc_sd": 0.054936480551498953,
+   "n_folds": 14,
    "per_source": {
     "adminkit.io": {
      "n": 1,
-     "auc": 0.9583333333333334
+     "auc": 1.0
     },
     "adminlte.io": {
      "n": 2,
-     "auc": 1.0
+     "auc": 0.978494623655914
     },
     "creative-tim.com": {
      "n": 2,
-     "auc": 0.9597701149425287
+     "auc": 0.893939393939394
     },
     "flowbite.com": {
      "n": 3,
-     "auc": 0.7739463601532568
+     "auc": 0.7205387205387206
     },
     "framer.website": {
      "n": 3,
-     "auc": 0.7471264367816092
+     "auc": 0.7875816993464052
     },
     "getbootstrap.com": {
      "n": 4,
-     "auc": 0.8682795698924731
+     "auc": 0.9597701149425288
     },
     "ghost.io": {
      "n": 1,
-     "auc": 0.8641975308641976
+     "auc": 0.9555555555555556
     },
     "github.io": {
      "n": 3,
-     "auc": 0.8690476190476191
+     "auc": 0.8715277777777778
     },
     "html5up.net": {
      "n": 4,
-     "auc": 0.9059139784946235
+     "auc": 0.8602150537634409
     },
     "kriesi.at": {
-     "n": 2,
-     "auc": 0.9807692307692308
+     "n": 3,
+     "auc": 0.9652777777777778
     },
     "preline.co": {
      "n": 1,
-     "auc": 0.9259259259259259
+     "auc": 0.9195402298850575
     },
     "shadcn.com": {
      "n": 2,
-     "auc": 0.625
+     "auc": 0.6833333333333335
     },
     "tabler.io": {
      "n": 2,
-     "auc": 0.96875
+     "auc": 1.0
     },
     "w3schools.com": {
      "n": 1,
-     "auc": 0.9629629629629629
+     "auc": 1.0
     },
     "wp-themes.com": {
      "n": 8,
-     "auc": 0.8764367816091954
+     "auc": 0.8541666666666667
     }
    },
    "coefficients": {
-    "type_range": 1.8217577619353875,
-    "head_body_ratio": 0.3898410408927177,
-    "font_entropy": 0.059174146939854746,
-    "log_font_variety": -0.4722828161531609,
-    "heading_scale": 0.14718558333350656,
-    "log_density_fold": 1.590412366965004,
-    "asymmetry": 0.071242056240429,
-    "centered_mass": 0.09089547616607936,
-    "equal_row_fraction": -0.16141582450807354,
-    "gap_cv": -0.3802484779156183,
-    "log_median_gap": 0.5485098432379004,
-    "y_on_grid8": 0.002683299424849017,
-    "card_height_cv": -0.11607491832889077
+    "type_range": 1.720754454812981,
+    "head_body_ratio": 0.34072689649735965,
+    "font_entropy": 0.06973789121347258,
+    "log_font_variety": -0.48986314970548694,
+    "heading_scale": 0.2052534891741846,
+    "log_density_fold": 1.6655636908347604,
+    "asymmetry": 0.03909957587798372,
+    "centered_mass": 0.1473808548546754,
+    "equal_row_fraction": -0.17714861783855285,
+    "gap_cv": -0.31213204568772646,
+    "log_median_gap": 0.575275911601714,
+    "y_on_grid8": -0.015420084267164597,
+    "card_height_cv": -0.26277982865615124
    },
    "coefficient_rank": [
     "type_range",
@@ -435,17 +504,217 @@
     "log_font_variety",
     "head_body_ratio",
     "gap_cv",
-    "equal_row_fraction",
+    "card_height_cv",
     "heading_scale",
+    "equal_row_fraction",
+    "centered_mass",
+    "font_entropy",
+    "asymmetry",
+    "y_on_grid8"
+   ]
+  },
+  {
+   "n_generic": 60,
+   "n_domains": 15,
+   "n_curated": 55,
+   "auc_mean": 0.825282928651435,
+   "auc_sd": 0.10913596808260664,
+   "n_folds": 14,
+   "per_source": {
+    "adminkit.io": {
+     "n": 1,
+     "auc": 0.9888888888888889
+    },
+    "adminlte.io": {
+     "n": 4,
+     "auc": 0.956989247311828
+    },
+    "creative-tim.com": {
+     "n": 5,
+     "auc": 0.7919191919191919
+    },
+    "flowbite.com": {
+     "n": 8,
+     "auc": 0.7550505050505051
+    },
+    "framer.website": {
+     "n": 8,
+     "auc": 0.5661764705882353
+    },
+    "getbootstrap.com": {
+     "n": 4,
+     "auc": 0.9396551724137931
+    },
+    "ghost.io": {
+     "n": 1,
+     "auc": 0.9111111111111112
+    },
+    "github.io": {
+     "n": 3,
+     "auc": 0.8333333333333333
+    },
+    "html5up.net": {
+     "n": 4,
+     "auc": 0.8387096774193549
+    },
+    "kriesi.at": {
+     "n": 6,
+     "auc": 0.8038194444444444
+    },
+    "preline.co": {
+     "n": 1,
+     "auc": 0.8505747126436782
+    },
+    "shadcn.com": {
+     "n": 2,
+     "auc": 0.5722222222222222
+    },
+    "tabler.io": {
+     "n": 3,
+     "auc": 0.98989898989899
+    },
+    "w3schools.com": {
+     "n": 2,
+     "auc": 0.9761904761904763
+    },
+    "wp-themes.com": {
+     "n": 8,
+     "auc": 0.79296875
+    }
+   },
+   "coefficients": {
+    "type_range": 1.6518301259438315,
+    "head_body_ratio": -0.7142092708608275,
+    "font_entropy": 0.08817140165055448,
+    "log_font_variety": -0.3316753462689638,
+    "heading_scale": 0.738014071455803,
+    "log_density_fold": 0.8631172674746804,
+    "asymmetry": 0.132328097133668,
+    "centered_mass": 0.04176788582125767,
+    "equal_row_fraction": -0.10006769552453575,
+    "gap_cv": -0.06782956074722199,
+    "log_median_gap": 0.24013267222346338,
+    "y_on_grid8": 0.009349906470797042,
+    "card_height_cv": -0.045211305873446926
+   },
+   "coefficient_rank": [
+    "type_range",
+    "log_density_fold",
+    "heading_scale",
+    "head_body_ratio",
+    "log_font_variety",
+    "log_median_gap",
+    "asymmetry",
+    "equal_row_fraction",
+    "font_entropy",
+    "gap_cv",
     "card_height_cv",
     "centered_mass",
+    "y_on_grid8"
+   ]
+  },
+  {
+   "n_generic": 61,
+   "n_domains": 15,
+   "n_curated": 55,
+   "auc_mean": 0.8271688740704458,
+   "auc_sd": 0.11286364398613823,
+   "n_folds": 14,
+   "per_source": {
+    "adminkit.io": {
+     "n": 1,
+     "auc": 0.9888888888888889
+    },
+    "adminlte.io": {
+     "n": 4,
+     "auc": 0.9650537634408602
+    },
+    "creative-tim.com": {
+     "n": 5,
+     "auc": 0.793939393939394
+    },
+    "flowbite.com": {
+     "n": 8,
+     "auc": 0.7563131313131314
+    },
+    "framer.website": {
+     "n": 8,
+     "auc": 0.5588235294117647
+    },
+    "getbootstrap.com": {
+     "n": 4,
+     "auc": 0.9396551724137931
+    },
+    "ghost.io": {
+     "n": 1,
+     "auc": 0.9111111111111112
+    },
+    "github.io": {
+     "n": 3,
+     "auc": 0.8333333333333333
+    },
+    "html5up.net": {
+     "n": 4,
+     "auc": 0.8387096774193549
+    },
+    "kriesi.at": {
+     "n": 7,
+     "auc": 0.8244047619047618
+    },
+    "preline.co": {
+     "n": 1,
+     "auc": 0.8505747126436782
+    },
+    "shadcn.com": {
+     "n": 2,
+     "auc": 0.5833333333333334
+    },
+    "tabler.io": {
+     "n": 3,
+     "auc": 0.98989898989899
+    },
+    "w3schools.com": {
+     "n": 2,
+     "auc": 0.9702380952380953
+    },
+    "wp-themes.com": {
+     "n": 8,
+     "auc": 0.79296875
+    }
+   },
+   "coefficients": {
+    "type_range": 1.647710614389272,
+    "head_body_ratio": -0.7194399181176474,
+    "font_entropy": 0.09050673060510901,
+    "log_font_variety": -0.3515362621615298,
+    "heading_scale": 0.7385385964076432,
+    "log_density_fold": 0.8490896204316148,
+    "asymmetry": 0.13057794519958313,
+    "centered_mass": 0.04342358768744651,
+    "equal_row_fraction": -0.09876960694290618,
+    "gap_cv": -0.06974798612998681,
+    "log_median_gap": 0.25119396228659047,
+    "y_on_grid8": 0.008865599651979264,
+    "card_height_cv": -0.04558584048017245
+   },
+   "coefficient_rank": [
+    "type_range",
+    "log_density_fold",
+    "heading_scale",
+    "head_body_ratio",
+    "log_font_variety",
+    "log_median_gap",
     "asymmetry",
+    "equal_row_fraction",
     "font_entropy",
+    "gap_cv",
+    "card_height_cv",
+    "centered_mass",
     "y_on_grid8"
    ]
   }
  ],
- "verdict": "LANJUT: ambang jumlah halaman belum tercapai",
+ "verdict": "BERHENTI: \u2265 60 halaman, \u2265 15 domain, AUC < 0,85 \u2192 geometri saja tidak cukup",
  "torch": null,
- "elapsed_s": 11.3
+ "elapsed_s": 43.5
 }

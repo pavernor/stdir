@@ -1,0 +1,84 @@
+{
+ "n_generic_all": 61,
+ "n_curated": 55,
+ "n_domains": 15,
+ "points": [
+  {
+   "n": 20,
+   "runs": 24,
+   "auc_mean": 0.7805120831436781,
+   "auc_sd": 0.0701595559624431,
+   "auc_min": 0.6698547979797979,
+   "auc_max": 0.9023689273689274,
+   "median_source_auc": 0.8067460776415665,
+   "frac_runs_below_085": 0.7916666666666666,
+   "per_source_last": {
+    "kriesi.at": 0.7727272727272728,
+    "github.io": 0.6862745098039216,
+    "tabler.io": 0.9619047619047619,
+    "getbootstrap.com": 0.9090909090909091,
+    "html5up.net": 0.78125,
+    "w3schools.com": 0.9277777777777779,
+    "preline.co": 0.8444444444444444,
+    "shadcn.com": 0.8229166666666667,
+    "flowbite.com": 0.8548387096774194,
+    "framer.website": 0.6344086021505376,
+    "wp-themes.com": 0.8333333333333334,
+    "adminlte.io": 0.8232323232323233
+   }
+  },
+  {
+   "n": 40,
+   "runs": 24,
+   "auc_mean": 0.8434499070407203,
+   "auc_sd": 0.03223079852968335,
+   "auc_min": 0.7992151811800935,
+   "auc_max": 0.9084936971421566,
+   "median_source_auc": 0.882371698499934,
+   "frac_runs_below_085": 0.625,
+   "per_source_last": {
+    "flowbite.com": 0.828125,
+    "github.io": 0.8544061302681993,
+    "tabler.io": 0.9777777777777777,
+    "wp-themes.com": 0.9333333333333333,
+    "framer.website": 0.6979166666666666,
+    "adminkit.io": 0.9191919191919191,
+    "creative-tim.com": 0.9370370370370371,
+    "w3schools.com": 0.9611111111111111,
+    "kriesi.at": 0.989247311827957,
+    "getbootstrap.com": 0.96875,
+    "html5up.net": 0.8653198653198654,
+    "shadcn.com": 0.6845238095238095,
+    "adminlte.io": 0.8333333333333334,
+    "ghost.io": 0.9270833333333335
+   }
+  },
+  {
+   "n": 61,
+   "runs": 1,
+   "auc_mean": 0.8231961156653712,
+   "auc_sd": null,
+   "auc_min": 0.8231961156653712,
+   "auc_max": 0.8231961156653712,
+   "median_source_auc": 0.8467741935483871,
+   "frac_runs_below_085": 1.0,
+   "per_source_last": {
+    "adminkit.io": 0.9888888888888889,
+    "html5up.net": 0.8467741935483871,
+    "kriesi.at": 0.8273809523809523,
+    "github.io": 0.8263888888888888,
+    "adminlte.io": 0.9516129032258065,
+    "ghost.io": 0.9666666666666667,
+    "getbootstrap.com": 0.9396551724137931,
+    "preline.co": 0.8505747126436782,
+    "shadcn.com": 0.5277777777777778,
+    "w3schools.com": 0.9702380952380953,
+    "creative-tim.com": 0.7979797979797979,
+    "flowbite.com": 0.7537878787878788,
+    "wp-themes.com": 0.7981770833333334,
+    "framer.website": 0.5220588235294118,
+    "tabler.io": 0.98989898989899
+   }
+  }
+ ]
+}
