@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# CWD-independent launcher for the Design-Intent toolchain (works from any folder).
+# Optional global install:
+#   ln -sf /home/alvn/Documents/Riset/OpenCode/scripts/opencode-design ~/.local/bin/opencode-design
+set -euo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+ENGINE_ROOT="$(cd "$(dirname "${SELF}")/.." && pwd)"
+TSX_BIN="${ENGINE_ROOT}/node_modules/.bin/tsx"
+
+pick_python() {
+  if [[ -n "${CRAFT_PYTHON:-}" && -x "${CRAFT_PYTHON}" ]]; then
+    printf '%s\n' "${CRAFT_PYTHON}"
+  elif [[ -x "${HOME}/.cache/opencode-craft-venv/bin/python3" ]]; then
+    printf '%s\n' "${HOME}/.cache/opencode-craft-venv/bin/python3"
+  else
+    command -v python3
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+opencode-design — CWD-independent Design-Intent CLI
+
+Subcommands:
+  generate [args...]   Generate/upgrade blueprint(s) (--prompt, --api-base, --variants, --compile-out, --react, --render, --open)
+  rank     [args...]   Rank existing blueprint pool (--candidates-dir, --brief, --variants, --out, --react, --render, --strict-qa, --open)
+  compile  [args...]   Compile one blueprint JSON into HTML + ST-DIR + optional --react / --render
+
+Examples (run from any directory):
+  opencode-design generate --prompt "Dark-mode Postgres platform called VoltDB with pricing and FAQ" \
+    --api-base https://api.openai.com/v1 --api-model gpt-4o-mini --variants 3 --compile-out out/voltdb --react --open
+  opencode-design rank --candidates-dir ./pool --brief ./brief.txt --variants 3 --out ./out/ranked --react --render
+  opencode-design compile ./blueprint.json --out ./out/site --react --render
+EOF
+}
+
+if [[ $# -lt 1 ]]; then
+  usage >&2
+  exit 2
+fi
+
+SUB="$1"
+shift
+
+case "${SUB}" in
+  generate)
+    PY="$(pick_python)"
+    exec "${PY}" "${ENGINE_ROOT}/scripts/design-generate.py" "$@"
+    ;;
+  rank)
+    exec "${TSX_BIN}" "${ENGINE_ROOT}/scripts/rank-variants.ts" "$@"
+    ;;
+  compile)
+    exec "${TSX_BIN}" "${ENGINE_ROOT}/scripts/compile-blueprint.ts" "$@"
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    echo "[opencode-design] unknown subcommand: ${SUB}" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

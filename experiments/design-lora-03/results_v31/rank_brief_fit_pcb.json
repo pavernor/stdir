@@ -1,0 +1,274 @@
+{
+  "evaluatedAt": "2026-12-05T16:05:29.415Z",
+  "sourcePcb": "results_v31/rank_probe_legacy_pcb.json",
+  "trainExamples": 122,
+  "priorDims": [
+    "grammar",
+    "fontClass"
+  ],
+  "weights": {
+    "grammar": 1.5,
+    "designFit": 1,
+    "content": 1,
+    "consistency": 0.5,
+    "explicit": 2,
+    "antiGoodhart": 0.35
+  },
+  "nBriefs": 21,
+  "selectionSummary": {
+    "font class": {
+      "greedy": 0.35,
+      "random": 0.2262,
+      "oracle": 0.5238,
+      "anti-Goodhart": 0.2381,
+      "grammarFit": 0.1548,
+      "designFit": 0.381,
+      "brief-fit (pure)": 0.3333,
+      "brief-fit + AG": 0.2857
+    },
+    "resolved grammar": {
+      "greedy": 0.8,
+      "random": 0.8333,
+      "oracle": 0.9048,
+      "anti-Goodhart": 0.8095,
+      "grammarFit": 0.8095,
+      "designFit": 0.9048,
+      "brief-fit (pure)": 0.8095,
+      "brief-fit + AG": 0.8095
+    },
+    "hero strategy": {
+      "greedy": 0.45,
+      "random": 0.3254,
+      "oracle": 0.6667,
+      "anti-Goodhart": 0.4762,
+      "grammarFit": 0.2976,
+      "designFit": 0.3968,
+      "brief-fit (pure)": 0.3254,
+      "brief-fit + AG": 0.4762
+    },
+    "surface mode": {
+      "greedy": 0.35,
+      "random": 0.4722,
+      "oracle": 0.8095,
+      "anti-Goodhart": 0.381,
+      "grammarFit": 0.4722,
+      "designFit": 0.4325,
+      "brief-fit (pure)": 0.504,
+      "brief-fit + AG": 0.4286
+    },
+    "font (exact)": {
+      "greedy": 0.05,
+      "random": 0.0833,
+      "oracle": 0.2857,
+      "anti-Goodhart": 0.0952,
+      "grammarFit": 0.0714,
+      "designFit": 0.1429,
+      "brief-fit (pure)": 0.1905,
+      "brief-fit + AG": 0.1429
+    },
+    "no font override": {
+      "greedy": 0.6,
+      "random": 0.75,
+      "oracle": 1,
+      "anti-Goodhart": 0.7619,
+      "grammarFit": 1,
+      "designFit": 0.619,
+      "brief-fit (pure)": 0.9524,
+      "brief-fit + AG": 0.9524
+    }
+  },
+  "health": {
+    "reference": {
+      "gloockPicks": "3/21",
+      "meanOverrides": 1.48,
+      "bpMeanDist": 0.4782,
+      "bpTwins": "1/210",
+      "effFonts": 7.83
+    },
+    "greedy (T=0)": {
+      "gloockPicks": "15/20",
+      "meanOverrides": 1.4,
+      "bpMeanDist": 0.2982,
+      "bpTwins": "33/190",
+      "effFonts": 2.28
+    },
+    "anti-Goodhart": {
+      "gloockBiasDelta": 0.016,
+      "gloockBiasPosNeg": "12/7 (p=0.359)",
+      "gloockPicks": "9.0/21",
+      "meanOverrides": 1.1,
+      "concordance": "56.0% (193p)",
+      "bpMeanDist": 0.4264,
+      "bpTwins": "8/210",
+      "effFonts": 5.51
+    },
+    "grammarFit": {
+      "gloockBiasDelta": -0.205,
+      "gloockBiasPosNeg": "1/11 (p=0.006)",
+      "gloockPicks": "5.3/21",
+      "meanOverrides": 0.76,
+      "concordance": "51.8% (85p)",
+      "bpMeanDist": 0.4687,
+      "bpTwins": "2/210",
+      "effFonts": 5.04
+    },
+    "designFit": {
+      "gloockBiasDelta": 0.53,
+      "gloockBiasPosNeg": "11/8 (p=0.648)",
+      "gloockPicks": "10.8/21",
+      "meanOverrides": 1.43,
+      "concordance": "54.5% (121p)",
+      "bpMeanDist": 0.4276,
+      "bpTwins": "5/210",
+      "effFonts": 4.01
+    },
+    "brief-fit (pure)": {
+      "gloockBiasDelta": -0.809,
+      "gloockBiasPosNeg": "4/15 (p=0.019)",
+      "gloockPicks": "6.2/21",
+      "meanOverrides": 0.86,
+      "concordance": "49.6% (139p)",
+      "bpMeanDist": 0.466,
+      "bpTwins": "6/210",
+      "effFonts": 5.87
+    },
+    "brief-fit + AG": {
+      "gloockBiasDelta": -0.677,
+      "gloockBiasPosNeg": "4/15 (p=0.019)",
+      "gloockPicks": "6.0/21",
+      "meanOverrides": 0.76,
+      "concordance": "50.3% (193p)",
+      "bpMeanDist": 0.4513,
+      "bpTwins": "5/210",
+      "effFonts": 5.42
+    }
+  },
+  "perDomain": {
+    "adammount.org": {
+      "ref": "Work Sans [light/brutalist_poster] (ov=2)",
+      "greedy": "Gloock [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Gloock [light/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Space Grotesk [dark/swiss_monograph] (ov=0)"
+    },
+    "builtenvirons.com.au": {
+      "ref": "Space Grotesk [light/swiss_monograph] (ov=0)",
+      "greedy": "Work Sans [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Gloock [dark/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Gloock [dark/swiss_monograph] (ov=0)"
+    },
+    "charmling.app": {
+      "ref": "Geist Mono [dark/dev_bento_spec] (ov=2)",
+      "greedy": "Gloock [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Syne [dark/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Syne [dark/swiss_monograph] (ov=0)"
+    },
+    "danielkiss.hu": {
+      "ref": "Big Shoulders [dark/dev_bento_spec] (ov=1)",
+      "greedy": "Gloock [light/dev_bento_spec] (ov=3)",
+      "anti-Goodhart": "Work Sans [light/dev_bento_spec] (ov=2)",
+      "brief-fit + AG": "Young Serif [dark/dev_bento_spec] (ov=2)"
+    },
+    "esrbespoke.au": {
+      "ref": "Gloock [dark/swiss_monograph] (ov=0)",
+      "greedy": "Gloock [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Gloock [light/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Gloock [light/swiss_monograph] (ov=0)"
+    },
+    "howvideo.works": {
+      "ref": "Syne [light/swiss_monograph] (ov=0)",
+      "greedy": "Gloock [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Space Grotesk [light/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Space Grotesk [light/swiss_monograph] (ov=0)"
+    },
+    "juanmoraromero.com": {
+      "ref": "Gloock [dark/dev_bento_spec] (ov=3)",
+      "greedy": "Young Serif [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Gloock [light/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Gloock [light/swiss_monograph] (ov=0)"
+    },
+    "m3-pg.de": {
+      "ref": "Work Sans [light/swiss_monograph] (ov=0)",
+      "greedy": "Gloock [dark/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Gloock [dark/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Gloock [dark/swiss_monograph] (ov=0)"
+    },
+    "mattjinn.com": {
+      "ref": "Noto Serif Display [light/brutalist_poster] (ov=3)",
+      "greedy": "Gloock [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Syne [light/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Syne [light/swiss_monograph] (ov=0)"
+    },
+    "mimosaagency.com": {
+      "ref": "Young Serif [light/brutalist_poster] (ov=3)",
+      "greedy": "Gloock [light/brutalist_poster] (ov=3)",
+      "anti-Goodhart": "Gloock [light/brutalist_poster] (ov=3)",
+      "brief-fit + AG": "Syne [light/brutalist_poster] (ov=2)"
+    },
+    "nightkidz.shop": {
+      "ref": "Work Sans [dark/commerce_lookbook] (ov=2)",
+      "greedy": "Young Serif [light/commerce_lookbook] (ov=2)",
+      "anti-Goodhart": "Space Grotesk [light/commerce_lookbook] (ov=2)",
+      "brief-fit + AG": "Gloock [dark/commerce_lookbook] (ov=1)"
+    },
+    "ondastudio.co": {
+      "ref": "Work Sans [dark/brutalist_poster] (ov=1)",
+      "greedy": "—",
+      "anti-Goodhart": "Gloock [light/brutalist_poster] (ov=3)",
+      "brief-fit + AG": "Syne [light/brutalist_poster] (ov=1)"
+    },
+    "reapi.ai": {
+      "ref": "Space Grotesk [light/dev_bento_spec] (ov=1)",
+      "greedy": "Gloock [dark/dev_bento_spec] (ov=3)",
+      "anti-Goodhart": "Big Shoulders [light/dev_bento_spec] (ov=2)",
+      "brief-fit + AG": "Space Grotesk [light/dev_bento_spec] (ov=2)"
+    },
+    "rewordsai.app": {
+      "ref": "Gloock [dark/dev_bento_spec] (ov=2)",
+      "greedy": "Syne [light/dev_bento_spec] (ov=2)",
+      "anti-Goodhart": "Syne [dark/dev_bento_spec] (ov=1)",
+      "brief-fit + AG": "DM Mono [light/dev_bento_spec] (ov=1)"
+    },
+    "sandeep.design": {
+      "ref": "Noto Serif Display [light/swiss_monograph] (ov=0)",
+      "greedy": "Gloock [dark/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Work Sans [light/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Gloock [light/swiss_monograph] (ov=0)"
+    },
+    "supabase.com": {
+      "ref": "Geist Mono [light/dev_bento_spec] (ov=2)",
+      "greedy": "Gloock [dark/dev_bento_spec] (ov=3)",
+      "anti-Goodhart": "Gloock [dark/dev_bento_spec] (ov=2)",
+      "brief-fit + AG": "Space Grotesk [dark/dev_bento_spec] (ov=1)"
+    },
+    "superlist.com": {
+      "ref": "Space Grotesk [light/swiss_monograph] (ov=0)",
+      "greedy": "Syne [light/swiss_monograph] (ov=0)",
+      "anti-Goodhart": "Noto Serif Display [dark/swiss_monograph] (ov=0)",
+      "brief-fit + AG": "Noto Serif Display [dark/swiss_monograph] (ov=0)"
+    },
+    "tej.as": {
+      "ref": "Syne [light/brutalist_poster] (ov=2)",
+      "greedy": "Gloock [dark/brutalist_poster] (ov=3)",
+      "anti-Goodhart": "DM Mono [dark/brutalist_poster] (ov=1)",
+      "brief-fit + AG": "DM Mono [dark/brutalist_poster] (ov=1)"
+    },
+    "vercel.com": {
+      "ref": "Syne [high_contrast/dev_bento_spec] (ov=2)",
+      "greedy": "Gloock [light/dev_bento_spec] (ov=3)",
+      "anti-Goodhart": "Crimson Pro [dark/dev_bento_spec] (ov=2)",
+      "brief-fit + AG": "Space Grotesk [light/dev_bento_spec] (ov=2)"
+    },
+    "wama.com.br": {
+      "ref": "Work Sans [light/dev_bento_spec] (ov=2)",
+      "greedy": "Gloock [light/dev_bento_spec] (ov=3)",
+      "anti-Goodhart": "Syne [dark/dev_bento_spec] (ov=2)",
+      "brief-fit + AG": "Space Grotesk [light/dev_bento_spec] (ov=2)"
+    },
+    "wearecollins.com": {
+      "ref": "Crimson Pro [high_contrast/brutalist_poster] (ov=3)",
+      "greedy": "Gloock [light/brutalist_poster] (ov=3)",
+      "anti-Goodhart": "Gloock [light/brutalist_poster] (ov=3)",
+      "brief-fit + AG": "Work Sans [dark/brutalist_poster] (ov=1)"
+    }
+  }
+}

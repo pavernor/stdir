@@ -1,0 +1,936 @@
+{
+  "evaluatedAt": "2026-12-04T18:23:18.734Z",
+  "host": "PC-B",
+  "platform": "win32 10.0.26300",
+  "node": "v22.18.0",
+  "compiler": "legacy",
+  "limit": 2,
+  "summary": {
+    "briefs": 2,
+    "selection": {
+      "font (exact)": {
+        "greedy": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "random": {
+          "rate": 0.125,
+          "ci": [
+            0,
+            0.25
+          ],
+          "n": 2
+        },
+        "oracle (any of K)": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "anti-Goodhart": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "AG + batch": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "craft-v1": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "SigLIP full": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "SigLIP hero": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "grammar-fit + AG": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        }
+      },
+      "font class": {
+        "greedy": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "random": {
+          "rate": 0.375,
+          "ci": [
+            0,
+            0.75
+          ],
+          "n": 2
+        },
+        "oracle (any of K)": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "anti-Goodhart": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "AG + batch": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "craft-v1": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "SigLIP full": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "SigLIP hero": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "grammar-fit + AG": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        }
+      },
+      "hero strategy": {
+        "greedy": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "random": {
+          "rate": 0.125,
+          "ci": [
+            0,
+            0.25
+          ],
+          "n": 2
+        },
+        "oracle (any of K)": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "anti-Goodhart": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "AG + batch": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "craft-v1": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "SigLIP full": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "SigLIP hero": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "grammar-fit + AG": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        }
+      },
+      "surface mode": {
+        "greedy": {
+          "rate": 1,
+          "ci": [
+            1,
+            1
+          ],
+          "n": 2
+        },
+        "random": {
+          "rate": 0.25,
+          "ci": [
+            0,
+            0.5
+          ],
+          "n": 2
+        },
+        "oracle (any of K)": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "anti-Goodhart": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "AG + batch": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "craft-v1": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "SigLIP full": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 2
+        },
+        "SigLIP hero": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "grammar-fit + AG": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        }
+      },
+      "resolved grammar": {
+        "greedy": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "random": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "oracle (any of K)": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "anti-Goodhart": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "AG + batch": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "craft-v1": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "SigLIP full": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "SigLIP hero": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        },
+        "grammar-fit + AG": {
+          "rate": 0.5,
+          "ci": [
+            0,
+            1
+          ],
+          "n": 2
+        }
+      }
+    },
+    "gloockBias": {
+      "anti-Goodhart": {
+        "delta": 0.04455833333333331,
+        "pos": 2,
+        "neg": 0,
+        "p": 0.5,
+        "n": 2
+      },
+      "AG + batch": {
+        "delta": 0.04105833333333325,
+        "pos": 2,
+        "neg": 0,
+        "p": 0.5,
+        "n": 2
+      },
+      "craft-v1": {
+        "delta": 0.16528734190998223,
+        "pos": 1,
+        "neg": 1,
+        "p": 1,
+        "n": 2
+      },
+      "SigLIP full": {
+        "delta": 0.14293333333333336,
+        "pos": 2,
+        "neg": 0,
+        "p": 0.5,
+        "n": 2
+      },
+      "SigLIP hero": {
+        "delta": 0.16565833333333332,
+        "pos": 1,
+        "neg": 1,
+        "p": 1,
+        "n": 2
+      }
+    },
+    "concordance": {
+      "anti-Goodhart": {
+        "rate": 0.7272727272727273,
+        "ci": [
+          0,
+          0.8
+        ],
+        "pairs": 11
+      },
+      "AG + batch": {
+        "rate": 0.7272727272727273,
+        "ci": [
+          0,
+          0.8
+        ],
+        "pairs": 11
+      },
+      "craft-v1": {
+        "rate": 0.7272727272727273,
+        "ci": [
+          0.7,
+          1
+        ],
+        "pairs": 11
+      },
+      "SigLIP full": {
+        "rate": 0.45454545454545453,
+        "ci": [
+          0,
+          0.5
+        ],
+        "pairs": 11
+      },
+      "SigLIP hero": {
+        "rate": 0.6363636363636364,
+        "ci": [
+          0.6,
+          1
+        ],
+        "pairs": 11
+      }
+    },
+    "pickFonts": {
+      "anti-Goodhart": {
+        "Gloock": 2
+      },
+      "AG + batch": {
+        "Gloock": 2
+      },
+      "craft-v1": {
+        "Gloock": 2
+      },
+      "SigLIP full": {
+        "Space Grotesk": 1,
+        "Gloock": 1
+      },
+      "SigLIP hero": {
+        "Gloock": 2
+      },
+      "grammar-fit + AG": {
+        "Gloock": 2
+      }
+    },
+    "perBrief": {
+      "adammount.org": {
+        "reference": "Work Sans",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k2)"
+          ],
+          "AG + batch": [
+            "Gloock (k2)"
+          ],
+          "craft-v1": [
+            "Gloock (k2)"
+          ],
+          "SigLIP full": [
+            "Space Grotesk (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k2)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k2)"
+          ]
+        },
+        "refFontInK": [
+          "k1"
+        ],
+        "distToReference": {
+          "greedy": 0.178,
+          "k0": 0.532,
+          "k1": 0.209,
+          "k2": 0.178,
+          "k3": 0.532
+        }
+      },
+      "builtenvirons.com.au": {
+        "reference": "Space Grotesk",
+        "greedy": "Work Sans",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k0)"
+          ],
+          "AG + batch": [
+            "Gloock (k0)"
+          ],
+          "craft-v1": [
+            "Gloock (k0)"
+          ],
+          "SigLIP full": [
+            "Gloock (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k0)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.317,
+          "k0": 0.611
+        }
+      }
+    },
+    "anchor": {
+      "reference": {
+        "distance to reference": 0,
+        "anti-Goodhart": 0.88435,
+        "AG + batch": 0.88435,
+        "craft-v1": 0.6317410032762361,
+        "SigLIP full": 0.7423500000000001,
+        "SigLIP hero": 0.79375
+      },
+      "greedy": {
+        "distance to reference": 0.24753554332874084,
+        "anti-Goodhart": 0.7469,
+        "AG + batch": 0.74515,
+        "craft-v1": 0.40473234127923724,
+        "SigLIP full": 0.6448499999999999,
+        "SigLIP hero": 0.6896
+      },
+      "sampled": {
+        "distance to reference": 0.4124434713987072,
+        "anti-Goodhart": 0.7323000000000001,
+        "AG + batch": 0.7309,
+        "craft-v1": 0.2209778774042058,
+        "SigLIP full": 0.57742,
+        "SigLIP hero": 0.49271999999999994
+      }
+    }
+  },
+  "rows": [
+    {
+      "domain": "adammount.org",
+      "id": "ref",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5680458544217569,
+      "siglipFull": 0.6958,
+      "siglipHero": 0.7561,
+      "agSingle": 0.8405,
+      "agDiv": 0.8405,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7349,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "adammount.org",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6024280346471665,
+      "siglipFull": 0.715,
+      "siglipHero": 0.7853,
+      "agSingle": 0.6965,
+      "agDiv": 0.693,
+      "agComponents": {
+        "contentScore": 0.1833,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7661,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.030877450426326784,
+        "accent": 0.11579043909872544,
+        "scale": 0.08782826399033361,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.17848739159095287
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k0",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.32055443395971794,
+      "siglipFull": 0.6934,
+      "siglipHero": 0.6323,
+      "agSingle": 0.6399,
+      "agDiv": 0.6399,
+      "agComponents": {
+        "contentScore": 0.1833,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5892,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8935056065913694,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.5320907849227918
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k1",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.08201269027757094,
+      "siglipFull": 0.3394,
+      "siglipHero": 0.2503,
+      "agSingle": 0.6836,
+      "agDiv": 0.6836,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.2447,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.07398228973087714,
+        "accent": 0.2774335864907893,
+        "scale": 0,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.20864955094121754
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4796679991121897,
+      "siglipFull": 0.687,
+      "siglipHero": 0.7434,
+      "agSingle": 0.8224,
+      "agDiv": 0.8189,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6783,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.06704739543205622,
+        "accent": 0.10337564924802675,
+        "scale": 0.019264507794239605,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.17794758373790548
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k3",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.06892643055564479,
+      "siglipFull": 0.4976,
+      "siglipHero": 0.2869,
+      "agSingle": 0.7106,
+      "agDiv": 0.7106,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3288,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8920674673751159,
+        "accent": 1,
+        "scale": 0.0033166863935200452,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.5320884466161275
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "id": "ref",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6954361521307153,
+      "siglipFull": 0.7889,
+      "siglipHero": 0.8314,
+      "agSingle": 0.9282,
+      "agDiv": 0.9282,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8632,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "id": "greedy",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.20703664791130796,
+      "siglipFull": 0.5747,
+      "siglipHero": 0.5939,
+      "agSingle": 0.7973,
+      "agDiv": 0.7973,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4541,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.05687339988598319,
+        "accent": 1,
+        "scale": 0.14369031804151783,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.31658369506652884
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.15372783311590554,
+      "siglipFull": 0.6697,
+      "siglipHero": 0.5507,
+      "agSingle": 0.805,
+      "agDiv": 0.8015,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4781,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8915683692357311,
+        "accent": 1,
+        "scale": 0.14369031804151783,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.6114409907754935
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    }
+  ]
+}

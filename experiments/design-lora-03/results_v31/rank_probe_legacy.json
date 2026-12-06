@@ -1,0 +1,6068 @@
+{
+  "evaluatedAt": "2026-12-04T14:54:00.164Z",
+  "compiler": "legacy",
+  "limit": 0,
+  "summary": {
+    "briefs": 21,
+    "selection": {
+      "font (exact)": {
+        "greedy": {
+          "rate": 0.05,
+          "ci": [
+            0,
+            0.15789473684210525
+          ],
+          "n": 20
+        },
+        "random": {
+          "rate": 0.08333333333333333,
+          "ci": [
+            0.023809523809523808,
+            0.14285714285714285
+          ],
+          "n": 21
+        },
+        "oracle (any of K)": {
+          "rate": 0.2857142857142857,
+          "ci": [
+            0.09523809523809523,
+            0.47619047619047616
+          ],
+          "n": 21
+        },
+        "anti-Goodhart": {
+          "rate": 0.047619047619047616,
+          "ci": [
+            0,
+            0.14285714285714285
+          ],
+          "n": 21
+        },
+        "AG + batch": {
+          "rate": 0.047619047619047616,
+          "ci": [
+            0,
+            0.14285714285714285
+          ],
+          "n": 21
+        },
+        "craft-v1": {
+          "rate": 0.09523809523809523,
+          "ci": [
+            0,
+            0.23809523809523808
+          ],
+          "n": 21
+        },
+        "SigLIP full": {
+          "rate": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "n": 21
+        },
+        "SigLIP hero": {
+          "rate": 0.047619047619047616,
+          "ci": [
+            0,
+            0.14285714285714285
+          ],
+          "n": 21
+        },
+        "grammar-fit + AG": {
+          "rate": 0.047619047619047616,
+          "ci": [
+            0,
+            0.14285714285714285
+          ],
+          "n": 21
+        }
+      },
+      "font class": {
+        "greedy": {
+          "rate": 0.35,
+          "ci": [
+            0.15,
+            0.5714285714285714
+          ],
+          "n": 20
+        },
+        "random": {
+          "rate": 0.2261904761904762,
+          "ci": [
+            0.11904761904761904,
+            0.34523809523809523
+          ],
+          "n": 21
+        },
+        "oracle (any of K)": {
+          "rate": 0.5238095238095238,
+          "ci": [
+            0.3333333333333333,
+            0.7142857142857143
+          ],
+          "n": 21
+        },
+        "anti-Goodhart": {
+          "rate": 0.23809523809523808,
+          "ci": [
+            0.09523809523809523,
+            0.42857142857142855
+          ],
+          "n": 21
+        },
+        "AG + batch": {
+          "rate": 0.19047619047619047,
+          "ci": [
+            0.047619047619047616,
+            0.38095238095238093
+          ],
+          "n": 21
+        },
+        "craft-v1": {
+          "rate": 0.23809523809523808,
+          "ci": [
+            0.047619047619047616,
+            0.42857142857142855
+          ],
+          "n": 21
+        },
+        "SigLIP full": {
+          "rate": 0.047619047619047616,
+          "ci": [
+            0,
+            0.14285714285714285
+          ],
+          "n": 21
+        },
+        "SigLIP hero": {
+          "rate": 0.19047619047619047,
+          "ci": [
+            0.047619047619047616,
+            0.38095238095238093
+          ],
+          "n": 21
+        },
+        "grammar-fit + AG": {
+          "rate": 0.2857142857142857,
+          "ci": [
+            0.09523809523809523,
+            0.47619047619047616
+          ],
+          "n": 21
+        }
+      },
+      "hero strategy": {
+        "greedy": {
+          "rate": 0.45,
+          "ci": [
+            0.23809523809523808,
+            0.6666666666666666
+          ],
+          "n": 20
+        },
+        "random": {
+          "rate": 0.3253968253968254,
+          "ci": [
+            0.19841269841269843,
+            0.4642857142857143
+          ],
+          "n": 21
+        },
+        "oracle (any of K)": {
+          "rate": 0.6666666666666666,
+          "ci": [
+            0.47619047619047616,
+            0.8571428571428571
+          ],
+          "n": 21
+        },
+        "anti-Goodhart": {
+          "rate": 0.47619047619047616,
+          "ci": [
+            0.2857142857142857,
+            0.7142857142857143
+          ],
+          "n": 21
+        },
+        "AG + batch": {
+          "rate": 0.47619047619047616,
+          "ci": [
+            0.2857142857142857,
+            0.7142857142857143
+          ],
+          "n": 21
+        },
+        "craft-v1": {
+          "rate": 0.47619047619047616,
+          "ci": [
+            0.2857142857142857,
+            0.6666666666666666
+          ],
+          "n": 21
+        },
+        "SigLIP full": {
+          "rate": 0.42857142857142855,
+          "ci": [
+            0.23809523809523808,
+            0.6190476190476191
+          ],
+          "n": 21
+        },
+        "SigLIP hero": {
+          "rate": 0.42857142857142855,
+          "ci": [
+            0.23809523809523808,
+            0.6190476190476191
+          ],
+          "n": 21
+        },
+        "grammar-fit + AG": {
+          "rate": 0.47619047619047616,
+          "ci": [
+            0.2857142857142857,
+            0.6666666666666666
+          ],
+          "n": 21
+        }
+      },
+      "surface mode": {
+        "greedy": {
+          "rate": 0.35,
+          "ci": [
+            0.15,
+            0.5555555555555556
+          ],
+          "n": 20
+        },
+        "random": {
+          "rate": 0.4722222222222222,
+          "ci": [
+            0.3333333333333333,
+            0.615079365079365
+          ],
+          "n": 21
+        },
+        "oracle (any of K)": {
+          "rate": 0.8095238095238095,
+          "ci": [
+            0.6190476190476191,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "anti-Goodhart": {
+          "rate": 0.42857142857142855,
+          "ci": [
+            0.23809523809523808,
+            0.6666666666666666
+          ],
+          "n": 21
+        },
+        "AG + batch": {
+          "rate": 0.42857142857142855,
+          "ci": [
+            0.23809523809523808,
+            0.6190476190476191
+          ],
+          "n": 21
+        },
+        "craft-v1": {
+          "rate": 0.38095238095238093,
+          "ci": [
+            0.19047619047619047,
+            0.5714285714285714
+          ],
+          "n": 21
+        },
+        "SigLIP full": {
+          "rate": 0.5238095238095238,
+          "ci": [
+            0.3333333333333333,
+            0.7142857142857143
+          ],
+          "n": 21
+        },
+        "SigLIP hero": {
+          "rate": 0.42857142857142855,
+          "ci": [
+            0.23809523809523808,
+            0.6666666666666666
+          ],
+          "n": 21
+        },
+        "grammar-fit + AG": {
+          "rate": 0.38095238095238093,
+          "ci": [
+            0.19047619047619047,
+            0.5714285714285714
+          ],
+          "n": 21
+        }
+      },
+      "resolved grammar": {
+        "greedy": {
+          "rate": 0.8,
+          "ci": [
+            0.6111111111111112,
+            0.9523809523809523
+          ],
+          "n": 20
+        },
+        "random": {
+          "rate": 0.8333333333333334,
+          "ci": [
+            0.6785714285714286,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "oracle (any of K)": {
+          "rate": 0.9047619047619048,
+          "ci": [
+            0.7619047619047619,
+            1
+          ],
+          "n": 21
+        },
+        "anti-Goodhart": {
+          "rate": 0.8095238095238095,
+          "ci": [
+            0.6190476190476191,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "AG + batch": {
+          "rate": 0.8095238095238095,
+          "ci": [
+            0.6190476190476191,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "craft-v1": {
+          "rate": 0.8095238095238095,
+          "ci": [
+            0.6190476190476191,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "SigLIP full": {
+          "rate": 0.8095238095238095,
+          "ci": [
+            0.6190476190476191,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "SigLIP hero": {
+          "rate": 0.8095238095238095,
+          "ci": [
+            0.6190476190476191,
+            0.9523809523809523
+          ],
+          "n": 21
+        },
+        "grammar-fit + AG": {
+          "rate": 0.9047619047619048,
+          "ci": [
+            0.7619047619047619,
+            1
+          ],
+          "n": 21
+        }
+      }
+    },
+    "gloockBias": {
+      "anti-Goodhart": {
+        "delta": 0.01720701754385962,
+        "pos": 12,
+        "neg": 7,
+        "p": 0.359283447265625,
+        "n": 19
+      },
+      "AG + batch": {
+        "delta": 0.012843421052631582,
+        "pos": 11,
+        "neg": 8,
+        "p": 0.6476058959960938,
+        "n": 19
+      },
+      "craft-v1": {
+        "delta": 0.03577870898951551,
+        "pos": 11,
+        "neg": 8,
+        "p": 0.6476058959960938,
+        "n": 19
+      },
+      "SigLIP full": {
+        "delta": 0.03356885964912281,
+        "pos": 14,
+        "neg": 5,
+        "p": 0.063568115234375,
+        "n": 19
+      },
+      "SigLIP hero": {
+        "delta": 0.05086096491228072,
+        "pos": 10,
+        "neg": 9,
+        "p": 1,
+        "n": 19
+      }
+    },
+    "concordance": {
+      "anti-Goodhart": {
+        "rate": 0.5544041450777202,
+        "ci": [
+          0.4627659574468085,
+          0.6457142857142857
+        ],
+        "pairs": 193
+      },
+      "AG + batch": {
+        "rate": 0.5440414507772021,
+        "ci": [
+          0.45108695652173914,
+          0.6333333333333333
+        ],
+        "pairs": 193
+      },
+      "craft-v1": {
+        "rate": 0.5233160621761658,
+        "ci": [
+          0.44571428571428573,
+          0.599009900990099
+        ],
+        "pairs": 193
+      },
+      "SigLIP full": {
+        "rate": 0.5181347150259067,
+        "ci": [
+          0.4134078212290503,
+          0.6265060240963856
+        ],
+        "pairs": 193
+      },
+      "SigLIP hero": {
+        "rate": 0.5025906735751295,
+        "ci": [
+          0.3939393939393939,
+          0.6086956521739131
+        ],
+        "pairs": 193
+      }
+    },
+    "pickFonts": {
+      "anti-Goodhart": {
+        "Gloock": 9,
+        "Syne": 5,
+        "Work Sans": 1,
+        "Space Grotesk": 2,
+        "Big Shoulders": 1,
+        "Noto Serif Display": 1,
+        "DM Mono": 1,
+        "Crimson Pro": 1
+      },
+      "AG + batch": {
+        "Gloock": 7,
+        "Syne": 5,
+        "Work Sans": 2,
+        "Space Grotesk": 2,
+        "Big Shoulders": 1,
+        "Noto Serif Display": 2,
+        "DM Mono": 1,
+        "Crimson Pro": 1
+      },
+      "craft-v1": {
+        "Gloock": 7,
+        "Syne": 4,
+        "Work Sans": 2,
+        "Space Grotesk": 2,
+        "Noto Serif Display": 3,
+        "Big Shoulders": 1,
+        "DM Mono": 1,
+        "Crimson Pro": 1
+      },
+      "SigLIP full": {
+        "Gloock": 7,
+        "Syne": 7,
+        "Young Serif": 1,
+        "Space Grotesk": 1,
+        "Noto Serif Display": 2,
+        "Work Sans": 1,
+        "DM Mono": 1,
+        "Crimson Pro": 1
+      },
+      "SigLIP hero": {
+        "Gloock": 12,
+        "Syne": 6,
+        "Noto Serif Display": 1,
+        "DM Mono": 1,
+        "Crimson Pro": 1
+      },
+      "grammar-fit + AG": {
+        "Gloock": 10,
+        "Big Shoulders": 2,
+        "Work Sans": 1,
+        "Space Grotesk": 2,
+        "Syne": 3,
+        "Noto Serif Display": 1,
+        "DM Mono": 1,
+        "Crimson Pro": 1
+      }
+    },
+    "perBrief": {
+      "adammount.org": {
+        "reference": "Work Sans",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k2)"
+          ],
+          "AG + batch": [
+            "Gloock (k2)"
+          ],
+          "craft-v1": [
+            "Gloock (k2)"
+          ],
+          "SigLIP full": [
+            "Gloock (k2)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k2)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k2)"
+          ]
+        },
+        "refFontInK": [
+          "k1"
+        ],
+        "distToReference": {
+          "greedy": 0.178,
+          "k0": 0.532,
+          "k1": 0.209,
+          "k2": 0.178,
+          "k3": 0.532
+        }
+      },
+      "builtenvirons.com.au": {
+        "reference": "Space Grotesk",
+        "greedy": "Work Sans",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k0)"
+          ],
+          "AG + batch": [
+            "Gloock (k0)"
+          ],
+          "craft-v1": [
+            "Gloock (k0)"
+          ],
+          "SigLIP full": [
+            "Gloock (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k0)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.317,
+          "k0": 0.611
+        }
+      },
+      "charmling.app": {
+        "reference": "Geist Mono",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Syne (k1)"
+          ],
+          "AG + batch": [
+            "Syne (k1)"
+          ],
+          "craft-v1": [
+            "Syne (k1)"
+          ],
+          "SigLIP full": [
+            "Syne (k1)"
+          ],
+          "SigLIP hero": [
+            "Syne (k1)"
+          ],
+          "grammar-fit + AG": [
+            "Big Shoulders (k3)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.607,
+          "k0": 0.482,
+          "k1": 0.317,
+          "k2": 0.419,
+          "k3": 0.464
+        }
+      },
+      "danielkiss.hu": {
+        "reference": "Big Shoulders",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Work Sans (k1)"
+          ],
+          "AG + batch": [
+            "Work Sans (k1)"
+          ],
+          "craft-v1": [
+            "Work Sans (k1)"
+          ],
+          "SigLIP full": [
+            "Young Serif (k2)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k3)"
+          ],
+          "grammar-fit + AG": [
+            "Work Sans (k1)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.482,
+          "k0": 0.479,
+          "k1": 0.622,
+          "k2": 0.281,
+          "k3": 0.478
+        }
+      },
+      "esrbespoke.au": {
+        "reference": "Gloock",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k1)"
+          ],
+          "AG + batch": [
+            "Gloock (k1)"
+          ],
+          "craft-v1": [
+            "Gloock (k1)"
+          ],
+          "SigLIP full": [
+            "Syne (k3)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k1)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k1)"
+          ]
+        },
+        "refFontInK": [
+          "k1",
+          "k2"
+        ],
+        "distToReference": {
+          "greedy": 0.523,
+          "k0": 0.573,
+          "k1": 0.384,
+          "k2": 0.518,
+          "k3": 0.462
+        }
+      },
+      "howvideo.works": {
+        "reference": "Syne",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Space Grotesk (k0)"
+          ],
+          "AG + batch": [
+            "Space Grotesk (k0)"
+          ],
+          "craft-v1": [
+            "Space Grotesk (k0)"
+          ],
+          "SigLIP full": [
+            "Space Grotesk (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k1)"
+          ],
+          "grammar-fit + AG": [
+            "Space Grotesk (k0)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.297,
+          "k0": 0.306,
+          "k1": 0.301,
+          "k2": 0.425,
+          "k3": 0.295
+        }
+      },
+      "juanmoraromero.com": {
+        "reference": "Gloock",
+        "greedy": "Young Serif",
+        "picks": {
+          "anti-Goodhart": [
+            "Syne (k0)"
+          ],
+          "AG + batch": [
+            "Syne (k0)"
+          ],
+          "craft-v1": [
+            "Gloock (k3)"
+          ],
+          "SigLIP full": [
+            "Syne (k0)"
+          ],
+          "SigLIP hero": [
+            "Syne (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Syne (k0)"
+          ]
+        },
+        "refFontInK": [
+          "k3"
+        ],
+        "distToReference": {
+          "greedy": 0.379,
+          "k0": 0.294,
+          "k1": 0.422,
+          "k2": 0.598,
+          "k3": 0.327
+        }
+      },
+      "m3-pg.de": {
+        "reference": "Work Sans",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k2)"
+          ],
+          "AG + batch": [
+            "Gloock (k2)"
+          ],
+          "craft-v1": [
+            "Gloock (k2)"
+          ],
+          "SigLIP full": [
+            "Gloock (k2)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k2)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k2)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.612,
+          "k0": 0.595,
+          "k1": 0.631,
+          "k2": 0.607,
+          "k3": 0.296
+        }
+      },
+      "mattjinn.com": {
+        "reference": "Noto Serif Display",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Syne (k2)"
+          ],
+          "AG + batch": [
+            "Syne (k2)"
+          ],
+          "craft-v1": [
+            "Syne (k2)"
+          ],
+          "SigLIP full": [
+            "Syne (k2)"
+          ],
+          "SigLIP hero": [
+            "Syne (k2)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k3)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.056,
+          "k0": 0.311,
+          "k1": 0.297,
+          "k2": 0.154,
+          "k3": 0.22
+        }
+      },
+      "mimosaagency.com": {
+        "reference": "Young Serif",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k3)"
+          ],
+          "AG + batch": [
+            "Gloock (k3)"
+          ],
+          "craft-v1": [
+            "Gloock (k3)"
+          ],
+          "SigLIP full": [
+            "Syne (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k3)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k3)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.236,
+          "k0": 0.285,
+          "k1": 0.162,
+          "k2": 0.303,
+          "k3": 0.212
+        }
+      },
+      "nightkidz.shop": {
+        "reference": "Work Sans",
+        "greedy": "Young Serif",
+        "picks": {
+          "anti-Goodhart": [
+            "Space Grotesk (k2)"
+          ],
+          "AG + batch": [
+            "Space Grotesk (k2)"
+          ],
+          "craft-v1": [
+            "Space Grotesk (k2)"
+          ],
+          "SigLIP full": [
+            "Gloock (k1)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k1)"
+          ],
+          "grammar-fit + AG": [
+            "Space Grotesk (k2)"
+          ]
+        },
+        "refFontInK": [
+          "k0"
+        ],
+        "distToReference": {
+          "greedy": 0.473,
+          "k0": 0.323,
+          "k1": 0.436,
+          "k2": 0.377,
+          "k3": 0.268
+        }
+      },
+      "ondastudio.co": {
+        "reference": "Work Sans",
+        "greedy": null,
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k3)"
+          ],
+          "AG + batch": [
+            "Gloock (k3)"
+          ],
+          "craft-v1": [
+            "Noto Serif Display (k2)"
+          ],
+          "SigLIP full": [
+            "Noto Serif Display (k2)"
+          ],
+          "SigLIP hero": [
+            "Syne (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k3)"
+          ]
+        },
+        "refFontInK": [
+          "k1"
+        ],
+        "distToReference": {
+          "k0": 0.467,
+          "k1": 0.478,
+          "k2": 0.461,
+          "k3": 0.466
+        }
+      },
+      "reapi.ai": {
+        "reference": "Space Grotesk",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Big Shoulders (k1)"
+          ],
+          "AG + batch": [
+            "Big Shoulders (k1)"
+          ],
+          "craft-v1": [
+            "Big Shoulders (k1)"
+          ],
+          "SigLIP full": [
+            "Gloock (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Big Shoulders (k1)"
+          ]
+        },
+        "refFontInK": [
+          "k3"
+        ],
+        "distToReference": {
+          "greedy": 0.609,
+          "k0": 0.607,
+          "k1": 0.316,
+          "k2": 0.311,
+          "k3": 0.167
+        }
+      },
+      "rewordsai.app": {
+        "reference": "Gloock",
+        "greedy": "Syne",
+        "picks": {
+          "anti-Goodhart": [
+            "Syne (k0)"
+          ],
+          "AG + batch": [
+            "Syne (k0)"
+          ],
+          "craft-v1": [
+            "Syne (k0)"
+          ],
+          "SigLIP full": [
+            "Syne (k0)"
+          ],
+          "SigLIP hero": [
+            "Syne (k3)"
+          ],
+          "grammar-fit + AG": [
+            "Syne (k0)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.607,
+          "k0": 0.344,
+          "k1": 0.618,
+          "k2": 0.476,
+          "k3": 0.419
+        }
+      },
+      "sandeep.design": {
+        "reference": "Noto Serif Display",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k2)"
+          ],
+          "AG + batch": [
+            "Work Sans (k1)"
+          ],
+          "craft-v1": [
+            "Work Sans (k1)"
+          ],
+          "SigLIP full": [
+            "Work Sans (k3)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k2)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k2)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.405,
+          "k0": 0.463,
+          "k1": 0.314,
+          "k2": 0.19,
+          "k3": 0.311
+        }
+      },
+      "supabase.com": {
+        "reference": "Geist Mono",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k3)"
+          ],
+          "AG + batch": [
+            "Gloock (k3)"
+          ],
+          "craft-v1": [
+            "Gloock (k3)"
+          ],
+          "SigLIP full": [
+            "Gloock (k3)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k3)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.612,
+          "k0": 0.612,
+          "k1": 0.605,
+          "k2": 0.311,
+          "k3": 0.467
+        }
+      },
+      "superlist.com": {
+        "reference": "Space Grotesk",
+        "greedy": "Syne",
+        "picks": {
+          "anti-Goodhart": [
+            "Noto Serif Display (k2)"
+          ],
+          "AG + batch": [
+            "Noto Serif Display (k2)"
+          ],
+          "craft-v1": [
+            "Noto Serif Display (k2)"
+          ],
+          "SigLIP full": [
+            "Noto Serif Display (k2)"
+          ],
+          "SigLIP hero": [
+            "Noto Serif Display (k2)"
+          ],
+          "grammar-fit + AG": [
+            "Noto Serif Display (k2)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.168,
+          "k1": 0.312,
+          "k2": 0.487,
+          "k3": 0.328
+        }
+      },
+      "tej.as": {
+        "reference": "Syne",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "DM Mono (k1)"
+          ],
+          "AG + batch": [
+            "DM Mono (k1)"
+          ],
+          "craft-v1": [
+            "DM Mono (k1)"
+          ],
+          "SigLIP full": [
+            "DM Mono (k1)"
+          ],
+          "SigLIP hero": [
+            "DM Mono (k1)"
+          ],
+          "grammar-fit + AG": [
+            "DM Mono (k1)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.603,
+          "k0": 0.298,
+          "k1": 0.591,
+          "k2": 0.603,
+          "k3": 0.298
+        }
+      },
+      "vercel.com": {
+        "reference": "Syne",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Crimson Pro (k0)"
+          ],
+          "AG + batch": [
+            "Crimson Pro (k0)"
+          ],
+          "craft-v1": [
+            "Crimson Pro (k0)"
+          ],
+          "SigLIP full": [
+            "Crimson Pro (k0)"
+          ],
+          "SigLIP hero": [
+            "Crimson Pro (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Crimson Pro (k0)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.245,
+          "k0": 0.472,
+          "k1": 0.243,
+          "k2": 0.277,
+          "k3": 0.473
+        }
+      },
+      "wama.com.br": {
+        "reference": "Work Sans",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Syne (k1)"
+          ],
+          "AG + batch": [
+            "Syne (k1)"
+          ],
+          "craft-v1": [
+            "Syne (k1)"
+          ],
+          "SigLIP full": [
+            "Syne (k1)"
+          ],
+          "SigLIP hero": [
+            "Syne (k1)"
+          ],
+          "grammar-fit + AG": [
+            "Syne (k1)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.295,
+          "k0": 0.306,
+          "k1": 0.624,
+          "k2": 0.209,
+          "k3": 0.335
+        }
+      },
+      "wearecollins.com": {
+        "reference": "Crimson Pro",
+        "greedy": "Gloock",
+        "picks": {
+          "anti-Goodhart": [
+            "Gloock (k0)"
+          ],
+          "AG + batch": [
+            "Noto Serif Display (k1)"
+          ],
+          "craft-v1": [
+            "Noto Serif Display (k1)"
+          ],
+          "SigLIP full": [
+            "Gloock (k0)"
+          ],
+          "SigLIP hero": [
+            "Gloock (k0)"
+          ],
+          "grammar-fit + AG": [
+            "Gloock (k0)"
+          ]
+        },
+        "refFontInK": [],
+        "distToReference": {
+          "greedy": 0.286,
+          "k0": 0.283,
+          "k1": 0.319,
+          "k2": 0.616,
+          "k3": 0.289
+        }
+      }
+    },
+    "anchor": {
+      "reference": {
+        "distance to reference": 0,
+        "anti-Goodhart": 0.8529809523809524,
+        "AG + batch": 0.8505809523809524,
+        "craft-v1": 0.4336248237360231,
+        "SigLIP full": 0.6511761904761905,
+        "SigLIP hero": 0.5626761904761904
+      },
+      "greedy": {
+        "distance to reference": 0.3994587344662032,
+        "anti-Goodhart": 0.8755400000000002,
+        "AG + batch": 0.8698450000000001,
+        "craft-v1": 0.5455683970742402,
+        "SigLIP full": 0.70375,
+        "SigLIP hero": 0.6863100000000001
+      },
+      "sampled": {
+        "distance to reference": 0.39682291126818375,
+        "anti-Goodhart": 0.8382425,
+        "AG + batch": 0.8349287499999999,
+        "craft-v1": 0.40743896341693214,
+        "SigLIP full": 0.6288687500000002,
+        "SigLIP hero": 0.5624900000000002
+      }
+    }
+  },
+  "rows": [
+    {
+      "domain": "adammount.org",
+      "id": "ref",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5682003027052461,
+      "siglipFull": 0.6893,
+      "siglipHero": 0.7538,
+      "agSingle": 0.8393,
+      "agDiv": 0.8361,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7312,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "adammount.org",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6023863228531918,
+      "siglipFull": 0.718,
+      "siglipHero": 0.7828,
+      "agSingle": 0.697,
+      "agDiv": 0.6898,
+      "agComponents": {
+        "contentScore": 0.1833,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7678,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.030877450426326784,
+        "accent": 0.11579043909872544,
+        "scale": 0.08782826399033361,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.17848739159095287
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k0",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3208894630496288,
+      "siglipFull": 0.6892,
+      "siglipHero": 0.6243,
+      "agSingle": 0.6391,
+      "agDiv": 0.6391,
+      "agComponents": {
+        "contentScore": 0.1833,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5869,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8935056065913694,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.5320907849227918
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k1",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.08309044328155171,
+      "siglipFull": 0.3354,
+      "siglipHero": 0.2442,
+      "agSingle": 0.6831,
+      "agDiv": 0.6828,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.243,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.07398228973087714,
+        "accent": 0.2774335864907893,
+        "scale": 0,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.20864955094121754
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.47952726199309326,
+      "siglipFull": 0.697,
+      "siglipHero": 0.7483,
+      "agSingle": 0.8242,
+      "agDiv": 0.817,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.684,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.06704739543205622,
+        "accent": 0.10337564924802675,
+        "scale": 0.019264507794239605,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.17794758373790548
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "adammount.org",
+      "id": "k3",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.07039862029318954,
+      "siglipFull": 0.4999,
+      "siglipHero": 0.2929,
+      "agSingle": 0.7113,
+      "agDiv": 0.7113,
+      "agComponents": {
+        "contentScore": 0.7333,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.331,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8920674673751159,
+        "accent": 1,
+        "scale": 0.0033166863935200452,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.5320884466161275
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "id": "ref",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6939160863853813,
+      "siglipFull": 0.7741,
+      "siglipHero": 0.8202,
+      "agSingle": 0.9252,
+      "agDiv": 0.922,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8538,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "id": "greedy",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.20770424807887458,
+      "siglipFull": 0.5966,
+      "siglipHero": 0.6065,
+      "agSingle": 0.8015,
+      "agDiv": 0.8012,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4672,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.05687339988598319,
+        "accent": 1,
+        "scale": 0.14369031804151783,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.31658369506652884
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.14864364331614247,
+      "siglipFull": 0.6794,
+      "siglipHero": 0.5196,
+      "agSingle": 0.8058,
+      "agDiv": 0.8018,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4808,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8915683692357311,
+        "accent": 1,
+        "scale": 0.14369031804151783,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.6114409907754935
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "charmling.app",
+      "id": "ref",
+      "font": "Geist Mono",
+      "fontClass": "mono",
+      "hero": "monumental_type_stage",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Geist Mono",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4519285430052091,
+      "siglipFull": 0.6903,
+      "siglipHero": 0.3298,
+      "agSingle": 0.8925,
+      "agDiv": 0.8925,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.664,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "charmling.app",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.40038120021077794,
+      "siglipFull": 0.624,
+      "siglipHero": 0.5859,
+      "agSingle": 0.8706,
+      "agDiv": 0.8663,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5955,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.929654412770791,
+        "accent": 1,
+        "scale": 0.06333071637634967,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.6068086036276348
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "charmling.app",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.035891561751491725,
+      "siglipFull": 0.3526,
+      "siglipHero": 0.1939,
+      "agSingle": 0.7521,
+      "agDiv": 0.7478,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.2254,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8666094403939217,
+        "accent": 1,
+        "scale": 0.06333071637634967,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0.04033820935781714,
+        "total": 0.4820161284306546
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "charmling.app",
+      "id": "k1",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.356701986730066,
+      "siglipFull": 0.696,
+      "siglipHero": 0.5732,
+      "agSingle": 0.8758,
+      "agDiv": 0.8728,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6118,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.039385715143803665,
+        "accent": 0.14769643178926375,
+        "scale": 0.06333071637634967,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0.03900635586170179,
+        "total": 0.316652336217881
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "charmling.app",
+      "id": "k2",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.34679781250877756,
+      "siglipFull": 0.6821,
+      "siglipHero": 0.462,
+      "agSingle": 0.8713,
+      "agDiv": 0.8713,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5979,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.04680188732733449,
+        "accent": 1,
+        "scale": 0.11616861361182852,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.4192366667568223
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "charmling.app",
+      "id": "k3",
+      "font": "Big Shoulders",
+      "fontClass": "condensed",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Big Shoulders",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.14393031871356474,
+      "siglipFull": 0.4047,
+      "siglipHero": 0.2656,
+      "agSingle": 0.782,
+      "agDiv": 0.7817,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3187,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8360229394539312,
+        "accent": 0.9159198311895365,
+        "scale": 0.0666474027698697,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.4638095782896299
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "danielkiss.hu",
+      "id": "ref",
+      "font": "Big Shoulders",
+      "fontClass": "condensed",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Big Shoulders",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6416025587410595,
+      "siglipFull": 0.819,
+      "siglipHero": 0.5917,
+      "agSingle": 0.9318,
+      "agDiv": 0.9289,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8493,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "danielkiss.hu",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.592178182252167,
+      "siglipFull": 0.7352,
+      "siglipHero": 0.7067,
+      "agSingle": 0.907,
+      "agDiv": 0.8998,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7719,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9215946995005179,
+        "accent": 1,
+        "scale": 0.21622054673125257,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.48199649073394774
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "danielkiss.hu",
+      "id": "k0",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "high_contrast",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.36988014506625605,
+      "siglipFull": 0.6018,
+      "siglipHero": 0.5344,
+      "agSingle": 0.8407,
+      "agDiv": 0.8378,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5648,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9047544319114263,
+        "accent": 1,
+        "scale": 0.20910450508934203,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.47921189077296034
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "danielkiss.hu",
+      "id": "k1",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6157597068056233,
+      "siglipFull": 0.6924,
+      "siglipHero": 0.6441,
+      "agSingle": 0.9035,
+      "agDiv": 0.9032,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7608,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8841389561670581,
+        "accent": 1,
+        "scale": 0.21622054673125257,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.6224669723815491
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "danielkiss.hu",
+      "id": "k2",
+      "font": "Young Serif",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Young Serif",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3644582736773338,
+      "siglipFull": 0.7166,
+      "siglipHero": 0.6162,
+      "agSingle": 0.861,
+      "agDiv": 0.8581,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6282,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.05390191678524094,
+        "accent": 1,
+        "scale": 0.21622054673125257,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.28051950115380897
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "danielkiss.hu",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5249671553053032,
+      "siglipFull": 0.6979,
+      "siglipHero": 0.6711,
+      "agSingle": 0.8875,
+      "agDiv": 0.8803,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.711,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8883574918546566,
+        "accent": 1,
+        "scale": 0.2195372331247726,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.47754228284713834
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "esrbespoke.au",
+      "id": "ref",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.49662867722500204,
+      "siglipFull": 0.726,
+      "siglipHero": 0.6554,
+      "agSingle": 0.8514,
+      "agDiv": 0.8445,
+      "agComponents": {
+        "contentScore": 0.8,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7108,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "esrbespoke.au",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4675443949932536,
+      "siglipFull": 0.5875,
+      "siglipHero": 0.4962,
+      "agSingle": 0.8203,
+      "agDiv": 0.816,
+      "agComponents": {
+        "contentScore": 0.8,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6135,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 1,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8428976151724227,
+        "accent": 1,
+        "scale": 0.11215456822291864,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.5227349402175144
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "esrbespoke.au",
+      "id": "k0",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4687401155009363,
+      "siglipFull": 0.5706,
+      "siglipHero": 0.5016,
+      "agSingle": 0.8174,
+      "agDiv": 0.8171,
+      "agComponents": {
+        "contentScore": 0.8,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6044,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 1,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.903971406785188,
+        "accent": 1,
+        "scale": 0.10511563543377883,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.5728629350759532
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "esrbespoke.au",
+      "id": "k1",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5953919793321968,
+      "siglipFull": 0.6847,
+      "siglipHero": 0.6579,
+      "agSingle": 0.8622,
+      "agDiv": 0.855,
+      "agComponents": {
+        "contentScore": 0.8,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7444,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 1,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8568973792076144,
+        "accent": 1,
+        "scale": 0.06156584133511436,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.38365958356917296
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "esrbespoke.au",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.2362627155187128,
+      "siglipFull": 0.4795,
+      "siglipHero": 0.2992,
+      "agSingle": 0.7571,
+      "agDiv": 0.7528,
+      "agComponents": {
+        "contentScore": 0.8,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4159,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 1,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.82251336417203,
+        "accent": 1,
+        "scale": 0.08691585205949015,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.5183668221076537
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "esrbespoke.au",
+      "id": "k3",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.36831465396064395,
+      "siglipFull": 0.7002,
+      "siglipHero": 0.5282,
+      "agSingle": 0.8367,
+      "agDiv": 0.8367,
+      "agComponents": {
+        "contentScore": 0.85,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.621,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 1,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.04319215603994368,
+        "accent": 0.9500569779245394,
+        "scale": 0.06156584133511436,
+        "structure": 0.09999999999999998,
+        "headlineTone": 0,
+        "total": 0.4617476896766437
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "howvideo.works",
+      "id": "ref",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4709381108578179,
+      "siglipFull": 0.6368,
+      "siglipHero": 0.5916,
+      "agSingle": 0.8661,
+      "agDiv": 0.8629,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6441,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "howvideo.works",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.581223721792982,
+      "siglipFull": 0.7152,
+      "siglipHero": 0.6804,
+      "agSingle": 0.9012,
+      "agDiv": 0.894,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7539,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.16942501324966286,
+        "accent": 1,
+        "scale": 0.2167250867143988,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.2967230070578168
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "howvideo.works",
+      "id": "k0",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6478322557058024,
+      "siglipFull": 0.7503,
+      "siglipHero": 0.6524,
+      "agSingle": 0.9202,
+      "agDiv": 0.917,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8131,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.160285895801624,
+        "accent": 1,
+        "scale": 0.3924812503605781,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.30598890043386207
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "howvideo.works",
+      "id": "k1",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6035980338343883,
+      "siglipFull": 0.7466,
+      "siglipHero": 0.7155,
+      "agSingle": 0.9112,
+      "agDiv": 0.904,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7851,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.18274366804496847,
+        "accent": 1,
+        "scale": 0.2499232626695273,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.30057950928646726
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "howvideo.works",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.28849277432560194,
+      "siglipFull": 0.6016,
+      "siglipHero": 0.5176,
+      "agSingle": 0.8255,
+      "agDiv": 0.8212,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5172,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.13337752430462804,
+        "accent": 1,
+        "scale": 0.2167250867143988,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.4245335014626547
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "howvideo.works",
+      "id": "k3",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5929257981317736,
+      "siglipFull": 0.6763,
+      "siglipHero": 0.6313,
+      "agSingle": 0.8962,
+      "agDiv": 0.893,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7381,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.15828698430531873,
+        "accent": 1,
+        "scale": 0.2167250867143988,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.2951636830056086
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "id": "ref",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5435803332213678,
+      "siglipFull": 0.7104,
+      "siglipHero": 0.6595,
+      "agSingle": 0.8608,
+      "agDiv": 0.8539,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7291,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "id": "greedy",
+      "font": "Young Serif",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Young Serif",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5597145070471764,
+      "siglipFull": 0.6515,
+      "siglipHero": 0.6879,
+      "agSingle": 0.8529,
+      "agDiv": 0.8497,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7044,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8211279338984775,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.37945791074578694
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "id": "k0",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.43222802557355194,
+      "siglipFull": 0.7127,
+      "siglipHero": 0.6997,
+      "agSingle": 0.8405,
+      "agDiv": 0.8375,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6655,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.08049758644195276,
+        "accent": 1,
+        "scale": 0.0033166863935200452,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.2939686632854847
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "id": "k1",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.06672274872462573,
+      "siglipFull": 0.5793,
+      "siglipHero": 0.4714,
+      "agSingle": 0.7475,
+      "agDiv": 0.7475,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3749,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.3071975868324539,
+        "accent": 0.7328264909199016,
+        "scale": 0.14481169896180934,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.4221355430046404
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "id": "k2",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.07877132768532316,
+      "siglipFull": 0.3806,
+      "siglipHero": 0.3497,
+      "agSingle": 0.7128,
+      "agDiv": 0.7126,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.2667,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.760060622956835,
+        "accent": 1,
+        "scale": 0.14481169896180934,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.5975971891516656
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5362977031670961,
+      "siglipFull": 0.6015,
+      "siglipHero": 0.655,
+      "agSingle": 0.8392,
+      "agDiv": 0.832,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6617,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.7296200137835543,
+        "accent": 1,
+        "scale": 0.03319817595512852,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.3266386924870054
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "m3-pg.de",
+      "id": "ref",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.09916527211274652,
+      "siglipFull": 0.5161,
+      "siglipHero": 0.3519,
+      "agSingle": 0.7768,
+      "agDiv": 0.7765,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3572,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "m3-pg.de",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4007610858362052,
+      "siglipFull": 0.7177,
+      "siglipHero": 0.6607,
+      "agSingle": 0.8705,
+      "agDiv": 0.8636,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.65,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.896066630640474,
+        "accent": 1,
+        "scale": 0.06156584133511436,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.6116432787697734
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "m3-pg.de",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.2891689925375102,
+      "siglipFull": 0.6853,
+      "siglipHero": 0.5542,
+      "agSingle": 0.8437,
+      "agDiv": 0.8367,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5662,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8505354886553552,
+        "accent": 0.8977534026241478,
+        "scale": 0.08962406251802889,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.5946828204777294
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "m3-pg.de",
+      "id": "k1",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.22213982167769128,
+      "siglipFull": 0.6727,
+      "siglipHero": 0.5853,
+      "agSingle": 0.8275,
+      "agDiv": 0.8206,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 0.9942,
+        "craftScore": 0.5197,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8766324103131586,
+        "accent": 0.9419411770658564,
+        "scale": 0.16978165850528154,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.6309483782020621
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "m3-pg.de",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.46681048965845384,
+      "siglipFull": 0.7146,
+      "siglipHero": 0.6289,
+      "agSingle": 0.8823,
+      "agDiv": 0.8753,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6868,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8598740498731332,
+        "accent": 1,
+        "scale": 0.06156584133511436,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.6065763174623456
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "m3-pg.de",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.20926045171969068,
+      "siglipFull": 0.5465,
+      "siglipHero": 0.5122,
+      "agSingle": 0.803,
+      "agDiv": 0.7987,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.439,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.04015232757075064,
+        "accent": 0.03733494894116612,
+        "scale": 0.06156584133511436,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.29629547021295194
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mattjinn.com",
+      "id": "ref",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7062460109307175,
+      "siglipFull": 0.6698,
+      "siglipHero": 0.6127,
+      "agSingle": 0.8836,
+      "agDiv": 0.8804,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8005,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mattjinn.com",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5379398974034899,
+      "siglipFull": 0.6178,
+      "siglipHero": 0.6916,
+      "agSingle": 0.8426,
+      "agDiv": 0.8354,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6721,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.10032870289725664,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.05604601840561594
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "mattjinn.com",
+      "id": "k0",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.19107539029927764,
+      "siglipFull": 0.4613,
+      "siglipHero": 0.461,
+      "agSingle": 0.7488,
+      "agDiv": 0.7485,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.379,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.09956931215958809,
+        "accent": 0.11791936653295547,
+        "scale": 0.0033166863935200452,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.3107890288699083
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "mattjinn.com",
+      "id": "k1",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.15344724013263122,
+      "siglipFull": 0.4773,
+      "siglipHero": 0.3998,
+      "agSingle": 0.7447,
+      "agDiv": 0.7444,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3663,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.10032870289725664,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.296546018405616
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "mattjinn.com",
+      "id": "k2",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4785837556510434,
+      "siglipFull": 0.6009,
+      "siglipHero": 0.6232,
+      "agSingle": 0.8284,
+      "agDiv": 0.8252,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6277,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.10032870289725664,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.15404601840561596
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": false
+    },
+    {
+      "domain": "mattjinn.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.2434494100090501,
+      "siglipFull": 0.5396,
+      "siglipHero": 0.5003,
+      "agSingle": 0.7731,
+      "agDiv": 0.7688,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.455,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.12378776287245856,
+        "accent": 0.13066712691548008,
+        "scale": 0.03319817595512852,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.21950223258930954
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mimosaagency.com",
+      "id": "ref",
+      "font": "Young Serif",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Young Serif",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.10774258284691994,
+      "siglipFull": 0.4556,
+      "siglipHero": 0.4483,
+      "agSingle": 0.7847,
+      "agDiv": 0.7844,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3271,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mimosaagency.com",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.648996061306521,
+      "siglipFull": 0.7427,
+      "siglipHero": 0.761,
+      "agSingle": 0.939,
+      "agDiv": 0.9318,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8093,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.048932143490928566,
+        "accent": 0.18349553809098212,
+        "scale": 0.10560693053216089,
+        "structure": 0.2142857142857143,
+        "headlineTone": 0,
+        "total": 0.23577780906300613
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mimosaagency.com",
+      "id": "k0",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.45800573871026035,
+      "siglipFull": 0.7167,
+      "siglipHero": 0.6095,
+      "agSingle": 0.8985,
+      "agDiv": 0.8953,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6829,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.033939231027122777,
+        "accent": 0.02424539644968882,
+        "scale": 0.07352090826062427,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.2849293372705402
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mimosaagency.com",
+      "id": "k1",
+      "font": "Big Shoulders",
+      "fontClass": "condensed",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Big Shoulders",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.22416773949141194,
+      "siglipFull": 0.5013,
+      "siglipHero": 0.5055,
+      "agSingle": 0.8149,
+      "agDiv": 0.8146,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4215,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.036194468149768386,
+        "accent": 0.01814663860927878,
+        "scale": 0.03744727433866928,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.1623488014915441
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mimosaagency.com",
+      "id": "k2",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.34211310564654135,
+      "siglipFull": 0.6608,
+      "siglipHero": 0.7036,
+      "agSingle": 0.8665,
+      "agDiv": 0.8633,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5828,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.04825103425104186,
+        "accent": 0.06770509899225821,
+        "scale": 0.03287930072922428,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.3025668004322561
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "mimosaagency.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5971740312086395,
+      "siglipFull": 0.6969,
+      "siglipHero": 0.7104,
+      "agSingle": 0.9208,
+      "agDiv": 0.9136,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7526,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.007941256395054724,
+        "accent": 0.029779711481455216,
+        "scale": 0.10560693053216089,
+        "structure": 0.2142857142857143,
+        "headlineTone": 0,
+        "total": 0.21159318567644056
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "nightkidz.shop",
+      "id": "ref",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "commerce_lookbook",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4894447660691873,
+      "siglipFull": 0.7306,
+      "siglipHero": 0.6755,
+      "agSingle": 0.8237,
+      "agDiv": 0.8207,
+      "agComponents": {
+        "contentScore": 0.7025,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7093,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "nightkidz.shop",
+      "id": "greedy",
+      "font": "Young Serif",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "commerce_lookbook",
+      "renderedFont": "Young Serif",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6900591816743352,
+      "siglipFull": 0.7857,
+      "siglipHero": 0.7882,
+      "agSingle": 0.9021,
+      "agDiv": 0.8989,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8582,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9484417691217141,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.47278184767704007
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "nightkidz.shop",
+      "id": "k0",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "commerce_lookbook",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6347403312624903,
+      "siglipFull": 0.6585,
+      "siglipHero": 0.7029,
+      "agSingle": 0.8402,
+      "agDiv": 0.837,
+      "agComponents": {
+        "contentScore": 0.7125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7522,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8804775071025476,
+        "accent": 0.995134065761478,
+        "scale": 0.0033166863935200452,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.3228819400693453
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "nightkidz.shop",
+      "id": "k1",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "commerce_lookbook",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3784472035813616,
+      "siglipFull": 0.8002,
+      "siglipHero": 0.7176,
+      "agSingle": 0.8467,
+      "agDiv": 0.8427,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6849,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.2371957455096074,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.43570740437134514
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "nightkidz.shop",
+      "id": "k2",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "commerce_lookbook",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.8739604025455667,
+      "siglipFull": 0.7491,
+      "siglipHero": 0.7168,
+      "agSingle": 0.9009,
+      "agDiv": 0.8977,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8545,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9484417691217141,
+        "accent": 1,
+        "scale": 0.03319817595512852,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.37677373823434773
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "nightkidz.shop",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "commerce_lookbook",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5797256921554245,
+      "siglipFull": 0.7448,
+      "siglipHero": 0.6861,
+      "agSingle": 0.874,
+      "agDiv": 0.867,
+      "agComponents": {
+        "contentScore": 0.8125,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7702,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.05819199733776638,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.2681468796272874
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "ondastudio.co",
+      "id": "ref",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.36747957384966573,
+      "siglipFull": 0.7529,
+      "siglipHero": 0.6607,
+      "agSingle": 0.8603,
+      "agDiv": 0.8574,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.651,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "ondastudio.co",
+      "id": "k0",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.30953235967240456,
+      "siglipFull": 0.6135,
+      "siglipHero": 0.5639,
+      "agSingle": 0.8236,
+      "agDiv": 0.8204,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5364,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8774292068959961,
+        "accent": 1,
+        "scale": 0.06483245617185851,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.46673003633575105
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "ondastudio.co",
+      "id": "k1",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.342107054310652,
+      "siglipFull": 0.5112,
+      "siglipHero": 0.4625,
+      "agSingle": 0.6445,
+      "agDiv": 0.6443,
+      "agComponents": {
+        "contentScore": 0.35,
+        "typeDisciplineScore": 0.9445,
+        "craftScore": 0.4961,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.820914667593486,
+        "accent": 0.9189789984253638,
+        "scale": 0.28143195039317775,
+        "structure": 0.2,
+        "headlineTone": 0,
+        "total": 0.4780914502977224
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "ondastudio.co",
+      "id": "k2",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4412389036496179,
+      "siglipFull": 0.6187,
+      "siglipHero": 0.5322,
+      "agSingle": 0.6952,
+      "agDiv": 0.692,
+      "agComponents": {
+        "contentScore": 0.35,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6162,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8474229861468087,
+        "accent": 1,
+        "scale": 0.045567948377618905,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.46137329496321045
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "ondastudio.co",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3715478867439681,
+      "siglipFull": 0.5855,
+      "siglipHero": 0.5442,
+      "agSingle": 0.83,
+      "agDiv": 0.8228,
+      "agComponents": {
+        "contentScore": 0.9,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5563,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8392834006995784,
+        "accent": 0.979083388195089,
+        "scale": 0.17717196994584533,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.46562000087810246
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "reapi.ai",
+      "id": "ref",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7747038156244225,
+      "siglipFull": 0.7,
+      "siglipHero": 0.5076,
+      "agSingle": 0.9243,
+      "agDiv": 0.924,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.826,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "reapi.ai",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.46766970980036804,
+      "siglipFull": 0.8208,
+      "siglipHero": 0.6622,
+      "agSingle": 0.8716,
+      "agDiv": 0.8647,
+      "agComponents": {
+        "contentScore": 0.8286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7489,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8960570903387406,
+        "accent": 1,
+        "scale": 0.17869674731573906,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0.004580909286791659,
+        "total": 0.6094850312721903
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "reapi.ai",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5829615109837625,
+      "siglipFull": 0.8168,
+      "siglipHero": 0.7305,
+      "agSingle": 0.9204,
+      "agDiv": 0.9135,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8138,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.9086426518376743,
+        "accent": 1,
+        "scale": 0.10771678605224604,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.6065301212775522
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "reapi.ai",
+      "id": "k1",
+      "font": "Big Shoulders",
+      "fontClass": "condensed",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Big Shoulders",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.913994956750955,
+      "siglipFull": 0.7927,
+      "siglipHero": 0.6899,
+      "agSingle": 0.9415,
+      "agDiv": 0.9383,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8798,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.06298655400243355,
+        "accent": 0.23619957750912585,
+        "scale": 0.10789396312553266,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.3164928475061106
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "reapi.ai",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.33212868153026814,
+      "siglipFull": 0.6158,
+      "siglipHero": 0.3122,
+      "agSingle": 0.8083,
+      "agDiv": 0.804,
+      "agComponents": {
+        "contentScore": 0.8286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5509,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.07029602467107268,
+        "accent": 0.1575767478722966,
+        "scale": 0.14109213908066118,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0.004580909286791659,
+        "total": 0.31053141532928746
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "reapi.ai",
+      "id": "k3",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6816340739474819,
+      "siglipFull": 0.693,
+      "siglipHero": 0.6507,
+      "agSingle": 0.9159,
+      "agDiv": 0.9127,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7996,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.04748393656865479,
+        "accent": 0.17806476213245542,
+        "scale": 0.10789396312553266,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.16734630322018118
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "rewordsai.app",
+      "id": "ref",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4472733932204005,
+      "siglipFull": 0.6612,
+      "siglipHero": 0.4676,
+      "agSingle": 0.8562,
+      "agDiv": 0.8522,
+      "agComponents": {
+        "contentScore": 0.8929,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6444,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "rewordsai.app",
+      "id": "greedy",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7006967248260251,
+      "siglipFull": 0.6877,
+      "siglipHero": 0.6661,
+      "agSingle": 0.9084,
+      "agDiv": 0.9052,
+      "agComponents": {
+        "contentScore": 0.8929,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8076,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8735061818859299,
+        "accent": 0.9837612895100675,
+        "scale": 0.23540468693896954,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.6073236442787194
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "rewordsai.app",
+      "id": "k0",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7320401639132856,
+      "siglipFull": 0.741,
+      "siglipHero": 0.5681,
+      "agSingle": 0.9219,
+      "agDiv": 0.919,
+      "agComponents": {
+        "contentScore": 0.8929,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8498,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.03005970850414521,
+        "accent": 0.3903532923926,
+        "scale": 0.07428146698628937,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0.02807017543859649,
+        "total": 0.3440289455550151
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "rewordsai.app",
+      "id": "k1",
+      "font": "Big Shoulders",
+      "fontClass": "condensed",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Big Shoulders",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5583786133883158,
+      "siglipFull": 0.5661,
+      "siglipHero": 0.5693,
+      "agSingle": 0.8593,
+      "agDiv": 0.8561,
+      "agComponents": {
+        "contentScore": 0.8929,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6541,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.9345719731297993,
+        "accent": 1,
+        "scale": 0.239255310954305,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.6180525377525732
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "rewordsai.app",
+      "id": "k2",
+      "font": "DM Mono",
+      "fontClass": "mono",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "DM Mono",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5966038283715663,
+      "siglipFull": 0.5596,
+      "siglipHero": 0.4065,
+      "agSingle": 0.8652,
+      "agDiv": 0.8649,
+      "agComponents": {
+        "contentScore": 0.8929,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6726,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8726557279516619,
+        "accent": 1,
+        "scale": 0.2320880005454495,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.47609708194595973
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "rewordsai.app",
+      "id": "k3",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5193846236588532,
+      "siglipFull": 0.6528,
+      "siglipHero": 0.6308,
+      "agSingle": 0.8681,
+      "agDiv": 0.8652,
+      "agComponents": {
+        "contentScore": 0.8929,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6816,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.015563453932618708,
+        "accent": 0.9791798401294738,
+        "scale": 0.2320880005454495,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.4193200301131162
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "sandeep.design",
+      "id": "ref",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.4046986087648915,
+      "siglipFull": 0.5526,
+      "siglipHero": 0.548,
+      "agSingle": 0.8406,
+      "agDiv": 0.8374,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5566,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "sandeep.design",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5193245866016921,
+      "siglipFull": 0.7002,
+      "siglipHero": 0.6769,
+      "agSingle": 0.8894,
+      "agDiv": 0.8825,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7091,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9707881939885253,
+        "accent": 1,
+        "scale": 0.07681132904647524,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.40501902690118213
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "sandeep.design",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "monumental_type_stage",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.024238820385302944,
+      "siglipFull": 0.3584,
+      "siglipHero": 0.2026,
+      "agSingle": 0.7335,
+      "agDiv": 0.7295,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.222,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.9254350577757856,
+        "accent": 0.42506113313703253,
+        "scale": 0.2909535624627812,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.46252545781282084
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "sandeep.design",
+      "id": "k1",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.16302606610224749,
+      "siglipFull": 0.4196,
+      "siglipHero": 0.3546,
+      "agSingle": 0.7708,
+      "agDiv": 0.7705,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3385,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.007030455143869606,
+        "accent": 0.026364206789511024,
+        "scale": 0.07681132904647524,
+        "structure": 0.25,
+        "headlineTone": 0,
+        "total": 0.31375664827767163
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "sandeep.design",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.1487319945656672,
+      "siglipFull": 0.4476,
+      "siglipHero": 0.3897,
+      "agSingle": 0.7733,
+      "agDiv": 0.769,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3464,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0.08400120865142707,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.18954007251908564
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "sandeep.design",
+      "id": "k3",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.0886462524854544,
+      "siglipFull": 0.4504,
+      "siglipHero": 0.3715,
+      "agSingle": 0.7626,
+      "agDiv": 0.7624,
+      "agComponents": {
+        "contentScore": 0.9375,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.3129,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.05484183644016325,
+        "accent": 0.0782041513146208,
+        "scale": 0.1867977557949118,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.3107702206070721
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "supabase.com",
+      "id": "ref",
+      "font": "Geist Mono",
+      "fontClass": "mono",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Geist Mono",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.23526046404718182,
+      "siglipFull": 0.6877,
+      "siglipHero": 0.6239,
+      "agSingle": 0.8516,
+      "agDiv": 0.8513,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5361,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "supabase.com",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7859232925121103,
+      "siglipFull": 0.8738,
+      "siglipHero": 0.8443,
+      "agSingle": 0.9766,
+      "agDiv": 0.9697,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.9268,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8989981432218151,
+        "accent": 1,
+        "scale": 0.19390093701108518,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.6124937962717194
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "supabase.com",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5010890008972559,
+      "siglipFull": 0.782,
+      "siglipHero": 0.7342,
+      "agSingle": 0.9187,
+      "agDiv": 0.9118,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7459,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8958934904781417,
+        "accent": 1,
+        "scale": 0.19390093701108518,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.6120591448876052
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "supabase.com",
+      "id": "k1",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.22221491711616773,
+      "siglipFull": 0.6554,
+      "siglipHero": 0.4439,
+      "agSingle": 0.8431,
+      "agDiv": 0.8431,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5098,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8451106998005907,
+        "accent": 1,
+        "scale": 0.19390093701108518,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.604949554192748
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "supabase.com",
+      "id": "k2",
+      "font": "Young Serif",
+      "fontClass": "serif",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Young Serif",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.24269405508881417,
+      "siglipFull": 0.6117,
+      "siglipHero": 0.4373,
+      "agSingle": 0.8388,
+      "agDiv": 0.8386,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4964,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.06833589289470149,
+        "accent": 0.10917822208609602,
+        "scale": 0.2270991129662137,
+        "structure": 0.08333333333333331,
+        "headlineTone": 0,
+        "total": 0.31129435843356257
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "supabase.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5464022948327704,
+      "siglipFull": 0.7837,
+      "siglipHero": 0.6921,
+      "agSingle": 0.9274,
+      "agDiv": 0.9234,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7733,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8592928445322504,
+        "accent": 0.9604482578306734,
+        "scale": 0.19390093701108518,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.46718884539486105
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "superlist.com",
+      "id": "ref",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6648050470376582,
+      "siglipFull": 0.6851,
+      "siglipHero": 0.7343,
+      "agSingle": 0.9313,
+      "agDiv": 0.9281,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7852,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "superlist.com",
+      "id": "greedy",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5075961006565299,
+      "siglipFull": 0.6828,
+      "siglipHero": 0.6666,
+      "agSingle": 0.9015,
+      "agDiv": 0.8983,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6921,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0.06068658498020792,
+        "accent": 0.12165443852136151,
+        "scale": 0.0744171920330863,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.16755968604177773
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "superlist.com",
+      "id": "k1",
+      "font": "Big Shoulders",
+      "fontClass": "condensed",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Big Shoulders",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.2281745414128881,
+      "siglipFull": 0.5338,
+      "siglipHero": 0.5095,
+      "agSingle": 0.8217,
+      "agDiv": 0.8214,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4427,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.06068658498020792,
+        "accent": 0.12165443852136151,
+        "scale": 0.2691306567810598,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.312099636783799
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "superlist.com",
+      "id": "k2",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6626962194502863,
+      "siglipFull": 0.7627,
+      "siglipHero": 0.6679,
+      "agSingle": 0.9453,
+      "agDiv": 0.9423,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8289,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9102638876420694,
+        "accent": 1,
+        "scale": 0.10761536798821483,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.4867510092063256
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "superlist.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "swiss_monograph",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3730444390889259,
+      "siglipFull": 0.5754,
+      "siglipHero": 0.5863,
+      "agSingle": 0.8564,
+      "agDiv": 0.8521,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5513,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.07326055306018826,
+        "accent": 0.15662991994162584,
+        "scale": 0.22803001472741247,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.32844815441935193
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "tej.as",
+      "id": "ref",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.19960814821936845,
+      "siglipFull": 0.5198,
+      "siglipHero": 0.3091,
+      "agSingle": 0.7937,
+      "agDiv": 0.7935,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4179,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "tej.as",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.66323846742855,
+      "siglipFull": 0.8146,
+      "siglipHero": 0.7102,
+      "agSingle": 0.935,
+      "agDiv": 0.9281,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8594,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.9275620042982367,
+        "accent": 1,
+        "scale": 0,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.6027158234588962
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "tej.as",
+      "id": "k0",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5129039538135551,
+      "siglipFull": 0.6744,
+      "siglipHero": 0.5663,
+      "agSingle": 0.8809,
+      "agDiv": 0.8777,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6903,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.05645270937668559,
+        "accent": 0.10370630764320501,
+        "scale": 0.08782826399033361,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.2984749749264835
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "tej.as",
+      "id": "k1",
+      "font": "DM Mono",
+      "fontClass": "mono",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "brutalist_poster",
+      "renderedFont": "DM Mono",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6644508616469557,
+      "siglipFull": 0.8185,
+      "siglipHero": 0.7028,
+      "agSingle": 0.9359,
+      "agDiv": 0.933,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8623,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.9242323832242909,
+        "accent": 0.9043564932402445,
+        "scale": 0.0033166863935200452,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.5909714568809843
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "tej.as",
+      "id": "k2",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.478247146417495,
+      "siglipFull": 0.7645,
+      "siglipHero": 0.602,
+      "agSingle": 0.8912,
+      "agDiv": 0.8842,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7224,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8663315569304796,
+        "accent": 1,
+        "scale": 0.14506209140723,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.6028472863118439
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": false
+    },
+    {
+      "domain": "tej.as",
+      "id": "k3",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6541100992670209,
+      "siglipFull": 0.7002,
+      "siglipHero": 0.6325,
+      "agSingle": 0.9121,
+      "agDiv": 0.9089,
+      "agComponents": {
+        "contentScore": 0.9286,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7877,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.08113626925551054,
+        "accent": 0.1154506306574115,
+        "scale": 0,
+        "structure": 0.07142857142857145,
+        "headlineTone": 0,
+        "total": 0.29807029623180376
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "vercel.com",
+      "id": "ref",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "full_bleed_overlay",
+      "mode": "high_contrast",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.34027955878690175,
+      "siglipFull": 0.7133,
+      "siglipHero": 0.7866,
+      "agSingle": 0.8759,
+      "agDiv": 0.873,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6122,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "vercel.com",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.39546861402772754,
+      "siglipFull": 0.6637,
+      "siglipHero": 0.766,
+      "agSingle": 0.877,
+      "agDiv": 0.8698,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6156,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.042706796544659975,
+        "accent": 0.11819858856779557,
+        "scale": 0.0785720701475335,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.24487710635323992
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "vercel.com",
+      "id": "k0",
+      "font": "Crimson Pro",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Crimson Pro",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6578491404687284,
+      "siglipFull": 0.8314,
+      "siglipHero": 0.7788,
+      "agSingle": 0.9571,
+      "agDiv": 0.9542,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.866,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.9105388798197934,
+        "accent": 1,
+        "scale": 0.07112269752511982,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.4717428050262783
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "vercel.com",
+      "id": "k1",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3259004206532776,
+      "siglipFull": 0.6365,
+      "siglipHero": 0.7633,
+      "agSingle": 0.859,
+      "agDiv": 0.8558,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5593,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.03405979921060645,
+        "accent": 0.08452413582269677,
+        "scale": 0.1309995275497385,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.24277123984119287
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "vercel.com",
+      "id": "k2",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.3066932130430735,
+      "siglipFull": 0.5924,
+      "siglipHero": 0.7468,
+      "agSingle": 0.8472,
+      "agDiv": 0.844,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5225,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.11304320245680465,
+        "accent": 0.2771160525134852,
+        "scale": 0.12396059476059869,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.27651761033120686
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "vercel.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.2657928397710051,
+      "siglipFull": 0.7082,
+      "siglipHero": 0.732,
+      "agSingle": 0.8611,
+      "agDiv": 0.8541,
+      "agComponents": {
+        "contentScore": 1,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5658,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 1,
+        "palette": 0.8905059921488394,
+        "accent": 0.9565627884577779,
+        "scale": 0.2262238815934467,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0.47303180641137776
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": true,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wama.com.br",
+      "id": "ref",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "monumental_type_stage",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.30430496639330157,
+      "siglipFull": 0.5684,
+      "siglipHero": 0.4835,
+      "agSingle": 0.8023,
+      "agDiv": 0.802,
+      "agComponents": {
+        "contentScore": 0.8571,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5072,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wama.com.br",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7615755614549943,
+      "siglipFull": 0.7282,
+      "siglipHero": 0.6706,
+      "agSingle": 0.9096,
+      "agDiv": 0.9023,
+      "agComponents": {
+        "contentScore": 0.8571,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.8424,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0.14959574946624127,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.29469003068226024
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wama.com.br",
+      "id": "k0",
+      "font": "Young Serif",
+      "fontClass": "serif",
+      "hero": "asymmetric_split",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Young Serif",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6396129019332915,
+      "siglipFull": 0.6502,
+      "siglipHero": 0.6849,
+      "agSingle": 0.8801,
+      "agDiv": 0.8798,
+      "agComponents": {
+        "contentScore": 0.8571,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7502,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0.12512181216056303,
+        "structure": 0.2142857142857143,
+        "headlineTone": 0,
+        "total": 0.30607873730106244
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wama.com.br",
+      "id": "k1",
+      "font": "Syne",
+      "fontClass": "display",
+      "hero": "asymmetric_split",
+      "mode": "dark",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Syne",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.7455180235744664,
+      "siglipFull": 0.8464,
+      "siglipHero": 0.7322,
+      "agSingle": 0.9315,
+      "agDiv": 0.9315,
+      "agComponents": {
+        "contentScore": 0.8571,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.9109,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.934586408200466,
+        "accent": 1,
+        "scale": 0.11688769120094462,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.6235696443344078
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wama.com.br",
+      "id": "k2",
+      "font": "Space Grotesk",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Space Grotesk",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.5964788449381246,
+      "siglipFull": 0.7236,
+      "siglipHero": 0.6974,
+      "agSingle": 0.8856,
+      "agDiv": 0.8824,
+      "agComponents": {
+        "contentScore": 0.8571,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7676,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0.1462790630727212,
+        "structure": 0.2142857142857143,
+        "headlineTone": 0,
+        "total": 0.20934817235579187
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wama.com.br",
+      "id": "k3",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "dev_bento_spec",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.6687710889368066,
+      "siglipFull": 0.6328,
+      "siglipHero": 0.6357,
+      "agSingle": 0.8823,
+      "agDiv": 0.8791,
+      "agComponents": {
+        "contentScore": 0.8571,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.7571,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 0,
+        "palette": 0.07157044380089622,
+        "accent": 0.2683891642533608,
+        "scale": 0.12020437759446466,
+        "structure": 0.14285714285714285,
+        "headlineTone": 0,
+        "total": 0.3351531102124824
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wearecollins.com",
+      "id": "ref",
+      "font": "Crimson Pro",
+      "fontClass": "serif",
+      "hero": "monumental_type_stage",
+      "mode": "high_contrast",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Crimson Pro",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.09831447841203668,
+      "siglipFull": 0.4157,
+      "siglipHero": 0.2045,
+      "agSingle": 0.7405,
+      "agDiv": 0.7405,
+      "agComponents": {
+        "contentScore": 0.875,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.2985,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0,
+        "bodyFont": 0,
+        "heroStrategy": 0,
+        "surfaceMode": 0,
+        "palette": 0,
+        "accent": 0,
+        "scale": 0,
+        "structure": 0,
+        "headlineTone": 0,
+        "total": 0
+      },
+      "fontExact": true,
+      "fontClassMatch": true,
+      "heroMatch": true,
+      "modeMatch": true,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wearecollins.com",
+      "id": "greedy",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.42098608072783283,
+      "siglipFull": 0.6113,
+      "siglipHero": 0.6154,
+      "agSingle": 0.837,
+      "agDiv": 0.8298,
+      "agComponents": {
+        "contentScore": 0.875,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.6001,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.03638635200958165,
+        "accent": 0.07374414127026913,
+        "scale": 0.12543608124478692,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.285969551108461
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wearecollins.com",
+      "id": "k0",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.35877911164877085,
+      "siglipFull": 0.5756,
+      "siglipHero": 0.5773,
+      "agSingle": 0.8188,
+      "agDiv": 0.8116,
+      "agComponents": {
+        "contentScore": 0.875,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5431,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.034177971136713434,
+        "accent": 0.0654627129970133,
+        "scale": 0.0954284946343457,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.2828661511968423
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wearecollins.com",
+      "id": "k1",
+      "font": "Noto Serif Display",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Noto Serif Display",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.42504112818387163,
+      "siglipFull": 0.5085,
+      "siglipHero": 0.4411,
+      "agSingle": 0.8187,
+      "agDiv": 0.8155,
+      "agComponents": {
+        "contentScore": 0.875,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.5429,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.09226055368863849,
+        "accent": 0.2832723975667323,
+        "scale": 0.12211939485126688,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.31873632891549336
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wearecollins.com",
+      "id": "k2",
+      "font": "Work Sans",
+      "fontClass": "sans",
+      "hero": "full_bleed_overlay",
+      "mode": "dark",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Work Sans",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.28247780263437855,
+      "siglipFull": 0.5585,
+      "siglipHero": 0.4789,
+      "agSingle": 0.8014,
+      "agDiv": 0.7985,
+      "agComponents": {
+        "contentScore": 0.875,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4887,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 1,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.8924417953890785,
+        "accent": 1,
+        "scale": 0.14433427739417554,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.6161019079981217
+      },
+      "fontExact": false,
+      "fontClassMatch": false,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    },
+    {
+      "domain": "wearecollins.com",
+      "id": "k3",
+      "font": "Gloock",
+      "fontClass": "serif",
+      "hero": "full_bleed_overlay",
+      "mode": "light",
+      "grammar": "brutalist_poster",
+      "renderedFont": "Gloock",
+      "qaPassed": true,
+      "qaFailedChecks": [],
+      "craftV1Full": 0.31119491783711195,
+      "siglipFull": 0.485,
+      "siglipHero": 0.4902,
+      "agSingle": 0.7931,
+      "agDiv": 0.7859,
+      "agComponents": {
+        "contentScore": 0.875,
+        "typeDisciplineScore": 1,
+        "craftScore": 0.4628,
+        "briefDiversityScore": 1
+      },
+      "dist": {
+        "displayFont": 0.3,
+        "bodyFont": 0,
+        "heroStrategy": 1,
+        "surfaceMode": 1,
+        "palette": 0.034177971136713434,
+        "accent": 0.0654627129970133,
+        "scale": 0.19273276269380904,
+        "structure": 0.125,
+        "headlineTone": 0,
+        "total": 0.2887044072804101
+      },
+      "fontExact": false,
+      "fontClassMatch": true,
+      "heroMatch": false,
+      "modeMatch": false,
+      "grammarMatch": true
+    }
+  ]
+}
