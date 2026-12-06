@@ -1,0 +1,1444 @@
+[
+ {
+  "id": "04db17f509",
+  "name": "04db17f509",
+  "url": "https://overreacted.io/",
+  "domain": "overreacted.io",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "06a23127d9",
+  "name": "06a23127d9",
+  "url": "https://stripe.com/",
+  "domain": "stripe.com",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "083dce34f3",
+  "name": "083dce34f3",
+  "url": "https://ottoobjects.com/",
+  "domain": "ottoobjects.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "0a080306c8",
+  "name": "0a080306c8",
+  "url": "https://resend.com/",
+  "domain": "resend.com",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "0cf5b7dc79",
+  "name": "0cf5b7dc79",
+  "url": "https://archivio.garonzi1925.com/",
+  "domain": "garonzi1925.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "280535d90c",
+  "name": "280535d90c",
+  "url": "https://illoca.unseen.co/",
+  "domain": "unseen.co",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "2ce70ff90c",
+  "name": "2ce70ff90c",
+  "url": "https://14islands.com/",
+  "domain": "14islands.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "3be3894197",
+  "name": "3be3894197",
+  "url": "https://www.raycast.com/",
+  "domain": "raycast.com",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "423efd0801",
+  "name": "423efd0801",
+  "url": "https://sondaven.com/en",
+  "domain": "sondaven.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "513e1f6070",
+  "name": "513e1f6070",
+  "url": "https://brittanychiang.com/",
+  "domain": "brittanychiang.com",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "6583e7b8c0",
+  "name": "6583e7b8c0",
+  "url": "https://www.polpharmabiologics.com/",
+  "domain": "polpharmabiologics.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "67d13e476d",
+  "name": "67d13e476d",
+  "url": "https://lume.land/",
+  "domain": "lume.land",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "87ddc22c57",
+  "name": "87ddc22c57",
+  "url": "https://pudding.cool/2026/07/essential-words/",
+  "domain": "pudding.cool",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "888df3d0a5",
+  "name": "888df3d0a5",
+  "url": "https://floema.com/en",
+  "domain": "floema.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "8e136b433d",
+  "name": "8e136b433d",
+  "url": "https://clerk.com/",
+  "domain": "clerk.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "a1e746ada2",
+  "name": "a1e746ada2",
+  "url": "https://www.shopify.com/editions/winter2026",
+  "domain": "shopify.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "c1bc0871b1",
+  "name": "c1bc0871b1",
+  "url": "https://howvideo.works/",
+  "domain": "howvideo.works",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "c2efa10616",
+  "name": "c2efa10616",
+  "url": "https://linear.app/",
+  "domain": "linear.app",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "ca9b477c3c",
+  "name": "ca9b477c3c",
+  "url": "https://vercel.com/",
+  "domain": "vercel.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "cd2c1a5f4d",
+  "name": "cd2c1a5f4d",
+  "url": "https://cuberto.com/",
+  "domain": "cuberto.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d2e0ba55a1",
+  "name": "d2e0ba55a1",
+  "url": "https://www.dixonbaxi.com/",
+  "domain": "dixonbaxi.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d7f1773ed3",
+  "name": "d7f1773ed3",
+  "url": "https://locomotive.ca/en",
+  "domain": "locomotive.ca",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d88af2e66d",
+  "name": "d88af2e66d",
+  "url": "https://supabase.com/",
+  "domain": "supabase.com",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "deb0b8049f",
+  "name": "deb0b8049f",
+  "url": "https://two26.studio/",
+  "domain": "two26.studio",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e0fbd1c141",
+  "name": "e0fbd1c141",
+  "url": "https://superlist.com/",
+  "domain": "superlist.com",
+  "genre": "curated_minimalist_saas",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "f0039afff4",
+  "name": "f0039afff4",
+  "url": "https://rive.app/",
+  "domain": "rive.app",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "06a0ae9b68",
+  "name": "06a0ae9b68",
+  "url": "https://www.artocea.com/",
+  "domain": "artocea.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "3f8e1fff41",
+  "name": "3f8e1fff41",
+  "url": "https://www.studioblunt.com/story/melvaer-co",
+  "domain": "studioblunt.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "531218cdfd",
+  "name": "531218cdfd",
+  "url": "https://nesilnoble.com/",
+  "domain": "nesilnoble.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "5aa378ec73",
+  "name": "5aa378ec73",
+  "url": "https://switchblade-awwwards.vercel.app/",
+  "domain": "vercel.app",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "76b1ce754a",
+  "name": "76b1ce754a",
+  "url": "https://blue2purple.com/",
+  "domain": "blue2purple.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "820fe5e8d9",
+  "name": "820fe5e8d9",
+  "url": "https://premotio.com/",
+  "domain": "premotio.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "a865b8d8d2",
+  "name": "a865b8d8d2",
+  "url": "https://www.sybiosme.com/en#top",
+  "domain": "sybiosme.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "afc069e11b",
+  "name": "afc069e11b",
+  "url": "https://abatable.com/",
+  "domain": "abatable.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "3f32acd8aa",
+  "name": "cur-adammount-org",
+  "url": "https://adammount.org",
+  "domain": "adammount.org",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "7241811d33",
+  "name": "cur-axiom-power-template-webflow-io",
+  "url": "https://axiom-power-template.webflow.io",
+  "domain": "webflow.io",
+  "genre": "curated_template_noise",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "5a268ca72b",
+  "name": "cur-bitnomial-com",
+  "url": "https://bitnomial.com",
+  "domain": "bitnomial.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d4e81e43df",
+  "name": "cur-builtenvirons-com-au",
+  "url": "https://builtenvirons.com.au",
+  "domain": "builtenvirons.com.au",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "a0fceb408d",
+  "name": "cur-charmling-app",
+  "url": "https://charmling.app",
+  "domain": "charmling.app",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "ba49603a32",
+  "name": "cur-clubcharlestown-com-au",
+  "url": "https://clubcharlestown.com.au",
+  "domain": "clubcharlestown.com.au",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "2a63e68d7c",
+  "name": "cur-danielkiss-hu",
+  "url": "https://danielkiss.hu",
+  "domain": "danielkiss.hu",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "14aa0090be",
+  "name": "cur-daqconsulting-com",
+  "url": "https://daqconsulting.com",
+  "domain": "daqconsulting.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "cbe717d9c2",
+  "name": "cur-disko-media",
+  "url": "https://disko.media",
+  "domain": "disko.media",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e77d885b00",
+  "name": "cur-drasa-uk",
+  "url": "https://drasa.uk",
+  "domain": "drasa.uk",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "1bdc844296",
+  "name": "cur-driessenarchitectuur-nl",
+  "url": "https://driessenarchitectuur.nl",
+  "domain": "driessenarchitectuur.nl",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "2412f354b7",
+  "name": "cur-electronicmaterialsoffice-com",
+  "url": "https://electronicmaterialsoffice.com",
+  "domain": "electronicmaterialsoffice.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "ff4b115a56",
+  "name": "cur-foodnia-co-jp",
+  "url": "https://foodnia.co.jp",
+  "domain": "foodnia.co.jp",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "3b4a648234",
+  "name": "cur-format-obys-agency",
+  "url": "https://format.obys.agency",
+  "domain": "obys.agency",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "65e23a1e62",
+  "name": "cur-global-honda",
+  "url": "https://global.honda/jp/wingmark",
+  "domain": "global.honda",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "f4328d5e17",
+  "name": "cur-indevelopment-studio",
+  "url": "https://indevelopment.studio",
+  "domain": "indevelopment.studio",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "f26874ea18",
+  "name": "cur-indisea-com",
+  "url": "https://indisea.com",
+  "domain": "indisea.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "98e058e57f",
+  "name": "cur-wearebou-com",
+  "url": "http://wearebou.com",
+  "domain": "wearebou.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "a65f132146",
+  "name": "cur-11moissanstoit-com",
+  "url": "https://11moissanstoit.com",
+  "domain": "11moissanstoit.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "39e501f299",
+  "name": "cur-aptransit-co",
+  "url": "https://aptransit.co",
+  "domain": "aptransit.co",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "24670a05c5",
+  "name": "cur-ascension-pegassi-be",
+  "url": "https://ascension.pegassi.be",
+  "domain": "pegassi.be",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "853f9ef1bf",
+  "name": "cur-bande-digital",
+  "url": "http://bande.digital",
+  "domain": "bande.digital",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e136573025",
+  "name": "cur-emotion-agency-com",
+  "url": "https://emotion-agency.com",
+  "domain": "emotion-agency.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "8434a58893",
+  "name": "cur-ethanwong-photography",
+  "url": "http://ethanwong.photography",
+  "domain": "ethanwong.photography",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "cf1b8ea6f6",
+  "name": "cur-fontwidget-com",
+  "url": "https://fontwidget.com",
+  "domain": "fontwidget.com",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "63b0ae353e",
+  "name": "cur-g-ieffe-dev",
+  "url": "https://g.ieffe.dev",
+  "domain": "ieffe.dev",
+  "genre": "curated_showcase",
+  "binary_label": 1,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "896996694f",
+  "name": "framer-aboutdean-framer-website",
+  "url": "https://aboutdean.framer.website/",
+  "domain": "framer.website",
+  "genre": "generic_modern_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "700576d2a7",
+  "name": "adminlte-v3",
+  "url": "https://adminlte.io/themes/v3/",
+  "domain": "adminlte.io",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "87981564f0",
+  "name": "adminlte-invoice-html",
+  "url": "https://adminlte.io/themes/v3/pages/examples/invoice.html",
+  "domain": "adminlte.io",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "3da1172008",
+  "name": "framer-agnos-wbs-framer-website",
+  "url": "https://agnos-wbs.framer.website/",
+  "domain": "framer.website",
+  "genre": "generic_modern_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "573edbad73",
+  "name": "framer-arpeggio-framer-website",
+  "url": "https://arpeggio.framer.website/",
+  "domain": "framer.website",
+  "genre": "generic_modern_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d3c6ffe035",
+  "name": "adminkit-demo-basic-adminkit-io",
+  "url": "https://demo-basic.adminkit.io/",
+  "domain": "adminkit.io",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "6e8cc7e8a7",
+  "name": "ghost-demo-ghost-io",
+  "url": "https://demo.ghost.io/",
+  "domain": "ghost.io",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d4e49da0da",
+  "name": "ct-argon-dashboard",
+  "url": "https://demos.creative-tim.com/argon-dashboard/",
+  "domain": "creative-tim.com",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "dc30988b66",
+  "name": "ct-argon-design-system",
+  "url": "https://demos.creative-tim.com/argon-design-system/",
+  "domain": "creative-tim.com",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "5fa04717ff",
+  "name": "flowbite-banner",
+  "url": "https://flowbite.com/blocks/marketing/banner",
+  "domain": "flowbite.com",
+  "genre": "generic_doc_gallery",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e3f9e03237",
+  "name": "flowbite-cta",
+  "url": "https://flowbite.com/blocks/marketing/cta",
+  "domain": "flowbite.com",
+  "genre": "generic_doc_gallery",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "2d01ba9ea1",
+  "name": "flowbite-faq",
+  "url": "https://flowbite.com/blocks/marketing/faq",
+  "domain": "flowbite.com",
+  "genre": "generic_doc_gallery",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "b79d84e0f4",
+  "name": "bs-blog",
+  "url": "https://getbootstrap.com/docs/5.3/examples/blog/",
+  "domain": "getbootstrap.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "def7f99a93",
+  "name": "bs-dashboard",
+  "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+  "domain": "getbootstrap.com",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e8dbc03003",
+  "name": "bs-navbars",
+  "url": "https://getbootstrap.com/docs/5.3/examples/navbars/",
+  "domain": "getbootstrap.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "0a5b31bcff",
+  "name": "bs-pricing",
+  "url": "https://getbootstrap.com/docs/5.3/examples/pricing/",
+  "domain": "getbootstrap.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "55d9c4b918",
+  "name": "h5u-editorial",
+  "url": "https://html5up.net/uploads/demos/editorial/",
+  "domain": "html5up.net",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "10fec73e96",
+  "name": "h5u-future-imperfect",
+  "url": "https://html5up.net/uploads/demos/future-imperfect/",
+  "domain": "html5up.net",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "77bbc8fcee",
+  "name": "h5u-massively",
+  "url": "https://html5up.net/uploads/demos/massively/",
+  "domain": "html5up.net",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "1f44568c68",
+  "name": "h5u-story",
+  "url": "https://html5up.net/uploads/demos/story/",
+  "domain": "html5up.net",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "ae7a90b044",
+  "name": "enfold-blog",
+  "url": "https://kriesi.at/themes/enfold/blog/",
+  "domain": "kriesi.at",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "12361dd58d",
+  "name": "enfold-cart",
+  "url": "https://kriesi.at/themes/enfold/cart/",
+  "domain": "kriesi.at",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "dd135825a4",
+  "name": "preline-examples-html",
+  "url": "https://preline.co/examples.html",
+  "domain": "preline.co",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "1bb026f6af",
+  "name": "tabler-preview-tabler-io",
+  "url": "https://preview.tabler.io/",
+  "domain": "tabler.io",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "d850f5ce7b",
+  "name": "tabler-layout-horizontal-html",
+  "url": "https://preview.tabler.io/layout-horizontal.html",
+  "domain": "tabler.io",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "4dc7278dcd",
+  "name": "sb-agency",
+  "url": "https://startbootstrap.github.io/startbootstrap-agency/",
+  "domain": "github.io",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "869f9d77b9",
+  "name": "sb-business-frontpage",
+  "url": "https://startbootstrap.github.io/startbootstrap-business-frontpage/",
+  "domain": "github.io",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e615f921a0",
+  "name": "sb-resume",
+  "url": "https://startbootstrap.github.io/startbootstrap-resume/",
+  "domain": "github.io",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "6890a8e362",
+  "name": "shadcn-blocks",
+  "url": "https://ui.shadcn.com/blocks",
+  "domain": "shadcn.com",
+  "genre": "generic_doc_gallery",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "c628f4320c",
+  "name": "shadcn-blocks-sidebar",
+  "url": "https://ui.shadcn.com/blocks/sidebar",
+  "domain": "shadcn.com",
+  "genre": "generic_doc_gallery",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "6728e22929",
+  "name": "wp-astra",
+  "url": "https://wp-themes.com/astra/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "29d040a33c",
+  "name": "wp-colormag",
+  "url": "https://wp-themes.com/colormag/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "4ebe882967",
+  "name": "wp-generatepress",
+  "url": "https://wp-themes.com/generatepress/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "2b32a4808d",
+  "name": "wp-kadence",
+  "url": "https://wp-themes.com/kadence/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "6142734eba",
+  "name": "wp-neve",
+  "url": "https://wp-themes.com/neve/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "8e76afb744",
+  "name": "wp-storefront",
+  "url": "https://wp-themes.com/storefront/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "105b01319d",
+  "name": "wp-sydney",
+  "url": "https://wp-themes.com/sydney/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "fbf40431c0",
+  "name": "wp-twentytwentyfive",
+  "url": "https://wp-themes.com/twentytwentyfive/",
+  "domain": "wp-themes.com",
+  "genre": "generic_classic_standalone",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e634ac886a",
+  "name": "w3css-tryw3css-templates-analytics-htm",
+  "url": "https://www.w3schools.com/w3css/tryw3css_templates_analytics.htm",
+  "domain": "w3schools.com",
+  "genre": "generic_admin_utility",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "e8020f9599",
+  "name": "gradient-cards",
+  "url": "http://127.0.0.1:8772/gradient-cards.html",
+  "domain": "control:127-0-0-1-gradient-cards-html",
+  "genre": "control-a30",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "dd746b4a1f",
+  "name": "house-ui",
+  "url": "http://127.0.0.1:8772/house-ui.html",
+  "domain": "control:127-0-0-1-house-ui-html",
+  "genre": "control-a30",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "c4c4169f5a",
+  "name": "pricing-tiers",
+  "url": "http://127.0.0.1:8772/pricing-tiers.html",
+  "domain": "control:127-0-0-1-pricing-tiers-html",
+  "genre": "control-a30",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ },
+ {
+  "id": "c2e7064973",
+  "name": "testimonial-footer",
+  "url": "http://127.0.0.1:8772/testimonial-footer.html",
+  "domain": "control:127-0-0-1-testimonial-footer-html",
+  "genre": "control-a30",
+  "binary_label": 0,
+  "files": [
+   "step_0.0.png",
+   "step_0.25.png",
+   "step_0.5.png",
+   "step_0.75.png"
+  ]
+ }
+]

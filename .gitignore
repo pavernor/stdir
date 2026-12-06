@@ -118,8 +118,15 @@ paper/*.out
 
 # --- v3 recording session transients (profil Chrome + socket + log) ---
 /runs/site/*/profile/
+
+# --- large trained LoRA adapter weights (>100 MiB GitHub limit; keep local) ---
+models/**/*.safetensors
+models/**/tokenizer.json
 /runs/site/*/conductor.sock
 /runs/site/*/chrome-stderr.log
 /runs/site/*/trace-v3.jsonl
 !/runs/site/
+# --- local CLI generation/ranking outputs (regenerable) ---
+/out/
+
 scripts/__pycache__/

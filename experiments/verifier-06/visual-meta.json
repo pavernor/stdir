@@ -1,0 +1,4775 @@
+{
+ "n_sites": 103,
+ "backbones": {
+  "dino": "timm:vit_small_patch14_dinov2.lvd142m@336",
+  "dino_model_name": "vit_small_patch14_dinov2.lvd142m",
+  "dino_img_size": 336,
+  "siglip": "open_clip:ViT-B-16-SigLIP:webli",
+  "siglip_model_name": "ViT-B-16-SigLIP",
+  "siglip_pretrained": "webli"
+ },
+ "prompt_keys": [
+  "zs_editorial_award",
+  "zs_monumental_type",
+  "zs_designed_space",
+  "zs_bespoke_visual",
+  "zs_generic_template",
+  "zs_generic_saas",
+  "zs_admin_dashboard",
+  "zs_doc_gallery",
+  "zs_cluttered_blog",
+  "zs_clean_product"
+ ],
+ "concept_prompts": {
+  "zs_editorial_award": "an award-winning bespoke editorial website with bold art direction and custom typography",
+  "zs_monumental_type": "a web page featuring monumental oversized display typography as a graphic element",
+  "zs_designed_space": "a minimalist website with intentional negative space and refined visual composition",
+  "zs_bespoke_visual": "a high-craft creative studio portfolio website with distinctive photography or 3D artwork",
+  "zs_generic_template": "a generic cookie-cutter Bootstrap or WordPress website template with standard layout",
+  "zs_generic_saas": "a standard generic SaaS landing page with three symmetric feature cards and stock icons",
+  "zs_admin_dashboard": "a dense software admin dashboard with sidebar navigation, KPI widgets, and data tables",
+  "zs_doc_gallery": "a UI component library documentation page showing code previews and widgets",
+  "zs_cluttered_blog": "a cluttered traditional blog webpage with crowded text columns and default styling",
+  "zs_clean_product": "a sleek modern software product website with crisp typography and dark or subtle UI polish"
+ },
+ "sites": [
+  {
+   "id": "04db17f509",
+   "name": "04db17f509",
+   "url": "https://overreacted.io/",
+   "domain": "overreacted.io",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9866439700126648,
+    "std_luma": 0.060077816247940063,
+    "dark_frac": 0.0,
+    "light_frac": 0.9682222222222222,
+    "mean_sat": 0.010342433117330074,
+    "edge_density": 0.008411355316638947
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.08665,
+    "zs_monumental_type": 0.09311,
+    "zs_designed_space": 0.0703,
+    "zs_bespoke_visual": 0.01683,
+    "zs_generic_template": 0.02913,
+    "zs_generic_saas": 0.07214,
+    "zs_admin_dashboard": -0.00787,
+    "zs_doc_gallery": 0.08361,
+    "zs_cluttered_blog": 0.10545,
+    "zs_clean_product": 0.08359
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.08573,
+    "zs_monumental_type": 0.08523,
+    "zs_designed_space": 0.06021,
+    "zs_bespoke_visual": 0.01165,
+    "zs_generic_template": 0.03804,
+    "zs_generic_saas": 0.06814,
+    "zs_admin_dashboard": 0.01927,
+    "zs_doc_gallery": 0.11073,
+    "zs_cluttered_blog": 0.12285,
+    "zs_clean_product": 0.08196
+   }
+  },
+  {
+   "id": "06a23127d9",
+   "name": "06a23127d9",
+   "url": "https://stripe.com/",
+   "domain": "stripe.com",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8458223938941956,
+    "std_luma": 0.22362519800662994,
+    "dark_frac": 0.03169444444444444,
+    "light_frac": 0.6554166666666666,
+    "mean_sat": 0.18227770924568176,
+    "edge_density": 0.024882353842258453
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03496,
+    "zs_monumental_type": 0.06781,
+    "zs_designed_space": 0.02714,
+    "zs_bespoke_visual": 0.00202,
+    "zs_generic_template": -0.01593,
+    "zs_generic_saas": 0.0906,
+    "zs_admin_dashboard": 0.04205,
+    "zs_doc_gallery": 0.03959,
+    "zs_cluttered_blog": 0.05449,
+    "zs_clean_product": 0.05507
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03314,
+    "zs_monumental_type": 0.0701,
+    "zs_designed_space": 0.03015,
+    "zs_bespoke_visual": 0.001,
+    "zs_generic_template": -0.00479,
+    "zs_generic_saas": 0.11185,
+    "zs_admin_dashboard": 0.04479,
+    "zs_doc_gallery": 0.07799,
+    "zs_cluttered_blog": 0.04662,
+    "zs_clean_product": 0.0676
+   }
+  },
+  {
+   "id": "083dce34f3",
+   "name": "083dce34f3",
+   "url": "https://ottoobjects.com/",
+   "domain": "ottoobjects.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.1789342612028122,
+    "std_luma": 0.22883747518062592,
+    "dark_frac": 0.7628888888888888,
+    "light_frac": 0.029277777777777778,
+    "mean_sat": 0.14925262331962585,
+    "edge_density": 0.01036749966442585
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.0009,
+    "zs_monumental_type": 0.00508,
+    "zs_designed_space": 0.01803,
+    "zs_bespoke_visual": -0.02829,
+    "zs_generic_template": -0.0669,
+    "zs_generic_saas": -0.0444,
+    "zs_admin_dashboard": -0.09295,
+    "zs_doc_gallery": -0.04297,
+    "zs_cluttered_blog": -0.07001,
+    "zs_clean_product": 0.01452
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.01567,
+    "zs_monumental_type": -0.01192,
+    "zs_designed_space": 0.04599,
+    "zs_bespoke_visual": -0.02729,
+    "zs_generic_template": -0.07855,
+    "zs_generic_saas": -0.06058,
+    "zs_admin_dashboard": -0.11453,
+    "zs_doc_gallery": -0.05278,
+    "zs_cluttered_blog": -0.07532,
+    "zs_clean_product": 0.00451
+   }
+  },
+  {
+   "id": "0a080306c8",
+   "name": "0a080306c8",
+   "url": "https://resend.com/",
+   "domain": "resend.com",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.040972691029310226,
+    "std_luma": 0.0860477015376091,
+    "dark_frac": 0.9646944444444444,
+    "light_frac": 0.0013333333333333333,
+    "mean_sat": 0.007829831913113594,
+    "edge_density": 0.012349903583526611
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.071,
+    "zs_monumental_type": 0.08887,
+    "zs_designed_space": 0.11935,
+    "zs_bespoke_visual": 0.05698,
+    "zs_generic_template": 0.02213,
+    "zs_generic_saas": 0.07807,
+    "zs_admin_dashboard": 0.00549,
+    "zs_doc_gallery": 0.02387,
+    "zs_cluttered_blog": 0.04358,
+    "zs_clean_product": 0.13607
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05502,
+    "zs_monumental_type": 0.06988,
+    "zs_designed_space": 0.08398,
+    "zs_bespoke_visual": 0.00951,
+    "zs_generic_template": -0.00076,
+    "zs_generic_saas": 0.07331,
+    "zs_admin_dashboard": -0.00072,
+    "zs_doc_gallery": 0.03357,
+    "zs_cluttered_blog": 0.04227,
+    "zs_clean_product": 0.1281
+   }
+  },
+  {
+   "id": "0cf5b7dc79",
+   "name": "0cf5b7dc79",
+   "url": "https://archivio.garonzi1925.com/",
+   "domain": "garonzi1925.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8656643629074097,
+    "std_luma": 0.24893563985824585,
+    "dark_frac": 0.022444444444444444,
+    "light_frac": 0.7795555555555556,
+    "mean_sat": 0.10210192948579788,
+    "edge_density": 0.022837739437818527
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.00307,
+    "zs_monumental_type": 0.01362,
+    "zs_designed_space": 0.03516,
+    "zs_bespoke_visual": 0.01668,
+    "zs_generic_template": -0.03785,
+    "zs_generic_saas": -0.01929,
+    "zs_admin_dashboard": -0.01803,
+    "zs_doc_gallery": 0.01954,
+    "zs_cluttered_blog": -0.01186,
+    "zs_clean_product": -0.00116
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.0126,
+    "zs_monumental_type": 0.01312,
+    "zs_designed_space": 0.00386,
+    "zs_bespoke_visual": 0.03482,
+    "zs_generic_template": -0.02372,
+    "zs_generic_saas": -0.02078,
+    "zs_admin_dashboard": -0.01029,
+    "zs_doc_gallery": 0.00926,
+    "zs_cluttered_blog": -0.00295,
+    "zs_clean_product": -0.01907
+   }
+  },
+  {
+   "id": "280535d90c",
+   "name": "280535d90c",
+   "url": "https://illoca.unseen.co/",
+   "domain": "unseen.co",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.5943237543106079,
+    "std_luma": 0.27603790163993835,
+    "dark_frac": 0.08444444444444445,
+    "light_frac": 0.36719444444444443,
+    "mean_sat": 0.3924885094165802,
+    "edge_density": 0.036999281495809555
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09616,
+    "zs_monumental_type": 0.10364,
+    "zs_designed_space": 0.1199,
+    "zs_bespoke_visual": 0.08554,
+    "zs_generic_template": 0.04909,
+    "zs_generic_saas": 0.0494,
+    "zs_admin_dashboard": 0.02097,
+    "zs_doc_gallery": 0.04685,
+    "zs_cluttered_blog": 0.10148,
+    "zs_clean_product": 0.07434
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.02208,
+    "zs_monumental_type": 0.04644,
+    "zs_designed_space": 0.05471,
+    "zs_bespoke_visual": 0.06021,
+    "zs_generic_template": -0.00503,
+    "zs_generic_saas": 0.0028,
+    "zs_admin_dashboard": -0.00434,
+    "zs_doc_gallery": 0.01918,
+    "zs_cluttered_blog": 0.03409,
+    "zs_clean_product": 0.02634
+   }
+  },
+  {
+   "id": "2ce70ff90c",
+   "name": "2ce70ff90c",
+   "url": "https://14islands.com/",
+   "domain": "14islands.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8632979989051819,
+    "std_luma": 0.20744328200817108,
+    "dark_frac": 0.02261111111111111,
+    "light_frac": 0.8458333333333333,
+    "mean_sat": 0.0378318689763546,
+    "edge_density": 0.022268038243055344
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.12398,
+    "zs_monumental_type": 0.14209,
+    "zs_designed_space": 0.13758,
+    "zs_bespoke_visual": 0.05571,
+    "zs_generic_template": 0.05279,
+    "zs_generic_saas": 0.07329,
+    "zs_admin_dashboard": 0.00268,
+    "zs_doc_gallery": 0.05648,
+    "zs_cluttered_blog": 0.08935,
+    "zs_clean_product": 0.13892
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09365,
+    "zs_monumental_type": 0.10524,
+    "zs_designed_space": 0.11178,
+    "zs_bespoke_visual": 0.07207,
+    "zs_generic_template": 0.04251,
+    "zs_generic_saas": 0.07664,
+    "zs_admin_dashboard": -0.00136,
+    "zs_doc_gallery": 0.04561,
+    "zs_cluttered_blog": 0.06107,
+    "zs_clean_product": 0.12207
+   }
+  },
+  {
+   "id": "3be3894197",
+   "name": "3be3894197",
+   "url": "https://www.raycast.com/",
+   "domain": "raycast.com",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.09858307242393494,
+    "std_luma": 0.1429726928472519,
+    "dark_frac": 0.8493333333333334,
+    "light_frac": 0.010194444444444445,
+    "mean_sat": 0.4140658676624298,
+    "edge_density": 0.015185428783297539
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09139,
+    "zs_monumental_type": 0.10336,
+    "zs_designed_space": 0.1003,
+    "zs_bespoke_visual": 0.06742,
+    "zs_generic_template": 0.04674,
+    "zs_generic_saas": 0.06253,
+    "zs_admin_dashboard": -0.002,
+    "zs_doc_gallery": 0.01473,
+    "zs_cluttered_blog": 0.06253,
+    "zs_clean_product": 0.11322
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05076,
+    "zs_monumental_type": 0.06158,
+    "zs_designed_space": 0.06526,
+    "zs_bespoke_visual": 0.02901,
+    "zs_generic_template": 0.01907,
+    "zs_generic_saas": 0.05587,
+    "zs_admin_dashboard": -0.00497,
+    "zs_doc_gallery": 0.04236,
+    "zs_cluttered_blog": 0.02688,
+    "zs_clean_product": 0.11
+   }
+  },
+  {
+   "id": "423efd0801",
+   "name": "423efd0801",
+   "url": "https://sondaven.com/en",
+   "domain": "sondaven.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3900013864040375,
+    "std_luma": 0.3077612519264221,
+    "dark_frac": 0.4305555555555556,
+    "light_frac": 0.15738888888888888,
+    "mean_sat": 0.22023233771324158,
+    "edge_density": 0.030771275982260704
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05972,
+    "zs_monumental_type": 0.0696,
+    "zs_designed_space": 0.06147,
+    "zs_bespoke_visual": 0.06057,
+    "zs_generic_template": -0.05264,
+    "zs_generic_saas": 0.00364,
+    "zs_admin_dashboard": -0.0136,
+    "zs_doc_gallery": -0.03477,
+    "zs_cluttered_blog": 0.00128,
+    "zs_clean_product": 0.05621
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05571,
+    "zs_monumental_type": 0.08344,
+    "zs_designed_space": 0.08687,
+    "zs_bespoke_visual": 0.05005,
+    "zs_generic_template": -0.04063,
+    "zs_generic_saas": -0.02963,
+    "zs_admin_dashboard": -0.04137,
+    "zs_doc_gallery": -0.0202,
+    "zs_cluttered_blog": -0.00285,
+    "zs_clean_product": 0.06962
+   }
+  },
+  {
+   "id": "513e1f6070",
+   "name": "513e1f6070",
+   "url": "https://brittanychiang.com/",
+   "domain": "brittanychiang.com",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.10979010909795761,
+    "std_luma": 0.06168986111879349,
+    "dark_frac": 0.9281388888888888,
+    "light_frac": 2.777777777777778e-05,
+    "mean_sat": 0.6145567893981934,
+    "edge_density": 0.013376997783780098
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07266,
+    "zs_monumental_type": 0.08081,
+    "zs_designed_space": 0.07344,
+    "zs_bespoke_visual": 0.03493,
+    "zs_generic_template": 0.02881,
+    "zs_generic_saas": 0.07106,
+    "zs_admin_dashboard": 0.02225,
+    "zs_doc_gallery": 0.06613,
+    "zs_cluttered_blog": 0.07381,
+    "zs_clean_product": 0.11658
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05376,
+    "zs_monumental_type": 0.05351,
+    "zs_designed_space": 0.04027,
+    "zs_bespoke_visual": 0.02769,
+    "zs_generic_template": 0.01252,
+    "zs_generic_saas": 0.06552,
+    "zs_admin_dashboard": 0.02911,
+    "zs_doc_gallery": 0.07028,
+    "zs_cluttered_blog": 0.06253,
+    "zs_clean_product": 0.0926
+   }
+  },
+  {
+   "id": "6583e7b8c0",
+   "name": "6583e7b8c0",
+   "url": "https://www.polpharmabiologics.com/",
+   "domain": "polpharmabiologics.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.5530872941017151,
+    "std_luma": 0.2694665193557739,
+    "dark_frac": 0.15119444444444444,
+    "light_frac": 0.2525277777777778,
+    "mean_sat": 0.41536182165145874,
+    "edge_density": 0.018665222451090813
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07774,
+    "zs_monumental_type": 0.10963,
+    "zs_designed_space": 0.08219,
+    "zs_bespoke_visual": 0.02802,
+    "zs_generic_template": 0.03431,
+    "zs_generic_saas": 0.03284,
+    "zs_admin_dashboard": -0.01282,
+    "zs_doc_gallery": 0.02115,
+    "zs_cluttered_blog": 0.04922,
+    "zs_clean_product": 0.09396
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06973,
+    "zs_monumental_type": 0.10365,
+    "zs_designed_space": 0.08662,
+    "zs_bespoke_visual": 0.03195,
+    "zs_generic_template": 0.05309,
+    "zs_generic_saas": 0.04597,
+    "zs_admin_dashboard": -0.00602,
+    "zs_doc_gallery": 0.04456,
+    "zs_cluttered_blog": 0.05958,
+    "zs_clean_product": 0.09338
+   }
+  },
+  {
+   "id": "67d13e476d",
+   "name": "67d13e476d",
+   "url": "https://lume.land/",
+   "domain": "lume.land",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.888115644454956,
+    "std_luma": 0.25340989232063293,
+    "dark_frac": 0.06327777777777778,
+    "light_frac": 0.8255555555555556,
+    "mean_sat": 0.04195118695497513,
+    "edge_density": 0.024531040340662003
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05092,
+    "zs_monumental_type": 0.08697,
+    "zs_designed_space": 0.08445,
+    "zs_bespoke_visual": 0.01073,
+    "zs_generic_template": 0.03726,
+    "zs_generic_saas": 0.10793,
+    "zs_admin_dashboard": 0.0316,
+    "zs_doc_gallery": 0.03218,
+    "zs_cluttered_blog": 0.05612,
+    "zs_clean_product": 0.10753
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03073,
+    "zs_monumental_type": 0.04833,
+    "zs_designed_space": 0.01403,
+    "zs_bespoke_visual": -0.02928,
+    "zs_generic_template": 0.00104,
+    "zs_generic_saas": 0.06371,
+    "zs_admin_dashboard": 0.01583,
+    "zs_doc_gallery": 0.05603,
+    "zs_cluttered_blog": 0.07206,
+    "zs_clean_product": 0.05612
+   }
+  },
+  {
+   "id": "87ddc22c57",
+   "name": "87ddc22c57",
+   "url": "https://pudding.cool/2026/07/essential-words/",
+   "domain": "pudding.cool",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9798446297645569,
+    "std_luma": 0.06997992843389511,
+    "dark_frac": 0.0023333333333333335,
+    "light_frac": 0.9791388888888889,
+    "mean_sat": 0.05477948859333992,
+    "edge_density": 0.010023259557783604
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07742,
+    "zs_monumental_type": 0.08895,
+    "zs_designed_space": 0.02471,
+    "zs_bespoke_visual": 0.02002,
+    "zs_generic_template": 0.02229,
+    "zs_generic_saas": 0.02269,
+    "zs_admin_dashboard": -0.03323,
+    "zs_doc_gallery": 0.01845,
+    "zs_cluttered_blog": 0.08256,
+    "zs_clean_product": 0.03666
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.04187,
+    "zs_monumental_type": 0.06317,
+    "zs_designed_space": 0.02521,
+    "zs_bespoke_visual": -0.00743,
+    "zs_generic_template": -0.01501,
+    "zs_generic_saas": -0.00871,
+    "zs_admin_dashboard": -0.01525,
+    "zs_doc_gallery": 0.03644,
+    "zs_cluttered_blog": 0.06807,
+    "zs_clean_product": 0.01085
+   }
+  },
+  {
+   "id": "888df3d0a5",
+   "name": "888df3d0a5",
+   "url": "https://floema.com/en",
+   "domain": "floema.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9188235402107239,
+    "std_luma": 0.08243116736412048,
+    "dark_frac": 0.0,
+    "light_frac": 0.9538055555555556,
+    "mean_sat": 0.03615237772464752,
+    "edge_density": 0.009391828440129757
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.10495,
+    "zs_monumental_type": 0.12329,
+    "zs_designed_space": 0.12881,
+    "zs_bespoke_visual": 0.05077,
+    "zs_generic_template": 0.02542,
+    "zs_generic_saas": 0.04439,
+    "zs_admin_dashboard": -0.03463,
+    "zs_doc_gallery": 0.02468,
+    "zs_cluttered_blog": 0.07735,
+    "zs_clean_product": 0.09966
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06653,
+    "zs_monumental_type": 0.09485,
+    "zs_designed_space": 0.09345,
+    "zs_bespoke_visual": 0.05011,
+    "zs_generic_template": 0.00814,
+    "zs_generic_saas": 0.02372,
+    "zs_admin_dashboard": -0.02239,
+    "zs_doc_gallery": 0.01691,
+    "zs_cluttered_blog": 0.05169,
+    "zs_clean_product": 0.08002
+   }
+  },
+  {
+   "id": "8e136b433d",
+   "name": "8e136b433d",
+   "url": "https://clerk.com/",
+   "domain": "clerk.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9321449398994446,
+    "std_luma": 0.20936918258666992,
+    "dark_frac": 0.041916666666666665,
+    "light_frac": 0.9149444444444444,
+    "mean_sat": 0.0072473566979169846,
+    "edge_density": 0.018752530217170715
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04048,
+    "zs_monumental_type": 0.0315,
+    "zs_designed_space": 0.02935,
+    "zs_bespoke_visual": -0.03562,
+    "zs_generic_template": -0.00382,
+    "zs_generic_saas": 0.06102,
+    "zs_admin_dashboard": -0.02072,
+    "zs_doc_gallery": 0.04561,
+    "zs_cluttered_blog": 0.04135,
+    "zs_clean_product": 0.05703
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03227,
+    "zs_monumental_type": 0.03615,
+    "zs_designed_space": 0.04959,
+    "zs_bespoke_visual": -0.02044,
+    "zs_generic_template": 0.00111,
+    "zs_generic_saas": 0.11076,
+    "zs_admin_dashboard": 0.00552,
+    "zs_doc_gallery": 0.0525,
+    "zs_cluttered_blog": 0.02774,
+    "zs_clean_product": 0.09269
+   }
+  },
+  {
+   "id": "a1e746ada2",
+   "name": "a1e746ada2",
+   "url": "https://www.shopify.com/editions/winter2026",
+   "domain": "shopify.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3641304671764374,
+    "std_luma": 0.20663097500801086,
+    "dark_frac": 0.2772777777777778,
+    "light_frac": 0.026333333333333334,
+    "mean_sat": 0.26853978633880615,
+    "edge_density": 0.028518492355942726
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.12149,
+    "zs_monumental_type": 0.09298,
+    "zs_designed_space": 0.08483,
+    "zs_bespoke_visual": 0.08882,
+    "zs_generic_template": -0.00264,
+    "zs_generic_saas": 0.01068,
+    "zs_admin_dashboard": -0.05204,
+    "zs_doc_gallery": -0.03149,
+    "zs_cluttered_blog": 0.04039,
+    "zs_clean_product": 0.02929
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09835,
+    "zs_monumental_type": 0.11461,
+    "zs_designed_space": 0.07848,
+    "zs_bespoke_visual": 0.08491,
+    "zs_generic_template": 0.01644,
+    "zs_generic_saas": 0.05437,
+    "zs_admin_dashboard": 0.00355,
+    "zs_doc_gallery": 0.01334,
+    "zs_cluttered_blog": 0.08147,
+    "zs_clean_product": 0.06696
+   }
+  },
+  {
+   "id": "c1bc0871b1",
+   "name": "c1bc0871b1",
+   "url": "https://howvideo.works/",
+   "domain": "howvideo.works",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9479522705078125,
+    "std_luma": 0.1394340693950653,
+    "dark_frac": 0.004388888888888889,
+    "light_frac": 0.9109166666666667,
+    "mean_sat": 0.023857008665800095,
+    "edge_density": 0.01611214131116867
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03976,
+    "zs_monumental_type": 0.05462,
+    "zs_designed_space": 0.06399,
+    "zs_bespoke_visual": 0.05149,
+    "zs_generic_template": 0.05308,
+    "zs_generic_saas": 0.07584,
+    "zs_admin_dashboard": 0.00592,
+    "zs_doc_gallery": 0.04078,
+    "zs_cluttered_blog": 0.05411,
+    "zs_clean_product": 0.07615
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03836,
+    "zs_monumental_type": 0.04243,
+    "zs_designed_space": 0.01783,
+    "zs_bespoke_visual": 0.01126,
+    "zs_generic_template": 0.02151,
+    "zs_generic_saas": 0.06003,
+    "zs_admin_dashboard": 0.0093,
+    "zs_doc_gallery": 0.08042,
+    "zs_cluttered_blog": 0.07541,
+    "zs_clean_product": 0.05117
+   }
+  },
+  {
+   "id": "c2efa10616",
+   "name": "c2efa10616",
+   "url": "https://linear.app/",
+   "domain": "linear.app",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.0857488214969635,
+    "std_luma": 0.10702706128358841,
+    "dark_frac": 0.9400277777777778,
+    "light_frac": 0.0020555555555555557,
+    "mean_sat": 0.14216424524784088,
+    "edge_density": 0.01896005868911743
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04776,
+    "zs_monumental_type": 0.05893,
+    "zs_designed_space": 0.05876,
+    "zs_bespoke_visual": -0.02037,
+    "zs_generic_template": -0.0013,
+    "zs_generic_saas": 0.06425,
+    "zs_admin_dashboard": 0.04226,
+    "zs_doc_gallery": 0.05432,
+    "zs_cluttered_blog": 0.05298,
+    "zs_clean_product": 0.12622
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03514,
+    "zs_monumental_type": 0.0532,
+    "zs_designed_space": 0.05038,
+    "zs_bespoke_visual": -0.0357,
+    "zs_generic_template": -0.00943,
+    "zs_generic_saas": 0.04565,
+    "zs_admin_dashboard": 0.02634,
+    "zs_doc_gallery": 0.06889,
+    "zs_cluttered_blog": 0.04255,
+    "zs_clean_product": 0.10836
+   }
+  },
+  {
+   "id": "ca9b477c3c",
+   "name": "ca9b477c3c",
+   "url": "https://vercel.com/",
+   "domain": "vercel.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9531846642494202,
+    "std_luma": 0.133825421333313,
+    "dark_frac": 0.014222222222222223,
+    "light_frac": 0.95625,
+    "mean_sat": 0.0,
+    "edge_density": 0.010662485845386982
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07991,
+    "zs_monumental_type": 0.12006,
+    "zs_designed_space": 0.13238,
+    "zs_bespoke_visual": 0.0413,
+    "zs_generic_template": 0.04253,
+    "zs_generic_saas": 0.09796,
+    "zs_admin_dashboard": 0.04396,
+    "zs_doc_gallery": 0.05565,
+    "zs_cluttered_blog": 0.04225,
+    "zs_clean_product": 0.12791
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.04972,
+    "zs_monumental_type": 0.08174,
+    "zs_designed_space": 0.07463,
+    "zs_bespoke_visual": -0.01546,
+    "zs_generic_template": 0.01219,
+    "zs_generic_saas": 0.08205,
+    "zs_admin_dashboard": 0.02488,
+    "zs_doc_gallery": 0.07553,
+    "zs_cluttered_blog": 0.06492,
+    "zs_clean_product": 0.09388
+   }
+  },
+  {
+   "id": "cd2c1a5f4d",
+   "name": "cd2c1a5f4d",
+   "url": "https://cuberto.com/",
+   "domain": "cuberto.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.6310311555862427,
+    "std_luma": 0.45118579268455505,
+    "dark_frac": 0.32019444444444445,
+    "light_frac": 0.5836388888888889,
+    "mean_sat": 0.05384015291929245,
+    "edge_density": 0.03657602518796921
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09997,
+    "zs_monumental_type": 0.0927,
+    "zs_designed_space": 0.0972,
+    "zs_bespoke_visual": 0.06555,
+    "zs_generic_template": 0.04005,
+    "zs_generic_saas": 0.02867,
+    "zs_admin_dashboard": -0.00674,
+    "zs_doc_gallery": -0.00459,
+    "zs_cluttered_blog": 0.04622,
+    "zs_clean_product": 0.11884
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.07226,
+    "zs_monumental_type": 0.07479,
+    "zs_designed_space": 0.07436,
+    "zs_bespoke_visual": 0.02667,
+    "zs_generic_template": -0.00216,
+    "zs_generic_saas": 0.05334,
+    "zs_admin_dashboard": -0.00675,
+    "zs_doc_gallery": 0.02261,
+    "zs_cluttered_blog": 0.02823,
+    "zs_clean_product": 0.10302
+   }
+  },
+  {
+   "id": "d2e0ba55a1",
+   "name": "d2e0ba55a1",
+   "url": "https://www.dixonbaxi.com/",
+   "domain": "dixonbaxi.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8250518441200256,
+    "std_luma": 0.26065656542778015,
+    "dark_frac": 0.022055555555555554,
+    "light_frac": 0.7361111111111112,
+    "mean_sat": 0.16648992896080017,
+    "edge_density": 0.023065850138664246
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07915,
+    "zs_monumental_type": 0.09422,
+    "zs_designed_space": 0.07636,
+    "zs_bespoke_visual": 0.04965,
+    "zs_generic_template": 0.04298,
+    "zs_generic_saas": 0.07138,
+    "zs_admin_dashboard": -0.00106,
+    "zs_doc_gallery": 0.02425,
+    "zs_cluttered_blog": 0.04967,
+    "zs_clean_product": 0.09211
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09918,
+    "zs_monumental_type": 0.11516,
+    "zs_designed_space": 0.10207,
+    "zs_bespoke_visual": 0.06773,
+    "zs_generic_template": 0.06567,
+    "zs_generic_saas": 0.07684,
+    "zs_admin_dashboard": -0.00352,
+    "zs_doc_gallery": 0.03018,
+    "zs_cluttered_blog": 0.06941,
+    "zs_clean_product": 0.11489
+   }
+  },
+  {
+   "id": "d7f1773ed3",
+   "name": "d7f1773ed3",
+   "url": "https://locomotive.ca/en",
+   "domain": "locomotive.ca",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.18414047360420227,
+    "std_luma": 0.11778063327074051,
+    "dark_frac": 0.4666111111111111,
+    "light_frac": 0.0,
+    "mean_sat": 0.8460068106651306,
+    "edge_density": 0.010934976860880852
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.10479,
+    "zs_monumental_type": 0.09868,
+    "zs_designed_space": 0.09707,
+    "zs_bespoke_visual": 0.0834,
+    "zs_generic_template": 0.03682,
+    "zs_generic_saas": 0.02467,
+    "zs_admin_dashboard": -0.01432,
+    "zs_doc_gallery": 0.03315,
+    "zs_cluttered_blog": 0.02769,
+    "zs_clean_product": 0.09586
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.08701,
+    "zs_monumental_type": 0.08341,
+    "zs_designed_space": 0.09751,
+    "zs_bespoke_visual": 0.03375,
+    "zs_generic_template": 0.03799,
+    "zs_generic_saas": 0.02056,
+    "zs_admin_dashboard": -0.03197,
+    "zs_doc_gallery": 0.04536,
+    "zs_cluttered_blog": 0.07707,
+    "zs_clean_product": 0.06355
+   }
+  },
+  {
+   "id": "d88af2e66d",
+   "name": "d88af2e66d",
+   "url": "https://supabase.com/",
+   "domain": "supabase.com",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.975260317325592,
+    "std_luma": 0.07277343422174454,
+    "dark_frac": 0.0,
+    "light_frac": 0.9648055555555556,
+    "mean_sat": 0.006372628267854452,
+    "edge_density": 0.012542413547635078
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.01799,
+    "zs_monumental_type": 0.05342,
+    "zs_designed_space": 0.03968,
+    "zs_bespoke_visual": 0.0018,
+    "zs_generic_template": -0.01181,
+    "zs_generic_saas": 0.07442,
+    "zs_admin_dashboard": 0.02951,
+    "zs_doc_gallery": 0.05182,
+    "zs_cluttered_blog": 0.0461,
+    "zs_clean_product": 0.0646
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.0064,
+    "zs_monumental_type": 0.02231,
+    "zs_designed_space": 0.00634,
+    "zs_bespoke_visual": -0.02661,
+    "zs_generic_template": -0.02875,
+    "zs_generic_saas": 0.07439,
+    "zs_admin_dashboard": 0.03018,
+    "zs_doc_gallery": 0.05425,
+    "zs_cluttered_blog": 0.05237,
+    "zs_clean_product": 0.04563
+   }
+  },
+  {
+   "id": "deb0b8049f",
+   "name": "deb0b8049f",
+   "url": "https://two26.studio/",
+   "domain": "two26.studio",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8221461772918701,
+    "std_luma": 0.18386821448802948,
+    "dark_frac": 0.016083333333333335,
+    "light_frac": 0.7919444444444445,
+    "mean_sat": 0.21438750624656677,
+    "edge_density": 0.0292808897793293
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.11383,
+    "zs_monumental_type": 0.11688,
+    "zs_designed_space": 0.07922,
+    "zs_bespoke_visual": 0.05236,
+    "zs_generic_template": 0.00574,
+    "zs_generic_saas": 0.03399,
+    "zs_admin_dashboard": -0.04317,
+    "zs_doc_gallery": 0.00392,
+    "zs_cluttered_blog": 0.05579,
+    "zs_clean_product": 0.06514
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.12373,
+    "zs_monumental_type": 0.12415,
+    "zs_designed_space": 0.09911,
+    "zs_bespoke_visual": 0.07578,
+    "zs_generic_template": 0.00075,
+    "zs_generic_saas": 0.03155,
+    "zs_admin_dashboard": -0.03553,
+    "zs_doc_gallery": 0.00288,
+    "zs_cluttered_blog": 0.0514,
+    "zs_clean_product": 0.09799
+   }
+  },
+  {
+   "id": "e0fbd1c141",
+   "name": "e0fbd1c141",
+   "url": "https://superlist.com/",
+   "domain": "superlist.com",
+   "genre": "curated_minimalist_saas",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9541746973991394,
+    "std_luma": 0.11363517493009567,
+    "dark_frac": 0.004916666666666666,
+    "light_frac": 0.9453055555555555,
+    "mean_sat": 0.030720822513103485,
+    "edge_density": 0.018389377743005753
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05946,
+    "zs_monumental_type": 0.06848,
+    "zs_designed_space": 0.04316,
+    "zs_bespoke_visual": -0.02226,
+    "zs_generic_template": 0.01654,
+    "zs_generic_saas": 0.07437,
+    "zs_admin_dashboard": 0.00093,
+    "zs_doc_gallery": 0.05065,
+    "zs_cluttered_blog": 0.082,
+    "zs_clean_product": 0.07051
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05814,
+    "zs_monumental_type": 0.07692,
+    "zs_designed_space": 0.07514,
+    "zs_bespoke_visual": 0.02088,
+    "zs_generic_template": 0.03003,
+    "zs_generic_saas": 0.05975,
+    "zs_admin_dashboard": -0.01502,
+    "zs_doc_gallery": 0.04258,
+    "zs_cluttered_blog": 0.05913,
+    "zs_clean_product": 0.09606
+   }
+  },
+  {
+   "id": "f0039afff4",
+   "name": "f0039afff4",
+   "url": "https://rive.app/",
+   "domain": "rive.app",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.10887549817562103,
+    "std_luma": 0.15026578307151794,
+    "dark_frac": 0.8030277777777778,
+    "light_frac": 0.009916666666666667,
+    "mean_sat": 0.2184484302997589,
+    "edge_density": 0.03416941687464714
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.02549,
+    "zs_monumental_type": 0.07454,
+    "zs_designed_space": 0.04224,
+    "zs_bespoke_visual": 0.06279,
+    "zs_generic_template": 0.01704,
+    "zs_generic_saas": 0.05669,
+    "zs_admin_dashboard": -0.00096,
+    "zs_doc_gallery": 0.04941,
+    "zs_cluttered_blog": 0.03494,
+    "zs_clean_product": 0.08381
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0332,
+    "zs_monumental_type": 0.05753,
+    "zs_designed_space": 0.02773,
+    "zs_bespoke_visual": 0.03327,
+    "zs_generic_template": 0.00015,
+    "zs_generic_saas": 0.02739,
+    "zs_admin_dashboard": 0.00857,
+    "zs_doc_gallery": 0.05711,
+    "zs_cluttered_blog": 0.01698,
+    "zs_clean_product": 0.08756
+   }
+  },
+  {
+   "id": "06a0ae9b68",
+   "name": "06a0ae9b68",
+   "url": "https://www.artocea.com/",
+   "domain": "artocea.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.6552805304527283,
+    "std_luma": 0.15883493423461914,
+    "dark_frac": 0.028277777777777777,
+    "light_frac": 0.11905555555555555,
+    "mean_sat": 0.3164263367652893,
+    "edge_density": 0.019059844315052032
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04693,
+    "zs_monumental_type": 0.08092,
+    "zs_designed_space": 0.09674,
+    "zs_bespoke_visual": 0.06327,
+    "zs_generic_template": 0.01717,
+    "zs_generic_saas": 0.02543,
+    "zs_admin_dashboard": -0.01107,
+    "zs_doc_gallery": -0.01733,
+    "zs_cluttered_blog": -0.02288,
+    "zs_clean_product": 0.08019
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09458,
+    "zs_monumental_type": 0.10278,
+    "zs_designed_space": 0.12254,
+    "zs_bespoke_visual": 0.05123,
+    "zs_generic_template": 0.02963,
+    "zs_generic_saas": 0.03987,
+    "zs_admin_dashboard": -0.00216,
+    "zs_doc_gallery": 0.02098,
+    "zs_cluttered_blog": 0.04329,
+    "zs_clean_product": 0.1095
+   }
+  },
+  {
+   "id": "3f8e1fff41",
+   "name": "3f8e1fff41",
+   "url": "https://www.studioblunt.com/story/melvaer-co",
+   "domain": "studioblunt.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8216069936752319,
+    "std_luma": 0.1833348274230957,
+    "dark_frac": 0.03280555555555555,
+    "light_frac": 0.8244166666666667,
+    "mean_sat": 0.022814027965068817,
+    "edge_density": 0.01135936938226223
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03113,
+    "zs_monumental_type": 0.04916,
+    "zs_designed_space": 0.04025,
+    "zs_bespoke_visual": 0.00455,
+    "zs_generic_template": 0.01229,
+    "zs_generic_saas": 0.01688,
+    "zs_admin_dashboard": 0.00655,
+    "zs_doc_gallery": 0.05062,
+    "zs_cluttered_blog": 0.0231,
+    "zs_clean_product": 0.06234
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03046,
+    "zs_monumental_type": 0.04847,
+    "zs_designed_space": 0.03966,
+    "zs_bespoke_visual": 0.00414,
+    "zs_generic_template": 0.01151,
+    "zs_generic_saas": 0.01693,
+    "zs_admin_dashboard": 0.00665,
+    "zs_doc_gallery": 0.05023,
+    "zs_cluttered_blog": 0.02206,
+    "zs_clean_product": 0.06215
+   }
+  },
+  {
+   "id": "531218cdfd",
+   "name": "531218cdfd",
+   "url": "https://nesilnoble.com/",
+   "domain": "nesilnoble.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3597291111946106,
+    "std_luma": 0.13860821723937988,
+    "dark_frac": 0.11780555555555555,
+    "light_frac": 0.017555555555555557,
+    "mean_sat": 0.28038716316223145,
+    "edge_density": 0.020436525344848633
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.10364,
+    "zs_monumental_type": 0.11726,
+    "zs_designed_space": 0.09876,
+    "zs_bespoke_visual": 0.02623,
+    "zs_generic_template": 0.04116,
+    "zs_generic_saas": 0.05084,
+    "zs_admin_dashboard": 0.01251,
+    "zs_doc_gallery": 0.03526,
+    "zs_cluttered_blog": 0.07119,
+    "zs_clean_product": 0.1172
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.1124,
+    "zs_monumental_type": 0.13337,
+    "zs_designed_space": 0.10853,
+    "zs_bespoke_visual": 0.04507,
+    "zs_generic_template": 0.05113,
+    "zs_generic_saas": 0.07678,
+    "zs_admin_dashboard": 0.03164,
+    "zs_doc_gallery": 0.06536,
+    "zs_cluttered_blog": 0.09759,
+    "zs_clean_product": 0.12717
+   }
+  },
+  {
+   "id": "5aa378ec73",
+   "name": "5aa378ec73",
+   "url": "https://switchblade-awwwards.vercel.app/",
+   "domain": "vercel.app",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.651839554309845,
+    "std_luma": 0.3005845248699188,
+    "dark_frac": 0.03755555555555556,
+    "light_frac": 0.4313888888888889,
+    "mean_sat": 0.332425594329834,
+    "edge_density": 0.017750395461916924
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09634,
+    "zs_monumental_type": 0.10403,
+    "zs_designed_space": 0.0886,
+    "zs_bespoke_visual": 0.05619,
+    "zs_generic_template": -0.00036,
+    "zs_generic_saas": 0.03576,
+    "zs_admin_dashboard": -0.01534,
+    "zs_doc_gallery": -0.00879,
+    "zs_cluttered_blog": 0.02634,
+    "zs_clean_product": 0.07168
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.04536,
+    "zs_monumental_type": 0.02688,
+    "zs_designed_space": 0.05344,
+    "zs_bespoke_visual": 0.00979,
+    "zs_generic_template": -0.04561,
+    "zs_generic_saas": -0.02729,
+    "zs_admin_dashboard": -0.06335,
+    "zs_doc_gallery": -0.05617,
+    "zs_cluttered_blog": -0.05262,
+    "zs_clean_product": 0.03396
+   }
+  },
+  {
+   "id": "76b1ce754a",
+   "name": "76b1ce754a",
+   "url": "https://blue2purple.com/",
+   "domain": "blue2purple.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.7427678108215332,
+    "std_luma": 0.3798747956752777,
+    "dark_frac": 0.19777777777777777,
+    "light_frac": 0.6751111111111111,
+    "mean_sat": 0.07462029159069061,
+    "edge_density": 0.051247745752334595
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09654,
+    "zs_monumental_type": 0.10574,
+    "zs_designed_space": 0.0833,
+    "zs_bespoke_visual": 0.02557,
+    "zs_generic_template": 0.0267,
+    "zs_generic_saas": 0.04712,
+    "zs_admin_dashboard": 0.03989,
+    "zs_doc_gallery": 0.03025,
+    "zs_cluttered_blog": 0.07686,
+    "zs_clean_product": 0.09656
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.10837,
+    "zs_monumental_type": 0.11341,
+    "zs_designed_space": 0.08126,
+    "zs_bespoke_visual": 0.05445,
+    "zs_generic_template": 0.04852,
+    "zs_generic_saas": 0.06118,
+    "zs_admin_dashboard": 0.0369,
+    "zs_doc_gallery": 0.03962,
+    "zs_cluttered_blog": 0.09508,
+    "zs_clean_product": 0.10745
+   }
+  },
+  {
+   "id": "820fe5e8d9",
+   "name": "820fe5e8d9",
+   "url": "https://premotio.com/",
+   "domain": "premotio.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8176776170730591,
+    "std_luma": 0.27109652757644653,
+    "dark_frac": 0.08163888888888889,
+    "light_frac": 0.7614722222222222,
+    "mean_sat": 0.08304668962955475,
+    "edge_density": 0.03985753282904625
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.14974,
+    "zs_monumental_type": 0.14112,
+    "zs_designed_space": 0.13097,
+    "zs_bespoke_visual": 0.10931,
+    "zs_generic_template": 0.06998,
+    "zs_generic_saas": 0.04671,
+    "zs_admin_dashboard": -0.01764,
+    "zs_doc_gallery": 0.03189,
+    "zs_cluttered_blog": 0.05629,
+    "zs_clean_product": 0.12891
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.11683,
+    "zs_monumental_type": 0.12404,
+    "zs_designed_space": 0.11199,
+    "zs_bespoke_visual": 0.07922,
+    "zs_generic_template": 0.04421,
+    "zs_generic_saas": 0.04831,
+    "zs_admin_dashboard": -0.0172,
+    "zs_doc_gallery": 0.02778,
+    "zs_cluttered_blog": 0.04965,
+    "zs_clean_product": 0.11551
+   }
+  },
+  {
+   "id": "a865b8d8d2",
+   "name": "a865b8d8d2",
+   "url": "https://www.sybiosme.com/en#top",
+   "domain": "sybiosme.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.5078248977661133,
+    "std_luma": 0.17096969485282898,
+    "dark_frac": 0.0,
+    "light_frac": 0.10433333333333333,
+    "mean_sat": 0.007575760595500469,
+    "edge_density": 0.02777477167546749
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09268,
+    "zs_monumental_type": 0.1339,
+    "zs_designed_space": 0.09999,
+    "zs_bespoke_visual": 0.03873,
+    "zs_generic_template": 0.01748,
+    "zs_generic_saas": 0.07993,
+    "zs_admin_dashboard": 0.02883,
+    "zs_doc_gallery": 0.03527,
+    "zs_cluttered_blog": 0.05066,
+    "zs_clean_product": 0.12405
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09151,
+    "zs_monumental_type": 0.13484,
+    "zs_designed_space": 0.10902,
+    "zs_bespoke_visual": 0.04656,
+    "zs_generic_template": 0.02231,
+    "zs_generic_saas": 0.08274,
+    "zs_admin_dashboard": 0.02104,
+    "zs_doc_gallery": 0.05476,
+    "zs_cluttered_blog": 0.0485,
+    "zs_clean_product": 0.13499
+   }
+  },
+  {
+   "id": "afc069e11b",
+   "name": "afc069e11b",
+   "url": "https://abatable.com/",
+   "domain": "abatable.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9245702028274536,
+    "std_luma": 0.13013076782226562,
+    "dark_frac": 0.006388888888888889,
+    "light_frac": 0.9210277777777778,
+    "mean_sat": 0.016880353912711143,
+    "edge_density": 0.029234416782855988
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03612,
+    "zs_monumental_type": 0.07329,
+    "zs_designed_space": 0.05796,
+    "zs_bespoke_visual": -0.00043,
+    "zs_generic_template": 0.0261,
+    "zs_generic_saas": 0.06683,
+    "zs_admin_dashboard": 0.03081,
+    "zs_doc_gallery": 0.01297,
+    "zs_cluttered_blog": 0.06971,
+    "zs_clean_product": 0.06989
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0489,
+    "zs_monumental_type": 0.0904,
+    "zs_designed_space": 0.07362,
+    "zs_bespoke_visual": 0.02139,
+    "zs_generic_template": 0.02409,
+    "zs_generic_saas": 0.08364,
+    "zs_admin_dashboard": 0.04544,
+    "zs_doc_gallery": 0.04869,
+    "zs_cluttered_blog": 0.0784,
+    "zs_clean_product": 0.08551
+   }
+  },
+  {
+   "id": "3f32acd8aa",
+   "name": "cur-adammount-org",
+   "url": "https://adammount.org",
+   "domain": "adammount.org",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3367307186126709,
+    "std_luma": 0.3553757071495056,
+    "dark_frac": 0.6649722222222222,
+    "light_frac": 0.22019444444444444,
+    "mean_sat": 0.058431681245565414,
+    "edge_density": 0.0274112019687891
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.0736,
+    "zs_monumental_type": 0.07232,
+    "zs_designed_space": 0.05941,
+    "zs_bespoke_visual": 0.02778,
+    "zs_generic_template": -0.00599,
+    "zs_generic_saas": 0.00356,
+    "zs_admin_dashboard": -0.04375,
+    "zs_doc_gallery": -0.01494,
+    "zs_cluttered_blog": -0.00032,
+    "zs_clean_product": 0.03046
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.08759,
+    "zs_monumental_type": 0.10344,
+    "zs_designed_space": 0.0991,
+    "zs_bespoke_visual": 0.04232,
+    "zs_generic_template": 0.02341,
+    "zs_generic_saas": 0.04547,
+    "zs_admin_dashboard": 0.00229,
+    "zs_doc_gallery": 0.02885,
+    "zs_cluttered_blog": 0.06103,
+    "zs_clean_product": 0.08796
+   }
+  },
+  {
+   "id": "7241811d33",
+   "name": "cur-axiom-power-template-webflow-io",
+   "url": "https://axiom-power-template.webflow.io",
+   "domain": "webflow.io",
+   "genre": "curated_template_noise",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.12451773881912231,
+    "std_luma": 0.1470276415348053,
+    "dark_frac": 0.8308055555555556,
+    "light_frac": 0.004611111111111111,
+    "mean_sat": 0.17573988437652588,
+    "edge_density": 0.025066183879971504
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04385,
+    "zs_monumental_type": 0.0741,
+    "zs_designed_space": 0.05177,
+    "zs_bespoke_visual": 0.04006,
+    "zs_generic_template": 0.01216,
+    "zs_generic_saas": 0.05129,
+    "zs_admin_dashboard": 0.03054,
+    "zs_doc_gallery": 0.04106,
+    "zs_cluttered_blog": 0.00677,
+    "zs_clean_product": 0.11046
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.01208,
+    "zs_monumental_type": 0.04767,
+    "zs_designed_space": 0.03766,
+    "zs_bespoke_visual": 0.01574,
+    "zs_generic_template": 0.00371,
+    "zs_generic_saas": 0.04218,
+    "zs_admin_dashboard": 0.03571,
+    "zs_doc_gallery": 0.04797,
+    "zs_cluttered_blog": 0.01189,
+    "zs_clean_product": 0.08979
+   }
+  },
+  {
+   "id": "5a268ca72b",
+   "name": "cur-bitnomial-com",
+   "url": "https://bitnomial.com",
+   "domain": "bitnomial.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9558572173118591,
+    "std_luma": 0.11338850110769272,
+    "dark_frac": 8.333333333333333e-05,
+    "light_frac": 0.9259166666666667,
+    "mean_sat": 0.026533188298344612,
+    "edge_density": 0.022806966677308083
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06786,
+    "zs_monumental_type": 0.09785,
+    "zs_designed_space": 0.09309,
+    "zs_bespoke_visual": 0.03353,
+    "zs_generic_template": 0.00416,
+    "zs_generic_saas": 0.07852,
+    "zs_admin_dashboard": 0.02216,
+    "zs_doc_gallery": 0.02661,
+    "zs_cluttered_blog": 0.06341,
+    "zs_clean_product": 0.11134
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05352,
+    "zs_monumental_type": 0.08307,
+    "zs_designed_space": 0.06296,
+    "zs_bespoke_visual": 0.00131,
+    "zs_generic_template": 0.00611,
+    "zs_generic_saas": 0.06434,
+    "zs_admin_dashboard": 0.00536,
+    "zs_doc_gallery": 0.05019,
+    "zs_cluttered_blog": 0.08078,
+    "zs_clean_product": 0.08781
+   }
+  },
+  {
+   "id": "d4e81e43df",
+   "name": "cur-builtenvirons-com-au",
+   "url": "https://builtenvirons.com.au",
+   "domain": "builtenvirons.com.au",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.5925007462501526,
+    "std_luma": 0.3505156636238098,
+    "dark_frac": 0.21069444444444443,
+    "light_frac": 0.38275,
+    "mean_sat": 0.14854885637760162,
+    "edge_density": 0.020114507526159286
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04941,
+    "zs_monumental_type": 0.05385,
+    "zs_designed_space": 0.02798,
+    "zs_bespoke_visual": -0.01151,
+    "zs_generic_template": -0.00879,
+    "zs_generic_saas": -0.00445,
+    "zs_admin_dashboard": -0.00596,
+    "zs_doc_gallery": -0.01722,
+    "zs_cluttered_blog": -0.00419,
+    "zs_clean_product": 0.04607
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.01717,
+    "zs_monumental_type": 0.04297,
+    "zs_designed_space": 0.01042,
+    "zs_bespoke_visual": -0.0014,
+    "zs_generic_template": -0.04518,
+    "zs_generic_saas": -0.02009,
+    "zs_admin_dashboard": -0.02123,
+    "zs_doc_gallery": -0.014,
+    "zs_cluttered_blog": 0.00362,
+    "zs_clean_product": 0.01075
+   }
+  },
+  {
+   "id": "a0fceb408d",
+   "name": "cur-charmling-app",
+   "url": "https://charmling.app",
+   "domain": "charmling.app",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.11413808912038803,
+    "std_luma": 0.12042399495840073,
+    "dark_frac": 0.9139166666666667,
+    "light_frac": 0.005638888888888889,
+    "mean_sat": 0.3788033723831177,
+    "edge_density": 0.02121126279234886
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07774,
+    "zs_monumental_type": 0.06004,
+    "zs_designed_space": 0.0547,
+    "zs_bespoke_visual": 0.05751,
+    "zs_generic_template": 0.02947,
+    "zs_generic_saas": 0.06479,
+    "zs_admin_dashboard": -0.00254,
+    "zs_doc_gallery": 0.01675,
+    "zs_cluttered_blog": 0.04834,
+    "zs_clean_product": 0.07991
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05257,
+    "zs_monumental_type": 0.05335,
+    "zs_designed_space": 0.0181,
+    "zs_bespoke_visual": 0.0442,
+    "zs_generic_template": 0.01616,
+    "zs_generic_saas": 0.05307,
+    "zs_admin_dashboard": -0.01224,
+    "zs_doc_gallery": 0.02734,
+    "zs_cluttered_blog": 0.03989,
+    "zs_clean_product": 0.06753
+   }
+  },
+  {
+   "id": "ba49603a32",
+   "name": "cur-clubcharlestown-com-au",
+   "url": "https://clubcharlestown.com.au",
+   "domain": "clubcharlestown.com.au",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.5691385865211487,
+    "std_luma": 0.27299609780311584,
+    "dark_frac": 0.07511111111111111,
+    "light_frac": 0.2615,
+    "mean_sat": 0.14846807718276978,
+    "edge_density": 0.03624989837408066
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.01164,
+    "zs_monumental_type": 0.03588,
+    "zs_designed_space": 0.02524,
+    "zs_bespoke_visual": 0.01454,
+    "zs_generic_template": 0.03632,
+    "zs_generic_saas": 0.00035,
+    "zs_admin_dashboard": -0.02015,
+    "zs_doc_gallery": -0.00793,
+    "zs_cluttered_blog": 0.04347,
+    "zs_clean_product": 0.01765
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03212,
+    "zs_monumental_type": 0.05081,
+    "zs_designed_space": 0.04263,
+    "zs_bespoke_visual": 0.04398,
+    "zs_generic_template": 0.0439,
+    "zs_generic_saas": 0.00862,
+    "zs_admin_dashboard": -0.02149,
+    "zs_doc_gallery": -0.00247,
+    "zs_cluttered_blog": 0.04721,
+    "zs_clean_product": 0.02857
+   }
+  },
+  {
+   "id": "2a63e68d7c",
+   "name": "cur-danielkiss-hu",
+   "url": "https://danielkiss.hu",
+   "domain": "danielkiss.hu",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.1588948667049408,
+    "std_luma": 0.20147235691547394,
+    "dark_frac": 0.8179722222222222,
+    "light_frac": 0.052222222222222225,
+    "mean_sat": 0.2167316973209381,
+    "edge_density": 0.020427141338586807
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.08137,
+    "zs_monumental_type": 0.08861,
+    "zs_designed_space": 0.08039,
+    "zs_bespoke_visual": 0.02904,
+    "zs_generic_template": 0.01078,
+    "zs_generic_saas": 0.00878,
+    "zs_admin_dashboard": 0.00885,
+    "zs_doc_gallery": -0.01175,
+    "zs_cluttered_blog": 0.00966,
+    "zs_clean_product": 0.07937
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.10796,
+    "zs_monumental_type": 0.12095,
+    "zs_designed_space": 0.09645,
+    "zs_bespoke_visual": 0.04377,
+    "zs_generic_template": 0.00586,
+    "zs_generic_saas": 0.01447,
+    "zs_admin_dashboard": 0.04741,
+    "zs_doc_gallery": 0.00162,
+    "zs_cluttered_blog": 0.03375,
+    "zs_clean_product": 0.11109
+   }
+  },
+  {
+   "id": "14aa0090be",
+   "name": "cur-daqconsulting-com",
+   "url": "https://daqconsulting.com",
+   "domain": "daqconsulting.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.09237077832221985,
+    "std_luma": 0.15156565606594086,
+    "dark_frac": 0.9383333333333334,
+    "light_frac": 0.021361111111111112,
+    "mean_sat": 0.2665140926837921,
+    "edge_density": 0.027224097400903702
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.11477,
+    "zs_monumental_type": 0.12272,
+    "zs_designed_space": 0.12707,
+    "zs_bespoke_visual": 0.07179,
+    "zs_generic_template": 0.03079,
+    "zs_generic_saas": 0.03806,
+    "zs_admin_dashboard": 0.00078,
+    "zs_doc_gallery": 0.0186,
+    "zs_cluttered_blog": 0.05886,
+    "zs_clean_product": 0.13404
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.08415,
+    "zs_monumental_type": 0.09647,
+    "zs_designed_space": 0.11014,
+    "zs_bespoke_visual": 0.02678,
+    "zs_generic_template": -0.00249,
+    "zs_generic_saas": 0.05332,
+    "zs_admin_dashboard": 0.00993,
+    "zs_doc_gallery": 0.03735,
+    "zs_cluttered_blog": 0.04224,
+    "zs_clean_product": 0.12625
+   }
+  },
+  {
+   "id": "cbe717d9c2",
+   "name": "cur-disko-media",
+   "url": "https://disko.media",
+   "domain": "disko.media",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.09872608631849289,
+    "std_luma": 0.17598702013492584,
+    "dark_frac": 0.8441111111111111,
+    "light_frac": 0.005861111111111111,
+    "mean_sat": 0.5131103992462158,
+    "edge_density": 0.030600646510720253
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06148,
+    "zs_monumental_type": 0.06866,
+    "zs_designed_space": 0.06773,
+    "zs_bespoke_visual": 0.04047,
+    "zs_generic_template": 0.02865,
+    "zs_generic_saas": 0.07274,
+    "zs_admin_dashboard": 0.04824,
+    "zs_doc_gallery": 0.02478,
+    "zs_cluttered_blog": 0.019,
+    "zs_clean_product": 0.11501
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.07123,
+    "zs_monumental_type": 0.07583,
+    "zs_designed_space": 0.07595,
+    "zs_bespoke_visual": 0.02154,
+    "zs_generic_template": 0.02593,
+    "zs_generic_saas": 0.06138,
+    "zs_admin_dashboard": 0.0351,
+    "zs_doc_gallery": 0.04026,
+    "zs_cluttered_blog": 0.03654,
+    "zs_clean_product": 0.12342
+   }
+  },
+  {
+   "id": "e77d885b00",
+   "name": "cur-drasa-uk",
+   "url": "https://drasa.uk",
+   "domain": "drasa.uk",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3754587173461914,
+    "std_luma": 0.18868257105350494,
+    "dark_frac": 0.19441666666666665,
+    "light_frac": 0.013055555555555556,
+    "mean_sat": 0.5992712378501892,
+    "edge_density": 0.015429282560944557
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.12071,
+    "zs_monumental_type": 0.12778,
+    "zs_designed_space": 0.10542,
+    "zs_bespoke_visual": 0.05803,
+    "zs_generic_template": -0.00065,
+    "zs_generic_saas": -0.00334,
+    "zs_admin_dashboard": 0.00079,
+    "zs_doc_gallery": 0.01433,
+    "zs_cluttered_blog": 0.03174,
+    "zs_clean_product": 0.07904
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.11418,
+    "zs_monumental_type": 0.12931,
+    "zs_designed_space": 0.10655,
+    "zs_bespoke_visual": 0.04746,
+    "zs_generic_template": 0.02801,
+    "zs_generic_saas": 0.04763,
+    "zs_admin_dashboard": 0.01735,
+    "zs_doc_gallery": 0.06039,
+    "zs_cluttered_blog": 0.06444,
+    "zs_clean_product": 0.09699
+   }
+  },
+  {
+   "id": "1bdc844296",
+   "name": "cur-driessenarchitectuur-nl",
+   "url": "https://driessenarchitectuur.nl",
+   "domain": "driessenarchitectuur.nl",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.39248692989349365,
+    "std_luma": 0.2018832266330719,
+    "dark_frac": 0.2677222222222222,
+    "light_frac": 0.004416666666666667,
+    "mean_sat": 0.20390170812606812,
+    "edge_density": 0.024995077401399612
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.02631,
+    "zs_monumental_type": 0.04179,
+    "zs_designed_space": 0.03995,
+    "zs_bespoke_visual": 0.01142,
+    "zs_generic_template": -0.01449,
+    "zs_generic_saas": -0.0316,
+    "zs_admin_dashboard": -0.01276,
+    "zs_doc_gallery": -0.01389,
+    "zs_cluttered_blog": -0.01896,
+    "zs_clean_product": 0.06164
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0426,
+    "zs_monumental_type": 0.06052,
+    "zs_designed_space": 0.05673,
+    "zs_bespoke_visual": 0.04118,
+    "zs_generic_template": 0.01242,
+    "zs_generic_saas": 0.01837,
+    "zs_admin_dashboard": 0.02579,
+    "zs_doc_gallery": 0.04195,
+    "zs_cluttered_blog": 0.04754,
+    "zs_clean_product": 0.0742
+   }
+  },
+  {
+   "id": "2412f354b7",
+   "name": "cur-electronicmaterialsoffice-com",
+   "url": "https://electronicmaterialsoffice.com",
+   "domain": "electronicmaterialsoffice.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.020809940993785858,
+    "std_luma": 0.07806062698364258,
+    "dark_frac": 0.9763611111111111,
+    "light_frac": 0.002111111111111111,
+    "mean_sat": 0.01509367860853672,
+    "edge_density": 0.0057922787964344025
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.00639,
+    "zs_monumental_type": 0.03308,
+    "zs_designed_space": 0.02104,
+    "zs_bespoke_visual": -0.03656,
+    "zs_generic_template": -0.0177,
+    "zs_generic_saas": -0.0321,
+    "zs_admin_dashboard": -0.02468,
+    "zs_doc_gallery": 0.00627,
+    "zs_cluttered_blog": -0.01449,
+    "zs_clean_product": 0.04558
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03427,
+    "zs_monumental_type": 0.05534,
+    "zs_designed_space": 0.04646,
+    "zs_bespoke_visual": -0.00402,
+    "zs_generic_template": -0.01439,
+    "zs_generic_saas": -0.01569,
+    "zs_admin_dashboard": -0.04232,
+    "zs_doc_gallery": -0.00031,
+    "zs_cluttered_blog": -0.00207,
+    "zs_clean_product": 0.08943
+   }
+  },
+  {
+   "id": "ff4b115a56",
+   "name": "cur-foodnia-co-jp",
+   "url": "https://foodnia.co.jp",
+   "domain": "foodnia.co.jp",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9973613023757935,
+    "std_luma": 0.036132123321294785,
+    "dark_frac": 0.00016666666666666666,
+    "light_frac": 0.9947222222222222,
+    "mean_sat": 0.0008770361309871078,
+    "edge_density": 0.0021610730327665806
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.02832,
+    "zs_monumental_type": 0.01206,
+    "zs_designed_space": 0.02832,
+    "zs_bespoke_visual": -0.04596,
+    "zs_generic_template": -0.02216,
+    "zs_generic_saas": -0.03633,
+    "zs_admin_dashboard": -0.05749,
+    "zs_doc_gallery": -0.05231,
+    "zs_cluttered_blog": -0.01156,
+    "zs_clean_product": 0.03131
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0357,
+    "zs_monumental_type": 0.02419,
+    "zs_designed_space": 0.03527,
+    "zs_bespoke_visual": -0.04239,
+    "zs_generic_template": -0.02753,
+    "zs_generic_saas": -0.03809,
+    "zs_admin_dashboard": -0.05161,
+    "zs_doc_gallery": -0.04513,
+    "zs_cluttered_blog": -0.00373,
+    "zs_clean_product": 0.03885
+   }
+  },
+  {
+   "id": "3b4a648234",
+   "name": "cur-format-obys-agency",
+   "url": "https://format.obys.agency",
+   "domain": "obys.agency",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.43575260043144226,
+    "std_luma": 0.3923994302749634,
+    "dark_frac": 0.6009444444444444,
+    "light_frac": 0.31977777777777777,
+    "mean_sat": 0.00011296228331048042,
+    "edge_density": 0.02659444324672222
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.11889,
+    "zs_monumental_type": 0.14088,
+    "zs_designed_space": 0.10272,
+    "zs_bespoke_visual": 0.04331,
+    "zs_generic_template": 0.0245,
+    "zs_generic_saas": -0.0051,
+    "zs_admin_dashboard": -0.03338,
+    "zs_doc_gallery": 0.00893,
+    "zs_cluttered_blog": 0.03787,
+    "zs_clean_product": 0.08315
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09622,
+    "zs_monumental_type": 0.11301,
+    "zs_designed_space": 0.11288,
+    "zs_bespoke_visual": 0.04981,
+    "zs_generic_template": 0.01099,
+    "zs_generic_saas": -0.00836,
+    "zs_admin_dashboard": -0.04059,
+    "zs_doc_gallery": 0.01338,
+    "zs_cluttered_blog": 0.02128,
+    "zs_clean_product": 0.0842
+   }
+  },
+  {
+   "id": "65e23a1e62",
+   "name": "cur-global-honda",
+   "url": "https://global.honda/jp/wingmark",
+   "domain": "global.honda",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.265239953994751,
+    "std_luma": 0.2888581454753876,
+    "dark_frac": 0.6173888888888889,
+    "light_frac": 0.12683333333333333,
+    "mean_sat": 0.8223040699958801,
+    "edge_density": 0.020095668733119965
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.0253,
+    "zs_monumental_type": 0.04077,
+    "zs_designed_space": 0.00662,
+    "zs_bespoke_visual": 0.00729,
+    "zs_generic_template": -0.05921,
+    "zs_generic_saas": -0.0261,
+    "zs_admin_dashboard": -0.04689,
+    "zs_doc_gallery": -0.0557,
+    "zs_cluttered_blog": -0.03777,
+    "zs_clean_product": 0.01766
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.01647,
+    "zs_monumental_type": -0.00023,
+    "zs_designed_space": 0.00765,
+    "zs_bespoke_visual": -0.0161,
+    "zs_generic_template": -0.05719,
+    "zs_generic_saas": -0.06226,
+    "zs_admin_dashboard": -0.05342,
+    "zs_doc_gallery": -0.05231,
+    "zs_cluttered_blog": -0.06096,
+    "zs_clean_product": 0.00568
+   }
+  },
+  {
+   "id": "f4328d5e17",
+   "name": "cur-indevelopment-studio",
+   "url": "https://indevelopment.studio",
+   "domain": "indevelopment.studio",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.5729315876960754,
+    "std_luma": 0.3962985575199127,
+    "dark_frac": 0.2738333333333333,
+    "light_frac": 0.4408611111111111,
+    "mean_sat": 0.2172144651412964,
+    "edge_density": 0.04868736490607262
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.13747,
+    "zs_monumental_type": 0.11738,
+    "zs_designed_space": 0.13163,
+    "zs_bespoke_visual": 0.14337,
+    "zs_generic_template": 0.04008,
+    "zs_generic_saas": 0.02411,
+    "zs_admin_dashboard": -0.0316,
+    "zs_doc_gallery": 0.00471,
+    "zs_cluttered_blog": 0.0503,
+    "zs_clean_product": 0.10539
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.12437,
+    "zs_monumental_type": 0.11989,
+    "zs_designed_space": 0.12916,
+    "zs_bespoke_visual": 0.10698,
+    "zs_generic_template": 0.0228,
+    "zs_generic_saas": 0.01921,
+    "zs_admin_dashboard": -0.04057,
+    "zs_doc_gallery": 0.00898,
+    "zs_cluttered_blog": 0.05484,
+    "zs_clean_product": 0.09726
+   }
+  },
+  {
+   "id": "f26874ea18",
+   "name": "cur-indisea-com",
+   "url": "https://indisea.com",
+   "domain": "indisea.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8553310632705688,
+    "std_luma": 0.19519081711769104,
+    "dark_frac": 0.03877777777777778,
+    "light_frac": 0.8511666666666666,
+    "mean_sat": 0.05454163998365402,
+    "edge_density": 0.03093712404370308
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05231,
+    "zs_monumental_type": 0.08352,
+    "zs_designed_space": 0.07903,
+    "zs_bespoke_visual": 0.01587,
+    "zs_generic_template": 0.01784,
+    "zs_generic_saas": 0.09218,
+    "zs_admin_dashboard": 0.02742,
+    "zs_doc_gallery": 0.0304,
+    "zs_cluttered_blog": 0.06362,
+    "zs_clean_product": 0.09288
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.07366,
+    "zs_monumental_type": 0.09415,
+    "zs_designed_space": 0.08451,
+    "zs_bespoke_visual": 0.00531,
+    "zs_generic_template": 0.02949,
+    "zs_generic_saas": 0.10054,
+    "zs_admin_dashboard": 0.02031,
+    "zs_doc_gallery": 0.05495,
+    "zs_cluttered_blog": 0.08351,
+    "zs_clean_product": 0.1077
+   }
+  },
+  {
+   "id": "98e058e57f",
+   "name": "cur-wearebou-com",
+   "url": "http://wearebou.com",
+   "domain": "wearebou.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.29306140542030334,
+    "std_luma": 0.16062335669994354,
+    "dark_frac": 0.328,
+    "light_frac": 0.0003333333333333333,
+    "mean_sat": 0.3131868541240692,
+    "edge_density": 0.02560741826891899
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.08576,
+    "zs_monumental_type": 0.07958,
+    "zs_designed_space": 0.08152,
+    "zs_bespoke_visual": 0.03079,
+    "zs_generic_template": 0.04649,
+    "zs_generic_saas": 0.02844,
+    "zs_admin_dashboard": 0.01487,
+    "zs_doc_gallery": 0.03223,
+    "zs_cluttered_blog": 0.08025,
+    "zs_clean_product": 0.11572
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.11049,
+    "zs_monumental_type": 0.11767,
+    "zs_designed_space": 0.10653,
+    "zs_bespoke_visual": 0.07995,
+    "zs_generic_template": 0.05414,
+    "zs_generic_saas": 0.06257,
+    "zs_admin_dashboard": 0.00058,
+    "zs_doc_gallery": 0.03099,
+    "zs_cluttered_blog": 0.08186,
+    "zs_clean_product": 0.13088
+   }
+  },
+  {
+   "id": "a65f132146",
+   "name": "cur-11moissanstoit-com",
+   "url": "https://11moissanstoit.com",
+   "domain": "11moissanstoit.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8095462918281555,
+    "std_luma": 0.15155532956123352,
+    "dark_frac": 0.01825,
+    "light_frac": 0.8674722222222222,
+    "mean_sat": 0.7879018187522888,
+    "edge_density": 0.008837584406137466
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05997,
+    "zs_monumental_type": 0.04926,
+    "zs_designed_space": 0.04693,
+    "zs_bespoke_visual": 0.02016,
+    "zs_generic_template": -0.02437,
+    "zs_generic_saas": -0.05071,
+    "zs_admin_dashboard": -0.03625,
+    "zs_doc_gallery": -0.05831,
+    "zs_cluttered_blog": -0.02511,
+    "zs_clean_product": 0.01373
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05616,
+    "zs_monumental_type": 0.05796,
+    "zs_designed_space": 0.03444,
+    "zs_bespoke_visual": 0.0246,
+    "zs_generic_template": -0.01076,
+    "zs_generic_saas": -0.02437,
+    "zs_admin_dashboard": 0.00407,
+    "zs_doc_gallery": -0.00837,
+    "zs_cluttered_blog": 0.0179,
+    "zs_clean_product": 0.0321
+   }
+  },
+  {
+   "id": "39e501f299",
+   "name": "cur-aptransit-co",
+   "url": "https://aptransit.co",
+   "domain": "aptransit.co",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.198556587100029,
+    "std_luma": 0.09726101160049438,
+    "dark_frac": 0.7408888888888889,
+    "light_frac": 0.0008333333333333334,
+    "mean_sat": 0.0923318862915039,
+    "edge_density": 0.03344322368502617
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.05243,
+    "zs_monumental_type": -0.03193,
+    "zs_designed_space": -0.0537,
+    "zs_bespoke_visual": -0.04785,
+    "zs_generic_template": -0.08187,
+    "zs_generic_saas": -0.0377,
+    "zs_admin_dashboard": 0.02006,
+    "zs_doc_gallery": 0.00438,
+    "zs_cluttered_blog": -0.03616,
+    "zs_clean_product": -0.03249
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.05022,
+    "zs_monumental_type": -0.02964,
+    "zs_designed_space": -0.0534,
+    "zs_bespoke_visual": -0.0441,
+    "zs_generic_template": -0.08151,
+    "zs_generic_saas": -0.04201,
+    "zs_admin_dashboard": 0.02045,
+    "zs_doc_gallery": 0.00189,
+    "zs_cluttered_blog": -0.03856,
+    "zs_clean_product": -0.03145
+   }
+  },
+  {
+   "id": "24670a05c5",
+   "name": "cur-ascension-pegassi-be",
+   "url": "https://ascension.pegassi.be",
+   "domain": "pegassi.be",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.048585936427116394,
+    "std_luma": 0.057903092354536057,
+    "dark_frac": 0.9893888888888889,
+    "light_frac": 0.0006111111111111111,
+    "mean_sat": 0.0034439298324286938,
+    "edge_density": 0.006237356457859278
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06346,
+    "zs_monumental_type": 0.03693,
+    "zs_designed_space": 0.03698,
+    "zs_bespoke_visual": -0.03095,
+    "zs_generic_template": -0.06311,
+    "zs_generic_saas": -0.06922,
+    "zs_admin_dashboard": -0.07731,
+    "zs_doc_gallery": -0.04549,
+    "zs_cluttered_blog": -0.04693,
+    "zs_clean_product": 0.02881
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06346,
+    "zs_monumental_type": 0.03693,
+    "zs_designed_space": 0.03698,
+    "zs_bespoke_visual": -0.03095,
+    "zs_generic_template": -0.06311,
+    "zs_generic_saas": -0.06922,
+    "zs_admin_dashboard": -0.07731,
+    "zs_doc_gallery": -0.04549,
+    "zs_cluttered_blog": -0.04693,
+    "zs_clean_product": 0.02881
+   }
+  },
+  {
+   "id": "853f9ef1bf",
+   "name": "cur-bande-digital",
+   "url": "http://bande.digital",
+   "domain": "bande.digital",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.14348715543746948,
+    "std_luma": 0.18117067217826843,
+    "dark_frac": 0.7495833333333334,
+    "light_frac": 0.02825,
+    "mean_sat": 0.5075315833091736,
+    "edge_density": 0.036670878529548645
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.10101,
+    "zs_monumental_type": 0.10477,
+    "zs_designed_space": 0.08004,
+    "zs_bespoke_visual": 0.03967,
+    "zs_generic_template": 0.02581,
+    "zs_generic_saas": 0.00318,
+    "zs_admin_dashboard": -0.01641,
+    "zs_doc_gallery": 0.01861,
+    "zs_cluttered_blog": 0.04467,
+    "zs_clean_product": 0.09623
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.10059,
+    "zs_monumental_type": 0.10459,
+    "zs_designed_space": 0.07733,
+    "zs_bespoke_visual": 0.03591,
+    "zs_generic_template": 0.02321,
+    "zs_generic_saas": 0.00399,
+    "zs_admin_dashboard": -0.01517,
+    "zs_doc_gallery": 0.01809,
+    "zs_cluttered_blog": 0.04247,
+    "zs_clean_product": 0.09458
+   }
+  },
+  {
+   "id": "e136573025",
+   "name": "cur-emotion-agency-com",
+   "url": "https://emotion-agency.com",
+   "domain": "emotion-agency.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9445506930351257,
+    "std_luma": 0.020390838384628296,
+    "dark_frac": 0.0,
+    "light_frac": 0.9941388888888889,
+    "mean_sat": 0.06389471888542175,
+    "edge_density": 0.001241996418684721
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.00992,
+    "zs_monumental_type": 0.01603,
+    "zs_designed_space": -0.01176,
+    "zs_bespoke_visual": -0.02964,
+    "zs_generic_template": -0.03451,
+    "zs_generic_saas": -0.0476,
+    "zs_admin_dashboard": -0.05542,
+    "zs_doc_gallery": 0.01992,
+    "zs_cluttered_blog": -0.00379,
+    "zs_clean_product": 0.00109
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.00755,
+    "zs_monumental_type": 0.01353,
+    "zs_designed_space": -0.01381,
+    "zs_bespoke_visual": -0.0301,
+    "zs_generic_template": -0.03935,
+    "zs_generic_saas": -0.053,
+    "zs_admin_dashboard": -0.05829,
+    "zs_doc_gallery": 0.01527,
+    "zs_cluttered_blog": -0.00754,
+    "zs_clean_product": -0.00158
+   }
+  },
+  {
+   "id": "8434a58893",
+   "name": "cur-ethanwong-photography",
+   "url": "http://ethanwong.photography",
+   "domain": "ethanwong.photography",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.2890540361404419,
+    "std_luma": 0.153961643576622,
+    "dark_frac": 0.3923055555555556,
+    "light_frac": 0.0,
+    "mean_sat": 0.14082863926887512,
+    "edge_density": 0.02050749585032463
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09265,
+    "zs_monumental_type": 0.08829,
+    "zs_designed_space": 0.09995,
+    "zs_bespoke_visual": 0.05751,
+    "zs_generic_template": 0.04406,
+    "zs_generic_saas": -0.00155,
+    "zs_admin_dashboard": -0.02704,
+    "zs_doc_gallery": -0.00436,
+    "zs_cluttered_blog": 0.0695,
+    "zs_clean_product": 0.07562
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09273,
+    "zs_monumental_type": 0.08842,
+    "zs_designed_space": 0.09996,
+    "zs_bespoke_visual": 0.05756,
+    "zs_generic_template": 0.04398,
+    "zs_generic_saas": -0.00156,
+    "zs_admin_dashboard": -0.02685,
+    "zs_doc_gallery": -0.00416,
+    "zs_cluttered_blog": 0.06963,
+    "zs_clean_product": 0.07561
+   }
+  },
+  {
+   "id": "cf1b8ea6f6",
+   "name": "cur-fontwidget-com",
+   "url": "https://fontwidget.com",
+   "domain": "fontwidget.com",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9827690124511719,
+    "std_luma": 0.06667857617139816,
+    "dark_frac": 0.0,
+    "light_frac": 0.9616944444444444,
+    "mean_sat": 0.0,
+    "edge_density": 0.012308468110859394
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05306,
+    "zs_monumental_type": 0.07359,
+    "zs_designed_space": 0.04894,
+    "zs_bespoke_visual": -0.0183,
+    "zs_generic_template": 0.03403,
+    "zs_generic_saas": 0.03166,
+    "zs_admin_dashboard": -0.01254,
+    "zs_doc_gallery": 0.06649,
+    "zs_cluttered_blog": 0.07765,
+    "zs_clean_product": 0.05789
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.00047,
+    "zs_monumental_type": -0.0049,
+    "zs_designed_space": 0.009,
+    "zs_bespoke_visual": -0.06293,
+    "zs_generic_template": -0.01538,
+    "zs_generic_saas": -0.02764,
+    "zs_admin_dashboard": -0.06371,
+    "zs_doc_gallery": 0.02523,
+    "zs_cluttered_blog": 0.04178,
+    "zs_clean_product": -0.01037
+   }
+  },
+  {
+   "id": "63b0ae353e",
+   "name": "cur-g-ieffe-dev",
+   "url": "https://g.ieffe.dev",
+   "domain": "ieffe.dev",
+   "genre": "curated_showcase",
+   "binary_label": 1,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9667645692825317,
+    "std_luma": 0.12307817488908768,
+    "dark_frac": 0.006305555555555556,
+    "light_frac": 0.93425,
+    "mean_sat": 0.0,
+    "edge_density": 0.02163168415427208
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05874,
+    "zs_monumental_type": 0.06449,
+    "zs_designed_space": 0.07955,
+    "zs_bespoke_visual": 0.04032,
+    "zs_generic_template": 0.07176,
+    "zs_generic_saas": 0.07477,
+    "zs_admin_dashboard": 0.0234,
+    "zs_doc_gallery": 0.04553,
+    "zs_cluttered_blog": 0.06058,
+    "zs_clean_product": 0.10241
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05477,
+    "zs_monumental_type": 0.07521,
+    "zs_designed_space": 0.07032,
+    "zs_bespoke_visual": 0.02362,
+    "zs_generic_template": 0.05511,
+    "zs_generic_saas": 0.07528,
+    "zs_admin_dashboard": 0.01743,
+    "zs_doc_gallery": 0.0666,
+    "zs_cluttered_blog": 0.07083,
+    "zs_clean_product": 0.09644
+   }
+  },
+  {
+   "id": "896996694f",
+   "name": "framer-aboutdean-framer-website",
+   "url": "https://aboutdean.framer.website/",
+   "domain": "framer.website",
+   "genre": "generic_modern_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9217503070831299,
+    "std_luma": 0.22133688628673553,
+    "dark_frac": 0.04161111111111111,
+    "light_frac": 0.8847777777777778,
+    "mean_sat": 0.013570854440331459,
+    "edge_density": 0.031160589307546616
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.08766,
+    "zs_monumental_type": 0.10726,
+    "zs_designed_space": 0.0799,
+    "zs_bespoke_visual": 0.08375,
+    "zs_generic_template": 0.06915,
+    "zs_generic_saas": 0.0773,
+    "zs_admin_dashboard": 0.04134,
+    "zs_doc_gallery": 0.04876,
+    "zs_cluttered_blog": 0.08011,
+    "zs_clean_product": 0.10466
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06494,
+    "zs_monumental_type": 0.0732,
+    "zs_designed_space": 0.05148,
+    "zs_bespoke_visual": 0.05995,
+    "zs_generic_template": 0.04472,
+    "zs_generic_saas": 0.07261,
+    "zs_admin_dashboard": 0.02336,
+    "zs_doc_gallery": 0.04884,
+    "zs_cluttered_blog": 0.06013,
+    "zs_clean_product": 0.09107
+   }
+  },
+  {
+   "id": "700576d2a7",
+   "name": "adminlte-v3",
+   "url": "https://adminlte.io/themes/v3/",
+   "domain": "adminlte.io",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.6757734417915344,
+    "std_luma": 0.27798861265182495,
+    "dark_frac": 0.0,
+    "light_frac": 0.44044444444444447,
+    "mean_sat": 0.33929628133773804,
+    "edge_density": 0.025532783940434456
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.08205,
+    "zs_monumental_type": -0.02361,
+    "zs_designed_space": -0.04687,
+    "zs_bespoke_visual": -0.05309,
+    "zs_generic_template": -0.00287,
+    "zs_generic_saas": 0.06587,
+    "zs_admin_dashboard": 0.13444,
+    "zs_doc_gallery": 0.0342,
+    "zs_cluttered_blog": 0.00855,
+    "zs_clean_product": 0.00891
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.07371,
+    "zs_monumental_type": -0.02138,
+    "zs_designed_space": -0.04388,
+    "zs_bespoke_visual": -0.04741,
+    "zs_generic_template": -0.00082,
+    "zs_generic_saas": 0.06661,
+    "zs_admin_dashboard": 0.12487,
+    "zs_doc_gallery": 0.05168,
+    "zs_cluttered_blog": 0.01993,
+    "zs_clean_product": 0.01523
+   }
+  },
+  {
+   "id": "87981564f0",
+   "name": "adminlte-invoice-html",
+   "url": "https://adminlte.io/themes/v3/pages/examples/invoice.html",
+   "domain": "adminlte.io",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8479865193367004,
+    "std_luma": 0.2720247507095337,
+    "dark_frac": 0.0,
+    "light_frac": 0.7968055555555555,
+    "mean_sat": 0.04151301831007004,
+    "edge_density": 0.018457621335983276
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.06759,
+    "zs_monumental_type": -0.04208,
+    "zs_designed_space": -0.0645,
+    "zs_bespoke_visual": -0.06478,
+    "zs_generic_template": -0.03023,
+    "zs_generic_saas": 0.02442,
+    "zs_admin_dashboard": 0.0441,
+    "zs_doc_gallery": 0.06985,
+    "zs_cluttered_blog": 0.01208,
+    "zs_clean_product": -0.00423
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.07315,
+    "zs_monumental_type": -0.05213,
+    "zs_designed_space": -0.07081,
+    "zs_bespoke_visual": -0.07439,
+    "zs_generic_template": -0.03137,
+    "zs_generic_saas": 0.02324,
+    "zs_admin_dashboard": 0.03508,
+    "zs_doc_gallery": 0.06295,
+    "zs_cluttered_blog": 0.00647,
+    "zs_clean_product": -0.0111
+   }
+  },
+  {
+   "id": "3da1172008",
+   "name": "framer-agnos-wbs-framer-website",
+   "url": "https://agnos-wbs.framer.website/",
+   "domain": "framer.website",
+   "genre": "generic_modern_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9320119619369507,
+    "std_luma": 0.11182684451341629,
+    "dark_frac": 0.007166666666666667,
+    "light_frac": 0.9528333333333333,
+    "mean_sat": 0.01890624687075615,
+    "edge_density": 0.015779953449964523
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.07367,
+    "zs_monumental_type": 0.10046,
+    "zs_designed_space": 0.10422,
+    "zs_bespoke_visual": 0.05489,
+    "zs_generic_template": 0.05128,
+    "zs_generic_saas": 0.07981,
+    "zs_admin_dashboard": 0.01664,
+    "zs_doc_gallery": 0.066,
+    "zs_cluttered_blog": 0.07026,
+    "zs_clean_product": 0.11098
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05561,
+    "zs_monumental_type": 0.074,
+    "zs_designed_space": 0.07865,
+    "zs_bespoke_visual": 0.04314,
+    "zs_generic_template": 0.04739,
+    "zs_generic_saas": 0.09196,
+    "zs_admin_dashboard": 0.02263,
+    "zs_doc_gallery": 0.06354,
+    "zs_cluttered_blog": 0.07769,
+    "zs_clean_product": 0.0947
+   }
+  },
+  {
+   "id": "573edbad73",
+   "name": "framer-arpeggio-framer-website",
+   "url": "https://arpeggio.framer.website/",
+   "domain": "framer.website",
+   "genre": "generic_modern_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.532354474067688,
+    "std_luma": 0.13605047762393951,
+    "dark_frac": 0.006194444444444444,
+    "light_frac": 0.022833333333333334,
+    "mean_sat": 0.7982063889503479,
+    "edge_density": 0.016799628734588623
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.13504,
+    "zs_monumental_type": 0.13494,
+    "zs_designed_space": 0.11034,
+    "zs_bespoke_visual": 0.11607,
+    "zs_generic_template": 0.03786,
+    "zs_generic_saas": 0.05161,
+    "zs_admin_dashboard": 0.01913,
+    "zs_doc_gallery": 0.01909,
+    "zs_cluttered_blog": 0.06628,
+    "zs_clean_product": 0.11091
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.09482,
+    "zs_monumental_type": 0.10358,
+    "zs_designed_space": 0.08528,
+    "zs_bespoke_visual": 0.06843,
+    "zs_generic_template": 0.01342,
+    "zs_generic_saas": 0.04106,
+    "zs_admin_dashboard": 0.00889,
+    "zs_doc_gallery": 0.04296,
+    "zs_cluttered_blog": 0.06658,
+    "zs_clean_product": 0.09846
+   }
+  },
+  {
+   "id": "d3c6ffe035",
+   "name": "adminkit-demo-basic-adminkit-io",
+   "url": "https://demo-basic.adminkit.io/",
+   "domain": "adminkit.io",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8264513611793518,
+    "std_luma": 0.30705103278160095,
+    "dark_frac": 0.16011111111111112,
+    "light_frac": 0.7889722222222222,
+    "mean_sat": 0.09365188330411911,
+    "edge_density": 0.014842073433101177
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.09025,
+    "zs_monumental_type": -0.0511,
+    "zs_designed_space": -0.06442,
+    "zs_bespoke_visual": -0.0682,
+    "zs_generic_template": -0.03302,
+    "zs_generic_saas": 0.06521,
+    "zs_admin_dashboard": 0.11589,
+    "zs_doc_gallery": 0.02782,
+    "zs_cluttered_blog": 0.00335,
+    "zs_clean_product": -0.00959
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.08309,
+    "zs_monumental_type": -0.04487,
+    "zs_designed_space": -0.06032,
+    "zs_bespoke_visual": -0.07339,
+    "zs_generic_template": -0.03852,
+    "zs_generic_saas": 0.06025,
+    "zs_admin_dashboard": 0.1164,
+    "zs_doc_gallery": 0.02422,
+    "zs_cluttered_blog": 8e-05,
+    "zs_clean_product": -0.00659
+   }
+  },
+  {
+   "id": "6e8cc7e8a7",
+   "name": "ghost-demo-ghost-io",
+   "url": "https://demo.ghost.io/",
+   "domain": "ghost.io",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3747943341732025,
+    "std_luma": 0.30376169085502625,
+    "dark_frac": 0.19105555555555556,
+    "light_frac": 0.1627222222222222,
+    "mean_sat": 0.44587400555610657,
+    "edge_density": 0.020727459341287613
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09408,
+    "zs_monumental_type": 0.09961,
+    "zs_designed_space": 0.09079,
+    "zs_bespoke_visual": 0.05082,
+    "zs_generic_template": 0.06478,
+    "zs_generic_saas": 0.0661,
+    "zs_admin_dashboard": 0.00338,
+    "zs_doc_gallery": 0.05667,
+    "zs_cluttered_blog": 0.08412,
+    "zs_clean_product": 0.11805
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0951,
+    "zs_monumental_type": 0.10279,
+    "zs_designed_space": 0.09241,
+    "zs_bespoke_visual": 0.06206,
+    "zs_generic_template": 0.07392,
+    "zs_generic_saas": 0.09594,
+    "zs_admin_dashboard": 0.01229,
+    "zs_doc_gallery": 0.06986,
+    "zs_cluttered_blog": 0.11136,
+    "zs_clean_product": 0.10614
+   }
+  },
+  {
+   "id": "d4e49da0da",
+   "name": "ct-argon-dashboard",
+   "url": "https://demos.creative-tim.com/argon-dashboard/",
+   "domain": "creative-tim.com",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.6069784164428711,
+    "std_luma": 0.3683120012283325,
+    "dark_frac": 0.20072222222222222,
+    "light_frac": 0.44383333333333336,
+    "mean_sat": 0.1665468066930771,
+    "edge_density": 0.02910863794386387
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.00289,
+    "zs_monumental_type": 0.03398,
+    "zs_designed_space": 0.00512,
+    "zs_bespoke_visual": -0.00113,
+    "zs_generic_template": 0.02326,
+    "zs_generic_saas": 0.09498,
+    "zs_admin_dashboard": 0.08558,
+    "zs_doc_gallery": 0.0814,
+    "zs_cluttered_blog": 0.0572,
+    "zs_clean_product": 0.05232
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.00565,
+    "zs_monumental_type": 0.02764,
+    "zs_designed_space": -0.00196,
+    "zs_bespoke_visual": 0.00306,
+    "zs_generic_template": 0.02622,
+    "zs_generic_saas": 0.10447,
+    "zs_admin_dashboard": 0.08988,
+    "zs_doc_gallery": 0.08004,
+    "zs_cluttered_blog": 0.03145,
+    "zs_clean_product": 0.05216
+   }
+  },
+  {
+   "id": "dc30988b66",
+   "name": "ct-argon-design-system",
+   "url": "https://demos.creative-tim.com/argon-design-system/",
+   "domain": "creative-tim.com",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.35544779896736145,
+    "std_luma": 0.2570486068725586,
+    "dark_frac": 0.29430555555555554,
+    "light_frac": 0.0885,
+    "mean_sat": 0.4100961983203888,
+    "edge_density": 0.023239893838763237
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04004,
+    "zs_monumental_type": 0.05695,
+    "zs_designed_space": 0.05594,
+    "zs_bespoke_visual": 0.03085,
+    "zs_generic_template": 0.02021,
+    "zs_generic_saas": 0.05688,
+    "zs_admin_dashboard": 0.03981,
+    "zs_doc_gallery": 0.06517,
+    "zs_cluttered_blog": 0.0707,
+    "zs_clean_product": 0.09541
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.03554,
+    "zs_monumental_type": 0.07058,
+    "zs_designed_space": 0.0474,
+    "zs_bespoke_visual": 0.02777,
+    "zs_generic_template": 0.02359,
+    "zs_generic_saas": 0.07944,
+    "zs_admin_dashboard": 0.04752,
+    "zs_doc_gallery": 0.09643,
+    "zs_cluttered_blog": 0.07796,
+    "zs_clean_product": 0.08834
+   }
+  },
+  {
+   "id": "5fa04717ff",
+   "name": "flowbite-banner",
+   "url": "https://flowbite.com/blocks/marketing/banner",
+   "domain": "flowbite.com",
+   "genre": "generic_doc_gallery",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9124208092689514,
+    "std_luma": 0.23397745192050934,
+    "dark_frac": 0.06336111111111112,
+    "light_frac": 0.8975555555555556,
+    "mean_sat": 0.009592888876795769,
+    "edge_density": 0.016345947980880737
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.00461,
+    "zs_monumental_type": 0.03534,
+    "zs_designed_space": -0.02165,
+    "zs_bespoke_visual": -0.049,
+    "zs_generic_template": -0.00375,
+    "zs_generic_saas": 0.0506,
+    "zs_admin_dashboard": 0.01631,
+    "zs_doc_gallery": 0.05528,
+    "zs_cluttered_blog": 0.09482,
+    "zs_clean_product": 0.02921
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.00149,
+    "zs_monumental_type": 0.03581,
+    "zs_designed_space": -0.01934,
+    "zs_bespoke_visual": -0.06135,
+    "zs_generic_template": 0.00154,
+    "zs_generic_saas": 0.05705,
+    "zs_admin_dashboard": 0.00867,
+    "zs_doc_gallery": 0.06002,
+    "zs_cluttered_blog": 0.08983,
+    "zs_clean_product": 0.02517
+   }
+  },
+  {
+   "id": "e3f9e03237",
+   "name": "flowbite-cta",
+   "url": "https://flowbite.com/blocks/marketing/cta",
+   "domain": "flowbite.com",
+   "genre": "generic_doc_gallery",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9061054587364197,
+    "std_luma": 0.24019917845726013,
+    "dark_frac": 0.06344444444444444,
+    "light_frac": 0.8824722222222222,
+    "mean_sat": 0.012241140007972717,
+    "edge_density": 0.02083807811141014
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.0176,
+    "zs_monumental_type": 0.03672,
+    "zs_designed_space": -0.0082,
+    "zs_bespoke_visual": -0.03257,
+    "zs_generic_template": -0.00193,
+    "zs_generic_saas": 0.06027,
+    "zs_admin_dashboard": 0.00602,
+    "zs_doc_gallery": 0.06338,
+    "zs_cluttered_blog": 0.10327,
+    "zs_clean_product": 0.02964
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.01243,
+    "zs_monumental_type": 0.03523,
+    "zs_designed_space": -0.00522,
+    "zs_bespoke_visual": -0.04308,
+    "zs_generic_template": -0.00376,
+    "zs_generic_saas": 0.0726,
+    "zs_admin_dashboard": -0.0044,
+    "zs_doc_gallery": 0.06391,
+    "zs_cluttered_blog": 0.06977,
+    "zs_clean_product": 0.04025
+   }
+  },
+  {
+   "id": "2d01ba9ea1",
+   "name": "flowbite-faq",
+   "url": "https://flowbite.com/blocks/marketing/faq",
+   "domain": "flowbite.com",
+   "genre": "generic_doc_gallery",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9071843028068542,
+    "std_luma": 0.2374843806028366,
+    "dark_frac": 0.06341666666666666,
+    "light_frac": 0.8842777777777778,
+    "mean_sat": 0.009389232844114304,
+    "edge_density": 0.021587898954749107
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.02044,
+    "zs_monumental_type": 0.00369,
+    "zs_designed_space": -0.0324,
+    "zs_bespoke_visual": -0.05703,
+    "zs_generic_template": -0.01778,
+    "zs_generic_saas": 0.0525,
+    "zs_admin_dashboard": -0.00924,
+    "zs_doc_gallery": 0.05473,
+    "zs_cluttered_blog": 0.08371,
+    "zs_clean_product": 0.01777
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.00958,
+    "zs_monumental_type": 0.03793,
+    "zs_designed_space": -0.00297,
+    "zs_bespoke_visual": -0.04241,
+    "zs_generic_template": 0.00169,
+    "zs_generic_saas": 0.05714,
+    "zs_admin_dashboard": -0.0113,
+    "zs_doc_gallery": 0.0569,
+    "zs_cluttered_blog": 0.09007,
+    "zs_clean_product": 0.04093
+   }
+  },
+  {
+   "id": "b79d84e0f4",
+   "name": "bs-blog",
+   "url": "https://getbootstrap.com/docs/5.3/examples/blog/",
+   "domain": "getbootstrap.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8963680863380432,
+    "std_luma": 0.1833074539899826,
+    "dark_frac": 0.0030555555555555557,
+    "light_frac": 0.8664722222222222,
+    "mean_sat": 0.01827280968427658,
+    "edge_density": 0.019791463389992714
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09833,
+    "zs_monumental_type": 0.10632,
+    "zs_designed_space": 0.10308,
+    "zs_bespoke_visual": 0.00874,
+    "zs_generic_template": 0.03949,
+    "zs_generic_saas": 0.05897,
+    "zs_admin_dashboard": 4e-05,
+    "zs_doc_gallery": 0.05476,
+    "zs_cluttered_blog": 0.15994,
+    "zs_clean_product": 0.08556
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06392,
+    "zs_monumental_type": 0.07173,
+    "zs_designed_space": 0.05057,
+    "zs_bespoke_visual": -0.0194,
+    "zs_generic_template": 0.03584,
+    "zs_generic_saas": 0.06743,
+    "zs_admin_dashboard": 0.01612,
+    "zs_doc_gallery": 0.0798,
+    "zs_cluttered_blog": 0.15174,
+    "zs_clean_product": 0.06176
+   }
+  },
+  {
+   "id": "def7f99a93",
+   "name": "bs-dashboard",
+   "url": "https://getbootstrap.com/docs/5.3/examples/dashboard/",
+   "domain": "getbootstrap.com",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9301744699478149,
+    "std_luma": 0.19393646717071533,
+    "dark_frac": 0.04661111111111111,
+    "light_frac": 0.9171388888888888,
+    "mean_sat": 0.020216885954141617,
+    "edge_density": 0.014154495671391487
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.05558,
+    "zs_monumental_type": -0.00704,
+    "zs_designed_space": -0.01567,
+    "zs_bespoke_visual": -0.06009,
+    "zs_generic_template": -0.0213,
+    "zs_generic_saas": 0.04946,
+    "zs_admin_dashboard": 0.08546,
+    "zs_doc_gallery": 0.03017,
+    "zs_cluttered_blog": 0.01883,
+    "zs_clean_product": 0.00402
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.05909,
+    "zs_monumental_type": -0.00998,
+    "zs_designed_space": -0.02691,
+    "zs_bespoke_visual": -0.06938,
+    "zs_generic_template": -0.03486,
+    "zs_generic_saas": 0.0446,
+    "zs_admin_dashboard": 0.06618,
+    "zs_doc_gallery": 0.0315,
+    "zs_cluttered_blog": 0.01484,
+    "zs_clean_product": -0.00413
+   }
+  },
+  {
+   "id": "e8dbc03003",
+   "name": "bs-navbars",
+   "url": "https://getbootstrap.com/docs/5.3/examples/navbars/",
+   "domain": "getbootstrap.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.4701221287250519,
+    "std_luma": 0.37991952896118164,
+    "dark_frac": 0.5022777777777778,
+    "light_frac": 0.32875,
+    "mean_sat": 0.10828238725662231,
+    "edge_density": 0.060879677534103394
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.00683,
+    "zs_monumental_type": 0.02673,
+    "zs_designed_space": -0.00314,
+    "zs_bespoke_visual": -0.04351,
+    "zs_generic_template": 0.00319,
+    "zs_generic_saas": 0.03298,
+    "zs_admin_dashboard": 0.03944,
+    "zs_doc_gallery": 0.09714,
+    "zs_cluttered_blog": 0.05685,
+    "zs_clean_product": 0.04152
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0191,
+    "zs_monumental_type": 0.04488,
+    "zs_designed_space": 0.01524,
+    "zs_bespoke_visual": -0.0338,
+    "zs_generic_template": 0.02715,
+    "zs_generic_saas": 0.0457,
+    "zs_admin_dashboard": 0.04065,
+    "zs_doc_gallery": 0.10094,
+    "zs_cluttered_blog": 0.08837,
+    "zs_clean_product": 0.05007
+   }
+  },
+  {
+   "id": "0a5b31bcff",
+   "name": "bs-pricing",
+   "url": "https://getbootstrap.com/docs/5.3/examples/pricing/",
+   "domain": "getbootstrap.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9573398232460022,
+    "std_luma": 0.12023533880710602,
+    "dark_frac": 0.0002777777777777778,
+    "light_frac": 0.9318055555555556,
+    "mean_sat": 0.035446882247924805,
+    "edge_density": 0.01574033498764038
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.02877,
+    "zs_monumental_type": 0.01183,
+    "zs_designed_space": 0.01765,
+    "zs_bespoke_visual": -0.02942,
+    "zs_generic_template": 0.01407,
+    "zs_generic_saas": 0.03753,
+    "zs_admin_dashboard": -0.00597,
+    "zs_doc_gallery": 0.03899,
+    "zs_cluttered_blog": 0.02192,
+    "zs_clean_product": 0.029
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.03681,
+    "zs_monumental_type": -0.00633,
+    "zs_designed_space": -0.0047,
+    "zs_bespoke_visual": -0.04496,
+    "zs_generic_template": -0.00081,
+    "zs_generic_saas": 0.0585,
+    "zs_admin_dashboard": -0.00229,
+    "zs_doc_gallery": 0.03497,
+    "zs_cluttered_blog": 0.01225,
+    "zs_clean_product": 0.01751
+   }
+  },
+  {
+   "id": "55d9c4b918",
+   "name": "h5u-editorial",
+   "url": "https://html5up.net/uploads/demos/editorial/",
+   "domain": "html5up.net",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9293867349624634,
+    "std_luma": 0.14259687066078186,
+    "dark_frac": 0.0025277777777777777,
+    "light_frac": 0.8873611111111112,
+    "mean_sat": 0.026987986639142036,
+    "edge_density": 0.019488483667373657
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.08782,
+    "zs_monumental_type": 0.09527,
+    "zs_designed_space": 0.08024,
+    "zs_bespoke_visual": 0.06543,
+    "zs_generic_template": 0.09457,
+    "zs_generic_saas": 0.04891,
+    "zs_admin_dashboard": -0.01006,
+    "zs_doc_gallery": 0.03215,
+    "zs_cluttered_blog": 0.12551,
+    "zs_clean_product": 0.09206
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05803,
+    "zs_monumental_type": 0.0787,
+    "zs_designed_space": 0.07611,
+    "zs_bespoke_visual": 0.06943,
+    "zs_generic_template": 0.1032,
+    "zs_generic_saas": 0.07901,
+    "zs_admin_dashboard": 0.00457,
+    "zs_doc_gallery": 0.04385,
+    "zs_cluttered_blog": 0.11907,
+    "zs_clean_product": 0.0877
+   }
+  },
+  {
+   "id": "10fec73e96",
+   "name": "h5u-future-imperfect",
+   "url": "https://html5up.net/uploads/demos/future-imperfect/",
+   "domain": "html5up.net",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.831882894039154,
+    "std_luma": 0.2273041158914566,
+    "dark_frac": 0.0018055555555555555,
+    "light_frac": 0.6854722222222223,
+    "mean_sat": 0.05490405112504959,
+    "edge_density": 0.021983718499541283
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.08302,
+    "zs_monumental_type": 0.09045,
+    "zs_designed_space": 0.10925,
+    "zs_bespoke_visual": 0.09334,
+    "zs_generic_template": 0.0876,
+    "zs_generic_saas": 0.0732,
+    "zs_admin_dashboard": -0.01202,
+    "zs_doc_gallery": 0.03775,
+    "zs_cluttered_blog": 0.12217,
+    "zs_clean_product": 0.10296
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.08433,
+    "zs_monumental_type": 0.09122,
+    "zs_designed_space": 0.10486,
+    "zs_bespoke_visual": 0.08696,
+    "zs_generic_template": 0.07725,
+    "zs_generic_saas": 0.05315,
+    "zs_admin_dashboard": -0.00868,
+    "zs_doc_gallery": 0.04174,
+    "zs_cluttered_blog": 0.12623,
+    "zs_clean_product": 0.09218
+   }
+  },
+  {
+   "id": "77bbc8fcee",
+   "name": "h5u-massively",
+   "url": "https://html5up.net/uploads/demos/massively/",
+   "domain": "html5up.net",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.21669355034828186,
+    "std_luma": 0.13062302768230438,
+    "dark_frac": 0.6151111111111112,
+    "light_frac": 0.018694444444444444,
+    "mean_sat": 0.23769791424274445,
+    "edge_density": 0.0162777379155159
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.09167,
+    "zs_monumental_type": 0.10982,
+    "zs_designed_space": 0.12364,
+    "zs_bespoke_visual": 0.08648,
+    "zs_generic_template": 0.065,
+    "zs_generic_saas": 0.0293,
+    "zs_admin_dashboard": 0.00505,
+    "zs_doc_gallery": 0.02764,
+    "zs_cluttered_blog": 0.07383,
+    "zs_clean_product": 0.10918
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.07796,
+    "zs_monumental_type": 0.09051,
+    "zs_designed_space": 0.12376,
+    "zs_bespoke_visual": 0.0778,
+    "zs_generic_template": 0.09108,
+    "zs_generic_saas": 0.05774,
+    "zs_admin_dashboard": -0.0155,
+    "zs_doc_gallery": 0.02631,
+    "zs_cluttered_blog": 0.08481,
+    "zs_clean_product": 0.10661
+   }
+  },
+  {
+   "id": "1f44568c68",
+   "name": "h5u-story",
+   "url": "https://html5up.net/uploads/demos/story/",
+   "domain": "html5up.net",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.6996999382972717,
+    "std_luma": 0.32831457257270813,
+    "dark_frac": 0.09619444444444444,
+    "light_frac": 0.5240277777777778,
+    "mean_sat": 0.16025152802467346,
+    "edge_density": 0.02281709760427475
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.0677,
+    "zs_monumental_type": 0.0926,
+    "zs_designed_space": 0.09794,
+    "zs_bespoke_visual": 0.06456,
+    "zs_generic_template": 0.04954,
+    "zs_generic_saas": 0.03246,
+    "zs_admin_dashboard": -0.01405,
+    "zs_doc_gallery": 0.06196,
+    "zs_cluttered_blog": 0.07829,
+    "zs_clean_product": 0.10023
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.00041,
+    "zs_monumental_type": 0.02132,
+    "zs_designed_space": 0.01985,
+    "zs_bespoke_visual": -0.0195,
+    "zs_generic_template": -0.00152,
+    "zs_generic_saas": 0.01644,
+    "zs_admin_dashboard": -0.02212,
+    "zs_doc_gallery": 0.07122,
+    "zs_cluttered_blog": 0.05302,
+    "zs_clean_product": 0.03504
+   }
+  },
+  {
+   "id": "ae7a90b044",
+   "name": "enfold-blog",
+   "url": "https://kriesi.at/themes/enfold/blog/",
+   "domain": "kriesi.at",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8370298147201538,
+    "std_luma": 0.3146315813064575,
+    "dark_frac": 0.10513888888888889,
+    "light_frac": 0.7836111111111111,
+    "mean_sat": 0.09000466763973236,
+    "edge_density": 0.023403212428092957
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06659,
+    "zs_monumental_type": 0.0634,
+    "zs_designed_space": 0.04721,
+    "zs_bespoke_visual": 0.00246,
+    "zs_generic_template": 0.04025,
+    "zs_generic_saas": 0.02291,
+    "zs_admin_dashboard": 0.00344,
+    "zs_doc_gallery": 0.02755,
+    "zs_cluttered_blog": 0.09434,
+    "zs_clean_product": 0.08983
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06295,
+    "zs_monumental_type": 0.05409,
+    "zs_designed_space": 0.02568,
+    "zs_bespoke_visual": 0.00892,
+    "zs_generic_template": 0.01481,
+    "zs_generic_saas": -0.0084,
+    "zs_admin_dashboard": -0.03067,
+    "zs_doc_gallery": 0.0062,
+    "zs_cluttered_blog": 0.12759,
+    "zs_clean_product": 0.0493
+   }
+  },
+  {
+   "id": "12361dd58d",
+   "name": "enfold-cart",
+   "url": "https://kriesi.at/themes/enfold/cart/",
+   "domain": "kriesi.at",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.49961599707603455,
+    "std_luma": 0.4128989577293396,
+    "dark_frac": 0.48136111111111113,
+    "light_frac": 0.4081388888888889,
+    "mean_sat": 0.00426084827631712,
+    "edge_density": 0.010243676602840424
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.01709,
+    "zs_monumental_type": 0.04086,
+    "zs_designed_space": 0.02644,
+    "zs_bespoke_visual": -0.00038,
+    "zs_generic_template": 0.00456,
+    "zs_generic_saas": 0.0324,
+    "zs_admin_dashboard": 0.02203,
+    "zs_doc_gallery": 0.04061,
+    "zs_cluttered_blog": 0.0584,
+    "zs_clean_product": 0.08198
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.01709,
+    "zs_monumental_type": 0.04086,
+    "zs_designed_space": 0.02644,
+    "zs_bespoke_visual": -0.00038,
+    "zs_generic_template": 0.00456,
+    "zs_generic_saas": 0.0324,
+    "zs_admin_dashboard": 0.02203,
+    "zs_doc_gallery": 0.04061,
+    "zs_cluttered_blog": 0.0584,
+    "zs_clean_product": 0.08198
+   }
+  },
+  {
+   "id": "dd135825a4",
+   "name": "preline-examples-html",
+   "url": "https://preline.co/examples.html",
+   "domain": "preline.co",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9009370803833008,
+    "std_luma": 0.16807973384857178,
+    "dark_frac": 0.00175,
+    "light_frac": 0.8620277777777777,
+    "mean_sat": 0.07020294666290283,
+    "edge_density": 0.02034088224172592
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.01651,
+    "zs_monumental_type": 0.04904,
+    "zs_designed_space": -0.00018,
+    "zs_bespoke_visual": -0.02837,
+    "zs_generic_template": 0.01591,
+    "zs_generic_saas": 0.09124,
+    "zs_admin_dashboard": 0.02883,
+    "zs_doc_gallery": 0.07213,
+    "zs_cluttered_blog": 0.0995,
+    "zs_clean_product": 0.04313
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0031,
+    "zs_monumental_type": 0.03202,
+    "zs_designed_space": -0.00171,
+    "zs_bespoke_visual": -0.03779,
+    "zs_generic_template": 0.01721,
+    "zs_generic_saas": 0.09214,
+    "zs_admin_dashboard": 0.03017,
+    "zs_doc_gallery": 0.07718,
+    "zs_cluttered_blog": 0.07339,
+    "zs_clean_product": 0.04911
+   }
+  },
+  {
+   "id": "1bb026f6af",
+   "name": "tabler-preview-tabler-io",
+   "url": "https://preview.tabler.io/",
+   "domain": "tabler.io",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9368782639503479,
+    "std_luma": 0.1449887454509735,
+    "dark_frac": 0.0009166666666666666,
+    "light_frac": 0.902,
+    "mean_sat": 0.05612385272979736,
+    "edge_density": 0.020414812490344048
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.05514,
+    "zs_monumental_type": -0.02411,
+    "zs_designed_space": -0.06218,
+    "zs_bespoke_visual": -0.0725,
+    "zs_generic_template": -0.01208,
+    "zs_generic_saas": 0.0784,
+    "zs_admin_dashboard": 0.10292,
+    "zs_doc_gallery": 0.01432,
+    "zs_cluttered_blog": 0.0172,
+    "zs_clean_product": -0.00048
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.05998,
+    "zs_monumental_type": -0.03512,
+    "zs_designed_space": -0.07782,
+    "zs_bespoke_visual": -0.08742,
+    "zs_generic_template": -0.03295,
+    "zs_generic_saas": 0.06568,
+    "zs_admin_dashboard": 0.07587,
+    "zs_doc_gallery": 0.03159,
+    "zs_cluttered_blog": 0.02651,
+    "zs_clean_product": -0.0125
+   }
+  },
+  {
+   "id": "d850f5ce7b",
+   "name": "tabler-layout-horizontal-html",
+   "url": "https://preview.tabler.io/layout-horizontal.html",
+   "domain": "tabler.io",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9366857409477234,
+    "std_luma": 0.1451229304075241,
+    "dark_frac": 0.0009166666666666666,
+    "light_frac": 0.9013888888888889,
+    "mean_sat": 0.056078191846609116,
+    "edge_density": 0.020539700984954834
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.05344,
+    "zs_monumental_type": -0.02419,
+    "zs_designed_space": -0.06206,
+    "zs_bespoke_visual": -0.07324,
+    "zs_generic_template": -0.01936,
+    "zs_generic_saas": 0.06876,
+    "zs_admin_dashboard": 0.09397,
+    "zs_doc_gallery": 0.00678,
+    "zs_cluttered_blog": 0.01207,
+    "zs_clean_product": -0.00528
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.05954,
+    "zs_monumental_type": -0.03516,
+    "zs_designed_space": -0.07784,
+    "zs_bespoke_visual": -0.08768,
+    "zs_generic_template": -0.03496,
+    "zs_generic_saas": 0.06306,
+    "zs_admin_dashboard": 0.07346,
+    "zs_doc_gallery": 0.02956,
+    "zs_cluttered_blog": 0.02512,
+    "zs_clean_product": -0.01383
+   }
+  },
+  {
+   "id": "4dc7278dcd",
+   "name": "sb-agency",
+   "url": "https://startbootstrap.github.io/startbootstrap-agency/",
+   "domain": "github.io",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3323793411254883,
+    "std_luma": 0.32354187965393066,
+    "dark_frac": 0.48986111111111114,
+    "light_frac": 0.18091666666666667,
+    "mean_sat": 0.11794276535511017,
+    "edge_density": 0.02077505737543106
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04613,
+    "zs_monumental_type": 0.04806,
+    "zs_designed_space": 0.08697,
+    "zs_bespoke_visual": 0.07842,
+    "zs_generic_template": 0.09764,
+    "zs_generic_saas": 0.05962,
+    "zs_admin_dashboard": -0.00756,
+    "zs_doc_gallery": -0.01232,
+    "zs_cluttered_blog": 0.04496,
+    "zs_clean_product": 0.09267
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05909,
+    "zs_monumental_type": 0.0758,
+    "zs_designed_space": 0.08509,
+    "zs_bespoke_visual": 0.06253,
+    "zs_generic_template": 0.09109,
+    "zs_generic_saas": 0.09878,
+    "zs_admin_dashboard": 0.0071,
+    "zs_doc_gallery": 0.00574,
+    "zs_cluttered_blog": 0.06765,
+    "zs_clean_product": 0.11185
+   }
+  },
+  {
+   "id": "869f9d77b9",
+   "name": "sb-business-frontpage",
+   "url": "https://startbootstrap.github.io/startbootstrap-business-frontpage/",
+   "domain": "github.io",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.435997873544693,
+    "std_luma": 0.3870498239994049,
+    "dark_frac": 0.6050555555555556,
+    "light_frac": 0.30566666666666664,
+    "mean_sat": 0.1347033977508545,
+    "edge_density": 0.020187273621559143
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05386,
+    "zs_monumental_type": 0.07368,
+    "zs_designed_space": 0.08782,
+    "zs_bespoke_visual": 0.01902,
+    "zs_generic_template": 0.08438,
+    "zs_generic_saas": 0.11635,
+    "zs_admin_dashboard": 0.03628,
+    "zs_doc_gallery": 0.05532,
+    "zs_cluttered_blog": 0.08196,
+    "zs_clean_product": 0.11137
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.00173,
+    "zs_monumental_type": 0.02583,
+    "zs_designed_space": 0.01447,
+    "zs_bespoke_visual": -0.03106,
+    "zs_generic_template": 0.02857,
+    "zs_generic_saas": 0.09386,
+    "zs_admin_dashboard": 0.00285,
+    "zs_doc_gallery": 0.04871,
+    "zs_cluttered_blog": 0.05172,
+    "zs_clean_product": 0.05411
+   }
+  },
+  {
+   "id": "e615f921a0",
+   "name": "sb-resume",
+   "url": "https://startbootstrap.github.io/startbootstrap-resume/",
+   "domain": "github.io",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8763166666030884,
+    "std_luma": 0.2275947481393814,
+    "dark_frac": 0.0002777777777777778,
+    "light_frac": 0.7838611111111111,
+    "mean_sat": 0.1325491964817047,
+    "edge_density": 0.012136822566390038
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03766,
+    "zs_monumental_type": 0.0487,
+    "zs_designed_space": 0.06512,
+    "zs_bespoke_visual": 0.04802,
+    "zs_generic_template": 0.03187,
+    "zs_generic_saas": 0.02412,
+    "zs_admin_dashboard": -0.00586,
+    "zs_doc_gallery": 0.02184,
+    "zs_cluttered_blog": 0.06145,
+    "zs_clean_product": 0.06034
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.02682,
+    "zs_monumental_type": 0.03104,
+    "zs_designed_space": 0.04091,
+    "zs_bespoke_visual": 0.03232,
+    "zs_generic_template": 0.02472,
+    "zs_generic_saas": 0.02273,
+    "zs_admin_dashboard": -0.01648,
+    "zs_doc_gallery": 0.02891,
+    "zs_cluttered_blog": 0.0524,
+    "zs_clean_product": 0.04713
+   }
+  },
+  {
+   "id": "6890a8e362",
+   "name": "shadcn-blocks",
+   "url": "https://ui.shadcn.com/blocks",
+   "domain": "shadcn.com",
+   "genre": "generic_doc_gallery",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9610956907272339,
+    "std_luma": 0.12404279410839081,
+    "dark_frac": 0.008138888888888888,
+    "light_frac": 0.9403333333333334,
+    "mean_sat": 3.582540375646204e-05,
+    "edge_density": 0.01870569959282875
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03427,
+    "zs_monumental_type": 0.06285,
+    "zs_designed_space": 0.03784,
+    "zs_bespoke_visual": -0.02107,
+    "zs_generic_template": 0.01896,
+    "zs_generic_saas": 0.06493,
+    "zs_admin_dashboard": 0.01495,
+    "zs_doc_gallery": 0.07392,
+    "zs_cluttered_blog": 0.08368,
+    "zs_clean_product": 0.07187
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.01262,
+    "zs_monumental_type": 0.03988,
+    "zs_designed_space": 0.02603,
+    "zs_bespoke_visual": -0.03893,
+    "zs_generic_template": 0.00869,
+    "zs_generic_saas": 0.05194,
+    "zs_admin_dashboard": 0.00997,
+    "zs_doc_gallery": 0.08022,
+    "zs_cluttered_blog": 0.06792,
+    "zs_clean_product": 0.0526
+   }
+  },
+  {
+   "id": "c628f4320c",
+   "name": "shadcn-blocks-sidebar",
+   "url": "https://ui.shadcn.com/blocks/sidebar",
+   "domain": "shadcn.com",
+   "genre": "generic_doc_gallery",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9721002578735352,
+    "std_luma": 0.10249510407447815,
+    "dark_frac": 0.00425,
+    "light_frac": 0.9561944444444445,
+    "mean_sat": 6.570807045136462e-07,
+    "edge_density": 0.013750078156590462
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06248,
+    "zs_monumental_type": 0.07938,
+    "zs_designed_space": 0.07147,
+    "zs_bespoke_visual": -0.00397,
+    "zs_generic_template": 0.04468,
+    "zs_generic_saas": 0.05463,
+    "zs_admin_dashboard": -0.00972,
+    "zs_doc_gallery": 0.08238,
+    "zs_cluttered_blog": 0.10766,
+    "zs_clean_product": 0.09427
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0139,
+    "zs_monumental_type": 0.04546,
+    "zs_designed_space": 0.0397,
+    "zs_bespoke_visual": -0.03387,
+    "zs_generic_template": 0.01754,
+    "zs_generic_saas": 0.04782,
+    "zs_admin_dashboard": 0.01002,
+    "zs_doc_gallery": 0.08199,
+    "zs_cluttered_blog": 0.07912,
+    "zs_clean_product": 0.05805
+   }
+  },
+  {
+   "id": "6728e22929",
+   "name": "wp-astra",
+   "url": "https://wp-themes.com/astra/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3442267179489136,
+    "std_luma": 0.34814557433128357,
+    "dark_frac": 0.636,
+    "light_frac": 0.2101111111111111,
+    "mean_sat": 0.7594989538192749,
+    "edge_density": 0.017109211534261703
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04897,
+    "zs_monumental_type": 0.06783,
+    "zs_designed_space": 0.05352,
+    "zs_bespoke_visual": 0.07378,
+    "zs_generic_template": 0.07738,
+    "zs_generic_saas": 0.11531,
+    "zs_admin_dashboard": 0.03591,
+    "zs_doc_gallery": 0.0651,
+    "zs_cluttered_blog": 0.06242,
+    "zs_clean_product": 0.08615
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06605,
+    "zs_monumental_type": 0.07959,
+    "zs_designed_space": 0.07308,
+    "zs_bespoke_visual": 0.07539,
+    "zs_generic_template": 0.0743,
+    "zs_generic_saas": 0.09838,
+    "zs_admin_dashboard": 0.01589,
+    "zs_doc_gallery": 0.05185,
+    "zs_cluttered_blog": 0.08048,
+    "zs_clean_product": 0.09688
+   }
+  },
+  {
+   "id": "29d040a33c",
+   "name": "wp-colormag",
+   "url": "https://wp-themes.com/colormag/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.3343998193740845,
+    "std_luma": 0.38409623503685,
+    "dark_frac": 0.6103888888888889,
+    "light_frac": 0.23052777777777778,
+    "mean_sat": 0.22758783400058746,
+    "edge_density": 0.034242551773786545
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06829,
+    "zs_monumental_type": 0.06849,
+    "zs_designed_space": 0.05702,
+    "zs_bespoke_visual": 0.06554,
+    "zs_generic_template": 0.09664,
+    "zs_generic_saas": 0.03953,
+    "zs_admin_dashboard": 0.00286,
+    "zs_doc_gallery": 0.02196,
+    "zs_cluttered_blog": 0.11477,
+    "zs_clean_product": 0.0835
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.04857,
+    "zs_monumental_type": 0.0443,
+    "zs_designed_space": 0.02319,
+    "zs_bespoke_visual": 0.03002,
+    "zs_generic_template": 0.0414,
+    "zs_generic_saas": 0.02762,
+    "zs_admin_dashboard": -0.01701,
+    "zs_doc_gallery": 0.02612,
+    "zs_cluttered_blog": 0.12066,
+    "zs_clean_product": 0.03996
+   }
+  },
+  {
+   "id": "4ebe882967",
+   "name": "wp-generatepress",
+   "url": "https://wp-themes.com/generatepress/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9748950600624084,
+    "std_luma": 0.05461982265114784,
+    "dark_frac": 0.0,
+    "light_frac": 0.9715833333333334,
+    "mean_sat": 0.004812115337699652,
+    "edge_density": 0.009616164490580559
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04612,
+    "zs_monumental_type": 0.06339,
+    "zs_designed_space": 0.03333,
+    "zs_bespoke_visual": -0.03207,
+    "zs_generic_template": -0.0104,
+    "zs_generic_saas": 0.04349,
+    "zs_admin_dashboard": -0.02073,
+    "zs_doc_gallery": 0.07071,
+    "zs_cluttered_blog": 0.11324,
+    "zs_clean_product": 0.03559
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.01577,
+    "zs_monumental_type": 0.03717,
+    "zs_designed_space": 0.00719,
+    "zs_bespoke_visual": -0.03579,
+    "zs_generic_template": -0.00453,
+    "zs_generic_saas": 0.05379,
+    "zs_admin_dashboard": -0.01499,
+    "zs_doc_gallery": 0.09934,
+    "zs_cluttered_blog": 0.11195,
+    "zs_clean_product": 0.03335
+   }
+  },
+  {
+   "id": "2b32a4808d",
+   "name": "wp-kadence",
+   "url": "https://wp-themes.com/kadence/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9710897207260132,
+    "std_luma": 0.07057072222232819,
+    "dark_frac": 0.0,
+    "light_frac": 0.9516666666666667,
+    "mean_sat": 0.010815199464559555,
+    "edge_density": 0.016206057742238045
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06675,
+    "zs_monumental_type": 0.08177,
+    "zs_designed_space": 0.03931,
+    "zs_bespoke_visual": -0.00343,
+    "zs_generic_template": 0.01804,
+    "zs_generic_saas": 0.06746,
+    "zs_admin_dashboard": 0.0377,
+    "zs_doc_gallery": 0.09167,
+    "zs_cluttered_blog": 0.13388,
+    "zs_clean_product": 0.06727
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.06922,
+    "zs_monumental_type": 0.07695,
+    "zs_designed_space": 0.03785,
+    "zs_bespoke_visual": 0.00144,
+    "zs_generic_template": 0.01956,
+    "zs_generic_saas": 0.07205,
+    "zs_admin_dashboard": 0.01477,
+    "zs_doc_gallery": 0.10096,
+    "zs_cluttered_blog": 0.13148,
+    "zs_clean_product": 0.06746
+   }
+  },
+  {
+   "id": "6142734eba",
+   "name": "wp-neve",
+   "url": "https://wp-themes.com/neve/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9266919493675232,
+    "std_luma": 0.17579135298728943,
+    "dark_frac": 0.005611111111111111,
+    "light_frac": 0.86775,
+    "mean_sat": 0.030135270208120346,
+    "edge_density": 0.017520934343338013
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.06116,
+    "zs_monumental_type": 0.0883,
+    "zs_designed_space": 0.09208,
+    "zs_bespoke_visual": 0.06218,
+    "zs_generic_template": 0.06399,
+    "zs_generic_saas": 0.12004,
+    "zs_admin_dashboard": 0.03741,
+    "zs_doc_gallery": 0.07908,
+    "zs_cluttered_blog": 0.08787,
+    "zs_clean_product": 0.12393
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0422,
+    "zs_monumental_type": 0.06825,
+    "zs_designed_space": 0.07239,
+    "zs_bespoke_visual": 0.03614,
+    "zs_generic_template": 0.05362,
+    "zs_generic_saas": 0.11534,
+    "zs_admin_dashboard": 0.02324,
+    "zs_doc_gallery": 0.06757,
+    "zs_cluttered_blog": 0.07497,
+    "zs_clean_product": 0.09995
+   }
+  },
+  {
+   "id": "8e76afb744",
+   "name": "wp-storefront",
+   "url": "https://wp-themes.com/storefront/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9962495565414429,
+    "std_luma": 0.027060162276029587,
+    "dark_frac": 0.0,
+    "light_frac": 0.9948611111111111,
+    "mean_sat": 0.0006359689286909997,
+    "edge_density": 0.0025717117823660374
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.04406,
+    "zs_monumental_type": 0.07375,
+    "zs_designed_space": 0.05237,
+    "zs_bespoke_visual": 0.00985,
+    "zs_generic_template": 0.01278,
+    "zs_generic_saas": 0.05098,
+    "zs_admin_dashboard": -0.02249,
+    "zs_doc_gallery": 0.08418,
+    "zs_cluttered_blog": 0.08916,
+    "zs_clean_product": 0.05296
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.02401,
+    "zs_monumental_type": 0.04344,
+    "zs_designed_space": 0.02953,
+    "zs_bespoke_visual": -0.01655,
+    "zs_generic_template": 0.0179,
+    "zs_generic_saas": 0.04127,
+    "zs_admin_dashboard": -0.00311,
+    "zs_doc_gallery": 0.09073,
+    "zs_cluttered_blog": 0.09167,
+    "zs_clean_product": 0.04242
+   }
+  },
+  {
+   "id": "105b01319d",
+   "name": "wp-sydney",
+   "url": "https://wp-themes.com/sydney/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.2577698528766632,
+    "std_luma": 0.28599050641059875,
+    "dark_frac": 0.8137777777777778,
+    "light_frac": 0.11813888888888889,
+    "mean_sat": 0.562371015548706,
+    "edge_density": 0.021322958171367645
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.0564,
+    "zs_monumental_type": 0.06892,
+    "zs_designed_space": 0.09214,
+    "zs_bespoke_visual": 0.04391,
+    "zs_generic_template": 0.07438,
+    "zs_generic_saas": 0.11247,
+    "zs_admin_dashboard": 0.05542,
+    "zs_doc_gallery": 0.06411,
+    "zs_cluttered_blog": 0.05643,
+    "zs_clean_product": 0.13108
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.07217,
+    "zs_monumental_type": 0.07796,
+    "zs_designed_space": 0.09808,
+    "zs_bespoke_visual": 0.05091,
+    "zs_generic_template": 0.06852,
+    "zs_generic_saas": 0.09194,
+    "zs_admin_dashboard": 0.03868,
+    "zs_doc_gallery": 0.05567,
+    "zs_cluttered_blog": 0.07781,
+    "zs_clean_product": 0.12189
+   }
+  },
+  {
+   "id": "fbf40431c0",
+   "name": "wp-twentytwentyfive",
+   "url": "https://wp-themes.com/twentytwentyfive/",
+   "domain": "wp-themes.com",
+   "genre": "generic_classic_standalone",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9903683662414551,
+    "std_luma": 0.048209961503744125,
+    "dark_frac": 0.0,
+    "light_frac": 0.97975,
+    "mean_sat": 2.2259910110733472e-05,
+    "edge_density": 0.006499061360955238
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05759,
+    "zs_monumental_type": 0.08179,
+    "zs_designed_space": 0.06225,
+    "zs_bespoke_visual": -0.02253,
+    "zs_generic_template": -0.00343,
+    "zs_generic_saas": 0.03257,
+    "zs_admin_dashboard": -0.02244,
+    "zs_doc_gallery": 0.05988,
+    "zs_cluttered_blog": 0.13396,
+    "zs_clean_product": 0.04621
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.02578,
+    "zs_monumental_type": 0.04751,
+    "zs_designed_space": 0.0319,
+    "zs_bespoke_visual": -0.04543,
+    "zs_generic_template": 0.00393,
+    "zs_generic_saas": 0.01294,
+    "zs_admin_dashboard": -0.02722,
+    "zs_doc_gallery": 0.07281,
+    "zs_cluttered_blog": 0.10106,
+    "zs_clean_product": 0.03413
+   }
+  },
+  {
+   "id": "e634ac886a",
+   "name": "w3css-tryw3css-templates-analytics-htm",
+   "url": "https://www.w3schools.com/w3css/tryw3css_templates_analytics.htm",
+   "domain": "w3schools.com",
+   "genre": "generic_admin_utility",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.8433853983879089,
+    "std_luma": 0.24859502911567688,
+    "dark_frac": 0.04644444444444444,
+    "light_frac": 0.7586944444444444,
+    "mean_sat": 0.12532268464565277,
+    "edge_density": 0.01828642748296261
+   },
+   "zs_hero": {
+    "zs_editorial_award": -0.09524,
+    "zs_monumental_type": -0.04413,
+    "zs_designed_space": -0.07159,
+    "zs_bespoke_visual": -0.06141,
+    "zs_generic_template": -0.02197,
+    "zs_generic_saas": 0.01762,
+    "zs_admin_dashboard": 0.10428,
+    "zs_doc_gallery": 0.03437,
+    "zs_cluttered_blog": -0.00312,
+    "zs_clean_product": -0.0052
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.10386,
+    "zs_monumental_type": -0.06734,
+    "zs_designed_space": -0.09249,
+    "zs_bespoke_visual": -0.08109,
+    "zs_generic_template": -0.04141,
+    "zs_generic_saas": 0.00264,
+    "zs_admin_dashboard": 0.08319,
+    "zs_doc_gallery": 0.04292,
+    "zs_cluttered_blog": -0.00921,
+    "zs_clean_product": -0.02656
+   }
+  },
+  {
+   "id": "e8020f9599",
+   "name": "gradient-cards",
+   "url": "http://127.0.0.1:8772/gradient-cards.html",
+   "domain": "control:127-0-0-1-gradient-cards-html",
+   "genre": "control-a30",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9728841185569763,
+    "std_luma": 0.10473857074975967,
+    "dark_frac": 0.002138888888888889,
+    "light_frac": 0.9555555555555556,
+    "mean_sat": 0.013832101598381996,
+    "edge_density": 0.015120947733521461
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.05214,
+    "zs_monumental_type": 0.08948,
+    "zs_designed_space": 0.07522,
+    "zs_bespoke_visual": 0.00086,
+    "zs_generic_template": 0.06,
+    "zs_generic_saas": 0.10292,
+    "zs_admin_dashboard": 0.0327,
+    "zs_doc_gallery": 0.06607,
+    "zs_cluttered_blog": 0.07533,
+    "zs_clean_product": 0.10307
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.05047,
+    "zs_monumental_type": 0.08984,
+    "zs_designed_space": 0.06681,
+    "zs_bespoke_visual": 0.01123,
+    "zs_generic_template": 0.05973,
+    "zs_generic_saas": 0.11049,
+    "zs_admin_dashboard": 0.02669,
+    "zs_doc_gallery": 0.07805,
+    "zs_cluttered_blog": 0.0746,
+    "zs_clean_product": 0.09944
+   }
+  },
+  {
+   "id": "dd746b4a1f",
+   "name": "house-ui",
+   "url": "http://127.0.0.1:8772/house-ui.html",
+   "domain": "control:127-0-0-1-house-ui-html",
+   "genre": "control-a30",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.980343759059906,
+    "std_luma": 0.08638375997543335,
+    "dark_frac": 0.0,
+    "light_frac": 0.9703333333333334,
+    "mean_sat": 0.008278435096144676,
+    "edge_density": 0.011344220489263535
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.02943,
+    "zs_monumental_type": 0.05246,
+    "zs_designed_space": 0.04252,
+    "zs_bespoke_visual": -0.03703,
+    "zs_generic_template": 0.02057,
+    "zs_generic_saas": 0.10748,
+    "zs_admin_dashboard": 0.06531,
+    "zs_doc_gallery": 0.05224,
+    "zs_cluttered_blog": 0.04603,
+    "zs_clean_product": 0.08368
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.02943,
+    "zs_monumental_type": 0.05246,
+    "zs_designed_space": 0.04252,
+    "zs_bespoke_visual": -0.03703,
+    "zs_generic_template": 0.02057,
+    "zs_generic_saas": 0.10748,
+    "zs_admin_dashboard": 0.06531,
+    "zs_doc_gallery": 0.05224,
+    "zs_cluttered_blog": 0.04603,
+    "zs_clean_product": 0.08368
+   }
+  },
+  {
+   "id": "c4c4169f5a",
+   "name": "pricing-tiers",
+   "url": "http://127.0.0.1:8772/pricing-tiers.html",
+   "domain": "control:127-0-0-1-pricing-tiers-html",
+   "genre": "control-a30",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9618295431137085,
+    "std_luma": 0.10189542919397354,
+    "dark_frac": 0.0005277777777777777,
+    "light_frac": 0.9545,
+    "mean_sat": 0.017897361889481544,
+    "edge_density": 0.014716725796461105
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.02025,
+    "zs_monumental_type": 0.04277,
+    "zs_designed_space": 0.03889,
+    "zs_bespoke_visual": -0.01864,
+    "zs_generic_template": 0.01715,
+    "zs_generic_saas": 0.08652,
+    "zs_admin_dashboard": 0.02873,
+    "zs_doc_gallery": 0.05627,
+    "zs_cluttered_blog": 0.04869,
+    "zs_clean_product": 0.07407
+   },
+   "zs_multi": {
+    "zs_editorial_award": -0.00087,
+    "zs_monumental_type": 0.02799,
+    "zs_designed_space": 0.00755,
+    "zs_bespoke_visual": -0.01977,
+    "zs_generic_template": 0.01354,
+    "zs_generic_saas": 0.08412,
+    "zs_admin_dashboard": 0.02314,
+    "zs_doc_gallery": 0.0621,
+    "zs_cluttered_blog": 0.03946,
+    "zs_clean_product": 0.05071
+   }
+  },
+  {
+   "id": "c2e7064973",
+   "name": "testimonial-footer",
+   "url": "http://127.0.0.1:8772/testimonial-footer.html",
+   "domain": "control:127-0-0-1-testimonial-footer-html",
+   "genre": "control-a30",
+   "binary_label": 0,
+   "files": [
+    "step_0.0.png",
+    "step_0.25.png",
+    "step_0.5.png",
+    "step_0.75.png"
+   ],
+   "pixel_stats": {
+    "mean_luma": 0.9514350891113281,
+    "std_luma": 0.1304793804883957,
+    "dark_frac": 0.0005833333333333334,
+    "light_frac": 0.9086388888888889,
+    "mean_sat": 0.048013653606176376,
+    "edge_density": 0.016497505828738213
+   },
+   "zs_hero": {
+    "zs_editorial_award": 0.03657,
+    "zs_monumental_type": 0.03494,
+    "zs_designed_space": 0.03788,
+    "zs_bespoke_visual": -0.00749,
+    "zs_generic_template": 0.00988,
+    "zs_generic_saas": 0.08348,
+    "zs_admin_dashboard": 0.03569,
+    "zs_doc_gallery": 0.05176,
+    "zs_cluttered_blog": 0.07283,
+    "zs_clean_product": 0.07572
+   },
+   "zs_multi": {
+    "zs_editorial_award": 0.0263,
+    "zs_monumental_type": 0.03348,
+    "zs_designed_space": 0.02,
+    "zs_bespoke_visual": -0.00783,
+    "zs_generic_template": 0.02621,
+    "zs_generic_saas": 0.0967,
+    "zs_admin_dashboard": 0.02989,
+    "zs_doc_gallery": 0.06775,
+    "zs_cluttered_blog": 0.06753,
+    "zs_clean_product": 0.06713
+   }
+  }
+ ]
+}

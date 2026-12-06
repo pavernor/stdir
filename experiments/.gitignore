@@ -14,6 +14,7 @@ verifier-01/local/quick/
 verifier-01/local/arch-smoke/
 verifier-01/local/arch/venv.log
 verifier-01/local/generic-fake/
+verifier-01/local/campaign-smoke/
 
 # dibangun ulang dari repo (git archive 157ef48); jangan disimpan
 verifier-01/kaggle-cross/dataset/src.tar.gz
@@ -23,3 +24,21 @@ verifier-01/kaggle-cross/output/
 # jejak probe = data turunan situs; laporan & log saja yang disimpan
 verifier-01/kaggle-cross/output-logs/
 verifier-01/kaggle-cross/results-v3/*.console.log
+verifier-05/corpus-rich.json
+verifier-06/shots/
+verifier-06/embeddings*.npz
+design-lora-01/data/*.jsonl
+design-lora-01/rendered/
+design-lora-01/checkpoints/
+design-lora-02/data/*.jsonl
+design-lora-02/rendered/
+design-lora-02/checkpoints/
+design-lora-03/data/*.jsonl
+design-lora-03/data_v31/*.jsonl
+design-lora-03/rendered/
+design-lora-03/checkpoints/
+design-lora-03/results_v31/_ckpt_*
+design-lora-03/results_v31/embeddings_*.json
+
+# Referensi Mobbin (tangkapan layar situs pihak ketiga) — kutipan tetap di references.json
+design-lora-03/grammar-evidence/images/
