@@ -1,5 +1,6 @@
 # Thesis Synthesis: Learning Design Intent — Verifiable Spatiotemporal Web Craft & Anti-Goodhart Alignment
 
+**Author:** Alvin Vincent Oswald Reba (`alvnvincent30@gmail.com`)  
 **Repository:** [`github.com/Alvnvnc/design-intent`](https://github.com/Alvnvnc/design-intent) (working mirror: `/home/alvn/Documents/Riset/OpenCode`, branch `research/verifier-01`)  
 **Date:** 2026-12-06  
 **Scope:** End-to-end synthesis of Craft Verification (`verifier-05`, `verifier-06`), Design-Intent QLoRA Alignment (`design-lora-01`, `design-lora-02`, `design-lora-03 / v3.1`), Deterministic Multi-Archetype Compilation (HTML + ST-DIR v2 + buildable Vite/React 19/Tailwind v4), Inference-Time Brief-Fit Best-of-N Alignment, and Blind Human Evaluation Protocol.

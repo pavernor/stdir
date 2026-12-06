@@ -1,6 +1,7 @@
 # Learning Design Intent Without Goodhart Collapse: Verifiable Web Craft, Compositional Compilation, and Inference-Time Brief-Fit Alignment
 
 **Draft v0.2 — Consolidated Research Manuscript (Companion to [`docs/PAPER_DRAFT.md`](PAPER_DRAFT.md))**  
+**Author:** Alvin Vincent Oswald Reba (`alvnvincent30@gmail.com`)  
 **Date:** 2026-12-06  
 **Repository:** [`github.com/Alvnvnc/design-intent`](https://github.com/Alvnvnc/design-intent)  
 **Reproducibility Policy:** Every quantitative claim below is linked directly to its committed evaluation artifact and reproducible script; pending zero-training evaluations are explicitly marked as **\[PENDING\]**.

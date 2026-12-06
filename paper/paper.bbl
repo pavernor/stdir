@@ -23,40 +23,45 @@
 
 \bibitem{beltramelli2018pix2code}
 T.~Beltramelli, ``pix2code: Generating code from a graphical user interface
-  screenshot,'' \emph{Proceedings of the ACM SIGCHI Symposium on Engineering
-  Interactive Computing Systems (EICS)}, pp. 1--6, 2018.
+  screenshot,'' in \emph{Proceedings of the ACM SIGCHI Symposium on Engineering
+  Interactive Computing Systems (EICS)}.\hskip 1em plus 0.5em minus 0.4em\relax
+  ACM, 2018, pp. 3:1--3:6.
 
 \bibitem{si2024design2code}
-C.~Si, Y.~Zhang, Z.~Yang, H.~Liu, and D.~Jurafsky, ``Design2code: How far are
-  we from automating front-end engineering?'' \emph{arXiv preprint
-  arXiv:2403.03163}, 2024.
+C.~Si, Y.~Zhang, R.~Li, Z.~Yang, R.~Liu, and D.~Yang, ``{Design2Code}:
+  Benchmarking multimodal code generation for automated front-end
+  engineering,'' in \emph{Proceedings of the 2025 Conference of the Nations of
+  the Americas Chapter of the Association for Computational Linguistics: Human
+  Language Technologies (Volume 1: Long Papers)}.\hskip 1em plus 0.5em minus
+  0.4em\relax Association for Computational Linguistics, 2025, pp. 3956--3974.
 
 \bibitem{chen2018neural}
-C.~Chen, T.~Su, G.~Meng, Z.~Wang, and Y.~Liu, ``Neural code generation for user
-  interface design,'' \emph{IEEE Transactions on Software Engineering},
-  vol.~47, no.~4, pp. 702--718, 2018.
+C.~Chen, T.~Su, G.~Meng, Z.~Xing, and Y.~Liu, ``From {UI} design image to {GUI}
+  skeleton: A neural machine translator to bootstrap mobile {GUI}
+  implementation,'' in \emph{Proceedings of the 40th International Conference
+  on Software Engineering (ICSE)}.\hskip 1em plus 0.5em minus 0.4em\relax ACM,
+  2018, pp. 665--676.
 
 \bibitem{moran2018machine}
 K.~Moran, C.~Bernal-C{\'a}rdenas, M.~Curcio, R.~Bonett, C.~P{\'e}rez, and
   D.~Poshyvanyk, ``Machine learning-based prototyping of graphical user
   interfaces for mobile apps,'' \emph{IEEE Transactions on Software
-  Engineering}, vol.~46, no.~2, pp. 196--221, 2018.
+  Engineering}, vol.~46, no.~2, pp. 196--221, 2020.
 
 \bibitem{chaudhuri2021neurosymbolic}
-S.~Chaudhuri, K.~Ellis, O.~Polozov, R.~Singh, A.~Solar-Lezama, and Y.~Yisong,
+S.~Chaudhuri, K.~Ellis, O.~Polozov, R.~Singh, A.~Solar-Lezama, and Y.~Yue,
   ``Neurosymbolic programming,'' \emph{Foundations and Trends in Programming
   Languages}, vol.~7, no.~3, pp. 158--243, 2021.
 
 \bibitem{ellis2021dreamcoder}
-K.~Ellis, C.~Wong, M.~Nye, M.~Sabl{\'e}-Meyer, L.~Morales, L.~Hewitt,
-  A.~Solar-Lezama, and J.~B. Tenenbaum, ``Dreamcoder: Growing generalizable,
-  interpretable knowledge with wake-sleep bayesian program learning,''
-  \emph{Philosophical Transactions of the Royal Society A}, vol. 379, no. 2198,
-  p. 20200224, 2021.
+K.~Ellis, L.~Wong, M.~Nye, M.~Sabl{\'e}-Meyer, L.~Cary, L.~Anaya~Pozo,
+  L.~Hewitt, A.~Solar-Lezama, and J.~B. Tenenbaum, ``{DreamCoder}: Growing
+  generalizable, interpretable knowledge with wake-sleep {Bayesian} program
+  learning,'' \emph{Philosophical Transactions of the Royal Society A}, vol.
+  381, no. 2251, p. 20220050, 2023.
 
 \bibitem{greensock2023gsap}
-GreenSock, ``Gsap 3 and scrolltrigger: Advanced hardware-accelerated web motion
-  architecture,'' in \emph{Web Animation Specifications and Framework
-  Documentation}, 2023, available: \url{https://greensock.com/scrolltrigger/}.
+{GreenSock}, ``{GSAP} {ScrollTrigger} documentation,''
+  \url{https://gsap.com/docs/v3/Plugins/ScrollTrigger/}, 2023.
 
 \end{thebibliography}
