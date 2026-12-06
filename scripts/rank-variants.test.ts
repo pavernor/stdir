@@ -149,12 +149,44 @@ function makeDevCandidate(opts: {
   };
 }
 
-// 1) loadDefaultPrior gracefully degrades on missing path and loads real prior when present
+// 1) loadDefaultPrior gracefully degrades on missing path and loads real/synthetic prior when present
 {
   const empty = loadDefaultPrior('/nonexistent/does-not-exist.jsonl');
   assert.equal(empty.trainCount, 0);
-  const real = loadDefaultPrior();
-  assert.ok(real.trainCount >= 100, `expected >= 100 training rows in default prior, got ${real.trainCount}`);
+  const defaultTrainPath = path.join(ROOT, 'experiments', 'design-lora-03', 'data_v31', 'sft_train.jsonl');
+  if (fs.existsSync(defaultTrainPath)) {
+    const real = loadDefaultPrior();
+    assert.ok(real.trainCount >= 100, `expected >= 100 training rows in default prior, got ${real.trainCount}`);
+  } else {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rank-variants-prior-'));
+    try {
+      const synthPath = path.join(tmp, 'sft_train.jsonl');
+      const bp = makeDevCandidate({
+        displayFamily: 'Space Grotesk',
+        surfaceMode: 'dark',
+        ground: '#0b0e14',
+        surface: '#141923',
+        ink: '#f3f4f6',
+        muted: '#9ca3af',
+        accent: '#22c55e',
+        heroStrategy: 'asymmetric_split',
+      });
+      const row = JSON.stringify({
+        task: 'brief_to_blueprint',
+        domain: 'voltdb.dev',
+        messages: [
+          { role: 'system', content: 'Design-intent generator.' },
+          { role: 'user', content: 'Brand / Page Title: VoltDB\nCategory: developer platform' },
+          { role: 'assistant', content: JSON.stringify(bp) },
+        ],
+      });
+      fs.writeFileSync(synthPath, `${row}\n${row}\n`, 'utf-8');
+      const loaded = loadDefaultPrior(synthPath);
+      assert.equal(loaded.trainCount, 2, `expected 2 synthetic training rows, got ${loaded.trainCount}`);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
 }
 
 // 2) End-to-end CLI ranking: honors explicit dark mode, penalizes Gloock override, skips duplicate twin, exports React + gallery.html
