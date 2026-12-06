@@ -1,0 +1,125 @@
+{
+  "run": "experiments/design-lora-03/grammar-evidence",
+  "generatedAt": "2026-12-04T03:45:00Z",
+  "note": "FINAL state after the output-layer pass (priority #1). One code state, one sync: `bash experiments/design-lora-03/sync_artifacts.sh` re-derives every research artifact (renders → 10-gate QA → scores → embeddings → diversity → report tables); every number below was then recomputed independently from the on-disk artifacts (numpy over embeddings, scoreCraftFromTrace over traces, sha256 over HTML, real Vite builds).",
+  "checks": [
+    {
+      "name": "Typecheck (strict)",
+      "status": "passed",
+      "command": "npx tsc --noEmit",
+      "artifact": null
+    },
+    {
+      "name": "Unit suites: blueprint-compiler 7, design-grammar 4, design-grammars 7, design-diversity 8, design-reward 3, react-compiler 3",
+      "status": "passed",
+      "command": "npx tsx <each>.test.ts",
+      "artifact": "design-grammars suite 7 = business sections in every grammar + no invented copy + legacy untouched; react-compiler suite 3 = legacy export is buildable"
+    },
+    {
+      "name": "React export, guarantee 1 — well-formed project (buildable layout, Tailwind @theme tokens, renderer stylesheet verbatim, page data == page model, types == compiler type file)",
+      "status": "passed",
+      "command": "npx tsx src/compiler/react-grammar.test.ts",
+      "artifact": "src/compiler/react-grammar.test.ts"
+    },
+    {
+      "name": "React export, guarantee 2 — generated TypeScript compiles under strict (repo TypeScript + repo React types, no network)",
+      "status": "passed",
+      "command": "same test",
+      "artifact": "caught a typo'd prop and two unused imports during development"
+    },
+    {
+      "name": "React export, guarantee 3 — DOM parity: server-rendered React == research HTML (elements, classes, ids, inline styles, behavioural attributes, text, SVG markup)",
+      "status": "passed",
+      "command": "same test",
+      "artifact": "node-for-node identical for 6 fixtures: dev, brutalist, commerce, magazine, centred dev hero, business sections (pricing/faq/cta_banner/metrics)"
+    },
+    {
+      "name": "React export — genuine npm install + npm run build, then the QA harness on dist/ served over HTTP",
+      "status": "passed",
+      "command": "npm run react:smoke -- --domains supabase.com,wearecollins.com,nightkidz.shop ; npm run react:smoke -- --blueprints grammar-evidence/fixtures",
+      "artifact": "4/4 built; 4/4 all 10 QA gates on the production build; 4/4 mobile menu PASS (click → open → Escape → focus returned; outside click); FAQ accordion PASS; 0 console errors"
+    },
+    {
+      "name": "Pixel parity, HTML preview vs React + Tailwind build (1440×900 and 390×844 with the menu open)",
+      "status": "passed",
+      "command": "Playwright screenshots of both, PIL ImageChops",
+      "artifact": "5/6 identical (max channel diff 0); supabase desktop 1/255 on 0.039% of pixels (anti-aliasing)"
+    },
+    {
+      "name": "Legacy --react export builds",
+      "status": "passed",
+      "command": "npm run design:compile -- kuro-v31-brief.json --react ; npm run build in the project",
+      "artifact": "was unbuildable (no tsconfig/vite config; `as const` data failed tsc); now `vite build` succeeds; asserted by react-compiler.test.ts suite 3"
+    },
+    {
+      "name": "QA gates 9–10 (wcag_aa_contrast, mobile_menu_operable) enforced on grammar pages; legacy keeps exactly 8",
+      "status": "passed",
+      "command": "npm run qa:gates ; corpus QA reports",
+      "artifact": "7/7 held-out grammar pages 10/10; legacy page exactly 8 gates; full corpus 134/134 grammar-rendered pages pass all 10 gates (55 + 12 + 67)"
+    },
+    {
+      "name": "real_fonts_loaded retries transient webfont failures and never passes a missing face",
+      "status": "passed",
+      "command": "npx tsx src/compiler/blueprint-qa.test.ts",
+      "artifact": "deterministic fault injection via the onContext hook: 1 and 2 aborted font requests recovered; fonts never arriving still FAIL"
+    },
+    {
+      "name": "Research corpus re-rendered with the final renderer and re-measured",
+      "status": "passed",
+      "command": "bash experiments/design-lora-03/sync_artifacts.sh",
+      "artifact": "all 9 steps; render identity 249/249 (legacy 20 + Kuro 2 + grammar corpus 227); diversity reproducible from embeddings for 25/25 arms; craft-v1 reproducible from traces for 5/5 arms; canonical numbers moved only at the third decimal (v31_dpo_brief AGDiv 0.800→0.799, SigLIP 0.608→0.607; hero diversity 0.241 unchanged)"
+    },
+    {
+      "name": "Report numbers are generated, not typed",
+      "status": "passed",
+      "command": "python3 experiments/design-lora-03/apply_report_tables.py (step 9 of the sync)",
+      "artifact": "REPORT §7.5 table, §7.5 bullets, §7.5.1 table + text, §7.6 attribution are spliced from the JSONs; idempotent; the generator itself exposed one hand-typed error (the family share is 75–119%, not 75–100%)"
+    },
+    {
+      "name": "Craft verifiers do not regress on identical blueprints",
+      "status": "failed",
+      "command": "eval_v31_upgrade.ts --grammar vs ablation_v31_eval.json; eval_v3_grammar.ts; craft_attribution.ts",
+      "artifact": "Brief arms drop (v31_dpo_brief craft-v1 C 0.546→0.361, SigLIP 0.704→0.607, AGDiv 0.851→0.799; v31_sft 0.561→0.384; ref 0.434→0.388); upgrade arm rises (craft-v1 0.294→0.299, SigLIP 0.577→0.600, AGDiv 0.796→0.801); v3_dpo_offline craft-neutral (−0.038 / +0.014 / −0.004). Attribution in results_v31/craft_attribution.json. Reported as a trade-off; the fix belongs in the verifier (Tahap B)"
+    },
+    {
+      "name": "Reference fidelity (measure vs adapt)",
+      "status": "not-measured",
+      "command": null,
+      "artifact": "Mobbin screens only (16 inspected, 7 saved locally); no capture/lower traces"
+    },
+    {
+      "name": "Motion fidelity vs references",
+      "status": "not-measured",
+      "command": null,
+      "artifact": "Static references only"
+    },
+    {
+      "name": "editorial_magazine inferred on a held-out domain",
+      "status": "not-applicable",
+      "command": null,
+      "artifact": "No held-out v3.1 domain is a journal; the magazine grammar is verified by the forced hold-out page (QA 10/10) and the parity fixture"
+    },
+    {
+      "name": "ST-DIR export (compileBlueprintToStdir) for grammar pages",
+      "status": "not-run",
+      "command": null,
+      "artifact": "still describes sections generically; the React/Tailwind export is the production path and is grammar-aware"
+    },
+    {
+      "name": "React export of a page with real images (--assets manifest)",
+      "status": "not-run",
+      "command": null,
+      "artifact": "plateProps renders an <img> for plate.image (unit-tested); no real-build smoke with photographic assets yet"
+    }
+  ],
+  "motionFidelity": {
+    "status": "not-measured",
+    "reason": "Only static Mobbin references were available; marquee, scroll motion and the menu animation are design decisions."
+  },
+  "remaining": [
+    "Craft-verifier bias toward the editorial family is measured but not fixed; Tahap B should extend craft-v1 to recognise structured DOM anchors and drop the bell-curve penalty on multi-grammar typography.",
+    "10/21 v3.1 pages still route to the legacy Swiss renderer (portfolios/studios by design; superlist.com is a genuine miss at confidence 0).",
+    "Model-side collapse is untouched by design: blueprint-space twin pairs stay at 33/190 for v31_dpo_brief. Probe: experiments/design-lora-03/probe_temperature.ts.",
+    "The FAQ list is the one intentional DOM difference between the renderers (native <details> in HTML, aria accordion in React); it is compared by text, not markup, in the parity test."
+  ]
+}

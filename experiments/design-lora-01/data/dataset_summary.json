@@ -1,0 +1,39 @@
+{
+  "total_unique_curated_domains": 107,
+  "train_domains": 86,
+  "heldout_test_domains": 21,
+  "sft_examples": 172,
+  "dpo_pairs": 172,
+  "archetypes": {
+    "interactive_story": 16,
+    "editorial_studio": 39,
+    "product_showcase": 29,
+    "portfolio": 7,
+    "minimalist_saas": 11,
+    "luxury_brand": 5
+  },
+  "avg_blueprint_chars": 2907,
+  "heldout_domains_list": [
+    "adammount.org",
+    "builtenvirons.com.au",
+    "charmling.app",
+    "danielkiss.hu",
+    "esrbespoke.au",
+    "howvideo.works",
+    "juanmoraromero.com",
+    "m3-pg.de",
+    "mattjinn.com",
+    "mimosaagency.com",
+    "nightkidz.shop",
+    "ondastudio.co",
+    "reapi.ai",
+    "rewordsai.app",
+    "sandeep.design",
+    "supabase.com",
+    "superlist.com",
+    "tej.as",
+    "vercel.com",
+    "wama.com.br",
+    "wearecollins.com"
+  ]
+}

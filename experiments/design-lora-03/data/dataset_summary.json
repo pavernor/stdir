@@ -1,0 +1,62 @@
+{
+  "schema": "design-intent/1.0 (v3 anti-goodhart enriched)",
+  "real_train_domains": 86,
+  "curated_studio_seeds": 36,
+  "total_train_domains": 122,
+  "heldout_test_domains": 21,
+  "sft_examples": 244,
+  "dpo_pairs": 402,
+  "dpo_variants": "0=SaaS template, 2=Hallucinated brand font+meta-leak+1.65x hero, 3=Anti-Goodhart collapse (empty items[]+12x scale+Work Sans Pro+dark Gloock monoculture), 4=Upgrade Anti-Goodhart",
+  "train_with_populated_showcase_items": "122/122",
+  "display_font_distribution": {
+    "Syne": 17,
+    "Space Grotesk": 17,
+    "Work Sans": 14,
+    "Gloock": 14,
+    "Noto Serif Display": 12,
+    "Young Serif": 10,
+    "Crimson Pro": 10,
+    "Big Shoulders": 9,
+    "DM Mono": 7,
+    "JetBrains Mono": 6,
+    "Geist Mono": 6
+  },
+  "body_font_distribution": {
+    "Work Sans": 111,
+    "Crimson Pro": 9,
+    "DM Mono": 2
+  },
+  "hero_strategy_distribution": {
+    "full_bleed_overlay": 57,
+    "asymmetric_split": 34,
+    "monumental_type_stage": 31
+  },
+  "surface_mode_distribution": {
+    "light": 60,
+    "dark": 47,
+    "high_contrast": 15
+  },
+  "heldout_domains_list": [
+    "adammount.org",
+    "builtenvirons.com.au",
+    "charmling.app",
+    "danielkiss.hu",
+    "esrbespoke.au",
+    "howvideo.works",
+    "juanmoraromero.com",
+    "m3-pg.de",
+    "mattjinn.com",
+    "mimosaagency.com",
+    "nightkidz.shop",
+    "ondastudio.co",
+    "reapi.ai",
+    "rewordsai.app",
+    "sandeep.design",
+    "supabase.com",
+    "superlist.com",
+    "tej.as",
+    "vercel.com",
+    "wama.com.br",
+    "wearecollins.com"
+  ]
+}

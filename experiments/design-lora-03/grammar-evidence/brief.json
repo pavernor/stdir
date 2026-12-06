@@ -1,0 +1,36 @@
+{
+  "mode": "adapt",
+  "profile": "marketing",
+  "platform": "web",
+  "destination": "code",
+  "task": "Check four industry-specific landing-page design grammars (devtool, creative agency/culture, streetwear commerce, editorial magazine) built for the design-intent research compiler against real web references, then refine where a reference contradicts a grammar assumption.",
+  "projectRoot": "/home/alvn/Documents/Riset/OpenCode",
+  "activeProject": {
+    "repo": "opencode-st-research",
+    "files": [
+      "src/compiler/design-grammar.ts",
+      "src/compiler/design-grammars.ts",
+      "src/compiler/blueprint-compiler.ts",
+      "experiments/design-lora-03/render_grammar.ts"
+    ],
+    "designSystem": "design-intent/1.0 blueprint tokens (allowlisted typefaces, palette, scale) + Compositional Design Grammars"
+  },
+  "constraints": [
+    "Same blueprint must keep rendering byte-identically on the legacy Swiss renderer (published baselines).",
+    "8-Gate runtime QA must pass at 1440x900 and 390x844 (hero above fold, zero mobile overflow/clipping, accurate scroll stops, no nav overlap, no meta/placeholder copy, no blank sections, real fonts loaded).",
+    "No fabricated numbers, prices, dates or policies: page copy must come from the blueprint or fixed grammar labels.",
+    "Every compiler override of the model's tokens (CTA, accent, display face) must be reported in data-*-source attributes and compile-meta.json.",
+    "No Mobbin capture/lower trace of the reference sites: images only, so motion and exact CSS are unobserved."
+  ],
+  "acceptanceTasks": [
+    "Four audited twin domains (supabase.com, reapi.ai, nightkidz.shop, wearecollins.com) resolve to grammars that fit their industry and render visibly different hero sections",
+    "All grammar pages pass the 8-Gate QA on desktop and 390px mobile",
+    "Inter-Page Visual Diversity (DINOv2 hero cosine distance) increases on identical v3.1 blueprints versus the legacy renderer",
+    "Legacy renderer output is byte-identical for the pages rendered by the last pre-refactor compiler"
+  ],
+  "timeline": {
+    "grammarsFirstBuilt": "2026-12-03T05:19Z-05:55Z (adapt mode, user spec + training-set lexicon calibration; Mobbin MCP unavailable in that session)",
+    "referencesRetrieved": "2026-12-03T12:19Z (Mobbin MCP became available after a server restart)",
+    "refinementsAfterReferences": "2026-12-03T12:30Z"
+  }
+}

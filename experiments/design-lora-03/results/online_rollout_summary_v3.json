@@ -1,0 +1,27 @@
+{
+  "total_rollouts": 144,
+  "valid_schema": 128,
+  "qa8of8_passed": 126,
+  "with_items_pct": 82,
+  "mean_anti_goodhart_reward": 0.793,
+  "pairs_constructed": 36,
+  "self_pairs": 32,
+  "ref_anchor_pairs": 4,
+  "chosen_display_fonts": {
+    "Gloock": 3,
+    "Space Grotesk": 8,
+    "Noto Serif Display": 9,
+    "Syne": 6,
+    "Crimson Pro": 4,
+    "Young Serif": 3,
+    "Work Sans": 1,
+    "JetBrains Mono": 1,
+    "Big Shoulders": 1
+  },
+  "chosen_hero_strategies": {
+    "asymmetric_split": 15,
+    "full_bleed_overlay": 19,
+    "monumental_type_stage": 2
+  },
+  "out_path": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-03/data/online_dpo_pairs_v3.jsonl"
+}

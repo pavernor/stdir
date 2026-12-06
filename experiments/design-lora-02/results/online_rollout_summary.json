@@ -1,0 +1,12 @@
+{
+  "total_rollouts": 144,
+  "valid_schema": 116,
+  "qa_all_passed": 114,
+  "allowlist_font_pct": 100,
+  "with_items_pct": 59.5,
+  "mean_siglip_hero": 0.721,
+  "pairs_constructed": 35,
+  "self_pairs": 34,
+  "ref_anchor_pairs": 1,
+  "out_path": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-02/data/online_dpo_pairs.jsonl"
+}

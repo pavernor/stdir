@@ -1,0 +1,41 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5080",
+  "base_model": "Qwen/Qwen2.5-7B-Instruct",
+  "sft_tokenized": 129,
+  "dpo_tokenized": 366,
+  "sft_history": [
+    {
+      "epoch": 1,
+      "sft_loss": 0.4898,
+      "lr": 0.0001098,
+      "peak_vram_gb": 11.0,
+      "sec": 306.1
+    },
+    {
+      "epoch": 2,
+      "sft_loss": 0.2539,
+      "lr": 0.0,
+      "peak_vram_gb": 11.0,
+      "sec": 303.8
+    }
+  ],
+  "dpo_offline_history": [
+    {
+      "epoch": 1,
+      "total_loss": 0.0767,
+      "dpo_loss": 0.0385,
+      "reward_margin": 32.349,
+      "reward_accuracy": 0.9563,
+      "peak_vram_gb": 11.0,
+      "sec": 1812.3
+    }
+  ],
+  "quick_valid": {
+    "v3_sft_7b": 20,
+    "v3_dpo_offline_7b": 21,
+    "rollouts_valid": 130,
+    "rollouts_total": 144,
+    "total_heldout": 21
+  },
+  "offline_wall_sec": 5653.0
+}

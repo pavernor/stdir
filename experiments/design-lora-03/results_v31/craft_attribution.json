@@ -1,0 +1,272 @@
+{
+  "generatedAt": "2026-12-04T03:37:32.046Z",
+  "arms": {
+    "v31_dpo_brief": {
+      "n": 20,
+      "legacy": 0.546,
+      "grammar": 0.361,
+      "perGrammar": {
+        "legacy": {
+          "n": 10,
+          "legacy": 0.478,
+          "grammar": 0.478,
+          "delta": 0
+        },
+        "dev_bento_spec": {
+          "n": 6,
+          "legacy": 0.617,
+          "grammar": 0.185,
+          "delta": -0.432
+        },
+        "brutalist_poster": {
+          "n": 3,
+          "legacy": 0.578,
+          "grammar": 0.312,
+          "delta": -0.266
+        },
+        "commerce_lookbook": {
+          "n": 1,
+          "legacy": 0.69,
+          "grammar": 0.395,
+          "delta": -0.295
+        }
+      },
+      "featuresDown": [
+        {
+          "feature": "log_fold_media",
+          "dContribution": -0.243,
+          "legacyRaw": -0.444,
+          "grammarRaw": -1.357
+        },
+        {
+          "feature": "log_weight_variety",
+          "dContribution": -0.22,
+          "legacyRaw": 0.734,
+          "grammarRaw": 0.939
+        },
+        {
+          "feature": "log_median_gap",
+          "dContribution": -0.135,
+          "legacyRaw": -2.81,
+          "grammarRaw": -3.258
+        },
+        {
+          "feature": "centered_mass",
+          "dContribution": -0.128,
+          "legacyRaw": 0.461,
+          "grammarRaw": 0.308
+        },
+        {
+          "feature": "log_font_variety",
+          "dContribution": -0.093,
+          "legacyRaw": 2.106,
+          "grammarRaw": 2.206
+        },
+        {
+          "feature": "fold_layer_ratio",
+          "dContribution": -0.025,
+          "legacyRaw": 0.139,
+          "grammarRaw": 0.096
+        }
+      ],
+      "featuresUp": [
+        {
+          "feature": "type_range",
+          "dContribution": 0.019,
+          "legacyRaw": 2.698,
+          "grammarRaw": 2.754
+        },
+        {
+          "feature": "font_entropy",
+          "dContribution": 0.021,
+          "legacyRaw": 0.872,
+          "grammarRaw": 0.857
+        },
+        {
+          "feature": "log_captured_fonts",
+          "dContribution": 0.07,
+          "legacyRaw": 1.394,
+          "grammarRaw": 1.652
+        }
+      ]
+    },
+    "v31_dpo_upgrade": {
+      "n": 20,
+      "legacy": 0.294,
+      "grammar": 0.299,
+      "perGrammar": {
+        "brutalist_poster": {
+          "n": 8,
+          "legacy": 0.34,
+          "grammar": 0.349,
+          "delta": 0.009
+        },
+        "dev_bento_spec": {
+          "n": 6,
+          "legacy": 0.265,
+          "grammar": 0.237,
+          "delta": -0.028
+        },
+        "commerce_lookbook": {
+          "n": 2,
+          "legacy": 0.263,
+          "grammar": 0.358,
+          "delta": 0.094
+        },
+        "legacy": {
+          "n": 4,
+          "legacy": 0.262,
+          "grammar": 0.262,
+          "delta": 0
+        }
+      },
+      "featuresDown": [
+        {
+          "feature": "asymmetry_true",
+          "dContribution": -0.542,
+          "legacyRaw": 0.293,
+          "grammarRaw": 0.135
+        },
+        {
+          "feature": "log_weight_variety",
+          "dContribution": -0.254,
+          "legacyRaw": 0.815,
+          "grammarRaw": 1.051
+        },
+        {
+          "feature": "log_font_variety",
+          "dContribution": -0.105,
+          "legacyRaw": 2.109,
+          "grammarRaw": 2.221
+        },
+        {
+          "feature": "head_body_ratio",
+          "dContribution": -0.012,
+          "legacyRaw": 2.696,
+          "grammarRaw": 2.509
+        },
+        {
+          "feature": "anim_opacity_frac",
+          "dContribution": -0.009,
+          "legacyRaw": 0.018,
+          "grammarRaw": 0.014
+        },
+        {
+          "feature": "log_fold_text",
+          "dContribution": -0.006,
+          "legacyRaw": -1.584,
+          "grammarRaw": -1.4
+        }
+      ],
+      "featuresUp": [
+        {
+          "feature": "log_captured_fonts",
+          "dContribution": 0.101,
+          "legacyRaw": 1.255,
+          "grammarRaw": 1.625
+        },
+        {
+          "feature": "centered_mass",
+          "dContribution": 0.113,
+          "legacyRaw": 0.105,
+          "grammarRaw": 0.24
+        },
+        {
+          "feature": "log_fold_media",
+          "dContribution": 0.554,
+          "legacyRaw": -4.186,
+          "grammarRaw": -2.108
+        }
+      ]
+    },
+    "ref_v31": {
+      "n": 21,
+      "legacy": 0.434,
+      "grammar": 0.388,
+      "perGrammar": {
+        "brutalist_poster": {
+          "n": 6,
+          "legacy": 0.341,
+          "grammar": 0.379,
+          "delta": 0.038
+        },
+        "legacy": {
+          "n": 6,
+          "legacy": 0.472,
+          "grammar": 0.472,
+          "delta": 0
+        },
+        "dev_bento_spec": {
+          "n": 8,
+          "legacy": 0.467,
+          "grammar": 0.347,
+          "delta": -0.12
+        },
+        "commerce_lookbook": {
+          "n": 1,
+          "legacy": 0.489,
+          "grammar": 0.273,
+          "delta": -0.217
+        }
+      },
+      "featuresDown": [
+        {
+          "feature": "log_weight_variety",
+          "dContribution": -0.233,
+          "legacyRaw": 0.848,
+          "grammarRaw": 1.065
+        },
+        {
+          "feature": "asymmetry_true",
+          "dContribution": -0.171,
+          "legacyRaw": 0.185,
+          "grammarRaw": 0.136
+        },
+        {
+          "feature": "log_font_variety",
+          "dContribution": -0.133,
+          "legacyRaw": 2.035,
+          "grammarRaw": 2.177
+        },
+        {
+          "feature": "neg_tracking_frac",
+          "dContribution": -0.012,
+          "legacyRaw": 0.326,
+          "grammarRaw": 0.298
+        },
+        {
+          "feature": "centered_mass",
+          "dContribution": -0.011,
+          "legacyRaw": 0.327,
+          "grammarRaw": 0.314
+        },
+        {
+          "feature": "anim_opacity_frac",
+          "dContribution": -0.008,
+          "legacyRaw": 0.016,
+          "grammarRaw": 0.012
+        }
+      ],
+      "featuresUp": [
+        {
+          "feature": "type_range",
+          "dContribution": 0.056,
+          "legacyRaw": 2.518,
+          "grammarRaw": 2.687
+        },
+        {
+          "feature": "log_captured_fonts",
+          "dContribution": 0.094,
+          "legacyRaw": 1.353,
+          "grammarRaw": 1.699
+        },
+        {
+          "feature": "log_fold_media",
+          "dContribution": 0.135,
+          "legacyRaw": -2.123,
+          "grammarRaw": -1.617
+        }
+      ]
+    }
+  }
+}

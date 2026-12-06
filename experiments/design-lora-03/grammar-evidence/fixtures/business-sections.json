@@ -1,0 +1,220 @@
+{
+  "version": "design-intent/1.0",
+  "brandName": "Cinder Foundry",
+  "archetype": "minimalist_saas",
+  "artDirection": "x",
+  "theme": {
+    "surfaceMode": "light",
+    "colors": {
+      "ground": "#ffffff",
+      "surface": "#f3f3f3",
+      "ink": "#000000",
+      "muted": "#666666",
+      "accent": "#000000"
+    },
+    "typography": {
+      "displayFamily": "Gloock",
+      "bodyFamily": "Work Sans",
+      "scalePx": [
+        13,
+        16,
+        28,
+        52,
+        88
+      ],
+      "scaleRatio": 6.77,
+      "displayWeight": 400,
+      "bodyWeight": 400,
+      "displayTrackingEm": -0.02
+    }
+  },
+  "composition": {
+    "scrollDepthScreens": 4,
+    "heroStrategy": "full_bleed_overlay",
+    "aboveFoldMediaRatio": 0.6,
+    "antiUniformGrid": true,
+    "sectionGapPx": 100,
+    "sections": [
+      {
+        "id": "sec_0",
+        "role": "hero",
+        "layout": "full_bleed_overlay",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 88,
+        "headline": "Zero-downtime migrations",
+        "subcopy": "Declarative schema orchestration for Postgres fleets.",
+        "ctaLabel": "Explore Work",
+        "hasMedia": true,
+        "mediaStyle": "full_bleed",
+        "cardCount": 0,
+        "equalRowGrid": false,
+        "motion": "static"
+      },
+      {
+        "id": "sec_1",
+        "role": "footer",
+        "layout": "editorial_stack",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 40,
+        "headline": "Core Capabilities",
+        "subcopy": "Core Capabilities — a sentence of supporting copy that is long enough to be used.",
+        "hasMedia": true,
+        "mediaStyle": "asymmetric_frame",
+        "cardCount": 3,
+        "equalRowGrid": false,
+        "motion": "static",
+        "items": [
+          {
+            "title": "Migrations",
+            "meta": "Built-in",
+            "description": "Shadow-traffic verification for every migration."
+          },
+          {
+            "title": "Rollbacks",
+            "meta": "Built-in",
+            "description": "One-command rollback to any verified checkpoint."
+          }
+        ]
+      },
+      {
+        "id": "sec_metrics",
+        "role": "metrics",
+        "layout": "metrics_strip",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 40,
+        "headline": "By the numbers",
+        "subcopy": "",
+        "ctaLabel": "",
+        "hasMedia": false,
+        "mediaStyle": "none",
+        "cardCount": 2,
+        "equalRowGrid": false,
+        "motion": "static",
+        "items": [
+          {
+            "title": "Migrations run",
+            "meta": "",
+            "description": "Verified against live read replicas before cutover."
+          },
+          {
+            "title": "Fleets managed",
+            "meta": "",
+            "description": "Multi-terabyte clusters across three regions."
+          }
+        ]
+      },
+      {
+        "id": "sec_pricing",
+        "role": "pricing",
+        "layout": "pricing",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 40,
+        "headline": "Plans for every fleet",
+        "subcopy": "All plans include verified rollbacks.",
+        "ctaLabel": "",
+        "hasMedia": false,
+        "mediaStyle": "none",
+        "cardCount": 3,
+        "equalRowGrid": false,
+        "motion": "static",
+        "items": [
+          {
+            "title": "Starter",
+            "meta": "$0/mo",
+            "description": "One fleet, up to three databases."
+          },
+          {
+            "title": "Growth (Popular)",
+            "meta": "$89/mo",
+            "description": "Unlimited fleets and shadow-traffic verification."
+          },
+          {
+            "title": "Enterprise",
+            "meta": "Custom",
+            "description": "Dedicated infrastructure and audit trails."
+          }
+        ]
+      },
+      {
+        "id": "sec_faq",
+        "role": "faq",
+        "layout": "faq",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 40,
+        "headline": "Frequently asked questions",
+        "subcopy": "",
+        "ctaLabel": "",
+        "hasMedia": false,
+        "mediaStyle": "none",
+        "cardCount": 2,
+        "equalRowGrid": false,
+        "motion": "static",
+        "items": [
+          {
+            "title": "What is a verified migration?",
+            "description": "A migration whose schema change has been replayed against live read replicas and compared row by row before cutover."
+          },
+          {
+            "title": "Can I roll back after cutover?",
+            "description": "Yes. Every migration keeps a verified checkpoint that a one-command rollback restores."
+          }
+        ]
+      },
+      {
+        "id": "sec_cta",
+        "role": "cta",
+        "layout": "cta_banner",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 40,
+        "headline": "Ready to migrate without downtime?",
+        "subcopy": "Bring your Postgres fleet and run your first verified migration today.",
+        "ctaLabel": "Start your project",
+        "hasMedia": false,
+        "mediaStyle": "none",
+        "cardCount": 0,
+        "equalRowGrid": false,
+        "motion": "static",
+        "items": []
+      },
+      {
+        "id": "sec_1",
+        "role": "footer",
+        "layout": "editorial_stack",
+        "heightScreens": 0.9,
+        "surface": "ground",
+        "headlinePx": 40,
+        "headline": "Core Capabilities",
+        "subcopy": "Core Capabilities — a sentence of supporting copy that is long enough to be used.",
+        "hasMedia": true,
+        "mediaStyle": "asymmetric_frame",
+        "cardCount": 3,
+        "equalRowGrid": false,
+        "motion": "static",
+        "items": [
+          {
+            "title": "Migrations",
+            "meta": "Built-in",
+            "description": "Shadow-traffic verification for every migration."
+          },
+          {
+            "title": "Rollbacks",
+            "meta": "Built-in",
+            "description": "One-command rollback to any verified checkpoint."
+          }
+        ]
+      }
+    ]
+  },
+  "kinetics": {
+    "paradigm": "dom",
+    "motionDensity": "minimal",
+    "hasMidpagePin": false,
+    "parallaxLayers": 0
+  }
+}

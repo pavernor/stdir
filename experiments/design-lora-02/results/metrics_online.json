@@ -1,0 +1,17 @@
+{
+  "dpo_online_pairs": 35,
+  "dpo_online_history": [
+    {
+      "epoch": 1,
+      "total_loss": 0.3521,
+      "dpo_loss": 0.3269,
+      "reward_margin": 1.6161,
+      "reward_accuracy": 0.7429,
+      "peak_vram_gb": 10.33,
+      "sec": 151.5
+    }
+  ],
+  "quick_valid_online_7b": 21,
+  "total_heldout": 21,
+  "online_wall_sec": 611.6
+}

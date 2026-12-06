@@ -1,0 +1,62 @@
+{
+  "hardware": {
+    "gpu_name": "Tesla T4",
+    "cc": "7.5",
+    "vram_gb": 14.56,
+    "bf16": false,
+    "default_model": "Qwen/Qwen2.5-3B-Instruct",
+    "gen_batch": 7
+  },
+  "base_model": "Qwen/Qwen2.5-3B-Instruct",
+  "lora": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05
+  },
+  "sft": {
+    "examples": 172,
+    "epochs": 2,
+    "lr": 0.0002,
+    "grad_accum": 8,
+    "history": [
+      {
+        "epoch": 1,
+        "sft_loss": 0.3285,
+        "lr": 0.0001115,
+        "sec": 746.1
+      },
+      {
+        "epoch": 2,
+        "sft_loss": 0.1513,
+        "lr": 0.0,
+        "sec": 746.4
+      }
+    ]
+  },
+  "dpo": {
+    "pairs": 172,
+    "epochs": 1,
+    "lr": 5e-05,
+    "beta": 0.1,
+    "rpo_alpha": 0.1,
+    "grad_accum": 8,
+    "history": [
+      {
+        "epoch": 1,
+        "total_loss": 0.0823,
+        "dpo_loss": 0.0645,
+        "reward_margin": 64.6656,
+        "reward_accuracy": 0.907,
+        "lr": 0.0,
+        "sec": 1169.3
+      }
+    ]
+  },
+  "quick_json_valid": {
+    "base": 9,
+    "sft": 18,
+    "dpo": 18,
+    "total": 21
+  },
+  "total_wall_sec": 4457.4
+}

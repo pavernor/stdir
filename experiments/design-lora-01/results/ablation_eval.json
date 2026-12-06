@@ -1,0 +1,2147 @@
+{
+  "evaluatedAt": "2026-12-02T07:18:28.201Z",
+  "heldoutDomains": 21,
+  "summary": {
+    "base": {
+      "n": 21,
+      "jsonValidPct": 42.9,
+      "schemaValidPct": 0,
+      "validCount": 0,
+      "unconditional": {
+        "craftV1Full": 0,
+        "craftV1Static": 0,
+        "craftV2SiglipFull": 0,
+        "craftV2SiglipHero": 0,
+        "craftV2VisualOnly": 0
+      },
+      "conditionalValid": {
+        "craftV1Full": 0,
+        "craftV1Static": 0,
+        "craftV2SiglipFull": 0,
+        "craftV2SiglipHero": 0,
+        "craftV2VisualOnly": 0,
+        "meanScaleRatio": 0,
+        "customFontPct": 0,
+        "antiUniformPct": 0,
+        "kineticsPct": 0
+      }
+    },
+    "sft": {
+      "n": 21,
+      "jsonValidPct": 85.7,
+      "schemaValidPct": 85.7,
+      "validCount": 18,
+      "unconditional": {
+        "craftV1Full": 0.501,
+        "craftV1Static": 0.594,
+        "craftV2SiglipFull": 0.61,
+        "craftV2SiglipHero": 0.601,
+        "craftV2VisualOnly": 0.753
+      },
+      "conditionalValid": {
+        "craftV1Full": 0.584,
+        "craftV1Static": 0.693,
+        "craftV2SiglipFull": 0.712,
+        "craftV2SiglipHero": 0.701,
+        "craftV2VisualOnly": 0.879,
+        "meanScaleRatio": 2.79,
+        "customFontPct": 27.8,
+        "antiUniformPct": 100,
+        "kineticsPct": 100
+      }
+    },
+    "dpo": {
+      "n": 21,
+      "jsonValidPct": 85.7,
+      "schemaValidPct": 85.7,
+      "validCount": 18,
+      "unconditional": {
+        "craftV1Full": 0.615,
+        "craftV1Static": 0.724,
+        "craftV2SiglipFull": 0.677,
+        "craftV2SiglipHero": 0.683,
+        "craftV2VisualOnly": 0.796
+      },
+      "conditionalValid": {
+        "craftV1Full": 0.718,
+        "craftV1Static": 0.844,
+        "craftV2SiglipFull": 0.79,
+        "craftV2SiglipHero": 0.796,
+        "craftV2VisualOnly": 0.928,
+        "meanScaleRatio": 5.99,
+        "customFontPct": 72.2,
+        "antiUniformPct": 100,
+        "kineticsPct": 100
+      }
+    },
+    "ref": {
+      "n": 21,
+      "jsonValidPct": 100,
+      "schemaValidPct": 100,
+      "validCount": 21,
+      "unconditional": {
+        "craftV1Full": 0.67,
+        "craftV1Static": 0.745,
+        "craftV2SiglipFull": 0.751,
+        "craftV2SiglipHero": 0.731,
+        "craftV2VisualOnly": 0.865
+      },
+      "conditionalValid": {
+        "craftV1Full": 0.67,
+        "craftV1Static": 0.745,
+        "craftV2SiglipFull": 0.751,
+        "craftV2SiglipHero": 0.731,
+        "craftV2VisualOnly": 0.865,
+        "meanScaleRatio": 6.42,
+        "customFontPct": 85.7,
+        "antiUniformPct": 100,
+        "kineticsPct": 100
+      }
+    }
+  },
+  "paired": {
+    "sft_minus_base": {
+      "craftV1Full_uncond": {
+        "delta": 0.500572037860917,
+        "se": 0.061582367001628835,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV1Full_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      },
+      "craftV2SiglipFull_uncond": {
+        "delta": 0.6104809523809523,
+        "se": 0.05873144757487564,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV2SiglipFull_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      },
+      "craftV2SiglipHero_uncond": {
+        "delta": 0.6005380952380953,
+        "se": 0.059018306875792875,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV2SiglipHero_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      },
+      "craftV2VisualOnly_uncond": {
+        "delta": 0.753347619047619,
+        "se": 0.07086690564143988,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV2VisualOnly_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      }
+    },
+    "dpo_minus_sft": {
+      "craftV1Full_uncond": {
+        "delta": 0.11462098203786221,
+        "se": 0.03217709370110791,
+        "wins": 14,
+        "ties": 3,
+        "losses": 4,
+        "signP": 0.0308837890625
+      },
+      "craftV1Full_bothValid": {
+        "n": 18,
+        "delta": 0.1337244790441726,
+        "se": 0.03564854576640118,
+        "wins": 14,
+        "ties": 0,
+        "losses": 4,
+        "signP": 0.0308837890625
+      },
+      "craftV2SiglipFull_uncond": {
+        "delta": 0.06668095238095237,
+        "se": 0.01848224581675179,
+        "wins": 15,
+        "ties": 3,
+        "losses": 3,
+        "signP": 0.007537841796875
+      },
+      "craftV2SiglipFull_bothValid": {
+        "n": 18,
+        "delta": 0.07779444444444443,
+        "se": 0.020444969134003146,
+        "wins": 15,
+        "ties": 0,
+        "losses": 3,
+        "signP": 0.007537841796875
+      },
+      "craftV2SiglipHero_uncond": {
+        "delta": 0.0820904761904762,
+        "se": 0.023007346554195524,
+        "wins": 16,
+        "ties": 3,
+        "losses": 2,
+        "signP": 0.001312255859375
+      },
+      "craftV2SiglipHero_bothValid": {
+        "n": 18,
+        "delta": 0.09577222222222223,
+        "se": 0.02548458435169768,
+        "wins": 16,
+        "ties": 0,
+        "losses": 2,
+        "signP": 0.001312255859375
+      },
+      "craftV2VisualOnly_uncond": {
+        "delta": 0.04226666666666666,
+        "se": 0.017497552663339785,
+        "wins": 13,
+        "ties": 3,
+        "losses": 5,
+        "signP": 0.09625244140625
+      },
+      "craftV2VisualOnly_bothValid": {
+        "n": 18,
+        "delta": 0.04931111111111111,
+        "se": 0.019994801430399452,
+        "wins": 13,
+        "ties": 0,
+        "losses": 5,
+        "signP": 0.09625244140625
+      }
+    },
+    "dpo_minus_base": {
+      "craftV1Full_uncond": {
+        "delta": 0.6151930198987791,
+        "se": 0.06643454000271519,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV1Full_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      },
+      "craftV2SiglipFull_uncond": {
+        "delta": 0.6771619047619046,
+        "se": 0.06418076424339471,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV2SiglipFull_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      },
+      "craftV2SiglipHero_uncond": {
+        "delta": 0.6826285714285715,
+        "se": 0.06433699118993792,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV2SiglipHero_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      },
+      "craftV2VisualOnly_uncond": {
+        "delta": 0.7956142857142856,
+        "se": 0.07309084669606926,
+        "wins": 18,
+        "ties": 3,
+        "losses": 0,
+        "signP": 0.00000762939453125
+      },
+      "craftV2VisualOnly_bothValid": {
+        "n": 0,
+        "delta": 0,
+        "se": 0,
+        "wins": 0,
+        "ties": 0,
+        "losses": 0,
+        "signP": 1
+      }
+    }
+  },
+  "perDomain": [
+    {
+      "domain": "adammount.org",
+      "base": {
+        "tag": "base",
+        "domain": "adammount.org",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "adammount.org",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 6,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7962275616556116,
+        "craftV1Static": 0.8655288803039773,
+        "craftV2SiglipFull": 0.7942,
+        "craftV2SiglipHero": 0.8158,
+        "craftV2VisualOnly": 0.9057,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/adammount.org"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "adammount.org",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.67,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Inter",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 6,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.886583201868247,
+        "craftV1Static": 0.9463603986002744,
+        "craftV2SiglipFull": 0.8095,
+        "craftV2SiglipHero": 0.9049,
+        "craftV2VisualOnly": 0.8741,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/adammount.org"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "adammount.org",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 9.14,
+          "nScaleLevels": 4,
+          "customFont": true,
+          "displayFamily": "Wetware",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 6,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.9400314672395551,
+        "craftV1Static": 0.9675563544958389,
+        "craftV2SiglipFull": 0.8596,
+        "craftV2SiglipHero": 0.9019,
+        "craftV2VisualOnly": 0.8219,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/adammount.org"
+      }
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "base": {
+        "tag": "base",
+        "domain": "builtenvirons.com.au",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)",
+          "composition.sections must contain >= 2 sections"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "builtenvirons.com.au",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.40995343282685576,
+        "craftV1Static": 0.6309891269322018,
+        "craftV2SiglipFull": 0.7365,
+        "craftV2SiglipHero": 0.6618,
+        "craftV2VisualOnly": 0.9387,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/builtenvirons.com.au"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "builtenvirons.com.au",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 8,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7348122467861847,
+        "craftV1Static": 0.8796041997398091,
+        "craftV2SiglipFull": 0.8481,
+        "craftV2SiglipHero": 0.7558,
+        "craftV2VisualOnly": 0.9431,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/builtenvirons.com.au"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "builtenvirons.com.au",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 15,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Suisse Intl",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.8820191418286926,
+        "craftV1Static": 0.9545689361997207,
+        "craftV2SiglipFull": 0.8306,
+        "craftV2SiglipHero": 0.8293,
+        "craftV2VisualOnly": 0.8731,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/builtenvirons.com.au"
+      }
+    },
+    {
+      "domain": "charmling.app",
+      "base": {
+        "tag": "base",
+        "domain": "charmling.app",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3918 (line 134 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "charmling.app",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 3511 (line 1 column 3512)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "charmling.app",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3160 (line 1 column 3161)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "charmling.app",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6.98,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Clash Display",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.8068283379827826,
+        "craftV1Static": 0.6871941188794982,
+        "craftV2SiglipFull": 0.7284,
+        "craftV2SiglipHero": 0.6811,
+        "craftV2VisualOnly": 0.8835,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/charmling.app"
+      }
+    },
+    {
+      "domain": "danielkiss.hu",
+      "base": {
+        "tag": "base",
+        "domain": "danielkiss.hu",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3300 (line 119 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "danielkiss.hu",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.6733517433652401,
+        "craftV1Static": 0.7913852710089654,
+        "craftV2SiglipFull": 0.8357,
+        "craftV2SiglipHero": 0.7597,
+        "craftV2VisualOnly": 0.9729,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/danielkiss.hu"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "danielkiss.hu",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.29,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Atelier One",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.9658887819673628,
+        "craftV1Static": 0.97799673797737,
+        "craftV2SiglipFull": 0.9292,
+        "craftV2SiglipHero": 0.9081,
+        "craftV2VisualOnly": 0.9695,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/danielkiss.hu"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "danielkiss.hu",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6.28,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Anton",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.935994612569679,
+        "craftV1Static": 0.9678622119698149,
+        "craftV2SiglipFull": 0.8927,
+        "craftV2SiglipHero": 0.9053,
+        "craftV2VisualOnly": 0.9682,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/danielkiss.hu"
+      }
+    },
+    {
+      "domain": "esrbespoke.au",
+      "base": {
+        "tag": "base",
+        "domain": "esrbespoke.au",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 4024 (line 139 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "esrbespoke.au",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.4463777155849922,
+        "craftV1Static": 0.6917934828999523,
+        "craftV2SiglipFull": 0.712,
+        "craftV2SiglipHero": 0.7072,
+        "craftV2VisualOnly": 0.9446,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/esrbespoke.au"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "esrbespoke.au",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Aeonik",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "asymmetric_narrative",
+          "surfaceMode": "darkPalette"
+        },
+        "craftV1Full": 0.6625523139744272,
+        "craftV1Static": 0.5570648154577834,
+        "craftV2SiglipFull": 0.7364,
+        "craftV2SiglipHero": 0.6195,
+        "craftV2VisualOnly": 0.9198,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/esrbespoke.au"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "esrbespoke.au",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.43,
+          "nScaleLevels": 4,
+          "customFont": true,
+          "displayFamily": "__bodyFont_0f148b",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.5122524346423255,
+        "craftV1Static": 0.7357117785150539,
+        "craftV2SiglipFull": 0.7251,
+        "craftV2SiglipHero": 0.7366,
+        "craftV2VisualOnly": 0.953,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/esrbespoke.au"
+      }
+    },
+    {
+      "domain": "howvideo.works",
+      "base": {
+        "tag": "base",
+        "domain": "howvideo.works",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "howvideo.works",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura PT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7213583571869959,
+        "craftV1Static": 0.8060271482997821,
+        "craftV2SiglipFull": 0.782,
+        "craftV2SiglipHero": 0.7025,
+        "craftV2VisualOnly": 0.93,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/howvideo.works"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "howvideo.works",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 9.33,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura Md BT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.8012137226233319,
+        "craftV1Static": 0.8789031044872181,
+        "craftV2SiglipFull": 0.7516,
+        "craftV2SiglipHero": 0.777,
+        "craftV2VisualOnly": 0.8188,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/howvideo.works"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "howvideo.works",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.57,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "__Akkurat_ca0af5",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.6730421893154751,
+        "craftV1Static": 0.76739227442318,
+        "craftV2SiglipFull": 0.7015,
+        "craftV2SiglipHero": 0.655,
+        "craftV2VisualOnly": 0.8686,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/howvideo.works"
+      }
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "base": {
+        "tag": "base",
+        "domain": "juanmoraromero.com",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "juanmoraromero.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.22586611075125118,
+        "craftV1Static": 0.40526001714713383,
+        "craftV2SiglipFull": 0.582,
+        "craftV2SiglipHero": 0.585,
+        "craftV2VisualOnly": 0.887,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/juanmoraromero.com"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "juanmoraromero.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura Md BT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.4448298496285255,
+        "craftV1Static": 0.6855063836481086,
+        "craftV2SiglipFull": 0.6758,
+        "craftV2SiglipHero": 0.7067,
+        "craftV2VisualOnly": 0.938,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/juanmoraromero.com"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "juanmoraromero.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.38,
+          "nScaleLevels": 3,
+          "customFont": true,
+          "displayFamily": "neue-haas-grotesk-display",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.4095154045974357,
+        "craftV1Static": 0.6993380953729094,
+        "craftV2SiglipFull": 0.7125,
+        "craftV2SiglipHero": 0.758,
+        "craftV2VisualOnly": 0.9457,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/juanmoraromero.com"
+      }
+    },
+    {
+      "domain": "m3-pg.de",
+      "base": {
+        "tag": "base",
+        "domain": "m3-pg.de",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "m3-pg.de",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.22619232655587607,
+        "craftV1Static": 0.435725321951752,
+        "craftV2SiglipFull": 0.5873,
+        "craftV2SiglipHero": 0.6129,
+        "craftV2VisualOnly": 0.8369,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/m3-pg.de"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "m3-pg.de",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Monda",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.4415448265655099,
+        "craftV1Static": 0.7168057804028372,
+        "craftV2SiglipFull": 0.821,
+        "craftV2SiglipHero": 0.7605,
+        "craftV2VisualOnly": 0.983,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/m3-pg.de"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "m3-pg.de",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 9.71,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Inter",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.1048428873162872,
+        "craftV1Static": 0.16919226364671872,
+        "craftV2SiglipFull": 0.5279,
+        "craftV2SiglipHero": 0.4508,
+        "craftV2VisualOnly": 0.8695,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/m3-pg.de"
+      }
+    },
+    {
+      "domain": "mattjinn.com",
+      "base": {
+        "tag": "base",
+        "domain": "mattjinn.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3883 (line 137 column 10)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "mattjinn.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura PT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.545736325219958,
+        "craftV1Static": 0.8112868261397761,
+        "craftV2SiglipFull": 0.6842,
+        "craftV2SiglipHero": 0.7582,
+        "craftV2VisualOnly": 0.9035,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/mattjinn.com"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "mattjinn.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Inter",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.5609138781725678,
+        "craftV1Static": 0.8193340184045319,
+        "craftV2SiglipFull": 0.7074,
+        "craftV2SiglipHero": 0.778,
+        "craftV2VisualOnly": 0.9443,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/mattjinn.com"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "mattjinn.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 1.6,
+          "nScaleLevels": 3,
+          "customFont": true,
+          "displayFamily": "omnes-pro",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.3429398502829075,
+        "craftV1Static": 0.6228028753530073,
+        "craftV2SiglipFull": 0.6879,
+        "craftV2SiglipHero": 0.7479,
+        "craftV2VisualOnly": 0.9111,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/mattjinn.com"
+      }
+    },
+    {
+      "domain": "mimosaagency.com",
+      "base": {
+        "tag": "base",
+        "domain": "mimosaagency.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3580 (line 139 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "mimosaagency.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 3666 (line 1 column 3667)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "mimosaagency.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3459 (line 1 column 3460)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "mimosaagency.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3.96,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "PP Mori Semibold",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "asymmetric_split",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7706472159443106,
+        "craftV1Static": 0.6742400218855288,
+        "craftV2SiglipFull": 0.6675,
+        "craftV2SiglipHero": 0.7057,
+        "craftV2VisualOnly": 0.6122,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/mimosaagency.com"
+      }
+    },
+    {
+      "domain": "nightkidz.shop",
+      "base": {
+        "tag": "base",
+        "domain": "nightkidz.shop",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3808 (line 138 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "nightkidz.shop",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura PT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.655308285414457,
+        "craftV1Static": 0.5736595797112928,
+        "craftV2SiglipFull": 0.7166,
+        "craftV2SiglipHero": 0.6058,
+        "craftV2VisualOnly": 0.9182,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/nightkidz.shop"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "nightkidz.shop",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5.83,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura Md BT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.5656697326854656,
+        "craftV1Static": 0.817959958982469,
+        "craftV2SiglipFull": 0.7122,
+        "craftV2SiglipHero": 0.7791,
+        "craftV2VisualOnly": 0.9442,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/nightkidz.shop"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "nightkidz.shop",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3.43,
+          "nScaleLevels": 3,
+          "customFont": true,
+          "displayFamily": "Zen Maru Gothic",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.412643368740082,
+        "craftV1Static": 0.6688941501708578,
+        "craftV2SiglipFull": 0.7027,
+        "craftV2SiglipHero": 0.7115,
+        "craftV2VisualOnly": 0.9612,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/nightkidz.shop"
+      }
+    },
+    {
+      "domain": "ondastudio.co",
+      "base": {
+        "tag": "base",
+        "domain": "ondastudio.co",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "ondastudio.co",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7195404720189639,
+        "craftV1Static": 0.8464394694563124,
+        "craftV2SiglipFull": 0.7808,
+        "craftV2SiglipHero": 0.7957,
+        "craftV2VisualOnly": 0.9253,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/ondastudio.co"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "ondastudio.co",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 8,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Noto Sans JP",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.7304322522683906,
+        "craftV1Static": 0.873604724964113,
+        "craftV2SiglipFull": 0.7501,
+        "craftV2SiglipHero": 0.8317,
+        "craftV2VisualOnly": 0.9203,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/ondastudio.co"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "ondastudio.co",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Denim Ink",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 5,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.8582764034882261,
+        "craftV1Static": 0.9315201657168987,
+        "craftV2SiglipFull": 0.8601,
+        "craftV2SiglipHero": 0.8862,
+        "craftV2VisualOnly": 0.9664,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/ondastudio.co"
+      }
+    },
+    {
+      "domain": "reapi.ai",
+      "base": {
+        "tag": "base",
+        "domain": "reapi.ai",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)",
+          "composition.sections must contain >= 2 sections",
+          "missing kinetics.paradigm"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "reapi.ai",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7445876104443085,
+        "craftV1Static": 0.5359291681277275,
+        "craftV2SiglipFull": 0.6514,
+        "craftV2SiglipHero": 0.4424,
+        "craftV2VisualOnly": 0.6034,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/reapi.ai"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "reapi.ai",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Aeonik",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.9619854283653976,
+        "craftV1Static": 0.923977753466024,
+        "craftV2SiglipFull": 0.8779,
+        "craftV2SiglipHero": 0.7946,
+        "craftV2VisualOnly": 0.8766,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/reapi.ai"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "reapi.ai",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2.71,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "TASA Orbiter",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "asymmetric_split",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.9326517453618415,
+        "craftV1Static": 0.8491765021220793,
+        "craftV2SiglipFull": 0.7564,
+        "craftV2SiglipHero": 0.5419,
+        "craftV2VisualOnly": 0.5966,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/reapi.ai"
+      }
+    },
+    {
+      "domain": "rewordsai.app",
+      "base": {
+        "tag": "base",
+        "domain": "rewordsai.app",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 3868 (line 138 column 4)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "rewordsai.app",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7245725552034727,
+        "craftV1Static": 0.8060271482997821,
+        "craftV2SiglipFull": 0.7091,
+        "craftV2SiglipHero": 0.7728,
+        "craftV2VisualOnly": 0.7701,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/rewordsai.app"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "rewordsai.app",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Noto Sans JP",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.7246000302327188,
+        "craftV1Static": 0.8293751150519635,
+        "craftV2SiglipFull": 0.8137,
+        "craftV2SiglipHero": 0.7911,
+        "craftV2VisualOnly": 0.9173,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/rewordsai.app"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "rewordsai.app",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.33,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "ui-sans-serif",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "asymmetric_split",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.19977593427547616,
+        "craftV1Static": 0.13806190069140192,
+        "craftV2SiglipFull": 0.5442,
+        "craftV2SiglipHero": 0.3305,
+        "craftV2VisualOnly": 0.8832,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/rewordsai.app"
+      }
+    },
+    {
+      "domain": "sandeep.design",
+      "base": {
+        "tag": "base",
+        "domain": "sandeep.design",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)",
+          "missing kinetics.paradigm"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "sandeep.design",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3.33,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.6069003058105346,
+        "craftV1Static": 0.8158904142629849,
+        "craftV2SiglipFull": 0.6396,
+        "craftV2SiglipHero": 0.709,
+        "craftV2VisualOnly": 0.8129,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/sandeep.design"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "sandeep.design",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.67,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.5762909680884554,
+        "craftV1Static": 0.8151829944548858,
+        "craftV2SiglipFull": 0.7273,
+        "craftV2SiglipHero": 0.7369,
+        "craftV2VisualOnly": 0.924,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/sandeep.design"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "sandeep.design",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 8.33,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "PP Neue Montreal SemiBold",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.8670097343139523,
+        "craftV1Static": 0.9561744334094505,
+        "craftV2SiglipFull": 0.7751,
+        "craftV2SiglipHero": 0.8538,
+        "craftV2VisualOnly": 0.8949,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/sandeep.design"
+      }
+    },
+    {
+      "domain": "supabase.com",
+      "base": {
+        "tag": "base",
+        "domain": "supabase.com",
+        "jsonValid": true,
+        "schemaValid": false,
+        "errors": [
+          "missing artDirection",
+          "theme.colors.ground and theme.colors.ink must be valid hex colors",
+          "theme.typography requires displayFamily and scalePx[] (>=2 items)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "supabase.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Inter",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 6,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.9554487196869638,
+        "craftV1Static": 0.9759086042507922,
+        "craftV2SiglipFull": 0.9121,
+        "craftV2SiglipHero": 0.9278,
+        "craftV2VisualOnly": 0.9184,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/supabase.com"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "supabase.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6.1,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Noto Sans JP",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 6,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.9554406028635963,
+        "craftV1Static": 0.9757998622340546,
+        "craftV2SiglipFull": 0.9188,
+        "craftV2SiglipHero": 0.9211,
+        "craftV2VisualOnly": 0.9642,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/supabase.com"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "supabase.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3.83,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Inter",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 6,
+          "heroStrategy": "asymmetric_split",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.4967040573952271,
+        "craftV1Static": 0.5791649627832136,
+        "craftV2SiglipFull": 0.8237,
+        "craftV2SiglipHero": 0.8104,
+        "craftV2VisualOnly": 0.9092,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/supabase.com"
+      }
+    },
+    {
+      "domain": "superlist.com",
+      "base": {
+        "tag": "base",
+        "domain": "superlist.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 3896 (line 136 column 4)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "superlist.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 2449 (line 1 column 2450)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "superlist.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 2821 (line 1 column 2822)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "superlist.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 8,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Haffer XH Bold",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.8013668210104956,
+        "craftV1Static": 0.8996175467546029,
+        "craftV2SiglipFull": 0.7939,
+        "craftV2SiglipHero": 0.7842,
+        "craftV2VisualOnly": 0.8852,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/superlist.com"
+      }
+    },
+    {
+      "domain": "tej.as",
+      "base": {
+        "tag": "base",
+        "domain": "tej.as",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or '}' after property value in JSON at position 3390 (line 131 column 4)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "tej.as",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.5120722098775982,
+        "craftV1Static": 0.340148204122953,
+        "craftV2SiglipFull": 0.6805,
+        "craftV2SiglipHero": 0.5835,
+        "craftV2VisualOnly": 0.8847,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/tej.as"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "tej.as",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.9660744124403831,
+        "craftV1Static": 0.97799673797737,
+        "craftV2SiglipFull": 0.9051,
+        "craftV2SiglipHero": 0.8983,
+        "craftV2VisualOnly": 0.9632,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/tej.as"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "tej.as",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 15,
+          "nScaleLevels": 3,
+          "customFont": true,
+          "displayFamily": "Jost",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.9325508057108322,
+        "craftV1Static": 0.8715687407516952,
+        "craftV2SiglipFull": 0.8572,
+        "craftV2SiglipHero": 0.722,
+        "craftV2VisualOnly": 0.8452,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/tej.as"
+      }
+    },
+    {
+      "domain": "vercel.com",
+      "base": {
+        "tag": "base",
+        "domain": "vercel.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3786 (line 138 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "vercel.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura PT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.49586677484364844,
+        "craftV1Static": 0.7239758763860709,
+        "craftV2SiglipFull": 0.6267,
+        "craftV2SiglipHero": 0.7339,
+        "craftV2VisualOnly": 0.8566,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/vercel.com"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "vercel.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 10,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura PT",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.6879011046997563,
+        "craftV1Static": 0.8995879041924235,
+        "craftV2SiglipFull": 0.7906,
+        "craftV2SiglipHero": 0.8624,
+        "craftV2VisualOnly": 0.9416,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/vercel.com"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "vercel.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5.82,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "GeistSans",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "high_contrast"
+        },
+        "craftV1Full": 0.5162977873221215,
+        "craftV1Static": 0.7903896877966066,
+        "craftV2SiglipFull": 0.7252,
+        "craftV2SiglipHero": 0.7745,
+        "craftV2VisualOnly": 0.9046,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/vercel.com"
+      }
+    },
+    {
+      "domain": "wama.com.br",
+      "base": {
+        "tag": "base",
+        "domain": "wama.com.br",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3321 (line 120 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "wama.com.br",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 2,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.7606638571574467,
+        "craftV1Static": 0.836346144147978,
+        "craftV2SiglipFull": 0.7971,
+        "craftV2SiglipHero": 0.7399,
+        "craftV2VisualOnly": 0.9293,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/wama.com.br"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "wama.com.br",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Futura",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.7112768524791951,
+        "craftV1Static": 0.8132722958203261,
+        "craftV2SiglipFull": 0.818,
+        "craftV2SiglipHero": 0.7815,
+        "craftV2VisualOnly": 0.9656,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/wama.com.br"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "wama.com.br",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 4.5,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "TWK Lausanne 400 Regular",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 7,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.9473382645882648,
+        "craftV1Static": 0.8913811470797569,
+        "craftV2SiglipFull": 0.8515,
+        "craftV2SiglipHero": 0.7962,
+        "craftV2VisualOnly": 0.7266,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/wama.com.br"
+      }
+    },
+    {
+      "domain": "wearecollins.com",
+      "base": {
+        "tag": "base",
+        "domain": "wearecollins.com",
+        "jsonValid": false,
+        "schemaValid": false,
+        "errors": [
+          "Expected ',' or ']' after array element in JSON at position 3785 (line 138 column 8)"
+        ],
+        "craftV1Full": null,
+        "craftV1Static": null,
+        "craftV2SiglipFull": null,
+        "craftV2SiglipHero": null,
+        "craftV2VisualOnly": null
+      },
+      "sft": {
+        "tag": "sft",
+        "domain": "wearecollins.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 3.33,
+          "nScaleLevels": 5,
+          "customFont": false,
+          "displayFamily": "Montserrat",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "light"
+        },
+        "craftV1Full": 0.29198843147508063,
+        "craftV1Static": 0.5820894445747089,
+        "craftV2SiglipFull": 0.5923,
+        "craftV2SiglipHero": 0.6974,
+        "craftV2VisualOnly": 0.8821,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/sft/wearecollins.com"
+      },
+      "dpo": {
+        "tag": "dpo",
+        "domain": "wearecollins.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Merriweather",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "full_bleed_overlay",
+          "surfaceMode": "dark"
+        },
+        "craftV1Full": 0.5410432121648459,
+        "craftV1Static": 0.8089654657753926,
+        "craftV2SiglipFull": 0.6277,
+        "craftV2SiglipHero": 0.728,
+        "craftV2VisualOnly": 0.9003,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/dpo/wearecollins.com"
+      },
+      "ref": {
+        "tag": "ref",
+        "domain": "wearecollins.com",
+        "jsonValid": true,
+        "schemaValid": true,
+        "errors": [],
+        "bpMetrics": {
+          "scaleRatio": 6.86,
+          "nScaleLevels": 5,
+          "customFont": true,
+          "displayFamily": "Portrait",
+          "antiUniformGrid": true,
+          "hasMotion": true,
+          "nSections": 4,
+          "heroStrategy": "monumental_type_stage",
+          "surfaceMode": "high_contrast"
+        },
+        "craftV1Full": 0.7178940782348628,
+        "craftV1Static": 0.8169229546449406,
+        "craftV2SiglipFull": 0.7401,
+        "craftV2SiglipHero": 0.7667,
+        "craftV2VisualOnly": 0.8818,
+        "renderDir": "/home/alvn/Documents/Riset/OpenCode/experiments/design-lora-01/rendered/ref/wearecollins.com"
+      }
+    }
+  ]
+}

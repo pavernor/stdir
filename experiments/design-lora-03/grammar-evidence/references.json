@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-03T12:19:00Z",
+  "tool": "mobbin.search_screens (platform=web, mode=deep, limit=4)",
+  "queries": [
+    { "grammar": "dev_bento_spec", "query": "developer platform landing page hero with headline, call to action and a code snippet or terminal card" },
+    { "grammar": "brutalist_poster", "query": "creative agency homepage with oversized typography and bold color" },
+    { "grammar": "commerce_lookbook", "query": "streetwear brand online shop homepage with product grid and prices" },
+    { "grammar": "editorial_magazine", "query": "online magazine homepage with a featured story and article list" }
+  ],
+  "imagePolicy": "All 16 inline previews were inspected. Durable local copies: 7 of 16 (the Mobbin image endpoint is single-use; later downloads returned 401/000). Unsaved screens are cited by mobbin_url only.",
+  "selected": [
+    {
+      "id": "09b1d45f-b546-4ba0-9513-074346c98f54",
+      "kind": "screen",
+      "grammar": "dev_bento_spec",
+      "role": "primary",
+      "sourceName": "Supabase",
+      "mobbinUrl": "https://mobbin.com/screens/09b1d45f-b546-4ba0-9513-074346c98f54",
+      "localImage": "images/dev-supabase.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Full-width minimal top bar: logo left, text links centre-left, GitHub star count + Sign in + a small green filled pill CTA at right." },
+        { "origin": "observed-image", "statement": "CENTRED hero: small announcement pill above, two-line headline whose SECOND LINE is in the brand green, centred subcopy, two buttons (green filled + outlined), greyscale logo row." },
+        { "origin": "observed-image", "statement": "Below the fold: a row of three bordered feature cards with icons (Postgres Database, Authentication, Edge Functions)." },
+        { "origin": "observed-image", "statement": "Grotesk display + body; light ground." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Add a centred dev hero variant (selected when the blueprint's heroStrategy is type-led) with the terminal/spec card below the copy.", "reason": "3 of 4 dev references centre the hero; the grammar only had a split hero." },
+        { "origin": "design-decision", "statement": "Colour the closing words of the dev H1 with the accent (>=4 words).", "reason": "Supabase's signature two-tone headline; it also makes the per-site accent visible in the hero, not only on buttons." },
+        { "origin": "design-decision", "statement": "Keep the floating pill as the dev default header (per the user's grammar spec) rather than Supabase's full-width bar.", "reason": "The spec names floating_pill for dev; the full-width bar with CTA is the legacy minimal_bar already used by swiss." }
+      ],
+      "unknowns": ["exact font files", "nav sticky behaviour", "announcement pill motion"]
+    },
+    {
+      "id": "b57c3420-a006-4fe1-b903-4ca0ca658a5f",
+      "kind": "screen",
+      "grammar": "dev_bento_spec",
+      "role": "supporting",
+      "sourceName": "Clerk",
+      "mobbinUrl": "https://mobbin.com/screens/b57c3420-a006-4fe1-b903-4ca0ca658a5f",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Announcement strip on top; a floating rounded light bar with logo, links, Sign in and a 'Start building' button." },
+        { "origin": "observed-image", "statement": "Centred heavy-weight headline, centred subcopy, two buttons (violet filled + outlined), 'Trusted by' logo row, then a components grid." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Floating rounded bar is accepted as support for the floating_pill header family.", "reason": "Clerk's bar is rounded and floats over the hero; the grammar's pill is centred and narrower (design-decision, not measured)." }
+      ],
+      "unknowns": ["bar width and offset", "blur value"]
+    },
+    {
+      "id": "6ee59ad8-1bb2-473c-bad4-e7e08f525da0",
+      "kind": "screen",
+      "grammar": "dev_bento_spec",
+      "role": "supporting",
+      "sourceName": "Railway",
+      "mobbinUrl": "https://mobbin.com/screens/6ee59ad8-1bb2-473c-bad4-e7e08f525da0",
+      "localImage": "images/dev-railway.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Dark illustrated full-bleed background; minimal bar with logo, links, Sign in / Book a demo." },
+        { "origin": "observed-image", "statement": "CENTRED SERIF display headline ('Ship software peacefully'), small subcopy with an underlined word, two buttons (violet filled + outlined), product screenshot below." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "The dev grammar still constrains a text-serif display face to Space Grotesk.", "reason": "Counter-evidence exists (Railway uses a serif), so this is a documented design-decision taken for inter-industry contrast against the serif architecture/studio grammar — not a genre law. In Tahap B the model should choose; the constraint is reported as typographySource=grammar_constraint." }
+      ],
+      "unknowns": ["serif family", "illustration layers"]
+    },
+    {
+      "id": "1cac66e7-f3c2-484e-aa6a-39d005519a1a",
+      "kind": "screen",
+      "grammar": "dev_bento_spec",
+      "role": "supporting",
+      "sourceName": "fal",
+      "mobbinUrl": "https://mobbin.com/screens/1cac66e7-f3c2-484e-aa6a-39d005519a1a",
+      "localImage": "images/dev-fal.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Flat saturated sky-blue field with abstract shapes; bar with logo, links, Contact Sales + black Get Started." },
+        { "origin": "observed-image", "statement": "LEFT-aligned heavy black headline, short subcopy, two small square buttons (black filled + white outlined)." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Not adopted in Tahap A: fal's expressive flat-colour dev hero overlaps the brutalist_poster family.", "reason": "Keep the five grammars structurally distinct; expressive dev sites would need a colorPersonality switch inside dev_bento_spec (follow-up)." }
+      ],
+      "unknowns": ["shape animation"]
+    },
+    {
+      "id": "a4106017-c34c-4e10-9980-683d13e001e6",
+      "kind": "screen",
+      "grammar": "dev_bento_spec",
+      "role": "supporting",
+      "sourceName": "Claude (software-house landing)",
+      "mobbinUrl": "https://mobbin.com/screens/a4106017-c34c-4e10-9980-683d13e001e6",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "SPLIT hero: badge, heavy headline with an accent-coloured phrase, subcopy, two buttons (black filled + outlined); a dark terminal/code card at right with floating status chips." },
+        { "origin": "observed-image", "statement": "Metrics strip under the hero with four big numbers and labels." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Split hero with a terminal card + spec rows is kept as the default dev hero (full-bleed blueprints).", "reason": "Matches this reference; the metrics strip is rendered WITHOUT invented numbers — tiles are the page's own section headlines and copy (no-fabrication constraint)." }
+      ],
+      "unknowns": ["floating chip motion"]
+    },
+    {
+      "id": "f73337c9-7d23-459c-94e8-dd294d03aaf3",
+      "kind": "screen",
+      "grammar": "brutalist_poster",
+      "role": "primary",
+      "sourceName": "Ditto",
+      "mobbinUrl": "https://mobbin.com/screens/f73337c9-7d23-459c-94e8-dd294d03aaf3",
+      "localImage": "images/agency-ditto.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Purple announcement strip on top; wordmark left, links, black filled pill + light pill at right." },
+        { "origin": "observed-image", "statement": "Huge bold headline with ONE WORD set in white on a solid green block (duotone highlight); subcopy; two buttons; logo row." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Poster heroes set the longest word of the H1 in a solid duotone <mark> block.", "reason": "Gives the brutalist grammar a second poster signature besides scale and the accent field." }
+      ],
+      "unknowns": ["highlight animation", "announcement copy"]
+    },
+    {
+      "id": "94f6c424-5dd7-470f-b852-92b58e658292",
+      "kind": "screen",
+      "grammar": "brutalist_poster",
+      "role": "primary",
+      "sourceName": "Weavy",
+      "mobbinUrl": "https://mobbin.com/screens/94f6c424-5dd7-470f-b852-92b58e658292",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Logo left + two-line label; UPPERCASE links; a SQUARE yellow CTA block at the far right end of the bar." },
+        { "origin": "observed-image", "statement": "Headline in two weights on one line, short subcopy, then a labelled gallery of image cards with connector lines." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "bordered_grid header keeps a full-height accent CTA cell at the right end.", "reason": "Directly matches the observed square CTA block." }
+      ],
+      "unknowns": ["connector-line animation"]
+    },
+    {
+      "id": "a5838285-c9c8-48ee-ac49-058d13b47506",
+      "kind": "screen",
+      "grammar": "brutalist_poster",
+      "role": "supporting",
+      "sourceName": "Leonardo AI",
+      "mobbinUrl": "https://mobbin.com/screens/a5838285-c9c8-48ee-ac49-058d13b47506",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Black field completely filled with warped violet display type used as the background; small centred white headline and two pill buttons (white filled + dark outlined)." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Giant uppercase display type as the hero's dominant element is kept; warped-type-as-background is NOT implemented.", "reason": "Requires variable/warp font axes the blueprint cannot express; recorded as not-measured follow-up." }
+      ],
+      "unknowns": ["type warp animation"]
+    },
+    {
+      "id": "4e1e3859-915e-4f14-818b-9acdbcd40adc",
+      "kind": "screen",
+      "grammar": "commerce_lookbook",
+      "role": "primary",
+      "sourceName": "adidas",
+      "mobbinUrl": "https://mobbin.com/screens/4e1e3859-915e-4f14-818b-9acdbcd40adc",
+      "localImage": "images/shop-adidas.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Announcement strip; logo left, UPPERCASE category links centre, search/account/wishlist/bag icons right; a secondary promo line." },
+        { "origin": "observed-image", "statement": "FULL-BLEED campaign photo with a small headline block and two outlined arrow buttons bottom-left; tab chips below." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Campaign-banner hero (image full-bleed, copy card in the corner) is kept for image-backed commerce heroes.", "reason": "Matches the observed campaign pattern; the card is ground-coloured instead of outlined-on-photo (no scrim needed for legibility)." },
+        { "origin": "design-decision", "statement": "centered_masthead stays the commerce default header.", "reason": "It is the user's explicit spec for this grammar. Observed: none of the four shop references use a centred masthead (all logo-left bars with an announcement strip), so this is a design-decision that diverges from the retrieved references." }
+      ],
+      "unknowns": ["bag icon behaviour", "carousel motion"]
+    },
+    {
+      "id": "f7318da1-fcc3-4a47-b9ab-894e2c868b65",
+      "kind": "screen",
+      "grammar": "commerce_lookbook",
+      "role": "primary",
+      "sourceName": "H&M",
+      "mobbinUrl": "https://mobbin.com/screens/f7318da1-fcc3-4a47-b9ab-894e2c868b65",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Category links + icons bar; a chips sub-nav; a store-pickup strip; '299 Products' + filter." },
+        { "origin": "observed-image", "statement": "UNIFORM 4-column product grid: product photo, UPPERCASE product name, price, colour-count, wishlist heart." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Product cards keep uppercase-style title + price line + index badge; the grid stays staggered (7/5/12) instead of uniform 4-col.", "reason": "antiUniformGrid is the research's own design principle; uniform catalog grids are a genre convention noted here as a possible follow-up variant." }
+      ],
+      "unknowns": ["filter drawer", "quick-add motion"]
+    },
+    {
+      "id": "fe0409ea-adf1-435b-97b0-d95fa5d999ab",
+      "kind": "screen",
+      "grammar": "commerce_lookbook",
+      "role": "supporting",
+      "sourceName": "Depop",
+      "mobbinUrl": "https://mobbin.com/screens/fe0409ea-adf1-435b-97b0-d95fa5d999ab",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Search-led top bar with Sell now / mail / like / bag actions; category nav with an open mega-menu; product row with size + price under each item; suggestion chips." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Not adopted: marketplace mega-menu and search-led header.", "reason": "Out of scope for a single-page brand lookbook." }
+      ],
+      "unknowns": ["mega-menu animation"]
+    },
+    {
+      "id": "a3caae42-e7de-4b3a-8d7e-493a36ef25f8",
+      "kind": "screen",
+      "grammar": "commerce_lookbook",
+      "role": "supporting",
+      "sourceName": "Urban Outfitters",
+      "mobbinUrl": "https://mobbin.com/screens/a3caae42-e7de-4b3a-8d7e-493a36ef25f8",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Wordmark left + search right; nav row; a grid of brand tiles with uppercase labels under each; a single 'SHOP ALL BRANDS' button." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Uppercase letter-spaced masthead brand for commerce.", "reason": "Consistent with the observed uppercase labels and wordmark treatment." }
+      ],
+      "unknowns": ["tile hover motion"]
+    },
+    {
+      "id": "84de2f35-5ba4-4abc-a212-53815c6a90ed",
+      "kind": "screen",
+      "grammar": "editorial_magazine",
+      "role": "primary",
+      "sourceName": "The New York Times",
+      "mobbinUrl": "https://mobbin.com/screens/84de2f35-5ba4-4abc-a212-53815c6a90ed",
+      "localImage": "images/mag-nyt.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "CENTRED nameplate masthead with a date/edition row above and a nav row below." },
+        { "origin": "observed-image", "statement": "Lead story left (headline, deck, read time) + large photo centre + a second story right; further stories in columns below with small ALL-CAPS section labels." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Magazine header = meta row + centred brand + nav row with a double rule; hero = lead story + plate + pull-quote rail.", "reason": "Directly matches the observed structure; the rail replaces the second story because the blueprint has no second story." }
+      ],
+      "unknowns": ["nameplate font", "carousel behaviour"]
+    },
+    {
+      "id": "bf726193-cb00-4584-97f9-473165ed24ea",
+      "kind": "screen",
+      "grammar": "editorial_magazine",
+      "role": "primary",
+      "sourceName": "Quartz",
+      "mobbinUrl": "https://mobbin.com/screens/bf726193-cb00-4584-97f9-473165ed24ea",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Ticker strip on top with a Subscribe button; small section label; large left-aligned headline (5 lines), deck, read time; photo right; 'Top Stories' three-card row." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Lead headline is allowed up to ~5 lines (fluidHl scale 0.95, column share 0.46).", "reason": "Supports the observed tall headline block." }
+      ],
+      "unknowns": ["ticker motion"]
+    },
+    {
+      "id": "bf514c3d-f4b0-4eb4-ab46-c9019efa474e",
+      "kind": "screen",
+      "grammar": "editorial_magazine",
+      "role": "supporting",
+      "sourceName": "Podia (blog listing)",
+      "mobbinUrl": "https://mobbin.com/screens/bf514c3d-f4b0-4eb4-ab46-c9019efa474e",
+      "localImage": "images/mag-podia.jpg",
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Simple bar with brand, links and Login; three equal blog cards with image, date, title, excerpt and a filled button." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Not adopted: uniform blog-card grid.", "reason": "It is the generic template look the research explicitly avoids (antiUniformGrid)." }
+      ],
+      "unknowns": []
+    },
+    {
+      "id": "2ff80227-d048-4a46-954d-97c58ecdb01e",
+      "kind": "screen",
+      "grammar": "editorial_magazine",
+      "role": "supporting",
+      "sourceName": "Assembly (blog)",
+      "mobbinUrl": "https://mobbin.com/screens/2ff80227-d048-4a46-954d-97c58ecdb01e",
+      "localImage": null,
+      "imageInspected": true,
+      "liveUrl": null,
+      "observations": [
+        { "origin": "observed-image", "statement": "Featured post: large image left, category label, title, date + read time, author with avatar; pill category filters below." }
+      ],
+      "adaptations": [
+        { "origin": "design-decision", "statement": "Numbered index rows with category meta stand in for the featured-post + filter pattern.", "reason": "No author/date data exists in a blueprint; the index uses only item title/meta/description." }
+      ],
+      "unknowns": ["filter behaviour"]
+    }
+  ]
+}
