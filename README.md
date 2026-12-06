@@ -1,6 +1,6 @@
 # ST-DIR — Spatiotemporal UI Reconstruction & Compilation
 
-Deterministic neurosymbolic pipeline that captures live, scroll-animated and WebGL-heavy websites into standalone **React 19 + Tailwind CSS + GSAP ScrollTrigger** applications — backed by formal probe contracts (**P1–P7**), post-build invariants (**I1–I6**), multi-viewport offline verification, and a Rust production CLI (`stdir`).
+Deterministic neurosymbolic pipeline that captures live, scroll-animated and WebGL-heavy websites into standalone **React 19 + Tailwind CSS + GSAP ScrollTrigger** applications — backed by formal probe contracts (**P1–P8**), post-build invariants (**I1–I6**), multi-viewport offline verification, and a Rust production CLI (`stdir`).
 
 Research manuscript & stage closure records live in [`docs/`](docs/) (starting with [`docs/PAPER_DRAFT.md`](docs/PAPER_DRAFT.md), [`docs/STAGE114_CLOSURE.md`](docs/STAGE114_CLOSURE.md), and [`docs/STAGE115_120_CLOSURE.md`](docs/STAGE115_120_CLOSURE.md)).
 
@@ -13,7 +13,7 @@ Live URL
   └─► Playwright Dynamic Probe (src/probe/)
         • DOM pruner, adaptive dense scroll scrub, settled reference frames & geometry
         • Asset capture (network + inline base64 @font-face, localized media, WebGL/3D intelligence)
-        • Probe-Output Contract Validator (P1–P7: src/probe/trace-contract.ts)
+        • Probe-Output Contract Validator (P1–P8: src/probe/trace-contract.ts)
         └─► trace.json + assets/ + screenshots/
   └─► ST-DIR v2 Builder & Invariants Engine (src/dsl/)
         • Anchoring classification (fixed, cb-aware, native sticky, lockedSSpan)
@@ -35,7 +35,7 @@ Live URL
 
 | Path | Description |
 |---|---|
-| `src/probe/` | Playwright probe (`extractor.ts`, `scroll-sampler.ts`, `scroll-calibration.ts`, `settled-frames.ts`, `dynamic-media-snapshot.ts`, `compact-builder.ts`, `consent-and-fonts.ts`, `trace-contract.ts` P1–P7, deterministic Chromium fixture suite `probe-fixtures.test.ts`) |
+| `src/probe/` | Playwright probe (`extractor.ts`, `init-script.ts`, `page-integrity.ts`, `determinism.ts`, `scroll-sampler.ts`, `scroll-calibration.ts`, `settled-frames.ts`, `dynamic-media-snapshot.ts`, `compact-builder.ts`, `consent-and-fonts.ts`, `trace-contract.ts` P1–P8, deterministic Chromium fixture suite `probe-fixtures.test.ts`, `determinism.test.ts`) |
 | `src/dsl/` | ST-DIR v2 spec builder (`build-stdir.ts`), anchoring (`anchoring.ts`), kinetics (`kinetics-builder.ts`), theme/media (`theme-media.ts`), layout helpers (`layout-helpers.ts`), post-build invariants (`invariants.ts` I1–I6), JSON schema |
 | `src/compiler/` | Deterministic lowering to React 19 + Tailwind + GSAP (`react-generator.ts`, `gsap-builder.ts`, `tailwind-mapper.ts`, `font-scaffold.ts`, `export-app.ts`, `scene-builder.ts`) |
 | `src/scene/` | Hybrid DOM + WebGL / React Three Fiber `scene-ir/0.1` producer & validator |

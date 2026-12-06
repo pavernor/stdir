@@ -294,13 +294,18 @@ fn cmd_doctor(root: &Path, json: bool) -> Result<ExitCode, String> {
     let playwright_ok = root.join("node_modules/playwright").is_dir();
     checks.push(("playwright_cache", playwright_ok, if playwright_ok { "node_modules/playwright ada".into() } else { "node_modules/playwright tidak ada".into() }));
 
-    let chromium_ok = std::process::Command::new("node")
-        .args(["-e", "const {chromium}=require('playwright'); process.exit(chromium.executablePath() ? 0 : 1)"])
+    // STAGE127: `chromium.executablePath()` hanya mengembalikan *path* yang diharapkan —
+    // periksa berkasnya benar-benar ada. Sebelumnya "✓" walau biner belum pernah diunduh.
+    let chromium_path = std::process::Command::new("node")
+        .args(["-e", "const {chromium}=require('playwright'); process.stdout.write(chromium.executablePath() || '')"])
         .current_dir(root)
         .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    checks.push(("chromium_executable", chromium_ok, String::new()));
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    let chromium_ok = !chromium_path.is_empty() && std::path::Path::new(&chromium_path).is_file();
+    checks.push(("chromium_executable", chromium_ok, chromium_path));
 
     let demo_nm = root.join("playground-demo/node_modules").is_dir();
     checks.push(("build_cache_playground_demo", demo_nm, if demo_nm { "ada".into() } else { "tidak ada — build pertama lebih lama".into() }));
@@ -309,6 +314,9 @@ fn cmd_doctor(root: &Path, json: bool) -> Result<ExitCode, String> {
     if json {
         let obj = serde_json::json!({
             "ok": ok,
+            // STAGE127: "ok" di sini = prasyarat lingkungan saja; bukan bukti capture berhasil.
+            "scope": "environment-prerequisites-only",
+            "captureTested": false,
             "engineRoot": engine_path,
             "checks": checks.iter().map(|(n, p, d)| serde_json::json!({"name": n, "ok": p, "detail": d})).collect::<Vec<_>>(),
         });
@@ -319,6 +327,10 @@ fn cmd_doctor(root: &Path, json: bool) -> Result<ExitCode, String> {
             println!("  {} {} {}", if *p { "✓" } else { "✗" }, n, d);
         }
         println!("[stdir] overall: {}", if ok { "ok" } else { "NOT OK" });
+        // STAGE127: insiden 2026-12-03 — "stdir doctor OK" dibaca sebagai bukti toolchain
+        // sehat, padahal capture merekam halaman error. Doctor tidak pernah meluncurkan
+        // browser; uji sesungguhnya adalah capture itu sendiri.
+        println!("[stdir] lingkup : prasyarat lingkungan saja — capture, integritas halaman, dan fidelitas TIDAK diuji di sini (gunakan `stdir probe --url <url>`)");
     }
     Ok(ExitCode::from(if ok { 0 } else { 1 }))
 }

@@ -597,8 +597,9 @@ export interface ReferenceFrameEvidence {
    * STAGE126: dokumen RUN TUH setelah kedatangan (halaman error SPA — terukur
    * switchblade @0.75: scrollRange 13400 → 0, frame tetap "stabil"). Frame
    * begini bukan referensi: `stable=false`, stop visual = vacuous.
+   * `expected` = rentang yang diharapkan (null bila tak ada ekspektasi rentang).
    */
-  documentCollapsed?: { expected: number; actual: number };
+  documentCollapsed?: { expected: number | null; actual: number; reason?: 'scroll-range' | 'title' };
   waitedMs: number;
   /** Skor kemiripan pasangan frame terakhir (1 = identik). */
   lastStability: number;
@@ -659,6 +660,37 @@ export interface ScrollSettleSummary {
   pollsMax?: number;
 }
 
+/** Keadaan dokumen yang sehat — acuan integritas (STAGE127). */
+export interface PageIntegrityBaseline {
+  /** URL dokumen tanpa hash — aturan runtuh hanya berlaku pada dokumen yang sama. */
+  href: string;
+  title: string;
+  nodeCount: number;
+  /** Rentang gulir window saat baseline dibaca (px). */
+  scrollRange: number;
+}
+
+/** Keadaan dokumen saat ini — satu bacaan tanpa efek samping (STAGE127). */
+export interface PageIntegritySnapshot extends PageIntegrityBaseline {
+  /** Teks singkat yang terlihat di tubuh dokumen (korelasi halaman error). */
+  bodyTextHead: string;
+  /** Penanda error page terverifikasi yang ada di DOM. */
+  errorMarkers: string[];
+  /** Error eksekusi tak tertangkap yang terekam perekam in-page (maks 12). */
+  pageErrors: string[];
+  unhandledRejections: number;
+}
+
+export interface PageIntegrityReport {
+  baseline: PageIntegrityBaseline;
+  checkpoints: Array<{ phase: string; collapsed: boolean; nodeCount: number; scrollRange: number; title: string }>;
+  /** Error tak tertangkap seluruh capture — diagnostik; halaman tetap utuh. */
+  pageErrors: string[];
+  unhandledRejections: number;
+  collapsed: boolean;
+  collapseReason?: string;
+}
+
 export interface TraceMetadata {
   url: string;
   slug: string;
@@ -679,6 +711,13 @@ export interface TraceMetadata {
   referenceFrames?: ReferenceFrameEvidence[];
   /** STAGE126: paritas lengan s=0 (rect prune halaman utama vs lengan referensi) — bukti dua lengan mengukur dunia yang sama. */
   armParity?: import('./arm-parity.js').ArmParityReport;
+  /**
+   * STAGE127: integritas halaman utama — keadaan sehat saat load (baseline),
+   * hasil tiap titik pemeriksaan, dan error tak tertangkap yang tercatat.
+   * `collapsed=true` tidak pernah ditulis probe (runtuh → gagal sebelum trace),
+   * tetapi kontrak P8 menolaknya bila ada produsen lain yang menulisnya.
+   */
+  pageIntegrity?: PageIntegrityReport;
   /**
    * Lengan geometri SETTLE: kotak tiap elemen ter-jembatan diukur pada
    * keadaan diam tiap stop (waypoint + tunggu settle, rezim sama dengan

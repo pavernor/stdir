@@ -5,6 +5,7 @@ import { Command } from 'commander';
 import { closeAllBrowsers, createConfig, runProbe, slugifyUrl } from './extractor.js';
 import { compareRuns, DEFAULT_THRESHOLD, type ReplicateMetrics } from './replicate.js';
 import { validateInteractionPlans } from './interactions.js';
+import { PageIntegrityError } from './page-integrity.js';
 import type { InteractionPlan } from './behavior-types.js';
 
 interface BenchmarkEntry {
@@ -332,6 +333,15 @@ process.once('SIGTERM', () => {
 });
 
 void main().catch((error) => {
+  // STAGE127: integritas halaman = kegagalan pengukuran yang sudah terdiagnosis —
+  // cetak alasannya tanpa jejak tumpukan; exit ≠ 0 supaya pemanggil (bridge, stdir)
+  // tidak menulis "completed" atas halaman error.
+  if (error instanceof PageIntegrityError) {
+    console.error(`[probe] PAGE INTEGRITY: ${error.message}`);
+    if (error.evidencePath) console.error(`[probe]   bukti: ${error.evidencePath}`);
+    process.exitCode = 1;
+    return;
+  }
   console.error(`[probe] fatal: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
   process.exitCode = 1;
 });

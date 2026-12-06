@@ -7,7 +7,8 @@ export type ProbeContractCode =
   | 'P4_SCROLL_DRIVER_COHERENCE'
   | 'P5_SETTLED_REFERENCE_ALIGNMENT'
   | 'P6_MEDIA_URL_HYGIENE'
-  | 'P7_UPSTREAM_SEMANTIC_GUARD';
+  | 'P7_UPSTREAM_SEMANTIC_GUARD'
+  | 'P8_PAGE_INTEGRITY';
 
 export interface ProbeContractIssue {
   code: ProbeContractCode;
@@ -295,6 +296,45 @@ export function validateProbeTrace(trace: ProbeOutput): ProbeContractResult {
         'P7_UPSTREAM_SEMANTIC_GUARD',
         'text element carries -webkit-text-fill-color:transparent without text-stroke or background-image (will be guarded by DSL I1)',
         el.id,
+      );
+    }
+  }
+
+  // ── P8: Page integrity (STAGE127) — dokumen yang direkam masih dokumen yang diukur?
+  // Error page sisi klien menjawab HTTP 200 dan lolos P1–P7 (terukur: trace 6 elemen
+  // "This page couldn't load" = VALID). Probe yang runtuh kini gagal sebelum menulis
+  // trace; kontrak ini menjaga produsen lain dan trace lama.
+  const integrity = meta?.pageIntegrity;
+  if (integrity?.collapsed === true) {
+    pushError(
+      'P8_PAGE_INTEGRITY',
+      `page collapsed during capture${integrity.collapseReason ? `: ${integrity.collapseReason}` : ''} — error page recorded as the reference`,
+    );
+  }
+  if (integrity && integrity.pageErrors.length > 0) {
+    pushWarning(
+      'P8_PAGE_INTEGRITY',
+      `${integrity.pageErrors.length} uncaught page error(s) during capture (page intact); first: ${integrity.pageErrors[0]!.split('\n')[0]!.slice(0, 160)}`,
+    );
+  }
+  for (const frame of refFrames ?? []) {
+    if (!frame.documentCollapsed) continue;
+    const collapsed = frame.documentCollapsed;
+    pushWarning(
+      'P8_PAGE_INTEGRITY',
+      `reference frame ${frame.progress}: document collapsed after arrival ` +
+        `(${collapsed.reason === 'title' ? 'empty document title' : `scroll range ${collapsed.expected ?? '?'} → ${collapsed.actual}`}) — visual stop is vacuous`,
+    );
+  }
+  // Trace tanpa bukti integritas (probe pra-STAGE127): kalibrasi sempat mengukur
+  // rentang sehat lalu tinggi akhir runtuh >50% — kemungkinan besar error page
+  // (terukur contentarchitecture.dev: windowMax 20414 → 900px). Sinyal tunggal → peringatan.
+  if (!integrity && driver && driver.driver === 'window' && driver.windowMax >= (vh ?? 900) * 3) {
+    const finalRange = Math.max(0, (Number.isFinite(totalH) ? totalH : 0) - (vh ?? 900));
+    if (finalRange <= driver.windowMax * 0.5) {
+      pushWarning(
+        'P8_PAGE_INTEGRITY',
+        `scroll range collapsed since calibration (${Math.round(driver.windowMax)} → ${finalRange}px) — trace may be an error page recorded as the reference`,
       );
     }
   }

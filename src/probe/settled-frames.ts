@@ -630,17 +630,33 @@ export async function captureSettledFrames(
       // error memang diam) dan lolos sebagai referensi → visual:0.75 gagal karena
       // diadili terhadap halaman error. Deteksi: rentang gulir kini < 50% rentang
       // yang diharapkan (penyusutan lazy yang sah jauh lebih kecil dari itu).
-      let documentCollapsed: { expected: number; actual: number } | undefined;
+      let documentCollapsed: ReferenceFrameEvidence['documentCollapsed'] = undefined;
       const expectedRange = options.expect?.scrollRange;
       const viewportHeightNow = page.viewportSize()?.height ?? 900;
-      if (!xOwner && !tOwner && expectedRange !== undefined && expectedRange > viewportHeightNow * 3) {
-        const rangeNow = await page
+      const readRangeNow = () =>
+        page
           .evaluate((sel) => {
             const el = sel ? document.querySelector<HTMLElement>(sel) : null;
             return Math.round(el ? Math.max(0, el.scrollHeight - el.clientHeight) : Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
           }, selector)
-          .catch(() => expectedRange);
-        if (rangeNow < expectedRange * 0.5) documentCollapsed = { expected: expectedRange, actual: rangeNow };
+          .catch(() => Number.NaN);
+      if (!xOwner && !tOwner && expectedRange !== undefined && expectedRange > viewportHeightNow * 3) {
+        const rangeNow = await readRangeNow();
+        if (rangeNow < expectedRange * 0.5) documentCollapsed = { expected: expectedRange, actual: rangeNow, reason: 'scroll-range' };
+      }
+      // STAGE127: judul dokumen KOSONG setelah kedatangan — ui error bawaan Next.js
+      // (<html id="__next_error__">) tidak membawa <title>. Melengkapi aturan rentang
+      // (error page yang tidak menyusut >50%, atau ekspektasi rentang yang tidak ada).
+      if (!documentCollapsed && options.expect?.title !== undefined && options.expect.title.trim() !== '') {
+        const titleNow = (await page.title().catch(() => '')).trim();
+        if (titleNow === '') {
+          const rangeNow = xOwner || tOwner ? Number.NaN : await readRangeNow();
+          documentCollapsed = {
+            expected: expectedRange ?? null,
+            actual: Number.isFinite(rangeNow) ? rangeNow : 0,
+            reason: 'title',
+          };
+        }
       }
 
       // Determinisme: majukan jam animasi sintetis ke jadwal stop (fase
@@ -831,7 +847,12 @@ export async function captureSettledFrames(
           ...(ambientMasked ? { note: `stability excludes ${videoRects.length} ambient video region(s)` } : {}),
           ...(note ? { note } : {}),
           ...(documentCollapsed
-            ? { note: `document collapsed after arrival (scroll range ${documentCollapsed.expected} → ${documentCollapsed.actual}) — bukan halaman yang diharapkan` }
+            ? {
+                note:
+                  documentCollapsed.reason === 'title'
+                    ? `document collapsed after arrival (document title "" vs probed "${(options.expect?.title ?? '').slice(0, 60)}") — bukan halaman yang diharapkan`
+                    : `document collapsed after arrival (scroll range ${documentCollapsed.expected} → ${documentCollapsed.actual}) — bukan halaman yang diharapkan`,
+              }
             : {}),
         },
         ambientFloor,

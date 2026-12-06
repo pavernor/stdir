@@ -25,7 +25,10 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { createConfig, runProbe } from './extractor.js';
 import { validateProbeTrace } from './trace-contract.js';
-import type { CompactElement, ProbeOutput } from './types.js';
+import { PageIntegrityError, assessPageIntegrity, describePageIntegrityFailure } from './page-integrity.js';
+import { detectRenderingParadigm } from './consent-and-fonts.js';
+import { PROBE_INIT_SCRIPT } from './init-script.js';
+import type { CompactElement, PageIntegritySnapshot, ProbeOutput } from './types.js';
 import { buildSTDIR } from '../dsl/build-stdir.js';
 import type { STDIRNode } from '../dsl/types.js';
 
@@ -207,6 +210,125 @@ console.log('STAGE117 — Probe-Output Contract Validator & Deterministic Chromi
   assert.ok(res.warnings.some((w) => w.code === 'P6_MEDIA_URL_HYGIENE' && w.elementId === 'elem_img'));
   assert.ok(res.warnings.some((w) => w.code === 'P7_UPSTREAM_SEMANTIC_GUARD' && w.elementId === 'elem_h'));
   pass('P6 & P7 flag deep-route bare relative media URL and bare text-fill:transparent heading');
+}
+
+// ── Part 1b: STAGE127 — aturan integritas (murni) + kontrak P8 ────────────────
+{
+  // Angka = insiden contentarchitecture.dev (2026-12-03): baseline sehat setelah load.
+  const baseline = { href: 'https://www.contentarchitecture.dev/', title: 'Agent-Ready Sanity Kit', nodeCount: 4610, scrollRange: 20414 };
+  const intact: PageIntegritySnapshot = {
+    href: baseline.href,
+    title: baseline.title,
+    nodeCount: 5200,
+    scrollRange: 20414,
+    bodyTextHead: 'The stack agents don’t reinvent. GET ACCESS WATCH REEL',
+    errorMarkers: [],
+    pageErrors: [],
+    unhandledRejections: 0,
+  };
+  const nextError: PageIntegritySnapshot = {
+    href: baseline.href,
+    title: '',
+    nodeCount: 186,
+    scrollRange: 0,
+    bodyTextHead: 'This page couldn’t load Reload to try again, or go back. Reload Back',
+    errorMarkers: ['#__next_error__'],
+    pageErrors: ["TypeError: Cannot read properties of null (reading 'sibling') at it (chunk.js:1:81429)"],
+    unhandledRejections: 0,
+  };
+  const assess = (current: PageIntegritySnapshot, extraRanges?: number[], earlyWindow = false) =>
+    assessPageIntegrity(baseline, current, { viewportHeight: 900, extraRanges, earlyWindow });
+
+  assert.equal(assess(intact).collapsed, false);
+  assert.deepEqual(assess(intact).signals, []);
+  assert.equal(assess(nextError).collapsed, true);
+  assert.ok(assess(nextError).signals.includes('error-marker:#__next_error__'));
+  // Tanpa penanda kerangka kerja: tiga sinyal saling menguatkan tetap menangkap.
+  assert.equal(assess({ ...nextError, errorMarkers: [], pageErrors: [] }).collapsed, true, 'rentang + node + judul berubah');
+  assert.equal(assess({ ...nextError, errorMarkers: [], pageErrors: [], title: baseline.title }).collapsed, true, 'rentang + node + teks error');
+  // Error boundary BERSARANG (hanya sebagian halaman diganti): error + teks + salah satu penyusutan.
+  assert.equal(assess({ ...intact, scrollRange: 5000, pageErrors: ['Error: x'], bodyTextHead: 'Something went wrong' }).collapsed, true);
+  assert.equal(assess({ ...intact, nodeCount: 100, pageErrors: ['Error: x'], bodyTextHead: 'Something went wrong' }).collapsed, true);
+  // Sinyal tunggal TIDAK fatal.
+  assert.equal(assess({ ...intact, scrollRange: 0 }).collapsed, false, 'hanya rentang runtuh (mis. aplikasi kanvas)');
+  assert.equal(assess({ ...intact, nodeCount: 100 }).collapsed, false, 'hanya DOM menyusut (mis. preloader dibongkar)');
+  assert.equal(assess({ ...intact, title: '' }).collapsed, false, 'hanya judul berubah');
+  assert.equal(assess({ ...intact, pageErrors: ['Error: noise'] }).collapsed, false, 'hanya uncaught error');
+  assert.equal(assess({ ...intact, pageErrors: ['Error: noise'], bodyTextHead: 'something went wrong in our demo' }).collapsed, false, 'error + teks tanpa penyusutan');
+  // Rentang hasil sweep ikut diadili; halaman yang memang tak menggulir tidak rentan.
+  assert.equal(assess({ ...intact, nodeCount: 100, title: '' }, [0]).collapsed, true, 'rentang sweep runtuh + node + judul');
+  assert.equal(assess(intact, [0]).collapsed, false, 'rentang sweep runtuh saja tidak cukup');
+  assert.equal(assessPageIntegrity({ ...baseline, scrollRange: 0 }, { ...intact, scrollRange: 0 }, { viewportHeight: 900 }).collapsed, false);
+  // Jendela load (acuan = dokumen yang baru di-parse; terukur: dengan script determinisme
+  // lama error page sudah menggantikan dokumen SEBELUM baseline pasca-load dibaca).
+  const shrink: PageIntegritySnapshot = {
+    ...intact, scrollRange: 0, nodeCount: 100, title: 'Acme | App', bodyTextHead: 'Welcome to the app',
+  };
+  assert.equal(assess(shrink, undefined, true).collapsed, false, 'load: penyusutan + judul berubah tanpa bukti error (mis. preloader digantikan aplikasi)');
+  assert.equal(assess({ ...shrink, pageErrors: ['Error: x'] }, undefined, true).collapsed, true, 'load: + error tak tertangkap');
+  assert.equal(assess({ ...shrink, bodyTextHead: 'Something went wrong' }, undefined, true).collapsed, true, 'load: + teks error');
+  assert.equal(assess(shrink).collapsed, true, 'fase sesudahnya (baseline sehat pasca-load): judul berubah cukup');
+  // Dokumen berpindah URL (antar-alamat → aplikasi, rute SPA): bukan keruntuhan; penanda tetap berlaku.
+  const elsewhere: PageIntegritySnapshot = { ...nextError, errorMarkers: [], href: 'https://www.contentarchitecture.dev/app/' };
+  assert.equal(assess(elsewhere).collapsed, false, 'URL berubah → aturan umum tidak dipakai');
+  assert.ok(assess(elsewhere).signals.some((s) => s.startsWith('document navigated ')));
+  assert.equal(assess({ ...elsewhere, errorMarkers: ['#__next_error__'] }).collapsed, true, 'penanda berlaku walau URL berubah');
+  const message = describePageIntegrityFailure('pre-sweep', assess(nextError), nextError);
+  assert.match(message, /saat pre-sweep/);
+  assert.match(message, /error-marker:#__next_error__/);
+  assert.match(message, /scroll-range 20414→0px/);
+  assert.match(message, /Cannot read properties of null/);
+  pass('assessPageIntegrity: error page Next.js (penanda / tiga sinyal / boundary bersarang) tertangkap; sinyal tunggal, jendela load tanpa bukti error, dan URL berubah tidak fatal');
+}
+
+{
+  const body: CompactElement[] = [
+    { id: 'elem_0', tag: 'body', d: 0, role: 'container', rect: [0, 0, 1440, 3600], states: [{ s: 0, y: 0, v: 1 }, { s: 1, y: -2700, v: 1 }] },
+  ];
+  const shots: ProbeOutput['screenshots'] = [{ progress: 0, path: 'screenshots/step-0.png' }];
+  const report: NonNullable<ProbeOutput['metadata']['pageIntegrity']> = {
+    baseline: { href: 'https://example.test/page', title: 'Test', nodeCount: 4000, scrollRange: 2700 },
+    checkpoints: [],
+    pageErrors: [],
+    unhandledRejections: 0,
+    collapsed: false,
+  };
+  const p8w = (trace: ProbeOutput) => validateProbeTrace(trace).warnings.filter((w) => w.code === 'P8_PAGE_INTEGRITY');
+  const p8e = (trace: ProbeOutput) => validateProbeTrace(trace).errors.filter((e) => e.code === 'P8_PAGE_INTEGRITY');
+
+  assert.equal(p8w(makeSyntheticTrace(body, {}, shots)).length, 0, 'trace bersih: tanpa peringatan P8');
+  const flagged = makeSyntheticTrace(body, { pageIntegrity: { ...report, collapsed: true, collapseReason: 'x' } }, shots);
+  assert.equal(p8e(flagged).length, 1, 'kolaps tercatat = error kontrak');
+  assert.equal(validateProbeTrace(flagged).valid, false);
+  const noisy = makeSyntheticTrace(body, { pageIntegrity: { ...report, pageErrors: ['Error: noise'] } }, shots);
+  assert.ok(p8w(noisy).some((w) => w.detail.includes('1 uncaught page error')));
+  assert.equal(validateProbeTrace(noisy).valid, true, 'error jinak = peringatan');
+  const collapsedFrame = makeSyntheticTrace(
+    body,
+    {
+      referenceFrames: [
+        {
+          progress: 0, source: 'settled-arm', offsetY: 0, stable: false, settleClass: 'unstable',
+          documentCollapsed: { expected: 2700, actual: 0, reason: 'scroll-range' },
+          waitedMs: 10, lastStability: 1, threshold: 0.995,
+        },
+      ],
+    },
+    shots,
+  );
+  assert.ok(p8w(collapsedFrame).some((w) => w.detail.includes('reference frame 0') && w.detail.includes('2700 → 0')));
+  assert.equal(validateProbeTrace(collapsedFrame).valid, true, 'frame lengan runtuh = vacuous + peringatan (keputusan STAGE126 tetap)');
+  // Trace pra-STAGE127 tanpa bukti integritas: kalibrasi 20414px, tinggi akhir 900px.
+  const legacy = makeSyntheticTrace(
+    body,
+    {
+      totalScrollHeight: 900,
+      scrollDriver: { driver: 'window', selector: null, method: 'wheel-verified', readyAfterMs: 0, lockedAttempts: 0, wheelMovedPx: { window: 238, container: 0 }, windowMax: 20414 },
+    },
+    shots,
+  );
+  assert.ok(p8w(legacy).some((w) => w.detail.includes('scroll range collapsed since calibration')));
+  pass('P8_PAGE_INTEGRITY: kolaps = error; error jinak / frame lengan runtuh / kontradiksi trace lama = peringatan');
 }
 
 // ── Part 2: Local Deterministic Chromium End-to-End Probe Fixtures ───────────
@@ -412,6 +534,164 @@ const FIXTURE_COLLAPSE_HTML = `<!doctype html>
 </body>
 </html>`;
 
+// STAGE127: halaman error SISI KLIEN — HTTP 200, error boundary SPA mengganti seluruh
+// dokumen saat digulir (meniru insiden contentarchitecture.dev). Dua varian:
+//   `/spa-error`        — ui error bawaan Next.js (<html id="__next_error__">, tanpa <title>)
+//   `/spa-error-plain`  — tanpa penanda kerangka kerja; judul diganti, DOM menyusut >70%
+// Dua-duanya menjawab 200: penjaga HTTP tidak menyala, jadi integrity yang menjaga.
+const SPA_ERROR_SECTIONS = `
+  <section><h1>SPA Error Fixture Top</h1></section>
+  <section><h2>Second</h2></section>
+  <section><h2>Third</h2></section>
+  <section><h2>Fourth</h2></section>`;
+const SPA_ERROR_STYLE = `<style>
+    html, body { margin: 0; padding: 0; font-family: sans-serif; }
+    section { height: 1500px; padding: 48px; box-sizing: border-box; border-bottom: 1px solid #e5e7eb; }
+    .error { height: 100vh; display: grid; place-items: center; font-size: 24px; }
+  </style>`;
+const FIXTURE_SPA_ERROR_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture SPA Error</title>
+  ${SPA_ERROR_STYLE}
+</head>
+<body>
+  ${SPA_ERROR_SECTIONS}
+  <script>
+    let collapsed = false;
+    window.addEventListener('scroll', () => {
+      if (collapsed || window.scrollY < 600) return;
+      collapsed = true;
+      document.title = '';
+      document.documentElement.id = '__next_error__';
+      document.body.innerHTML = "<main class='error'><h1>This page couldn’t load</h1><button>Reload</button></main>";
+    }, { passive: true });
+  </script>
+</body>
+</html>`;
+const FIXTURE_SPA_ERROR_PLAIN_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture SPA Error Plain</title>
+  ${SPA_ERROR_STYLE}
+</head>
+<body>
+  ${SPA_ERROR_SECTIONS}
+  <script>
+    // 200 node pengisi: penyusutan DOM terukur (baseline >= 50 node).
+    const fill = document.createElement('div');
+    for (let i = 0; i < 200; i += 1) {
+      const p = document.createElement('p');
+      p.className = 'fill';
+      p.textContent = 'filler ' + i;
+      fill.appendChild(p);
+    }
+    document.body.appendChild(fill);
+    let collapsed = false;
+    window.addEventListener('scroll', () => {
+      if (collapsed || window.scrollY < 600) return;
+      collapsed = true;
+      document.title = 'Error — Fixture';
+      document.body.innerHTML = "<main class='error'><h1>Terjadi kesalahan</h1></main>";
+    }, { passive: true });
+  </script>
+</body>
+</html>`;
+
+// STAGE127: runtuh SEBELUM warmup selesai — 100 ms setelah `load`, tanpa penanda kerangka
+// kerja dan tanpa error yang dilaporkan ke window (pola handler default kerangka kerja
+// non-React). Terukur di situs asli dengan script determinisme lama: baseline pasca-load
+// SUDAH error page (186 node, rentang 0) — hanya bacaan awal di domcontentloaded yang
+// dapat mendeteksinya.
+const FIXTURE_EARLY_ERROR_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Early Error</title>
+  ${SPA_ERROR_STYLE}
+</head>
+<body>
+  ${SPA_ERROR_SECTIONS}
+  <script>
+    const fill = document.createElement('div');
+    for (let i = 0; i < 200; i += 1) {
+      const p = document.createElement('p');
+      p.textContent = 'filler ' + i;
+      fill.appendChild(p);
+    }
+    document.body.appendChild(fill);
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        document.title = 'Error — Fixture';
+        document.body.innerHTML = "<main class='error'><h1>Something went wrong</h1></main>";
+      }, 100);
+    });
+  </script>
+</body>
+</html>`;
+
+// STAGE127: error tak tertangkap yang JINAK — handler scroll melempar sekali, dokumen
+// tetap utuh. Error saja (tanpa sinyal runtuh) tidak boleh menjadi kegagalan fatal.
+const FIXTURE_BENIGN_ERROR_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Benign Error</title>
+  <style>
+    html, body { margin: 0; padding: 0; font-family: sans-serif; }
+    section { height: 1500px; padding: 48px; box-sizing: border-box; border-bottom: 1px solid #e5e7eb; }
+  </style>
+</head>
+<body>
+  ${SPA_ERROR_SECTIONS}
+  <script>
+    let thrown = false;
+    window.addEventListener('scroll', () => {
+      if (thrown) return;
+      thrown = true;
+      throw new Error('benign scroll-handler noise');
+    }, { passive: true });
+  </script>
+</body>
+</html>`;
+
+// STAGE127: runtuh HANYA di lengan. Halaman pertama di konteks (halaman utama probe)
+// mengklaim slot di localStorage; halaman yang dimuat belakangan (lengan referensi,
+// storage sama) runtuh saat digulir >= 2500px — dua kali, termasuk percobaan ulang.
+const FIXTURE_COLLAPSE_ARM_ONLY_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fixture Collapse Arm</title>
+  <style>
+    html, body { margin: 0; padding: 0; font-family: sans-serif; }
+    section { height: 1500px; padding: 48px; box-sizing: border-box; border-bottom: 1px solid #e5e7eb; }
+    .error { height: 100vh; display: grid; place-items: center; font-size: 24px; }
+  </style>
+</head>
+<body>
+  <section><h1>Collapse Arm Fixture Top</h1></section>
+  <section><h2>Second</h2></section>
+  <section><h2>Third</h2></section>
+  <section><h2>Fourth</h2></section>
+  <script>
+    let main = false;
+    try {
+      main = !localStorage.getItem('stdir-claim');
+      if (main) localStorage.setItem('stdir-claim', '1');
+    } catch (e) { /* storage tak tersedia: semua halaman runtuh */ }
+    let collapsed = false;
+    window.addEventListener('scroll', () => {
+      if (main || collapsed || window.scrollY < 2500) return;
+      collapsed = true;
+      document.body.innerHTML = "<div class='error'>This page couldn't load</div>";
+    }, { passive: true });
+  </script>
+</body>
+</html>`;
+
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
   if (pathname === '/lenis') {
@@ -435,6 +715,21 @@ const server = http.createServer((req, res) => {
   } else if (pathname === '/collapse') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(FIXTURE_COLLAPSE_HTML);
+  } else if (pathname === '/spa-error') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_SPA_ERROR_HTML);
+  } else if (pathname === '/spa-error-plain') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_SPA_ERROR_PLAIN_HTML);
+  } else if (pathname === '/early-error') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_EARLY_ERROR_HTML);
+  } else if (pathname === '/benign-error') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_BENIGN_ERROR_HTML);
+  } else if (pathname === '/collapse-arm-only') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(FIXTURE_COLLAPSE_ARM_ONLY_HTML);
   } else {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
@@ -654,6 +949,134 @@ try {
       await context.close();
       await browser.close();
     }
+  }
+
+  // Fixture 7 (STAGE127): halaman error SISI KLIEN (HTTP 200) dengan penanda
+  // kerangka kerja — probe harus GAGAL sebelum prune, menulis bukti, tanpa trace.
+  // Sebelum STAGE117+127 ini: trace 6 elemen "valid", exit 0.
+  {
+    const opts = fastProbeOpts(`${baseUrl}/spa-error`, 'spa-error');
+    await assert.rejects(
+      runProbe(opts),
+      (error: unknown) => error instanceof PageIntegrityError && /saat pre-sweep/.test(error.message) && /error-marker:#__next_error__/.test(error.message),
+    );
+    const evidence = await fs.readJson(path.join(opts.outDir, 'integrity-failure.json'));
+    assert.equal(evidence.phase, 'pre-sweep');
+    assert.equal(Math.round(evidence.baseline.scrollRange), 5100);
+    assert.deepEqual(evidence.current.errorMarkers, ['#__next_error__']);
+    assert.equal(await fs.pathExists(path.join(opts.outDir, 'trace.json')), false, 'trace tidak ditulis untuk halaman error');
+    pass('Fixture 7 (client-side error page, HTTP 200): runProbe menolak (PageIntegrityError) sebelum prune + integrity-failure.json, tanpa trace');
+  }
+
+  // Fixture 8 (STAGE127): halaman error TANPA penanda kerangka kerja — aturan
+  // tiga sinyal (rentang runtuh + DOM menyusut + judul berubah) yang menangkap.
+  {
+    await assert.rejects(
+      runProbe(fastProbeOpts(`${baseUrl}/spa-error-plain`, 'spa-error-plain')),
+      (error: unknown) =>
+        error instanceof PageIntegrityError &&
+        /scroll-range \d+→0px/.test(error.message) &&
+        /dom-nodes \d+→\d+/.test(error.message) &&
+        /title "Fixture SPA Error Plain"→"Error — Fixture"/.test(error.message) &&
+        !/error-marker/.test(error.message),
+    );
+    pass('Fixture 8 (error page tanpa penanda kerangka kerja): tertangkap oleh tiga sinyal yang saling menguatkan');
+  }
+
+  // Fixture 8b (STAGE127): runtuh sebelum warmup selesai, tanpa penanda & tanpa error
+  // yang dilaporkan — baseline pasca-load sudah error page; bacaan awal di
+  // domcontentloaded yang mendeteksi (titik pemeriksa `load`).
+  {
+    await assert.rejects(
+      runProbe(fastProbeOpts(`${baseUrl}/early-error`, 'early-error')),
+      (error: unknown) =>
+        error instanceof PageIntegrityError &&
+        /saat load: /.test(error.message) &&
+        /scroll-range \d+→0px/.test(error.message) &&
+        /error-page text/.test(error.message) &&
+        !/error-marker/.test(error.message),
+    );
+    pass('Fixture 8b (collapse before warmup ends, no marker, no reported error): caught at the load checkpoint by the domcontentloaded baseline');
+  }
+
+  // Fixture 9 (STAGE127): error tak tertangkap yang JINAK — dokumen tetap utuh,
+  // capture berhasil, kontrak memberi PERINGATAN (bukan kegagalan).
+  {
+    const probed = await runProbe(fastProbeOpts(`${baseUrl}/benign-error`, 'benign-error'));
+    assert.ok(probed.contract, 'runProbe must attach contract result');
+    assert.equal(probed.contract.valid, true, `error jinak tidak boleh membatalkan capture: ${JSON.stringify(probed.contract.errors)}`);
+    const integrity = probed.metadata.pageIntegrity;
+    assert.ok(integrity, 'trace membawa bukti pageIntegrity');
+    assert.equal(integrity.collapsed, false);
+    assert.ok(integrity.pageErrors.some((e) => e.includes('benign scroll-handler noise')), `error tercatat: ${JSON.stringify(integrity.pageErrors)}`);
+    assert.ok(integrity.checkpoints.map((c) => c.phase).join(',') === 'load,pre-sweep,dense-scan,sebelum tulis trace', `empat titik pemeriksaan: ${JSON.stringify(integrity.checkpoints.map((c) => c.phase))}`);
+    assert.ok(probed.contract.warnings.some((w) => w.code === 'P8_PAGE_INTEGRITY' && w.detail.includes('uncaught page error')));
+    pass('Fixture 9 (uncaught error jinak): capture berhasil, error tercatat, P8 = peringatan');
+  }
+
+  // Fixture 10 (STAGE127): runtuh HANYA di lengan referensi (halaman utama utuh).
+  // Keputusan STAGE126 dipertahankan: frame = unstable/vacuous + dicoba ulang sekali;
+  // STAGE127 menambahkan: `expect.scrollRange` dari nilai kalibrasi tetap aktif dan
+  // kolaps lengan tidak berlalu diam-diam (peringatan P8 per frame).
+  {
+    const probed = await runProbe(fastProbeOpts(`${baseUrl}/collapse-arm-only`, 'collapse-arm-only', true));
+    assert.ok(probed.contract, 'runProbe must attach contract result');
+    assert.equal(probed.contract.valid, true, `halaman utama utuh — kolaps lengan bukan error: ${JSON.stringify(probed.contract.errors)}`);
+    assert.equal(probed.metadata.pageIntegrity?.collapsed, false);
+    const collapsed = (probed.metadata.referenceFrames ?? []).filter((frame) => frame.documentCollapsed);
+    assert.deepEqual(collapsed.map((frame) => frame.progress), [0.5, 1], `stop 0.5 dan 1 runtuh di lengan (stop 0 sehat): ${JSON.stringify(probed.metadata.referenceFrames?.map((f) => [f.progress, f.documentCollapsed]))}`);
+    assert.ok(collapsed.every((frame) => !frame.stable && frame.documentCollapsed?.reason === 'scroll-range'));
+    const frameWarnings = probed.contract.warnings.filter((w) => w.code === 'P8_PAGE_INTEGRITY' && w.detail.includes('reference frame'));
+    assert.equal(frameWarnings.length, 2, `satu peringatan P8 per frame runtuh: ${JSON.stringify(frameWarnings)}`);
+    pass('Fixture 10 (collapse only in the reference arm): stop 0.5/1 = vacuous, dicoba ulang, 2 peringatan P8; halaman utama utuh');
+  }
+
+  // Fixture 11 (STAGE127): detectRenderingParadigm tidak membuat konteks — canvas
+  // yang belum diinisialisasi aplikasi tetap bebas konteks (2D masih bisa dibuat),
+  // dan canvas WebGL sungguhan tetap terklasifikasi lewat registri init script.
+  {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1200, height: 400 } });
+      await context.addInitScript({ content: PROBE_INIT_SCRIPT });
+      const page = await context.newPage();
+      await page.setContent(
+        `<!doctype html><html><head><title>ctx</title></head><body style="margin:0;display:flex">
+          <canvas id="a" width="300" height="400" style="width:300px;height:400px"></canvas>
+          <canvas id="b" width="300" height="400" style="width:300px;height:400px"></canvas>
+          <canvas id="c" width="300" height="400" style="width:300px;height:400px"></canvas>
+          <canvas id="d" width="300" height="400" style="width:300px;height:400px"></canvas>
+        </body></html>`,
+      );
+      // Versi lama memanggil getContext('webgl2') di tiap canvas → mengembalikan 'webgl-canvas'.
+      assert.equal(await detectRenderingParadigm(page), 'dom', 'canvas tanpa konteks bukan kanvas WebGL');
+      const stillFree = await page.evaluate(() =>
+        ['a', 'b', 'c', 'd'].map((id) => {
+          const canvas = document.getElementById(id) as HTMLCanvasElement;
+          const ctx = canvas.getContext('2d');
+          return ctx !== null;
+        }),
+      );
+      assert.deepEqual(stillFree, [true, true, true, true], 'deteksi tidak boleh membuat konteks di canvas aplikasi (2D masih tersedia)');
+
+      // Canvas WebGL sungguhan (dibuat aplikasi) menutupi seluruh viewport → terklasifikasi.
+      await page.setContent(
+        `<!doctype html><html><head><title>gl</title></head><body style="margin:0">
+          <canvas id="gl" width="1200" height="400" style="display:block;width:1200px;height:400px"></canvas>
+          <script>window.__glOk = !!document.getElementById('gl').getContext('webgl');</script>
+        </body></html>`,
+      );
+      const glOk = await page.evaluate(() => (window as unknown as { __glOk?: boolean }).__glOk === true);
+      if (glOk) {
+        assert.equal(await detectRenderingParadigm(page), 'webgl-canvas');
+      } else {
+        console.log('  (WebGL tidak tersedia di lingkungan ini — klasifikasi positif dilewati)');
+      }
+    } finally {
+      await browser.close();
+    }
+    pass('Fixture 11 (canvas context registry): detectRenderingParadigm tidak membuat konteks; kanvas WebGL aplikasi tetap terdeteksi');
   }
 } finally {
   server.close();

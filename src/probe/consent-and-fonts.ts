@@ -190,30 +190,38 @@ export async function captureFontDescriptors(
 
 /** Statistik piksel sebuah PNG (didekode di dalam halaman probe). */
 
+/**
+ * Klasifikasi paradigma render dari luas kanvas WebGL di viewport.
+ *
+ * STAGE127: MEMBACA registri konteks (`__probeCanvasContexts`, diisi patch
+ * `getContext` di init script) — tidak memanggil `getContext` pada canvas aplikasi.
+ * Versi lama (`canvas.getContext('webgl2') || …`) MEMBUAT konteks WebGL2 dengan
+ * atribut probe pada setiap canvas yang belum diinisialisasi efek situs; renderer
+ * situs lalu mewarisi konteks dengan atribut yang salah (terukur: 15 konteks dibuat
+ * dalam satu loop sinkron 70 ms di contentarchitecture.dev; total 30 vs 15 tanpa
+ * probe). Canvas yang belum punya konteks = belum WebGL (klasifikasi sama seperti
+ * bila canvas itu belum ada di DOM).
+ */
 export async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
-  return page.evaluate(() => {
+  await page.evaluate('globalThis.__name ||= (f) => f').catch(() => undefined);
+  const measured = await page.evaluate(() => {
     const viewportArea = window.innerWidth * window.innerHeight;
+    const known = (window as unknown as { __probeCanvasContexts?: WeakMap<HTMLCanvasElement, string> }).__probeCanvasContexts;
     let webglArea = 0;
     for (const canvas of Array.from(document.querySelectorAll('canvas'))) {
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2) continue;
-      let isWebGL = false;
-      try {
-        isWebGL = Boolean(
-          canvas.getContext('webgl2') ||
-            canvas.getContext('webgl') ||
-            canvas.getContext('experimental-webgl'),
-        );
-      } catch {
-        isWebGL = false;
-      }
-      if (isWebGL) webglArea += rect.width * rect.height;
+      if (!known || !/^webgl/.test(known.get(canvas) ?? '')) continue;
+      webglArea += rect.width * rect.height;
     }
-    const ratio = viewportArea === 0 ? 0 : Math.min(1, webglArea / viewportArea);
-    if (ratio < 0.2) return 'dom';
-    if (ratio >= 0.9) return 'webgl-canvas';
-    return 'hybrid';
+    return { ratio: viewportArea === 0 ? 0 : Math.min(1, webglArea / viewportArea), registry: known !== undefined };
   });
+  if (!measured.registry) {
+    console.warn('[probe] rendering paradigm: canvas context registry missing (probe init script not installed) — assuming dom');
+  }
+  if (measured.ratio < 0.2) return 'dom';
+  if (measured.ratio >= 0.9) return 'webgl-canvas';
+  return 'hybrid';
 }
 
 /**

@@ -15,7 +15,11 @@ export const DETERMINISM_PUMP_FRAMES = 240;
  * context.addInitScript). Membungkus requestAnimationFrame, setTimeout,
  * setInterval, dan performance.now ke scheduler sintetis dengan tiga mode:
  *
- *   free  — perilaku native (rantai rAF/timer asli); nol perubahan perilaku.
+ *   free  — rantai rAF/timer asli. Pembatalan id NATIVE (clearTimeout,
+ *           clearInterval, cancelAnimationFrame) didelegasikan ke fungsi native
+ *           (STAGE127; sebelumnya no-op → timer/rAF situs tak bisa dibatalkan).
+ *           Dua residu yang BELUM setara native: `setInterval` mode free hanya
+ *           menyala sekali, dan exception di dalam callback rAF/timer ditelan.
  *   pump  — maju `frames` × 16,67 ms jam sintetis: semua callback rAF dan
  *           timer yang jatuh tempo ditembakkan berurutan — tween/lerp/morph
  *           konvergen ke keadaan akhirnya secara deterministik.
@@ -211,9 +215,9 @@ export const INSTALL_DETERMINISM_SCRIPT = `
       frozenTimers.push({ id, fn: () => fn(...rest), delay, requestedAt: virtual });
       return id;
     }
-    const id = timerSeq++;
     const call = () => fn(...rest);
     if (mode === 'pump') {
+      const id = SYN_ID_BASE + timerSeq++;
       timers.set(id, { id, fn: call, due: virtual + Math.max(0, delay), interval: 0 });
       return id;
     }
@@ -224,7 +228,7 @@ export const INSTALL_DETERMINISM_SCRIPT = `
   };
   window.setInterval = (fn, delay = 0, ...rest) => {
     delay = Number(delay) || 0;
-    const id = timerSeq++;
+    const id = SYN_ID_BASE + timerSeq++;
     const call = () => fn(...rest);
     if (mode === 'freeze') {
       // Interval yang lahir saat beku: tercatat, dipasang natif saat unfreeze.
@@ -237,7 +241,11 @@ export const INSTALL_DETERMINISM_SCRIPT = `
     return id;
   };
   // Id sintetis (≥ 2^31) hanya hidup di penjadwal ini: pembatalannya menghapus
-  // antrean tertunda/ pompa. Id native mempertahankan perilaku lama.
+  // antrean tertunda/ pompa. Id NATIVE wajib didelegasikan ke fungsi native —
+  // tanpa itu clearTimeout/cancelAnimationFrame situs tidak berfungsi pada mode
+  // free (terukur: pool konteks WebGL contentarchitecture.dev memanggil
+  // loseContext() pada konteks yang sedang dipakai → React crash 7/17 run;
+  // 0/20 setelah pembatalan diperbaiki).
   const clearScheduled = (id) => {
     if (typeof id !== 'number' || id < SYN_ID_BASE) return false;
     frozenTimers = frozenTimers.filter((entry) => entry.id !== id);
@@ -245,12 +253,18 @@ export const INSTALL_DETERMINISM_SCRIPT = `
     timers.delete(id);
     return true;
   };
-  window.clearTimeout = (id) => { clearScheduled(id) || timers.delete(id); };
-  window.clearInterval = (id) => { clearScheduled(id) || timers.delete(id); };
+  const nativeCT = window.clearTimeout.bind(window);
+  const nativeCI = window.clearInterval.bind(window);
+  const nativeCAF = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : null;
+  window.clearTimeout = (id) => { clearScheduled(id) || nativeCT(id); };
+  window.clearInterval = (id) => { clearScheduled(id) || nativeCI(id); };
   window.cancelAnimationFrame = (id) => {
-    if (typeof id !== 'number' || id < SYN_ID_BASE) return;
-    frozenRaf = frozenRaf.filter((item) => item.id !== id);
-    rafQ = rafQ.filter((item) => item.id !== id);
+    if (typeof id === 'number' && id >= SYN_ID_BASE) {
+      frozenRaf = frozenRaf.filter((item) => item.id !== id);
+      rafQ = rafQ.filter((item) => item.id !== id);
+      return;
+    }
+    if (nativeCAF) nativeCAF(id);
   };
   try {
     performance.now = () => (mode === 'free' ? nativeNow() : virtual);

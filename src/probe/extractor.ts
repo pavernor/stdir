@@ -25,7 +25,15 @@ import { extractWebglAndBundleIntelligence, preSweepScrollDom } from './webgl-in
 import { jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, waitForBoxesStable, WINDOW_OWNER, type ScrollOwner } from './scroll-owner.js';
 import { validateProbeTrace } from './trace-contract.js';
 import { classifyArmParityExclusions, computeArmParity, describeArmParity, describeArmParityExclusions } from './arm-parity.js';
-import { captureBandFrames, freezePage, freezeVideosOnPage, INSTALL_DETERMINISM_SCRIPT, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
+import { captureBandFrames, freezePage, freezeVideosOnPage, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
+import { PROBE_INIT_SCRIPT } from './init-script.js';
+import {
+  PageIntegrityError,
+  assessPageIntegrity,
+  describePageIntegrityFailure,
+  readPageIntegrity,
+  type PageIntegrityFailureEvidence,
+} from './page-integrity.js';
 import {
   captureFontDescriptors,
   clickCarouselCandidate,
@@ -63,6 +71,8 @@ import type {
   ProbeRunResult,
   RenderingParadigm,
   SettledGeometrySample,
+  PageIntegrityBaseline,
+  PageIntegrityReport,
 } from './types.js';
 
 // Re-export modular probe helpers to preserve 100% backwards-compatibility.
@@ -226,36 +236,9 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       colorScheme: config.colorScheme,
     });
     context.setDefaultTimeout(15000);
-    await context.addInitScript({
-      content: [
-        'globalThis.__name = globalThis.__name || ((fn) => fn);',
-        '(() => {',
-        '  const orig = HTMLCanvasElement.prototype.getContext;',
-        '  HTMLCanvasElement.prototype.getContext = function (type, attrs) {',
-        '    if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {',
-        '      attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });',
-        '    }',
-        '    return orig.call(this, type, attrs);',
-        '  };',
-        '})();',
-        // STAGE114A: deteksi render WebGL via Web Worker (OffscreenCanvas) — bukti
-        // untuk klasifikasi `worker-canvas` pada lengan referensi. Murni observasi;
-        // tidak mengubah perilaku halaman.
-        '(() => {',
-        '  const S = (globalThis.__probeWorkerCanvas = { workers: 0, offscreenTransfers: 0 });',
-        '  const OrigWorker = window.Worker;',
-        '  if (OrigWorker) {',
-        '    window.Worker = function (u, o) { S.workers += 1; return new OrigWorker(u, o); };',
-        '    window.Worker.prototype = OrigWorker.prototype;',
-        '  }',
-        '  if (HTMLCanvasElement.prototype.transferControlToOffscreen) {',
-        '    const orig = HTMLCanvasElement.prototype.transferControlToOffscreen;',
-        '    HTMLCanvasElement.prototype.transferControlToOffscreen = function (...a) { S.offscreenTransfers += 1; return orig.apply(this, a); };',
-        '  }',
-        '})();',
-        INSTALL_DETERMINISM_SCRIPT,
-      ].join('\n'),
-    });
+    // STAGE127: init script tunggal (helper nama, perekam integritas, registri
+    // konteks canvas, deteksi worker-canvas, scheduler determinisme) — lihat init-script.ts.
+    await context.addInitScript({ content: PROBE_INIT_SCRIPT });
 
     const page = await context.newPage();
     const capturedAssets = captureAssets(config.outDir);
@@ -266,6 +249,11 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
 
     const navigationStartedAt = Date.now();
     const navigation = await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: config.timeoutMs });
+    // STAGE127: bacaan integritas PERTAMA di dokumen yang baru selesai di-parse (HTML
+    // respons). Bila keruntuhan terjadi sebelum warmup selesai, keadaan "setelah load"
+    // bukan lagi dokumen sehat — bacaan awal inilah yang jadi acuan (terukur: dengan
+    // script determinisme lama, error page sudah menggantikan dokumen sebelum baseline).
+    const earlyIntegrity = await readPageIntegrity(page).catch(() => null);
     // Halaman error (402/403/5xx) BUKAN situsnya: menolak dengan suara lebih
     // jujur daripada menghasilkan trace "valid" dari halaman galat.
     const httpFailure = describeHttpFailure(navigation?.status());
@@ -310,6 +298,63 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     }
 
     const title = (await page.title()).trim();
+
+    // ── STAGE127: integritas halaman. Baseline = dokumen sehat setelah load; tiap
+    //    titik pemeriksaan membandingkan keadaan kini terhadapnya. Error page sisi
+    //    klien menjawab HTTP 200 (penjaga HTTP tidak menyala), jadi dibuktikan dari
+    //    dalam halaman. Runtuh → gagal keras + `integrity-failure.json`.
+    const integrity: PageIntegrityReport = {
+      baseline: { href: '', title: '', nodeCount: 0, scrollRange: 0 },
+      checkpoints: [],
+      pageErrors: [],
+      unhandledRejections: 0,
+      collapsed: false,
+    };
+    const baselineOf = (snapshot: PageIntegrityBaseline) => ({
+      href: snapshot.href,
+      title: snapshot.title,
+      nodeCount: snapshot.nodeCount,
+      scrollRange: snapshot.scrollRange,
+    });
+    const healthy = await readPageIntegrity(page);
+    integrity.baseline = baselineOf(earlyIntegrity ?? healthy);
+    const checkIntegrity = async (phase: string, extraRanges: number[] = [], earlyWindow = false): Promise<void> => {
+      const current = await readPageIntegrity(page);
+      const assessment = assessPageIntegrity(integrity.baseline, current, {
+        viewportHeight: config.viewport.height,
+        extraRanges,
+        earlyWindow,
+      });
+      integrity.pageErrors = current.pageErrors;
+      integrity.unhandledRejections = current.unhandledRejections;
+      if (assessment.collapsed) {
+        integrity.collapsed = true;
+        integrity.collapseReason = describePageIntegrityFailure(phase, assessment, current);
+        const evidence: PageIntegrityFailureEvidence = {
+          phase,
+          url: config.url,
+          baseline: integrity.baseline,
+          current,
+          assessment,
+          at: new Date().toISOString(),
+        };
+        const evidencePath = path.join(config.outDir, 'integrity-failure.json');
+        await fs.writeJson(evidencePath, evidence, { spaces: 2 }).catch(() => undefined);
+        throw new PageIntegrityError(integrity.collapseReason, assessment, evidence, evidencePath);
+      }
+      integrity.checkpoints.push({
+        phase,
+        collapsed: false,
+        nodeCount: current.nodeCount,
+        scrollRange: current.scrollRange,
+        title: current.title,
+      });
+    };
+    // Titik pemeriksa 0 — dokumen setelah load masih dokumen yang di-parse tadi?
+    await checkIntegrity('load', [], true);
+    // Utuh → keadaan setelah load (hidrasi selesai) jadi baseline: animasi masuk /
+    // preloader yang dibongkar bukan keruntuhan.
+    integrity.baseline = baselineOf(healthy);
     const renderingParadigm = await detectRenderingParadigm(page).catch(() => 'dom' as RenderingParadigm);
 
     let consentDismissed: string | null = null;
@@ -441,6 +486,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     // setelah kembali bertahap ke s=0, lerp situs masih bisa sedang konvergen.
     const boxesStable = await waitForBoxesStable(page, { deadlineMs: 1500 });
     if (!boxesStable) console.log('[probe] pre-sweep: boxes still changing after 1.5s (ambient animation) — measuring as-is');
+    // STAGE127: titik pemeriksa 1 — pre-sweep selesai, sebelum prune membaca DOM.
+    await checkIntegrity('pre-sweep');
     const webglReport = await extractWebglAndBundleIntelligence(page, config.outDir, renderingParadigm).catch(() => null);
 
     await page.evaluate(installDomPruner);
@@ -574,6 +621,9 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       const s = denseAdaptiveSummary.sampleMs;
       console.log(`[probe] dense sample ms: min=${s.min} p50=${s.p50} p95=${s.p95} max=${s.max} (n=${denseAdaptiveSummary.totalSamples})`);
     }
+    // STAGE127: titik pemeriksa 2 — setelah sweep; tinggi hasil sweep ikut diadili
+    // (kalibrasi sempat mengukur 20414px, lalu dokumen runtuh jadi 900px).
+    await checkIntegrity('dense-scan', [Math.max(0, Math.round(totalScrollHeight) - config.viewport.height)]);
     // Segarkan URL media (currentSrc/src) yang baru ter-hidrasi selama dense scroll
     // (mis. gambar lazy Next.js pada galeri horizontal di tengah halaman).
     const hydratedSrcById = await page
@@ -780,7 +830,14 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         driver: scrollDriverEvidence ?? null,
         expect: {
           title,
-          scrollRange: Math.max(0, Math.round(totalScrollHeight) - config.viewport.height),
+          // STAGE127: rentang yang diharapkan = nilai TERBESAR antara saat kalibrasi
+          // (`windowMax`) dan pasca-sweep. Bila halaman utama sudah runtuh, nilai
+          // pasca-sweep 0 ikut mematikan penjaga STAGE126 di lengan (syarat `> 3·vh`
+          // tak pernah terpenuhi); nilai kalibrasi menjaganya tetap aktif.
+          scrollRange: Math.max(
+            scrollDriver?.windowMax ?? 0,
+            Math.max(0, Math.round(totalScrollHeight) - config.viewport.height),
+          ),
         },
         screenshotsDirAbs,
         timeoutMs: config.timeoutMs,
@@ -951,6 +1008,18 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       { spaces: 2 },
     );
 
+    // STAGE127: titik pemeriksa 3 — snapshot media bisa berlangsung menit-an; pastikan
+    // trace yang akan ditulis masih menggambarkan dokumen yang diukur.
+    await checkIntegrity('sebelum tulis trace', [Math.max(0, Math.round(totalScrollHeight) - config.viewport.height)]);
+    console.log(
+      `[probe] integrity : utuh di ${integrity.checkpoints.length} titik pemeriksaan ` +
+        `(baseline: ${integrity.baseline.nodeCount} node, rentang ${Math.round(integrity.baseline.scrollRange)}px)` +
+        (integrity.pageErrors.length > 0 || integrity.unhandledRejections > 0
+          ? `; uncaught=${integrity.pageErrors.length} unhandledRejection=${integrity.unhandledRejections} (halaman tetap utuh)` +
+            (integrity.pageErrors[0] ? ` — pertama: ${integrity.pageErrors[0].split('\n')[0]!.slice(0, 160)}` : '')
+          : ''),
+    );
+
     const elementsWithKeyframes = elements.filter((element) => element.states.length > 0).length;
 
     const output: ProbeOutput = {
@@ -964,6 +1033,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         // runtime tidak boleh mengalikan lagi (dulu 1.496 utk format dokumen).
         scrollProgressMode: 'maxScroll',
         ...(scrollDriverEvidence ? { scrollDriver: scrollDriverEvidence } : {}),
+        // STAGE127: bukti integritas halaman utama (baseline, titik pemeriksaan, error).
+        pageIntegrity: integrity,
         ...(canvasBackground ? { canvasBackground } : {}),
         scrollSettle,
         scrollSteps: visual.length > 0 ? visual.map((sample) => sample.progress) : [...config.steps],
@@ -1037,6 +1108,17 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         }));
       const settledCount = output.metadata.referenceFrames.filter((frame) => frame.source === 'settled-arm' && frame.stable).length;
       console.log(`[probe] reference frames: ${settledCount}/${output.metadata.referenceFrames.length} settled on a clean load`);
+      // STAGE127: frame lengan yang TETAP runtuh setelah percobaan ulang = bukan referensi
+      // (stop visual vacuous, kontrak P8 memperingatkan) — jangan berlalu diam-diam.
+      for (const frame of output.metadata.referenceFrames) {
+        if (!frame.documentCollapsed) continue;
+        const range = frame.documentCollapsed;
+        console.log(
+          `[probe] integrity : reference frame ${frame.progress} — document collapsed after arrival ` +
+            `(${range.reason === 'title' ? 'judul dokumen kosong' : `scroll range ${range.expected ?? '?'} → ${range.actual}`}); ` +
+            'stop visual = vacuous',
+        );
+      }
       // STAGE114 (B5): ringkasan durasi fase (dari penanda) ikut ditulis ke trace agar
       // bisa dibaca tanpa probe.log.
       if (phaseMarks.length > 1) {
