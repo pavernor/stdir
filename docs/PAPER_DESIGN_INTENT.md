@@ -2,7 +2,7 @@
 
 **Draft v0.2 — Consolidated Research Manuscript (Companion to [`docs/PAPER_DRAFT.md`](PAPER_DRAFT.md))**  
 **Date:** 2026-12-06  
-**Repository / Branch:** `opencode-st-research` (`research/verifier-01`)  
+**Repository:** [`github.com/Alvnvnc/design-intent`](https://github.com/Alvnvnc/design-intent)  
 **Reproducibility Policy:** Every quantitative claim below is linked directly to its committed evaluation artifact and reproducible script; pending zero-training evaluations are explicitly marked as **\[PENDING\]**.
 
 ---
