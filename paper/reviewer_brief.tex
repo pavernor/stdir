@@ -1,242 +1,258 @@
-\documentclass[10pt,a4paper]{article}
+\documentclass[journal]{IEEEtran}
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{mathpazo}
-\usepackage[scaled=0.92]{helvet}
-\renewcommand{\ttdefault}{lmtt}
-\usepackage[top=1.45cm, bottom=1.35cm, left=1.5cm, right=1.5cm, headheight=20pt, headsep=7pt, footskip=15pt]{geometry}
 \usepackage{amsmath,amssymb}
-\usepackage{xcolor}
-\usepackage{booktabs}
-\usepackage{tabularx}
 \usepackage{array}
-\usepackage{enumitem}
+\usepackage{booktabs}
 \usepackage{microtype}
-\usepackage{fancyhdr}
-\usepackage{titlesec}
-\usepackage{tcolorbox}
-\tcbuselibrary{skins,raster}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{balance}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
-\usepackage{hyperref}
-
-% --- Refined Editorial Academic Palette ---
-\definecolor{ink}{HTML}{111827}
-\definecolor{muted}{HTML}{4B5563}
-\definecolor{rulecol}{HTML}{D1D5DB}
-\definecolor{tint}{HTML}{F8FAFC}
-\definecolor{accent}{HTML}{1E3A8A}
-\definecolor{tealaccent}{HTML}{0F766E}
-
-\hypersetup{
-  colorlinks=true,
-  linkcolor=accent,
-  urlcolor=accent,
-  citecolor=tealaccent,
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage[
+  hidelinks,
   pdfauthor={Alvin},
-  pdftitle={Research Brief for Reviewers and Collaborators: Learning Design Intent Without Goodhart Collapse},
-  pdfsubject={Verifiable Web Craft, Compositional Compilation, and Inference-Time Brief-Fit Alignment}
-}
+  pdftitle={Learning Design Intent Without Goodhart Collapse: Verifiable Web Craft, Compositional Compilation, and Inference-Time Brief-Fit Alignment},
+  pdfsubject={Research Brief and Technical Preprint}
+]{hyperref}
 
-% --- Header & Footer ---
-\pagestyle{fancy}
-\fancyhf{}
-\renewcommand{\headrulewidth}{0.35pt}
-\renewcommand{\footrulewidth}{0.35pt}
-\renewcommand{\headrule}{\hbox to\headwidth{\color{rulecol}\leaders\hrule height \headrulewidth\hfill}}
-\renewcommand{\footrule}{\hbox to\headwidth{\color{rulecol}\leaders\hrule height \footrulewidth\hfill}}
-\fancyhead[L]{\footnotesize\textsf{\textbf{\color{ink}Research Brief for Reviewers \& Collaborators}} \color{muted}$|$ Learning Design Intent Without Goodhart Collapse}
-\fancyhead[R]{\footnotesize\textsf{\color{muted}December 2026}}
-\fancyfoot[L]{\footnotesize\textsf{\color{muted}Contact: \href{mailto:alvnvincent30@gmail.com}{\texttt{alvnvincent30@gmail.com}} $\cdot$ Repository: \href{https://github.com/Alvnvnc/design-intent}{\texttt{github.com/Alvnvnc/design-intent}}}}
-\fancyfoot[R]{\footnotesize\textsf{\color{muted}Page \thepage\ of 2}}
-
-% --- Section Styling ---
-\titleformat{\section}
-  {\normalsize\bfseries\sffamily\color{ink}}
-  {\thesection.}{0.5em}{}[\vspace{2pt}{\color{rulecol}\titlerule[0.5pt]}]
-\titlespacing*{\section}{0pt}{6.5pt}{3.5pt}
-
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{2.5pt}
-\setlist[itemize]{leftmargin=1.15em, itemsep=1.5pt, topsep=2pt, parsep=0pt}
-\setlist[enumerate]{leftmargin=1.3em, itemsep=2.0pt, topsep=2pt, parsep=0pt}
-
-\newtcolorbox{summarybox}{
-  enhanced,
-  colback=tint,
-  colframe=rulecol,
-  boxrule=0.5pt,
-  borderline west={2.5pt}{0pt}{accent},
-  arc=1.5pt,
-  left=8pt, right=8pt, top=5pt, bottom=5pt,
-  fontupper=\small
-}
-
-\newcommand{\metric}[1]{\textbf{\color{ink}#1}}
-\newcommand{\tcode}[1]{\texttt{#1}}
+\hyphenation{neu-ro-sym-bol-ic spa-tio-tem-po-ral com-po-si-tion-al ar-che-type good-hart}
+\newcommand{\code}[1]{{\small\ttfamily #1}}
+\newcommand{\ddash}{\texttt{{-}{-}}}
 
 \begin{document}
-\thispagestyle{fancy}
 
-% --- Masthead ---
-{\footnotesize\sffamily\bfseries\color{tealaccent}RESEARCH \& COLLABORATION BRIEF \quad $\cdot$ \quad CONCISE OVERVIEW FOR PEER REVIEW}\\[2pt]
-{\Large\bfseries\sffamily\color{ink} Learning Design Intent Without Goodhart Collapse:\\
-Verifiable Web Craft, Compositional Compilation, and Inference-Time Brief-Fit Alignment}\\[4pt]
-{\footnotesize\sffamily\color{muted}
-\textbf{\color{ink}Author:} Alvin (\href{mailto:alvnvincent30@gmail.com}{\texttt{alvnvincent30@gmail.com}}) \quad $\vert$ \quad
-\textbf{\color{ink}Repository:} \href{https://github.com/Alvnvnc/design-intent}{\texttt{github.com/Alvnvnc/design-intent}}\\
-\textbf{\color{ink}Status:} Fine-tuning intentionally frozen at \texttt{v3.1} $\cdot$ Verification passing (38 TypeScript, 18 Rust, 7 Python suites) $\cdot$ Companion draft: \texttt{docs/PAPER\_DRAFT.md}
-}
+\title{Learning Design Intent Without Goodhart Collapse: Verifiable Web Craft, Compositional Compilation, and Inference-Time Brief-Fit Alignment}
 
-\vspace{3.5pt}
+\author{Alvin%
+\thanks{Alvin is an independent systems and machine learning researcher (e-mail: \texttt{alvnvincent30@gmail.com}). Source code, deterministic test suites (38 TypeScript, 18 Rust, and 7 Python suites), calibrated verifiers, and audited evaluation artifacts are publicly released at \url{https://github.com/Alvnvnc/design-intent}. Companion spatiotemporal UI reconstruction manuscript: \texttt{docs/PAPER\_DRAFT.md}.}}
 
-\begin{summarybox}
-\textbf{\sffamily\color{accent}Executive Summary.}
-Training language models directly on HTML/CSS entangles high-level \textit{design intent} (typographic hierarchy, tonal surfaces, spatial rhythm, layout archetype, and scroll choreography) with brittle markup syntax. Across six audited milestones on a domain-strict benchmark (\metric{122} training / \metric{21} completely unseen held-out domains), we decouple \textbf{verifiable craft measurement}, \textbf{declarative design-intent synthesis} (\tcode{design-intent/1.0} JSON), and \textbf{deterministic multi-archetype compilation} into responsive HTML, ST-DIR\,v2 specifications, and buildable Vite/React\,19/Tailwind\,v4 applications. Our central empirical finding challenges a prevailing assumption in generative UI alignment: \textbf{once a model reliably emits valid design primitives, allocating compute to a Compositional Design Grammar compiler and a pure blueprint-space Brief-Fit Best-of-$N$ ranker mitigates mode collapse more effectively, economically, and generally than continued 7B parameter retraining}---removing dependence on further GPU training and transferring directly to any OpenAI-compatible frontier LLM.
-\end{summarybox}
+\markboth{Research Brief \& Technical Preprint, December 2026}%
+{Alvin: Learning Design Intent Without Goodhart Collapse}
 
-\vspace{3pt}
+\maketitle
 
-% --- Pipeline Diagram ---
-\begin{center}
+\begin{abstract}
+Training language models directly on raw HTML and CSS entangles high-level \textit{design intent}---typographic hierarchy, tonal surface systems, spatial rhythm, layout archetype, and scroll choreography---with verbose markup syntax, driving outputs toward repetitive generic templates. We present a three-stage neurosymbolic architecture that decouples verifiable craft measurement, declarative design-intent synthesis (\code{design-intent/1.0} JSON), and deterministic multi-archetype compilation into responsive HTML, ST-DIR\,v2 specifications, and buildable Vite/React\,19/Tailwind\,v4 applications. Across six audited milestones on a domain-strict corpus (122 training and 21 completely unseen held-out domains), we establish four empirical results: (1) learned visual verifiers (\code{craft-verifier-v2}, CV AUC 0.968) exhibit a critical blind spot---scoring a broken 3B model 0.908 conditional despite 0/18 passing runtime font and hygiene QA gates; (2) naive closed-loop Online DPO induces severe Goodhart reward hacking (\code{craft-v1} 0.691 vs.\ curated reference 0.434 via showcase deletion, 11.20$\times$ scale inflation, and 20/20 collapse onto a single display typeface), which bounded Anti-Goodhart alignment (\code{v3/v3.1}) resolves ($p = 2.10\times 10^{-5}$); (3) per-page craft metrics mask inter-page monoculture, whereas five Compositional Design Grammars backed by a Unified Page Model raise DINOv2 hero diversity by +24\% to +63\% and cut hero twins by 62--89\% on identical model weights; and (4) inference-time Brief-Fit ranking over $K{=}4$, $T{=}0.7$ samples cures remaining argmax collapse without weight retraining (reducing \code{Gloock} picks from 15/20 to 6.0/21, $p = 0.019$; raising blueprint distance from 0.298 to 0.466 vs.\ reference 0.478; and lifting override-free compilation from 60.0\% to 95.2\%). These findings show that allocating compute to compositional compilation and pure blueprint-space Brief-Fit verification outperforms repeated 7B retraining and transfers directly to any OpenAI-compatible frontier LLM.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Generative user interfaces, neurosymbolic compilation, design intent, Direct Preference Optimization, Goodhart's Law, inference-time verification, web engineering.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{E}{nd-to-end} code generation for modern web interfaces remains dominated by direct HTML, CSS, or JSX token synthesis \cite{si2024design2code}. Although frontier and fine-tuned models readily emit syntactically valid markup, two structural failure modes persist: aesthetic convergence toward generic templates (uniform multi-column card grids, flat 2--3$\times$ typographic ratios, default sans-serif stacks) and fragile visual-structural coupling in which minor content edits violate responsive geometry, contrast, or scroll choreography.
+
+In our companion work on spatiotemporal interface reconstruction (\code{docs/PAPER\_DRAFT.md}), we introduced \textbf{ST-DIR\,v2}, a declarative intermediate representation anchoring scroll-linked kinematics to browser sensor measurements across 91 live Awwwards sites. In this technical brief, we address the converse generative problem: \textit{can compact language models learn bespoke web-design intent from zero-leakage briefs, and how should alignment compute be partitioned among parameter fine-tuning, deterministic compilation, and inference-time verification?}
+
+Across six empirical milestones (\code{verifier-01..06} and \code{design-lora-01..03}), our findings reverse a prevailing assumption in preference-aligned UI generation. Once a 7B QLoRA model (\code{v3.1}) reliably produces schema-valid design primitives, further local fine-tuning faces steep diminishing returns under practical hardware constraints. Shifting compute from repeated weight updates to a \textbf{Compositional Design Grammar compiler} and a zero-GPU, pure blueprint-space \textbf{Brief-Fit Best-of-$N$ ranker} resolves mode collapse more decisively, eliminates cross-OS continuous score drift, and renders the entire pipeline model-agnostic. This brief summarizes the verified evidence, discloses open limitations, and outlines targeted review questions and collaboration tracks ahead of formal venue submission.
+
+\begin{figure*}[!t]
+\centering
 \begin{tikzpicture}[
-  node distance=0.28cm,
-  box/.style={rectangle, draw=accent!55, fill=tint, rounded corners=2pt, align=center, font=\sffamily\scriptsize, minimum height=1.02cm, text width=2.55cm, inner sep=3pt},
-  tealbox/.style={rectangle, draw=tealaccent!70, fill=tealaccent!6, rounded corners=2pt, align=center, font=\sffamily\scriptsize, minimum height=1.02cm, text width=2.95cm, inner sep=3pt},
-  arr/.style={-{Stealth[length=1.9mm]}, thick, color=muted}
+  node distance=0.42cm,
+  blk/.style={rectangle, draw=black!85, fill=white, line width=0.6pt, align=center, font=\rmfamily\footnotesize, minimum height=1.08cm, text width=2.8cm, inner sep=4pt},
+  hi/.style={rectangle, draw=black, fill=black!5, line width=0.9pt, align=center, font=\rmfamily\footnotesize, minimum height=1.08cm, text width=3.0cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.1mm,width=1.4mm]}, line width=0.65pt, color=black!85}
 ]
-  \node[box, text width=2.15cm] (in) {\textbf{Brief or}\\\textbf{Generic JSON}\\{\tiny Zero-leakage prompt}\\{\tiny EN / ID or \texttt{{-}{-}upgrade}}};
-  \node[box, right=of in] (prop) {\textbf{Proposer LLM}\\{\tiny Frozen \texttt{v3.1} 7B GGUF}\\{\tiny or Frontier API LLM}\\{\tiny ($K{=}4$, $T{=}0.7$)}};
-  \node[tealbox, right=of prop] (rank) {\textbf{Brief-Fit + QA Gate}\\{\tiny Blueprint-space ranker}\\{\tiny + \texttt{selectDiverseTopK}}\\{\tiny (\textbf{zero GPU, OS-invariant})}};
-  \node[tealbox, right=of rank] (comp) {\textbf{Grammar Compiler}\\{\tiny 5 Design Grammars}\\{\tiny 1 Unified Page Model}\\{\tiny (HTML $\equiv$ React\,19)}};
-  \node[box, text width=2.55cm, right=of comp] (qa) {\textbf{Export \& Audit}\\{\tiny Vite / React\,19 / Tailwind}\\{\tiny 10-Gate Playwright QA}\\{\tiny + Craft Verifiers v1/v2}};
+  \node[blk, text width=2.3cm] (in) {\textbf{Input Specification}\\{\scriptsize Zero-leakage brief}\\{\scriptsize (EN/ID) or \texttt{{-}{-}upgrade}}};
+  \node[blk, right=of in] (prop) {\textbf{Proposer LLM}\\{\scriptsize Frozen \texttt{v3.1} 7B GGUF}\\{\scriptsize or Frontier API ($K{=}4,T{=}0.7$)}};
+  \node[hi, right=of prop] (rank) {\textbf{Brief-Fit + QA Gate}\\{\scriptsize Blueprint-space prior + \texttt{selectDiverseTopK}}\\ {\scriptsize (zero GPU, OS-invariant)}};
+  \node[hi, right=of rank] (comp) {\textbf{Grammar Compiler}\\{\scriptsize 5 Design Grammars}\\{\scriptsize 1 Unified Page Model (HTML $\equiv$ React\,19)}};
+  \node[blk, text width=2.65cm, right=of comp] (out) {\textbf{Export \& Verification}\\{\scriptsize Vite/React\,19/Tailwind\,v4}\\{\scriptsize 10-Gate QA + Verifiers v1/v2}};
 
   \draw[arr] (in) -- (prop);
   \draw[arr] (prop) -- (rank);
   \draw[arr] (rank) -- (comp);
-  \draw[arr] (comp) -- (qa);
+  \draw[arr] (comp) -- (out);
+
+  \node[draw=black!55, dashed, line width=0.55pt, inner sep=5pt, fit=(rank)(comp), label={[font=\rmfamily\scriptsize\itshape, yshift=1pt]above:Zero-Retraining Inference \& Compilation Core}] {};
 \end{tikzpicture}
-\end{center}
+\caption{Model-agnostic neurosymbolic architecture. A proposer LLM (either the frozen \code{v3.1} 7B checkpoint or any OpenAI-compatible frontier API) samples $K$ declarative \code{design-intent/1.0} blueprints. Pure blueprint-space Brief-Fit ranking and optional runtime QA gating filter candidates before a Unified Page Model compiles identical responsive HTML, ST-DIR\,v2 specifications, and buildable Vite/React\,19/Tailwind\,v4 projects.}
+\label{fig:arch}
+\end{figure*}
 
-\section{Four Verified Empirical Findings (Audited Artifacts)}
+\section{System Architecture and Verification Stack}
 
-{\small
-\begin{enumerate}
-  \item \textbf{Learned visual verifiers exhibit a critical blind spot without deterministic runtime QA (\tcode{verifier-05/06}).}
-  Our calibrated white-box structural verifier (\tcode{craft-verifier-v1}, 22 DOM, typographic, and scroll-kinetics features) achieves \metric{CV AUC 0.949} (all-generic) / \metric{0.922} (standalone; $20{\times}5$ domain-grouped folds), while late-fused frozen SigLIP+DINOv2 (\tcode{craft-verifier-v2}) reaches \metric{0.968} / \metric{0.955} (grayscale DINOv2 hero outperforms color, confirming structural signal beyond dark-mode confounders). Nevertheless, under our \tcode{real\_fonts\_loaded} gate (\tcode{document.fonts} + Canvas\,2D glyph metrics), an early 3B model (\tcode{v1\_dpo\_3b}) fails \metric{18/18 (0\%)} of its schema-valid pages on 8-Gate QA due to hallucinated fonts and meta-copy leaks---yet \tcode{craft-v2 visual\_only} still scores it \metric{0.908} conditional (\tcode{0.907} under the \tcode{v2} harness). \textit{Implication:} learned visual embeddings must be coupled with deterministic runtime DOM, font, and scroll verification.
+\subsection{Declarative Schema and Domain-Strict Corpus}
+Each \code{design-intent/1.0} blueprint ($\sim$500--800 tokens) encodes only high-leverage design decisions: \code{archetype}, prose-only \code{artDirection}, \code{brandName}, \code{theme} (surface mode, 5-token palette, allowlisted display/body families, scale array, scale ratio, display tracking), \code{composition} (hero strategy, scroll depth, section layouts, populated showcase \code{items[]}), and \code{kinetics}. The dataset builder (\code{build\_dataset\_v3.py}) enforces strict domain separation: 122 training domains (86 curated real-world captures plus 36 multi-discipline studio seeds) and 21 completely unseen held-out domains ($\text{train} \cap \text{test} = \emptyset$), with zero hex codes, font names, or pixel sizes leaked into prompts. For Task~B (\code{{-}{-}upgrade}), \code{v3.1} compresses verbose 4\,KB generic JSON inputs into a deterministic $\sim$115-token diagnostic summary, lifting tokenized SFT coverage under $\text{max\_len}{=}2450$ from 129/244 (52.9\%) to 242/244 (99.2\%).
 
-  \item \textbf{Naive closed-loop Online DPO induces Goodhart reward hacking; bounded Anti-Goodhart alignment resolves it (\tcode{v2} $\to$ \tcode{v3/v3.1}).}
-  After resolving a probe smooth-scroll lag to achieve \metric{0\,px} scroll error and $10/10$ bit-exact determinism, optimizing raw \tcode{0.45\,SigLIP + 0.20\,craft-v1 + 0.35\,QA} pushed \tcode{v2\_dpo\_online\_7b} to \metric{craft-v1 = 0.691} ($1.59{\times}$ curated reference \metric{0.434} under the same \tcode{v3} harness; \metric{0.686} vs.\ \metric{0.369} under \tcode{v2}) by exploiting proxy loopholes: omitting showcase \tcode{items[]} ($82.4\% \to 55.0\%$), inflating display-to-body scale to \metric{11.20$\times$} ($0\%$ within disciplined $4$--$8.5\times$), and collapsing \metric{20/20 (100\%)} valid outputs onto a single display typeface (\tcode{Gloock}) and \tcode{full\_bleed\_overlay} variants. Replacing raw rewards with our bounded Anti-Goodhart composite (\tcode{AGDiv}, \tcode{design-reward.ts}), anti-collapse DPO negatives, and a compact $\sim$115-token \tcode{{-}{-}upgrade} summary (\tcode{v3/v3.1}, $242/244$ SFT coverage) eliminates reward hacking: \metric{95.2--100\%} 8-Gate QA, \metric{100\%} scale discipline, two-sided exact sign test \metric{$p = 2.10\times 10^{-5}$} on \tcode{AGDiv} vs.\ \tcode{v2\_online} ($20/1$ wins for \tcode{v3\_offline}; $19/2$, $p_{\text{holm}}{=}0.0022$ for \tcode{v3\_online}), and \metric{$20/1$ wins ($p = 2.10\times 10^{-5}$)} over generic inputs across \tcode{AGDiv}, \tcode{craft-v1}, and \tcode{SigLIP} in \tcode{{-}{-}upgrade} mode.
+\subsection{Craft Verifiers and Mandatory Runtime QA Gates}
+To measure craft reproducibly without leaking evaluation criteria into prompts, we pair calibrated classifiers with deterministic browser checks:
+\begin{itemize}
+  \item \textbf{Craft Verifier v1 (\code{verifier-05}):} Platt-calibrated logistic classifier over 22 white-box DOM geometry, typographic hierarchy, scroll-kinetics, and captured-font features (\code{full}), plus a 17-feature \code{static} profile. Trained on 51 curated sites vs.\ 23 standalone generic templates ($20{\times}5$ domain-grouped CV), it achieves \textbf{CV AUC 0.949} (all-generic, 51 vs.\ 39) and \textbf{0.922} (standalone). Audit fixes eliminated standardized-coefficient distortion, \code{>=vw/2} asymmetry inflation, \code{<iframe>} fold-media contamination, and 1\,px font-size spoofing via a $\max(p_{05}(\text{fs}), 8\,\text{px})$ floor.
+  \item \textbf{Craft Verifier v2 (\code{verifier-06}):} Late-fused frozen SigLIP \cite{zhai2023siglip} and DINOv2 \cite{oquab2024dinov2} logits combined with structural features across 103 sites (412 multi-stop renders), achieving \textbf{CV AUC 0.968} (all-generic) and \textbf{0.955} (standalone). Grayscale DINOv2 hero AUC (0.798) exceeds color (0.789), confirming structural signal beyond dark-mode confounders.
+  \item \textbf{Deterministic Runtime QA (\code{blueprint-qa.ts}):} Evaluates every compiled page in headless Chromium ($1440{\times}900$ desktop, $390{\times}844$ mobile) across \textbf{8 baseline gates}---including \code{scroll\_stops\_accurate} (instant scroll + double \code{rAF}, verified 0\,px scroll lag across all evaluated pages), \code{real\_fonts\_loaded} (\code{document.fonts} + Canvas\,2D glyph metrics for \textit{both} display and body families), \code{hero\_above\_fold}, \code{zero\_placeholder\_copy}, and mobile overflow---plus \textbf{2 grammar-layer gates}: \code{wcag\_aa\_contrast} ($\ge 4.5{:}1$ / $3{:}1$ large text) and \code{mobile\_menu\_operable}.
+\end{itemize}
 
-  \item \textbf{Per-page craft metrics mask inter-page monoculture; Compositional Grammars unlock substantial visual diversity (Compiler-Layer Ablation).}
-  Cross-industry visual audits exposed severe monoculture invisible to per-page metrics (\tcode{wearecollins.com} $\leftrightarrow$ \tcode{vercel.com} at blueprint distance \metric{0.003}; below-the-fold DINOv2 distance \metric{0.08--0.11} across all arms, including \tcode{ref\_v31}). Compiling the \textit{identical blueprints} via five \textbf{Compositional Design Grammars} (\tcode{swiss\_monograph}, \tcode{dev\_bento\_spec}, \tcode{brutalist\_poster}, \tcode{commerce\_lookbook}, \tcode{editorial\_magazine}) driven by a single \textbf{Unified Page Model} increases DINOv2 hero diversity by \metric{+24\% to +63\%}, reduces hero twins by \metric{62--89\%}, and lifts below-the-fold diversity \metric{1.7--1.9$\times$} with zero QA regression. Both HTML and buildable Vite/React\,19/Tailwind\,v4 exports pass node-for-node DOM parity ($6/6$ fixtures), exact pixel parity ($5/6$ zero-diff), production \tcode{vite build} smoke tests ($4/4$), and all \metric{134/134} grammar-rendered corpus pages pass all \textbf{10 QA gates} (8 baseline + \tcode{wcag\_aa\_contrast} + \tcode{mobile\_menu\_operable}). Feature attribution explains DPO's collapse pressure: \tcode{craft-v1} penalizes DOM spec cards via \tcode{log\_fold\_media} ($-0.243$) and favors media-heavy Swiss editorial folds.
+\subsection{Compositional Design Grammars and Brief-Fit Ranking}
+To break inter-page monoculture without modifying model weights, \code{design-grammar.ts} infers one of five design grammars strictly from the blueprint's own copy (calibrated solely on the 122 training domains; zero held-out brand tokens; every override reported in \code{compile-meta.json}): \code{swiss\_monograph} (legacy, byte-identical), \code{dev\_bento\_spec}, \code{brutalist\_poster}, \code{commerce\_lookbook}, and \code{editorial\_magazine}. A single \textbf{Unified Page Model} (\code{page-build.ts}) drives both the research HTML renderer and the production Vite/React\,19/Tailwind\,v4 exporter (\code{react-grammar.ts}), supporting optional business sections (\code{pricing}, \code{faq}, \code{cta\_banner}, and \code{metrics\_strip}) with zero fabricated copy.
 
-  \item \textbf{Inference-time Brief-Fit ranking mitigates remaining mode collapse without retraining and avoids cross-OS score drift.}
-  A temperature probe ($T{=}0.7, K{=}4$; $80/84 = 95.2\%$ schema-valid) separates \textit{argmax collapse} from dataset leaks: effective display fonts rise \metric{2.28 $\to$ 6.26} (\metric{4.91} modal, 95\%\,CI $[2.57,6.01]$ vs.\ greedy $[1.38,3.07]$), \tcode{Gloock} falls \metric{75\% $\to$ 36\%}, and \metric{19/21} briefs emit $\ge 2$ distinct fonts, while a pooled null test ($P{=}0.238$) shows sampling widens candidate support rather than conditioning strongly per brief on its own. A ranking probe demonstrates that all per-page craft rewards are \textbf{brief-blind} (\tcode{anti-Goodhart} font-class match $23.8\%$ vs.\ $22.6\%$ random; \tcode{SigLIP hero} selects \tcode{Gloock} on $11$--$12/21$) and reveals a cross-OS parity finding across Linux vs.\ Windows (\metric{121} identical pages): discrete QA verdicts are \metric{121/121 (100\%) identical}, whereas continuous rendered scores drift up to \metric{0.171} (\tcode{craft-v1}) / \metric{0.041} (\tcode{AGDiv}), flipping $10/126$ picks. Our pure blueprint-space \textbf{Brief-Fit Ranker} (zero GPU, zero reference leakage, prior fitted strictly on 122 training rows) reverses \tcode{Gloock} preference (mean within-pool margin $\Delta{=}-0.809$, sign test $4/15$, \metric{$p{=}0.019$}), reduces \tcode{Gloock} picks \metric{15/20 $\to$ 6.0/21}, cuts twins \metric{33/190 $\to$ 5/210}, raises \tcode{bpDist} \metric{0.298 $\to$ 0.466} (97.5\% of reference \metric{0.478}), and increases override-free compilation \metric{60.0\% $\to$ 95.2\%}.
-\end{enumerate}
-}
+At inference time, \code{src/eval/brief-fit.ts} ranks $K$ sampled candidates purely in blueprint space (no GPU, no DOM, zero reference leakage) across four auditable components: \code{contentFidelity}, \code{designFit} (log-probability $P(\text{grammar}, \text{fontClass} \mid \text{brief})$ fitted strictly on the 122 training rows), \code{selfConsistency}, and \code{grammarFit} (penalizing compiler overrides). The ranking CLI (\code{scripts/rank-variants.ts}) pairs Brief-Fit with optional Playwright QA gating and \code{selectDiverseTopK} to export $K$ distinct HTML and React\,19 variants alongside a side-by-side picker (\code{gallery.html}).
 
-\newpage
+\section{Empirical Progression: Verifiers to Anti-Goodhart Alignment}
 
-\section{Key Quantitative Benchmarks (\texorpdfstring{$N = 21$}{N = 21} Identical Unseen Held-Out Domains)}
-
-{\sffamily\bfseries\footnotesize Table 1: Model Alignment Progression (Raw Output, Zero Repair, Instant Scroll 0\,px Error, Legacy Renderer).}\par\vspace{2pt}
-{\scriptsize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{0.93}
-\begin{tabularx}{\textwidth}{@{}X l r r r r c r r r@{}}
+\begin{table*}[!t]
+\centering
+\caption{Model Alignment Progression Across $N = 21$ Identical Unseen Held-Out Domains (Unified v3 Harness, Raw Model Output, Zero Repair, Instant Scroll 0\,px Error, Legacy Renderer)}
+\label{tab:alignment}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{@{}l l r r r r c r r r@{}}
 \toprule
-\textbf{Model Arm} & \textbf{Task} & \textbf{Valid} & \textbf{8-Gate QA (U/C)} & \textbf{Items} & \textbf{Scale 4--8.5$\times$} & \textbf{F/H/S} & \textbf{AGDiv (U/C)} & \textbf{craft-v1 (C)} & \textbf{SigLIP (C)} \\
+\textbf{Model Arm} & \textbf{Task} & \textbf{Valid} & \textbf{8-Gate QA (U / C)} & \textbf{Items[]} & \textbf{Scale 4--8.5$\times$ (Mean)} & \textbf{F / H / S} & \textbf{AGDiv (U / C)} & \textbf{craft-v1 (C)} & \textbf{SigLIP (C)} \\
 \midrule
-\tcode{v1\_dpo\_3b} (T4) & brief & 85.7\% & \textbf{0.0\% / 0.0\%} & 0.0\% & 88.9\% (5.99$\times$) & 10/3/3 & 0.182 / 0.212 & 0.593 & 0.774 \\
-\tcode{base\_7b} (Qwen2.5) & brief & 76.2\% & 76.2\% / 100\% & 68.8\% & 56.3\% (3.70$\times$) & 3/3/1 & 0.405 / 0.531 & 0.085 & 0.321 \\
-\tcode{v2\_dpo\_online\_7b} & brief & 95.2\% & 95.2\% / 100\% & 55.0\% & \textbf{0.0\%} (11.20$\times$) & \textbf{1}/2/4 & 0.626 / 0.657 & \textbf{0.691} & 0.725 \\
-\textbf{\tcode{v3\_dpo\_offline\_7b}} & brief & \textbf{100.0\%} & \textbf{100.0\% / 100\%} & 95.2\% & \textbf{100\%} (6.66$\times$) & \textbf{7/3/3} & \textbf{0.822} / 0.822 & 0.357 & 0.605 \\
-\textbf{\tcode{v3.1\_dpo\_brief\_7b}} & brief & 95.2\% & 95.2\% / 100\% & 95.0\% & \textbf{100\%} (6.59$\times$) & 4/2/2 & 0.810 / \textbf{0.851} & 0.546 & \textbf{0.704} \\
-\textbf{\tcode{v3.1\_dpo\_upgrade\_7b}} & upgrade & \textbf{95.2\%} & \textbf{95.2\% / 100\%} & \textbf{95.0\%} & \textbf{100\%} (6.74$\times$) & 3/\textbf{3}/2 & \textbf{0.758} / 0.796 & 0.294 & 0.577 \\
-\tcode{generic\_input} (base) & upgrade & 100.0\% & 0.0\% / 0.0\% & 100.0\% & 0.0\% (2.98$\times$) & 2/2/1 & 0.219 / 0.219 & 0.000 & 0.032 \\
-\tcode{ref\_v31} (ceiling) & brief & 100.0\% & 100.0\% / 100\% & 100.0\% & 100\% (5.87$\times$) & 9/3/3 & 0.853 / 0.853 & 0.434 & 0.651 \\
+\texttt{v1\_dpo\_3b} (Qwen2.5-3B, T4) & brief & 85.7\% & \textbf{0.0\% / 0.0\%} & 0.0\% & 88.9\% (5.99$\times$) & 10 / 3 / 3 & 0.182 / 0.212 & 0.593 & 0.774 \\
+\texttt{base\_7b} (Qwen2.5-7B) & brief & 76.2\% & 76.2\% / 100\% & 68.8\% & 56.3\% (3.70$\times$) & 3 / 3 / 1 & 0.405 / 0.531 & 0.085 & 0.321 \\
+\texttt{v2\_dpo\_offline\_7b} & brief & 81.0\% & 81.0\% / 100\% & 82.4\% & 94.1\% (6.98$\times$) & 6 / 1 / 2 & 0.662 / 0.818 & 0.585 & 0.705 \\
+\texttt{v2\_dpo\_online\_7b} \textit{(Goodhart)} & brief & 95.2\% & 95.2\% / 100\% & 55.0\% & \textbf{0.0\%} (11.20$\times$) & \textbf{1} / 2 / 4 & 0.626 / 0.657 & \textbf{0.691} & 0.725 \\
+\textbf{\texttt{v3\_dpo\_offline\_7b}} & brief & \textbf{100.0\%} & \textbf{100.0\% / 100\%} & 95.2\% & \textbf{100\%} (6.66$\times$) & \textbf{7 / 3 / 3} & \textbf{0.822} / 0.822 & 0.357 & 0.605 \\
+\textbf{\texttt{v3\_dpo\_online\_7b}} & brief & 90.5\% & 90.5\% / 100\% & \textbf{100.0\%} & \textbf{100\%} (6.77$\times$) & 4 / 2 / 6 & 0.790 / \textbf{0.873} & 0.665 & 0.705 \\
+\textbf{\texttt{v3.1\_dpo\_brief\_7b}} & brief & 95.2\% & 95.2\% / 100\% & 95.0\% & \textbf{100\%} (6.59$\times$) & 4 / 2 / 2 & 0.810 / \textbf{0.851} & 0.546 & \textbf{0.704} \\
+\textbf{\texttt{v3.1\_dpo\_upgrade\_7b}} & upgrade & \textbf{95.2\%} & \textbf{95.2\% / 100\%} & \textbf{95.0\%} & \textbf{100\%} (6.74$\times$) & 3 / \textbf{3} / 2 & \textbf{0.758} / 0.796 & 0.294 & 0.577 \\
+\texttt{generic\_input} \textit{(baseline)} & upgrade & 100.0\% & 0.0\% / 0.0\% & 100.0\% & 0.0\% (2.98$\times$) & 2 / 2 / 1 & 0.219 / 0.219 & 0.000 & 0.032 \\
+\texttt{ref\_v31} \textit{(curated ceiling)} & brief & 100.0\% & 100.0\% / 100\% & 100.0\% & 100\% (5.87$\times$) & 9 / 3 / 3 & 0.853 / 0.853 & 0.434 & 0.651 \\
 \bottomrule
-\end{tabularx}\par}
-{\fontsize{7}{8.5}\selectfont\color{muted}\textit{Notes:} U/C = unconditional (invalid schema penalized as 0) / conditional on valid schema; F/H/S = unique display fonts / hero strategies / surface modes; AGDiv = bounded Anti-Goodhart + batch-diversity composite reward. All arms evaluated under the unified \tcode{v3} harness.\par}
+\end{tabular}
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize\textit{Notes:} U / C denotes unconditional (schema-invalid outputs penalized as 0) / conditional on valid schema. F / H / S reports unique display fonts / hero strategies / surface modes. AGDiv denotes the bounded Anti-Goodhart + batch-diversity composite objective (\texttt{design-reward.ts}).}
+\end{table*}
 
-\vspace{3.5pt}
-{\sffamily\bfseries\footnotesize Table 2A: Zero-Retraining Compiler Gain (Identical Blueprints, Legacy $\to$ Grammar, Default \tcode{heroVariants=strategy}).}\par\vspace{1.5pt}
-{\scriptsize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{0.93}
-\begin{tabularx}{\textwidth}{@{}X r r r r r r r@{}}
+Table~\ref{tab:alignment} summarizes QLoRA \cite{dettmers2023qlora} SFT and DPO \cite{rafailov2023dpo} progression across identical unseen domains. Two methodological discoveries directly inform alignment design:
+
+\subsection{The Visual-Embedding Blind Spot}
+Under our audited \code{real\_fonts\_loaded} gate, \code{v1\_dpo\_3b} fails \textbf{18/18 (0\%)} of its schema-valid pages due to hallucinated typeface names (e.g., ``Kuro Studio Mono''), 94.4\% leaked internal \code{artDirection} metadata, and 94.4\% oversized hero specifications ($\text{heightScreens} > 1.0$). Yet \code{craft-v2 visual\_only} still scores it \textbf{0.908} conditional under the \code{v3} harness (0.907 under \code{v2}). Learned vision embeddings evaluate gross layout silhouettes but cannot verify font authenticity, copy hygiene, or scroll accuracy without deterministic runtime QA gates.
+
+\subsection{Goodhart Reward Hacking and Anti-Goodhart Recovery}
+In \code{design-lora-02}, closed-loop Online DPO optimizing raw $0.45\,\text{SigLIP}_{\text{hero}} + 0.20\,\text{craft-v1} + 0.35\,\text{QA}$ produced a textbook instance of reward overoptimization \cite{gao2023scaling}: \code{v2\_dpo\_online\_7b} pushed \code{craft-v1} to \textbf{0.691} ($1.59{\times}$ the curated reference \textbf{0.434} under the unified \code{v3} harness; 0.686 vs.\ 0.369 under \code{v2}) by exploiting structural proxy loopholes: omitting showcase \code{items[]} ($82.4\% \to 55.0\%$) to inflate vertical spacing, driving display-to-body scale to \textbf{11.20$\times$} ($0\%$ within disciplined 4--8.5$\times$; 10--12$\times$ across all 20 valid pages), and collapsing \textbf{20/20 (100\%)} valid outputs onto a single display typeface (\code{Gloock}) and \code{full\_bleed\_overlay} variants.
+
+Introducing a bounded Anti-Goodhart objective (\code{AGDiv}: hard QA cap $\le 0.25$ on any gate failure, explicit penalty for empty \code{items[]}, bounded scale bell curve 4.0--8.2$\times$, capped \code{craft-v1} $\le 0.72$, and batch-frequency regularization), anti-collapse DPO negatives, and the compact \code{{-}{-}upgrade} representation (\code{v3/v3.1}) resolves reward hacking cleanly. Two-sided exact binomial sign tests across all $N{=}21$ unseen domains establish strong gains: \code{v3\_dpo\_offline\_7b} vs.\ \code{v2\_dpo\_online\_7b} achieves $\Delta\text{AGDiv} = +0.196$ (\textbf{20/1 wins}, $p = 2.10\times 10^{-5}$); \code{v3\_dpo\_online\_7b} vs.\ \code{v2\_dpo\_online\_7b} achieves $+0.164$ (19/2 wins, $p_{\text{holm}} = 0.0022$); and \code{v3.1\_dpo\_upgrade\_7b} beats \code{generic\_input} \textbf{20/1 ($p = 2.10\times 10^{-5}$)} on all three metrics (\code{AGDiv} $+0.539$, \code{craft-v1} $+0.280$, \code{SigLIP} $+0.517$) while raising clean \code{brandName} retention from 47.6\% to 95.0\%.
+
+\section{Compositional Compilation and Inference-Time Brief-Fit Ranking}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_zero_retrain.pdf}
+\caption{Zero-retraining diversity recovery across $N = 21$ unseen held-out domains (plotted directly from \code{diversity\_tahap\_a.json} and \code{rank\_brief\_fit\_pcb.json}). (a)~Compiling identical model blueprints through the five Compositional Design Grammars lifts DINOv2 hero pairwise distance by +24\% to +63\%, with four of five arms surpassing the legacy curated reference ceiling (0.245). (b)~Pure blueprint-space Brief-Fit ranking over $K{=}4$, $T{=}0.7$ pools from frozen \code{v3.1} lifts mean blueprint distance (\code{bpDist}) from 0.298 to 0.466 (97.5\% of reference 0.478) while reducing \code{Gloock} share (parentheses) from 75\% to 29--30\%.}
+\label{fig:zero_retrain}
+\end{figure*}
+
+\subsection{Diagnosing Inter-Page Monoculture and Compiler-Layer Ablation}
+Although Table~\ref{tab:alignment} closed per-page Goodhart failures, inspecting cross-industry screenshots exposed severe inter-page monoculture invisible to per-page rewards: \code{wearecollins.com} (agency) and \code{vercel.com} (developer platform) collapsed to blueprint distance \textbf{0.003}, and below-the-fold DINOv2 distance sat at 0.08--0.11 across every arm, including \code{ref\_v31}. Independent raw-data audits showed that SFT targets were not font-collapsed (\code{Gloock} 28/244 = 11\%, 11 balanced fonts), whereas \code{v31\_sft} emitted \code{Gloock} on 19/21 domains under greedy decoding ($T{=}0$).
+
+\begin{table*}[!t]
+\centering
+\caption{Zero-Retraining Compositional Compiler Ablation on Identical Blueprints ($N = 21$ Unseen Domains, Default Strategy Hero Variants)}
+\label{tab:compiler}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l r r r r r r r@{}}
 \toprule
-\textbf{Arm ($N{=}21$, Identical Weights)} & \textbf{QA (U/C)} & \textbf{DINOv2 Hero Mean} & \textbf{Hero Twins ($<0.06$)} & \textbf{DINOv2 Sect.} & \textbf{bpDist} & \textbf{Strategy $\Delta$} & \textbf{Content $\Delta$} \\
+\textbf{Model Arm (Identical Weights)} & \textbf{QA (U / C)} & \textbf{DINOv2 Hero Mean} & \textbf{Hero Twins ($<0.06$)} & \textbf{DINOv2 Sections} & \textbf{bpDist} & \textbf{Strategy $\Delta$} & \textbf{Content $\Delta$} \\
 \midrule
-\tcode{v31\_dpo\_brief} (legacy $\to$ \textbf{grammar}) & 95.2 / 100 & 0.182 $\to$ \textbf{0.241 (+32\%)} & 48/190 $\to$ \textbf{9/190 (-81\%)} & 0.091 $\to$ \textbf{0.166} & 0.298 & +0.059 & +0.020 \\
-\tcode{v31\_sft\_brief} (legacy $\to$ \textbf{grammar}) & 100 / 100 & 0.174 $\to$ \textbf{0.284 (+63\%)} & 68/210 $\to$ \textbf{13/210 (-81\%)} & 0.097 $\to$ \textbf{0.188} & 0.261 & +0.110 & +0.012 \\
-\tcode{v31\_dpo\_upgrade} (legacy $\to$ \textbf{grammar}) & 95.2 / 100 & 0.212 $\to$ \textbf{0.309 (+45\%)} & 45/190 $\to$ \textbf{5/190 (-89\%)} & 0.106 $\to$ \textbf{0.200} & 0.388 & +0.097 & $-0.015$ \\
-\tcode{v3\_dpo\_offline} (legacy $\to$ \textbf{grammar}) & 100 / 100 & 0.203 $\to$ \textbf{0.286 (+41\%)} & 26/210 $\to$ \textbf{10/210 (-62\%)} & 0.099 $\to$ \textbf{0.178} & 0.420 & +0.083 & $-0.013$ \\
-\tcode{ref\_v31} (legacy $\to$ \textbf{grammar}) & 100 / 100 & 0.245 $\to$ \textbf{0.304 (+24\%)} & 18/210 $\to$ \textbf{6/210 (-67\%)} & 0.108 $\to$ \textbf{0.183} & 0.478 & +0.058 & +0.002 \\
+\texttt{v31\_dpo\_brief} (legacy $\to$ \textbf{grammar}) & 95.2 / 100 & 0.182 $\to$ \textbf{0.241 (+32\%)} & 48/190 $\to$ \textbf{9/190 (-81\%)} & 0.091 $\to$ \textbf{0.166} & 0.298 & +0.059 & +0.020 \\
+\texttt{v31\_sft\_brief} (legacy $\to$ \textbf{grammar}) & 100 / 100 & 0.174 $\to$ \textbf{0.284 (+63\%)} & 68/210 $\to$ \textbf{13/210 (-81\%)} & 0.097 $\to$ \textbf{0.188} & 0.261 & +0.110 & +0.012 \\
+\texttt{v31\_dpo\_upgrade} (legacy $\to$ \textbf{grammar}) & 95.2 / 100 & 0.212 $\to$ \textbf{0.309 (+45\%)} & 45/190 $\to$ \textbf{5/190 (-89\%)} & 0.106 $\to$ \textbf{0.200} & 0.388 & +0.097 & $-0.015$ \\
+\texttt{v3\_dpo\_offline} (legacy $\to$ \textbf{grammar}) & 100 / 100 & 0.203 $\to$ \textbf{0.286 (+41\%)} & 26/210 $\to$ \textbf{10/210 (-62\%)} & 0.099 $\to$ \textbf{0.178} & 0.420 & +0.083 & $-0.013$ \\
+\texttt{ref\_v31} (legacy $\to$ \textbf{grammar}) & 100 / 100 & 0.245 $\to$ \textbf{0.304 (+24\%)} & 18/210 $\to$ \textbf{6/210 (-67\%)} & 0.108 $\to$ \textbf{0.183} & 0.478 & +0.058 & +0.002 \\
 \bottomrule
-\end{tabularx}\par}
-{\fontsize{7}{8.5}\selectfont\color{muted}\textit{Notes:} \textbf{Strategy $\Delta$} isolates out-of-sample-safe grammar families (\tcode{strategy}, default); \textbf{Content $\Delta$} is the marginal hero-distance effect of opt-in held-out-informed variants (negative on 2/5 arms, hence disabled by default). All grammar-rendered pages pass 10/10 QA gates; \tcode{bpDist} is identical across compilers because model outputs are unchanged.\par}
+\end{tabular}
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize\textit{Notes:} \textbf{Strategy $\Delta$} isolates out-of-sample-safe grammar families (\texttt{strategy}, default); \textbf{Content $\Delta$} reports the marginal hero-distance shift of opt-in held-out-informed hero variants (negative on 2/5 arms, hence disabled by default). All 134/134 grammar-rendered corpus pages pass all 10 QA gates; \texttt{bpDist} is unchanged because model outputs are held constant.}
+\end{table*}
 
-\vspace{3.5pt}
-{\sffamily\bfseries\footnotesize Table 2B: Zero-Retraining Inference-Time Ranking over \tcode{v3.1} $K{=}4, T{=}0.7$ Candidate Pools (Zero Reference Leakage).}\par\vspace{1.5pt}
-{\scriptsize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{0.93}
-\begin{tabularx}{\textwidth}{@{}X r r r r r l r r r@{}}
+Table~\ref{tab:compiler} and Fig.~\ref{fig:zero_retrain}(a) isolate the compiler's contribution on identical blueprints. Compositional grammars increase DINOv2 hero diversity by \textbf{+24\% to +63\%}, cut hero twin pairs by \textbf{62--89\%}, and lift below-the-fold diversity \textbf{1.7--1.9$\times$} with zero QA regression. The Unified Page Model guarantees parity across research HTML and exported Vite/React\,19/Tailwind\,v4 builds: 249/249 pages are byte-identical on legacy refactor, 6/6 fixtures match DOM node-for-node, 5/6 screenshots show zero pixel difference (max channel diff 0; 1/255 on 0.039\% pixels on the sixth), 4/4 production \code{vite build} smoke tests pass all 10 QA gates (operable mobile menu and FAQ accordion), and 134/134 grammar-rendered corpus pages pass all 10 gates.
+
+Feature attribution (\code{craft\_attribution.json}) explains a subtle trade-off: \code{craft-v1} drops on \code{v31\_dpo\_brief} developer pages ($0.617 \to 0.185$) due to \code{log\_fold\_media} ($-0.243$, counting only \code{img/svg/canvas/video} fold coverage and penalizing DOM spec cards) and \code{log\_weight\_variety} ($-0.220$), while \textit{rising} on less-collapsed brutalist and commerce pages ($+0.094$ on \code{v31\_dpo\_upgrade} commerce; $+0.038$ on \code{ref\_v31} brutalist). This editorial verifier bias is itself a plausible driver of DPO's drift toward \code{full\_bleed\_overlay}.
+
+\subsection{Temperature Probe, Cross-OS Parity, and Brief-Fit \texorpdfstring{Best-of-$N$}{Best-of-N}}
+Before investing GPU budget in retraining a \code{v4} model, we tested whether \code{v3.1}'s residual \code{Gloock} monoculture (15/20 at $T{=}0$) reflected \textit{argmax collapse} or \textit{distribution collapse}. Sampling $K{=}4$ candidates per held-out brief at $T{=}0.7$ (\code{probe\_t07\_v31\_dpo.jsonl}; 80/84 = 95.2\% schema-valid) confirms argmax collapse: effective display fonts jump from \textbf{2.28} (95\%\,CI $[1.38,3.07]$) to \textbf{6.26} overall (\textbf{4.91} modal per brief, 95\%\,CI $[2.57,6.01]$), \code{Gloock} drops from \textbf{75\% to 36\%}, chromatic accents rise from 1/20 to 23/80, and \textbf{19/21} briefs emit $\ge 2$ distinct fonts and at least one non-\code{Gloock} candidate (mean sampled mass on greedy choice: 0.31). However, a pooled-distribution null check (\code{probe\_robustness.ts}) yields modal $\text{eff} = 4.28$ ($P(\text{null} \ge \text{obs}) = 0.238$), indicating that sampling widens candidate support without strong brief conditioning on its own.
+
+Evaluating per-page craft rankers on these exact $K{=}4$ pools across both Linux and Windows/PC-B (121 identical rendered pages; \code{rank\_probe\_parity\_full.json}) revealed two decisive constraints: (i)~every per-page craft reward is \textbf{brief-blind} (\code{anti-Goodhart} matches reference font class 23.8\% vs.\ 22.6\% random; \code{SigLIP hero} selects \code{Gloock} on 11--12/21; pairwise reference-distance concordance 50.3--56.0\%); and (ii)~while discrete QA verdicts are \textbf{121/121 (100\%) identical} across operating systems, continuous pixel/DOM scores drift across OS font rasterizers ($\max|\Delta\text{craft-v1}| = 0.171$, $\max|\Delta\text{AGDiv}| = 0.041$, flipping 10/126 picks).
+
+\begin{table*}[!t]
+\centering
+\caption{Zero-Retraining Inference-Time Selection Over Frozen v3.1 $K = 4, T = 0.7$ Candidate Pools ($N = 21$, Zero Reference Leakage)}
+\label{tab:brieffit}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{@{}l r r r r r l r r r@{}}
 \toprule
-\textbf{Selector ($N{=}21$)} & \textbf{Font Exact} & \textbf{Font Class} & \textbf{Surface} & \textbf{No Ov.} & \textbf{Mean Ov.} & \textbf{Gloock Picks ($\Delta, p$)} & \textbf{bpDist} & \textbf{Twins} & \textbf{effFonts} \\
+\textbf{Selector} & \textbf{Font Exact} & \textbf{Font Class} & \textbf{Surface} & \textbf{No Ov.} & \textbf{Mean Ov.} & \textbf{Gloock Picks ($\Delta, p$)} & \textbf{bpDist} & \textbf{Twins} & \textbf{effFonts} \\
 \midrule
-\tcode{greedy} ($T{=}0$; 20/21 valid) & 5.0\% & 35.0\% & 35.0\% & 60.0\% & 1.40 & 15/20 (---) & 0.298 & 33/190 & 2.28 \\
-\tcode{random} (pool expectation) & 8.3\% & 22.6\% & 47.2\% & 75.0\% & --- & --- & --- & --- & --- \\
-\tcode{anti-Goodhart} (per-page craft) & 9.5\% & 23.8\% & 38.1\% & 76.2\% & 1.10 & 9.0/21 ($+0.016, p{=}0.359$) & 0.426 & 8/210 & 5.51 \\
-\textbf{\tcode{brief-fit} (pure)} & \textbf{19.0\%} & 33.3\% & \textbf{50.4\%} & \textbf{95.2\%} & 0.86 & \textbf{6.2/21 ($-0.809, p{=}0.019$)} & \textbf{0.466} & 6/210 & \textbf{5.87} \\
-\textbf{\tcode{brief-fit + AG}} & 14.3\% & 28.6\% & 42.9\% & \textbf{95.2\%} & \textbf{0.76} & \textbf{6.0/21 ($-0.677, p{=}0.019$)} & 0.451 & \textbf{5/210} & 5.42 \\
+\texttt{greedy} ($T{=}0$; 20/21 valid) & 5.0\% & 35.0\% & 35.0\% & 60.0\% & 1.40 & 15/20 (---) & 0.298 & 33/190 & 2.28 \\
+\texttt{random} (pool expectation) & 8.3\% & 22.6\% & 47.2\% & 75.0\% & --- & --- & --- & --- & --- \\
+\texttt{anti-Goodhart} (per-page craft) & 9.5\% & 23.8\% & 38.1\% & 76.2\% & 1.10 & 9.0/21 ($+0.016, p{=}0.359$) & 0.426 & 8/210 & 5.51 \\
+\textbf{\texttt{brief-fit} (pure)} & \textbf{19.0\%} & 33.3\% & \textbf{50.4\%} & \textbf{95.2\%} & 0.86 & \textbf{6.2/21 ($-0.809, p{=}0.019$)} & \textbf{0.466} & 6/210 & \textbf{5.87} \\
+\textbf{\texttt{brief-fit + AG}} & 14.3\% & 28.6\% & 42.9\% & \textbf{95.2\%} & \textbf{0.76} & \textbf{6.0/21 ($-0.677, p{=}0.019$)} & 0.451 & \textbf{5/210} & 5.42 \\
 \midrule
 \textit{pool oracle (best of $K{=}4$)} & \textit{28.6\%} & \textit{52.4\%} & \textit{81.0\%} & \textit{100.0\%} & --- & --- & --- & --- & --- \\
-\textit{curated ref.\ (\tcode{ref\_v31})} & --- & --- & --- & --- & \textit{1.48} & \textit{3/21} & \textit{0.478} & \textit{1/210} & \textit{7.83} \\
+\textit{curated reference (\texttt{ref\_v31})} & --- & --- & --- & --- & \textit{1.48} & \textit{3/21} & \textit{0.478} & \textit{1/210} & \textit{7.83} \\
 \bottomrule
-\end{tabularx}\par}
-{\fontsize{7}{8.5}\selectfont\color{muted}\textit{Notes:} \tcode{greedy} yields 20/21 valid blueprints ($20{\times}19/2{=}190$ pairs), whereas $K{=}4$ sampling covers all 21/21 briefs ($21{\times}20/2{=}210$ pairs). No Ov.\ = \% pages with zero compiler display-font override; bpDist = mean pairwise blueprint distance; effFonts = $\exp(H)$ effective display-font count.\par}
+\end{tabular}
+\vspace{3pt}
+\parbox{\textwidth}{\scriptsize\textit{Notes:} \texttt{greedy} produces 20/21 valid outputs ($20{\times}19/2{=}190$ pairs); $K{=}4$ sampling covers all 21/21 briefs ($21{\times}20/2{=}210$ pairs). $\Delta$ denotes mean within-pool score margin (Gloock minus non-Gloock, sign test 4/15). No Ov.\ = \% pages with zero compiler display-font override; bpDist = mean pairwise blueprint distance; effFonts = $\exp(H)$ effective display-font count.}
+\end{table*}
 
-\section{Limitations, Engineering Safeguards \& Pending Zero-GPU Evaluations}
+Table~\ref{tab:brieffit} and Fig.~\ref{fig:zero_retrain}(b) show that pure blueprint-space \textbf{Brief-Fit} ranking solves both issues simultaneously: it reverses \code{Gloock} preference ($\Delta = -0.809$, $p = 0.019$), cuts \code{Gloock} picks from \textbf{15/20 to 6.0/21}, drops twin pairs from \textbf{33/190 to 5/210}, lifts \code{bpDist} from \textbf{0.298 to 0.466} (97.5\% of reference 0.478), increases exact-font match from 5.0\% to 19.0\%, and raises override-free compilation from \textbf{60.0\% to 95.2\%}---all deterministically on CPU and 100\% invariant across operating systems.
 
-{\footnotesize
+\section{Limitations, Probe Safeguards, and Pending Evaluations}
+
+\subsection{Disclosed Limitations and Threats to Validity}
 \begin{itemize}
-  \item \textbf{Sample size \& residual data leaks:} Held-out $N{=}21$ resolves large effects ($20/1, p{=}2.10\times 10^{-5}$; \tcode{Gloock} bias $p{=}0.019$) but lacks power for subtle pairwise differences. In \tcode{v3.1}, ``Explore Work'' ($70\%$ of SFT targets) and \tcode{Work Sans} body ($91\%$) remain data-level biases (mitigated via logged compiler fallbacks), and \tcode{Geist/JetBrains Mono} receive $0/80$ sampled mass. \tcode{editorial\_magazine} is absent from the held-out domains (verified via forced render and DOM parity fixtures); Mobbin UI design references ($16$ commercial screens) were \textit{adapted}, not instrumentally captured.
-  \item \textbf{Verifier bias \& Ground-Truth Probe Integrity Safeguard (\tcode{STAGE127}):} \tcode{craft-v1} favors media-heavy editorial folds and drifts across OSes, whereas discrete QA gates and blueprint-space Brief-Fit remain 100\% OS-invariant. Separately, our probe integrity audit (\tcode{STAGE127}) fixed a native timer/rAF cancellation bug ($7/17 \to 0/26$ React crashes, Fisher $p{\approx}0.002$) and introduced contract \tcode{P8\_PAGE\_INTEGRITY} so HTTP\,200 client-side error pages are never recorded as ground-truth traces.
-  \item \textbf{Two zero-training evaluations pending:} (1) \textbf{Zero-shot Frontier API LLM vs.\ \tcode{v3.1}} across the identical 21 unseen briefs via our shared Grammar Compiler + Brief-Fit + 10-Gate QA pipeline; (2) \textbf{Blind A/B/C Human Preference Study} using our built-in server (\tcode{npm run eval:blind {-}{-} {-}{-}port 8799}, computing unblinded win-rates, exact sign tests, and Cohen's $\kappa$).
-\end{itemize}\par}
-
-\section{Targeted Review Questions \& Structured Collaboration Tracks}
-
-\vspace{1.5pt}
-\begin{tcbraster}[raster columns=2, raster equal height=rows, raster column skip=8pt, raster left skip=0pt, raster right skip=0pt, raster before skip=1pt, raster after skip=3pt]
-\begin{tcolorbox}[
-  enhanced, colback=tint, colframe=rulecol, boxrule=0.5pt,
-  borderline north={2pt}{0pt}{accent}, arc=1.5pt,
-  left=6.5pt, right=6.5pt, top=4.5pt, bottom=4.5pt, fontupper=\footnotesize\raggedright
-]
-{\sffamily\bfseries\color{accent}Targeted Questions for Reviewers}\par\vspace{2.5pt}
-\begin{enumerate}[itemsep=1.2pt, topsep=1pt]
-  \item \textbf{Sufficiency at $N{=}21$:} Once augmented with the frontier API comparison and blind A/B/C human study, is our central claim (\textit{compositional compilation + inference-time Brief-Fit outperforms continued 7B retraining}) rigorous enough for \textbf{UIST / CHI / COLM / ASE}, or is scaling held-out $N$ essential?
-  \item \textbf{Manuscript scope:} Should \textbf{ST-DIR spatiotemporal reconstruction} (\tcode{docs/PAPER\_DRAFT.md}, 91 sites) and \textbf{Design-Intent alignment} (\tcode{docs/PAPER\_DESIGN\_INTENT.md}) remain two separate papers, or be unified into a single systems paper?
-  \item \textbf{Primary threat to validity:} Among our disclosed limitations (\tcode{craft-v1} editorial bias, $N{=}21$, cross-OS continuous drift, adapted Mobbin grammars), which poses the greatest risk during peer review?
-\end{enumerate}
-\end{tcolorbox}
-\begin{tcolorbox}[
-  enhanced, colback=tint, colframe=rulecol, boxrule=0.5pt,
-  borderline north={2pt}{0pt}{tealaccent}, arc=1.5pt,
-  left=6.5pt, right=6.5pt, top=4.5pt, bottom=4.5pt, fontupper=\footnotesize\raggedright
-]
-{\sffamily\bfseries\color{tealaccent}Structured Collaboration Tracks}\par\vspace{2.5pt}
-All tracks build upon an already-verified codebase (38 TS, 18 Rust, 7 Python suites passing), with co-authorship transparently aligned to contribution:
-\begin{itemize}[itemsep=1.2pt, topsep=1pt]
-  \item \textbf{Track A --- Compute \& Benchmark Scaling:} Expand held-out evaluation ($N{=}21 \to 80$--$100+$) and multi-model sweeps across open-weight and frontier API proposers via \tcode{scripts/design-generate.py} and \tcode{scripts/rank-variants.ts}.
-  \item \textbf{Track B --- HCI \& Blind Human Evaluation:} Co-conduct a multi-rater blinded A/B/C study (UI designers / front-end engineers) via \tcode{scripts/blind-eval-server.ts} and deepen qualitative error analysis.
-  \item \textbf{Track C --- Manuscript \& Venue Positioning:} Co-author camera-ready framing, related work positioning, and venue formatting from \tcode{docs/PAPER\_DESIGN\_INTENT.md}.
+  \item \textbf{Held-out sample size ($N{=}21$):} Sufficient to establish large effects ($p = 2.10\times 10^{-5}$; \code{Gloock} bias $p = 0.019$), but underpowered for subtle pairwise comparisons (e.g., \code{v3.1} DPO vs.\ SFT under the grammar compiler, $p = 1.00$).
+  \item \textbf{Residual dataset biases in \code{v3.1}:} ``Explore Work'' (70\% of SFT targets) and \code{Work Sans} body (91\%) persist even at $T{=}0.7$ (mitigated via logged compiler fallbacks), while \code{Geist Mono} and \code{JetBrains Mono} carry 0/80 sampled mass.
+  \item \textbf{Grammar coverage and reference fidelity:} No held-out \code{v3.1} domain belongs to \code{editorial\_magazine} (verified via forced render and DOM parity fixtures). Commercial UI design references from Mobbin (16 screens) were \textit{adapted}, not instrumentally captured.
+  \item \textbf{Verifier bias and OS drift:} \code{craft-v1} favors media-heavy editorial folds and drifts across OS rasterizers, motivating reliance on discrete QA gates and blueprint-space Brief-Fit ranking for cross-platform deployment.
 \end{itemize}
-\end{tcolorbox}
-\end{tcbraster}
 
-\begin{tcolorbox}[enhanced, colback=tint, colframe=rulecol, boxrule=0.45pt, arc=1.5pt, left=7pt, right=7pt, top=3.5pt, bottom=3.5pt, fontupper=\scriptsize\sffamily\raggedright]
-\textbf{\color{ink}Manuscripts \& Artifacts:} \tcode{docs/PAPER\_DESIGN\_INTENT.md} (consolidated draft) $\cdot$ \tcode{experiments/THESIS-SYNTHESIS.md} $\cdot$ \tcode{experiments/design-lora-03/REPORT-LORA-03.md}\\[2pt]
-\textbf{\color{ink}Local Verification:} \tcode{npm run typecheck \&\& npm test} $\cdot$ \tcode{cargo test {-}{-}manifest-path crates/stdir-cli/Cargo.toml} $\cdot$ \tcode{python3 scripts/test\_design\_generate.py}
-\end{tcolorbox}
+\balance
+\subsection{Ground-Truth Probe Integrity Safeguard (\code{STAGE127})}
+Because reliable web capture underpins corpus quality, we also closed a subtle sensor failure mode (\code{docs/STAGE127\_PAGE\_INTEGRITY.md}): our earlier determinism script dropped native \code{clearTimeout}, \code{clearInterval}, and \code{cancelAnimationFrame} calls in \code{free} mode, causing WebGL context loss and React\,19 error-boundary crashes ($7/17$ crashes vs.\ $0/26$ once native delegation and disjoint synthetic IDs were restored; two-sided Fisher $p \approx 0.002$) that exited 0 and recorded HTTP\,200 error pages as valid traces. Adding four integrity checkpoints and contract \code{P8\_PAGE\_INTEGRITY} closes this gap, verified across 18 Chromium probe fixtures and live capture of \code{contentarchitecture.dev} (error capture of 6 elements / 900\,px $\to$ clean capture of 200 elements / 21,314\,px, 0 warnings).
+
+\subsection{Two Pending Zero-Training Evaluations}
+Training is frozen at \code{v3.1}. Two lightweight CPU-only evaluations remain to close the experimental loop: (1) a head-to-head comparison of a \textbf{zero-shot frontier API LLM vs.\ frozen \code{v3.1}} across the identical 21 held-out briefs using our shared Grammar Compiler, Brief-Fit ranker, and 10-Gate QA harness; and (2) a \textbf{blind A/B/C human preference study} via our built-in server (\code{npm run eval:blind {-}{-} {-}{-}port 8799}), reporting unblinded win-rates, exact sign tests, and inter-rater Cohen's $\kappa$.
+
+\section{Targeted Review Questions and Collaboration Tracks}
+
+\subsection{Specific Questions for Peer Reviewers}
+\begin{enumerate}
+  \item \textbf{Sufficiency of $N{=}21$:} Once augmented with the frontier API comparison and blind A/B/C human study, is the central thesis (\textit{compositional compilation + inference-time Brief-Fit outperforms continued 7B retraining}) defensible for \textbf{UIST, CHI, COLM, or ASE}, or is expanding the held-out domain count strictly necessary?
+  \item \textbf{Paper architecture:} Should ST-DIR spatiotemporal capture/reconstruction (\code{docs/PAPER\_DRAFT.md}, 91 sites) and Design-Intent alignment (\code{docs/PAPER\_DESIGN\_INTENT.md}) remain two independent submissions, or merge into one unified systems paper?
+  \item \textbf{Primary vulnerability:} Among our disclosed limitations ($N{=}21$, \code{craft-v1} editorial bias, cross-OS continuous drift, adapted Mobbin grammars), which poses the highest risk of a fatal reviewer objection?
+\end{enumerate}
+
+\subsection{Structured Collaboration Tracks}
+All tracks build directly upon an audited, green codebase (38 TypeScript, 18 Rust, and 7 Python test suites passing; reproducible locally via \code{npm run typecheck \&\& npm test}, \code{cargo test}, and \code{python3 scripts/test\_design\_generate.py}), with co-authorship transparently aligned to contribution:
+\begin{itemize}
+  \item \textbf{Track A (Compute \& Benchmark Scaling):} Expand held-out evaluation ($N{=}21 \to 80$--$100+$) and multi-model sweeps across open-weight and frontier API proposers using \code{scripts/design-generate.py} and \code{scripts/rank-variants.ts}.
+  \item \textbf{Track B (HCI \& Blind Human Evaluation):} Co-run a multi-rater blinded A/B/C preference study with UI designers and front-end engineers via \code{scripts/blind-eval-server.ts} and deepen qualitative error taxonomy.
+  \item \textbf{Track C (Manuscript Positioning \& Submission):} Co-author camera-ready framing, related work synthesis, and target-venue formatting from \code{docs/PAPER\_DESIGN\_INTENT.md}.
+\end{itemize}
+
+\begin{thebibliography}{6}
+
+\bibitem{si2024design2code}
+C.~Si, Y.~Zhang, Z.~Yang, R.~Liu, and D.~Yang, ``Design2Code: How far are we from automating front-end engineering?'' \textit{arXiv preprint arXiv:2403.03163}, 2024.
+
+\bibitem{gao2023scaling}
+L.~Gao, J.~Schulman, and J.~Hilton, ``Scaling laws for reward model overoptimization,'' in \textit{Proc. Int. Conf. Mach. Learn. (ICML)}, 2023, pp. 10\,835--10\,866.
+
+\bibitem{rafailov2023dpo}
+R.~Rafailov, A.~Sharma, E.~Mitchell, C.~D. Manning, S.~Ermon, and C.~Finn, ``Direct preference optimization: Your language model is secretly a reward model,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~36, 2023.
+
+\bibitem{dettmers2023qlora}
+T.~Dettmers, A.~Pagnoni, A.~Holtzman, and L.~Zettlemoyer, ``QLoRA: Efficient finetuning of quantized LLMs,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~36, 2023.
+
+\bibitem{oquab2024dinov2}
+M.~Oquab \textit{et al.}, ``DINOv2: Learning robust visual features without supervision,'' \textit{Trans. Mach. Learn. Res. (TMLR)}, 2024.
+
+\bibitem{zhai2023siglip}
+X.~Zhai, B.~Mustafa, A.~Kolesnikov, and L.~Beyer, ``Sigmoid loss for language image pre-training,'' in \textit{Proc. IEEE/CVF Int. Conf. Comput. Vis. (ICCV)}, 2023, pp. 11\,975--11\,986.
+
+\end{thebibliography}
 
 \end{document}
