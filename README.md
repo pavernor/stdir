@@ -26,7 +26,7 @@ Live URL
         • Standalone Vite app export + offline/visual multi-viewport verification
   └─► Rust Production CLI (crates/stdir-cli/)
         • `stdir doctor | probe | export | verify | report`
-        • Process-group timeout supervision (anti-zombie) + Markdown `REPORT.md`
+        • Process-group timeout supervision (anti-zombie) + laporan jujur: Markdown `REPORT.md` & `REPORT.html`
 ```
 
 ---
@@ -39,9 +39,10 @@ Live URL
 | `src/dsl/` | ST-DIR v2 spec builder (`build-stdir.ts`), anchoring (`anchoring.ts`), kinetics (`kinetics-builder.ts`), theme/media (`theme-media.ts`), layout helpers (`layout-helpers.ts`), post-build invariants (`invariants.ts` I1–I6), JSON schema |
 | `src/compiler/` | Deterministic lowering to React 19 + Tailwind + GSAP (`react-generator.ts`, `gsap-builder.ts`, `tailwind-mapper.ts`, `font-scaffold.ts`, `export-app.ts`, `scene-builder.ts`) |
 | `src/scene/` | Hybrid DOM + WebGL / React Three Fiber `scene-ir/0.1` producer & validator |
+| `src/figma/` | Export → Figma converter: measured render (`measure.ts`), IR (`build-ir.ts`), storyboard for scroll-driven pages, local plugin bundle, app-vs-IR verification. See [`docs/FIGMA_CONVERTER.md`](docs/FIGMA_CONVERTER.md) |
 | `src/agent/` | Schema-constrained LLM extraction prompts & kinetics-locked merge |
 | `src/eval/` | Strict visual, layout (`±2px`), pin (`±3px`), occlusion, media decode, offline & determinism contracts (`MIN_LIFT 0.25`, `VACUOUS_BASELINE 0.985`, `stabilityThreshold 0.995`) |
-| `crates/stdir-cli/` | Rust CLI supervising the TypeScript engine (`doctor`, `probe`, `export`, `verify`, `report`) |
+| `crates/stdir-cli/` | Rust CLI supervising the TypeScript engine (`doctor`, `probe`, `export`, `verify`, `report`); `src/theme.rs` = token warna/tipografi Geist terukur untuk output terminal dan `REPORT.html`; `assets/fonts/` = Geist Sans/Mono (SIL OFL 1.1) yang tertanam |
 | `scripts/` | Cohort harnesses (`stage95-cohort-fullpass.mjs`, `stage96-awwwards-heldout.mjs`, `demo-run.ts`, `reproduce-bench.mjs`) |
 | `docs/` | Manuscript draft, measurement contract, and stage closure reports (`STAGE72`–`STAGE120`) |
 
@@ -84,6 +85,13 @@ npm run build:cli                      # cargo build --release (crates/stdir-cli
 
 Optional global install: `npm run install:cli` (uninstall via `npm run uninstall:cli`).  
 GPU-accelerated WebGL probing: pass `--gpu-angle gl-egl` (or set `STDIR_GPU_ANGLE=gl-egl`).
+
+Every `export` and `verify` writes two reports from `export-manifest.json`: `REPORT.md`
+(Markdown) and `REPORT.html` (one self-contained file: Geist fonts embedded, light/dark
+follows the system, no network requests). `stdir report --manifest <m.json> --html` does
+the same for an existing manifest. Terminal colour follows the TTY and honours `NO_COLOR`
+/ `CLICOLOR_FORCE`; override with `--color auto|always|never`. `--json` output never
+contains ANSI escapes.
 
 ### 3. Step-by-Step TypeScript Pipeline
 

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; padding: 16px;
+        font: 12px/1.5 -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
+        color: var(--figma-color-text);
+        background: var(--figma-color-bg);
+      }
+      h1 { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+      .meta { margin: 0 0 14px; color: var(--figma-color-text-secondary); }
+      button {
+        width: 100%; padding: 9px 12px; border-radius: 6px; border: none;
+        font: inherit; font-weight: 600; cursor: pointer;
+        background: var(--figma-color-bg-brand); color: var(--figma-color-text-onbrand);
+      }
+      button:disabled { opacity: 0.55; cursor: default; }
+      button.secondary {
+        margin-top: 8px; background: transparent; color: var(--figma-color-text-secondary);
+        border: 1px solid var(--figma-color-border);
+      }
+      .bar { height: 4px; margin: 14px 0 6px; border-radius: 999px; background: var(--figma-color-bg-secondary); overflow: hidden; }
+      .bar > i { display: block; height: 100%; width: 0; background: var(--figma-color-bg-brand); transition: width 120ms linear; }
+      .status { min-height: 16px; color: var(--figma-color-text-secondary); }
+      ul { margin: 10px 0 0; padding-left: 16px; max-height: 130px; overflow: auto; }
+      li { margin-bottom: 3px; color: var(--figma-color-text-secondary); }
+      .ok { color: var(--figma-color-text-success); font-weight: 600; }
+      .bad { color: var(--figma-color-text-danger); font-weight: 600; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>__STDIR_TITLE__</h1>
+    <p class="meta">__STDIR_COUNTS__</p>
+
+    <button id="run">Import into this file</button>
+    <button id="close" class="secondary">Cancel</button>
+
+    <div class="bar"><i id="fill"></i></div>
+    <div class="status" id="status">Ready.</div>
+    <ul id="report"></ul>
+
+    <script>
+      const runBtn = document.getElementById('run');
+      const closeBtn = document.getElementById('close');
+      const fill = document.getElementById('fill');
+      const status = document.getElementById('status');
+      const list = document.getElementById('report');
+
+      let finished = false;
+      runBtn.onclick = () => {
+        runBtn.disabled = true;
+        closeBtn.textContent = 'Close';
+        status.textContent = 'Starting…';
+        parent.postMessage({ pluginMessage: { type: 'import' } }, '*');
+      };
+      closeBtn.onclick = () =>
+        parent.postMessage({ pluginMessage: { type: finished ? 'close' : 'cancel' } }, '*');
+
+      onmessage = (event) => {
+        const msg = event.data.pluginMessage;
+        if (!msg) return;
+        if (msg.type === 'progress') {
+          const pct = msg.total ? Math.round((msg.done / msg.total) * 100) : 0;
+          fill.style.width = pct + '%';
+          status.textContent = (msg.message || 'Working') + ' · ' + msg.done + '/' + msg.total;
+          return;
+        }
+        if (msg.type === 'error') {
+          fill.style.width = '100%';
+          fill.style.background = 'var(--figma-color-bg-danger)';
+          status.innerHTML = '<span class="bad">Failed.</span> ' + msg.message;
+          runBtn.disabled = false;
+          return;
+        }
+        if (msg.type === 'done') {
+          finished = true;
+          fill.style.width = '100%';
+          const suffix = msg.reportTotal > msg.report.length ? ' (showing ' + msg.report.length + ')' : '';
+          status.innerHTML =
+            '<span class="ok">Imported ' + msg.layers + '/' + msg.total + ' layers</span> · ' +
+            msg.assets + ' assets · ' + msg.seconds + 's';
+          list.innerHTML = '';
+          const header = document.createElement('li');
+          header.textContent = msg.reportTotal === 0 ? 'No problems reported.' : msg.reportTotal + ' note(s):' + suffix;
+          list.appendChild(header);
+          for (const line of msg.report) {
+            const item = document.createElement('li');
+            item.textContent = line;
+            list.appendChild(item);
+          }
+          closeBtn.textContent = 'Close';
+        }
+      };
+    </script>
+  </body>
+</html>
