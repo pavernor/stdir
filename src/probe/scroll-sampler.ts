@@ -100,6 +100,10 @@ export interface DenseAdaptiveSummary {
   fineSamplesAdded: number;
   quietSegments: number;
   totalSamples: number;
+  /** STAGE128F: anggaran sampel efektif (auto 200..360 sesuai maxScroll/vh, atau batas eksplisit). */
+  effectiveBudget?: number;
+  /** STAGE128F: jumlah segmen aktif berbeda yang mendapat minimal satu sampel fine hasil prioritas gradien. */
+  prioritizedSegments?: number;
   /** STAGE114 (B5): statistik durasi per sampel dense (ms) — telemetri, tanpa memangkas akurasi. */
   sampleMs?: { min: number; p50: number; p95: number; max: number };
 }
@@ -199,6 +203,407 @@ export function parseMatrixNumbers(value: string): number[] {
   const inner = open !== -1 && close > open ? value.slice(open + 1, close) : value;
   const matches = inner.match(MATRIX_NUMBER_RE);
   return matches ? matches.map((match) => Number.parseFloat(match)) : [];
+}
+
+// ── STAGE128F: Adaptive dense budget scaling & gradient-prioritized refinement ─
+
+export const DEFAULT_MIN_ADAPTIVE_DENSE_BUDGET = 200;
+export const DEFAULT_MAX_ADAPTIVE_DENSE_BUDGET = 360;
+
+/**
+ * Skala anggaran sampel dense terhadap panjang gulir dokumen (`maxScrollPx`)
+ * relatif terhadap tinggi viewport (`viewportHeightPx`):
+ *   - halaman pendek/sedang (≤ ~12.5 vh): tetap 200 (perilaku lama);
+ *   - halaman panjang (mis. 16k px = ~17.5 vh): naik proporsional (~280) agar
+ *     kuota fine tidak habis sebelum transisi tengah/bawah halaman;
+ *   - halaman sangat panjang (35k–60k px): dibatasi di 360 agar waktu capture
+ *     terkendali, sementara cadangan fine (~35%) tetap terjaga.
+ */
+export function computeAdaptiveMaxDenseSamples(
+  maxScrollPx: number,
+  viewportHeightPx = 900,
+): number {
+  const vh = Math.max(400, Number.isFinite(viewportHeightPx) ? viewportHeightPx : 900);
+  const scroll = Math.max(0, Number.isFinite(maxScrollPx) ? maxScrollPx : 0);
+  const scaled = Math.round((scroll / vh) * 16);
+  return Math.min(
+    DEFAULT_MAX_ADAPTIVE_DENSE_BUDGET,
+    Math.max(DEFAULT_MIN_ADAPTIVE_DENSE_BUDGET, scaled),
+  );
+}
+
+export interface AdaptiveSegmentScore {
+  score: number;
+  quiet: boolean;
+  changedElements: number;
+  dominantChannel: 'none' | 'transform' | 'clip' | 'pin' | 'opacity' | 'motion' | 'style';
+}
+
+export interface AdaptiveSegmentContext {
+  prevY?: number;
+  prevStates?: Record<string, ScrollState>;
+  nextY?: number;
+  nextStates?: Record<string, ScrollState>;
+}
+
+const IDENTITY_2D = [1, 0, 0, 1, 0, 0];
+const IDENTITY_3D = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const MATRIX3D_LINEAR_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15];
+
+function normalizeMatrixNumbers(raw: string | null | undefined): number[] | null {
+  if (!raw || raw === 'none') return null;
+  const nums = parseMatrixNumbers(raw);
+  if (nums.length === 6) {
+    const isIdentity =
+      Math.abs(nums[0]! - 1) < 1e-4 &&
+      Math.abs(nums[1]!) < 1e-4 &&
+      Math.abs(nums[2]!) < 1e-4 &&
+      Math.abs(nums[3]! - 1) < 1e-4 &&
+      Math.abs(nums[4]!) < 0.5 &&
+      Math.abs(nums[5]!) < 0.5;
+    return isIdentity ? null : nums;
+  }
+  if (nums.length === 16) {
+    const isIdentity = nums.every((val, idx) => {
+      const diag = idx === 0 || idx === 5 || idx === 10 || idx === 15;
+      const tol = idx === 12 || idx === 13 || idx === 14 ? 0.5 : 1e-4;
+      return Math.abs(val - (diag ? 1 : 0)) < tol;
+    });
+    return isIdentity ? null : nums;
+  }
+  return nums.length > 0 ? nums : null;
+}
+
+function scoreTransformDelta(aRaw: string | null | undefined, bRaw: string | null | undefined): number {
+  if ((aRaw ?? '') === (bRaw ?? '')) return 0;
+  const na = normalizeMatrixNumbers(aRaw);
+  const nb = normalizeMatrixNumbers(bRaw);
+  if (!na && !nb) return 0;
+  const aNums = na ?? (nb!.length === 16 ? IDENTITY_3D : IDENTITY_2D);
+  const bNums = nb ?? (na!.length === 16 ? IDENTITY_3D : IDENTITY_2D);
+  if (aNums.length !== bNums.length) return 6;
+  let lin = 0;
+  let tr = 0;
+  if (aNums.length === 6) {
+    lin = Math.max(
+      Math.abs(aNums[0]! - bNums[0]!),
+      Math.abs(aNums[1]! - bNums[1]!),
+      Math.abs(aNums[2]! - bNums[2]!),
+      Math.abs(aNums[3]! - bNums[3]!),
+    );
+    tr = Math.hypot(aNums[4]! - bNums[4]!, aNums[5]! - bNums[5]!);
+  } else if (aNums.length === 16) {
+    for (const idx of MATRIX3D_LINEAR_INDICES) {
+      lin = Math.max(lin, Math.abs(aNums[idx]! - bNums[idx]!));
+    }
+    tr = Math.hypot(aNums[12]! - bNums[12]!, aNums[13]! - bNums[13]!, aNums[14]! - bNums[14]!);
+  } else {
+    for (let i = 0; i < aNums.length; i += 1) {
+      lin = Math.max(lin, Math.abs(aNums[i]! - bNums[i]!));
+    }
+  }
+  let score = 0;
+  if (lin > 0.005) score += Math.min(18, lin * 30);
+  if (tr > 2) score += Math.min(6, tr / 40);
+  return score;
+}
+
+function scoreClipPathDelta(aClip: string | null | undefined, bClip: string | null | undefined): number {
+  const aNorm = aClip && aClip !== 'none' ? aClip : '';
+  const bNorm = bClip && bClip !== 'none' ? bClip : '';
+  if (aNorm === bNorm) return 0;
+  const na = parseMatrixNumbers(aNorm);
+  const nb = parseMatrixNumbers(bNorm);
+  if (na.length === 0 || nb.length === 0 || na.length !== nb.length) return 10;
+  let maxDelta = 0;
+  for (let i = 0; i < na.length; i += 1) {
+    maxDelta = Math.max(maxDelta, Math.abs(na[i]! - nb[i]!));
+  }
+  return 4 + Math.min(8, maxDelta / 10);
+}
+
+function hasValidBox(state: ScrollState | undefined): state is ScrollState {
+  return Boolean(state && !state.styleHidden && (state.width > 0 || state.height > 0));
+}
+
+/**
+ * STAGE128F: Skor gradien kinetik segmen coarse `[fromY, toY]` dengan kompensasi
+ * gerak alir-dokumen normal (`ΔviewportY ≈ -ΔscrollY`) dan deteksi kelengkungan
+ * kecepatan (velocity kink) lintas tetangga `prev`/`next`.
+ *
+ * Mengapa diperlukan: `fingerprintScrollStates` mencatat `viewportY` mentah,
+ * sehingga seluruh elemen in-flow mengubah fingerprint di tiap langkah coarse
+ * (`quietSegments` selalu 0) dan semua sampel fine tersedot ke 1k px pertama.
+ * Skor ini:
+ *  - memberi `quiet: true` pada seksi alir normal & header fixed statis;
+ *  - meniadakan redundansi pada plateau/parallax berkecepatan konstan (interpolasi
+ *    linear antar-anchor sudah eksak), sambil memberi skor tinggi pada titik belok
+ *    (pin/unpin, latch, easing);
+ *  - memprioritaskan lonjakan `transform`, `clip-path`, `pin`, `opacity`, dan
+ *    kink gerak non-alir dengan agregasi sublinear (`log2`) agar satu subtree
+ *    berisi puluhan span tidak menenggelamkan transisi hero/reveal tunggal.
+ */
+export function scoreAdaptiveSegment(
+  fromY: number,
+  toY: number,
+  statesA: Record<string, ScrollState>,
+  statesB: Record<string, ScrollState>,
+  context?: AdaptiveSegmentContext,
+): AdaptiveSegmentScore {
+  const scrollDelta = toY - fromY;
+  const ids = new Set<string>([...Object.keys(statesA), ...Object.keys(statesB)]);
+  const elementScores: number[] = [];
+  const channelTotals: Record<Exclude<AdaptiveSegmentScore['dominantChannel'], 'none'>, number> = {
+    transform: 0,
+    clip: 0,
+    pin: 0,
+    opacity: 0,
+    motion: 0,
+    style: 0,
+  };
+
+  for (const id of ids) {
+    const a = statesA[id];
+    const b = statesB[id];
+    if (!a || !b) {
+      const present = a ?? b;
+      if (present && present.isVisible && present.opacity >= 0.01 && !present.styleHidden) {
+        elementScores.push(4);
+        channelTotals.opacity += 4;
+      }
+      continue;
+    }
+    if (!a.isVisible && !b.isVisible) continue;
+    if (a.opacity < 0.01 && b.opacity < 0.01) continue;
+
+    let elScore = 0;
+
+    const tf = scoreTransformDelta(a.transformMatrix, b.transformMatrix);
+    if (tf > 0) {
+      elScore += tf;
+      channelTotals.transform += tf;
+    }
+
+    const cp = scoreClipPathDelta(a.clipPath, b.clipPath);
+    if (cp > 0) {
+      elScore += cp;
+      channelTotals.clip += cp;
+    }
+
+    if (a.isPinned !== b.isPinned) {
+      elScore += 8;
+      channelTotals.pin += 8;
+    }
+
+    const dOp = Math.abs(b.opacity - a.opacity);
+    if (dOp >= 0.03) {
+      const opScore = dOp * 8;
+      elScore += opScore;
+      channelTotals.opacity += opScore;
+    }
+    if (Boolean(a.styleHidden) !== Boolean(b.styleHidden)) {
+      elScore += 4;
+      channelTotals.opacity += 4;
+    }
+
+    if ((a.color ?? '') !== (b.color ?? '') || (a.bgColor ?? '') !== (b.bgColor ?? '')) {
+      elScore += 3;
+      channelTotals.style += 3;
+    }
+    if (Math.abs(b.width - a.width) > 4 || Math.abs(b.height - a.height) > 4) {
+      elScore += 2;
+      channelTotals.style += 2;
+    }
+
+    if (a.isPinned && b.isPinned) {
+      const moved = Math.hypot(b.viewportX - a.viewportX, b.viewportY - a.viewportY);
+      if (moved > 2) {
+        const motionScore = Math.min(6, moved / 25);
+        elScore += motionScore;
+        channelTotals.motion += motionScore;
+      }
+    } else if (!a.isPinned && !b.isPinned && Math.abs(scrollDelta) > 0.5) {
+      const nonFlowY = Math.abs((b.viewportY - a.viewportY) + scrollDelta);
+      const nonFlowX = Math.abs(b.viewportX - a.viewportX);
+      if (nonFlowY > 4 || nonFlowX > 4) {
+        const velY = (b.viewportY - a.viewportY) / scrollDelta;
+        const velX = (b.viewportX - a.viewportX) / scrollDelta;
+        const absDelta = Math.abs(scrollDelta);
+        let kinkPx = 0;
+        let hasNeighbor = false;
+
+        const prevState = context?.prevStates?.[id];
+        if (
+          context?.prevY !== undefined &&
+          Math.abs(fromY - context.prevY) > 0.5 &&
+          hasValidBox(prevState)
+        ) {
+          hasNeighbor = true;
+          const prevDelta = fromY - context.prevY;
+          const prevVelY = (a.viewportY - prevState.viewportY) / prevDelta;
+          const prevVelX = (a.viewportX - prevState.viewportX) / prevDelta;
+          kinkPx = Math.max(
+            kinkPx,
+            Math.hypot((velX - prevVelX) * absDelta, (velY - prevVelY) * absDelta),
+          );
+        }
+
+        const nextState = context?.nextStates?.[id];
+        if (
+          context?.nextY !== undefined &&
+          Math.abs(context.nextY - toY) > 0.5 &&
+          hasValidBox(nextState)
+        ) {
+          hasNeighbor = true;
+          const nextDelta = context.nextY - toY;
+          const nextVelY = (nextState.viewportY - b.viewportY) / nextDelta;
+          const nextVelX = (nextState.viewportX - b.viewportX) / nextDelta;
+          kinkPx = Math.max(
+            kinkPx,
+            Math.hypot((nextVelX - velX) * absDelta, (nextVelY - velY) * absDelta),
+          );
+        }
+
+        const motionPx = hasNeighbor ? kinkPx : Math.hypot(nonFlowX, nonFlowY);
+        if (motionPx > 4) {
+          const motionScore = Math.min(8, motionPx / 20);
+          elScore += motionScore;
+          channelTotals.motion += motionScore;
+        }
+      }
+    }
+
+    if (elScore > 0) {
+      elementScores.push(Math.min(20, elScore));
+    }
+  }
+
+  if (elementScores.length === 0) {
+    return { score: 0, quiet: true, changedElements: 0, dominantChannel: 'none' };
+  }
+
+  elementScores.sort((a, b) => b - a);
+  let total =
+    elementScores[0]! +
+    (elementScores[1] ?? 0) * 0.6 +
+    (elementScores[2] ?? 0) * 0.4;
+  if (elementScores.length > 3) {
+    const restCount = elementScores.length - 3;
+    let restSum = 0;
+    for (let i = 3; i < elementScores.length; i += 1) restSum += elementScores[i]!;
+    total += (restSum / restCount) * Math.log2(1 + restCount);
+  }
+
+  let dominantChannel: AdaptiveSegmentScore['dominantChannel'] = 'none';
+  let bestChannelVal = 0;
+  for (const [ch, val] of Object.entries(channelTotals) as Array<
+    [Exclude<AdaptiveSegmentScore['dominantChannel'], 'none'>, number]
+  >) {
+    if (val > bestChannelVal) {
+      bestChannelVal = val;
+      dominantChannel = ch;
+    }
+  }
+
+  return {
+    score: Math.round(total * 100) / 100,
+    quiet: false,
+    changedElements: elementScores.length,
+    dominantChannel,
+  };
+}
+
+export interface PrioritizedSegmentInput {
+  fromY: number;
+  toY: number;
+  score: number;
+  quiet?: boolean;
+}
+
+export interface PrioritizedFinePlan {
+  /** Titik Y fine terurut menaik agar sweep refine berjalan satu arah (STAGE114 B2). */
+  fineYs: number[];
+  /** Jumlah segmen aktif berbeda yang menerima setidaknya satu titik fine. */
+  prioritizedSegments: number;
+}
+
+function bisectionLevels(pts: number[]): number[][] {
+  if (pts.length === 0) return [];
+  const levels: number[][] = [];
+  let ranges: Array<[number, number]> = [[0, pts.length - 1]];
+  while (ranges.length > 0) {
+    const level: number[] = [];
+    const nextRanges: Array<[number, number]> = [];
+    for (const [lo, hi] of ranges) {
+      if (lo > hi) continue;
+      const mid = Math.floor((lo + hi) / 2);
+      level.push(pts[mid]!);
+      if (lo <= mid - 1) nextRanges.push([lo, mid - 1]);
+      if (mid + 1 <= hi) nextRanges.push([mid + 1, hi]);
+    }
+    if (level.length > 0) levels.push(level);
+    ranges = nextRanges;
+  }
+  return levels;
+}
+
+/**
+ * STAGE128F: Alokasikan kuota fine `fineBudget` berdasarkan peringkat skor gradien
+ * dengan strategi biseksi berlapis:
+ *   - Depth 0: titik tengah setiap segmen aktif (urut skor tertinggi) — memangkas
+ *     langkah setengahnya di seluruh transisi utama sebelum satu segmen menghabiskan
+ *     banyak titik;
+ *   - Depth 1+: titik seperempat, seperdelapan, dst. sesuai peringkat skor sampai
+ *     `fineBudget` terpenuhi.
+ * Keluaran `fineYs` diurutkan menaik (`a - b`) untuk satu sweep maju yang bersih.
+ */
+export function selectPrioritizedFineYs(
+  segments: PrioritizedSegmentInput[],
+  fineStepPx: number,
+  fineBudget: number,
+): PrioritizedFinePlan {
+  const budget = Math.max(0, Math.floor(fineBudget));
+  if (budget === 0 || segments.length === 0) {
+    return { fineYs: [], prioritizedSegments: 0 };
+  }
+
+  const ranked = segments
+    .filter((seg) => !seg.quiet && seg.score > 0)
+    .map((seg) => ({
+      fromY: seg.fromY,
+      toY: seg.toY,
+      score: seg.score,
+      levels: bisectionLevels(planRefineYs(seg.fromY, seg.toY, fineStepPx)),
+    }))
+    .filter((seg) => seg.levels.length > 0)
+    .sort((a, b) => (b.score - a.score) || (a.fromY - b.fromY));
+
+  if (ranked.length === 0) {
+    return { fineYs: [], prioritizedSegments: 0 };
+  }
+
+  const maxDepth = ranked.reduce((best, seg) => Math.max(best, seg.levels.length), 0);
+  const selected = new Set<number>();
+  const touchedSegments = new Set<number>();
+
+  for (let depth = 0; depth < maxDepth && selected.size < budget; depth += 1) {
+    for (let idx = 0; idx < ranked.length && selected.size < budget; idx += 1) {
+      const ptsAtDepth = ranked[idx]!.levels[depth];
+      if (!ptsAtDepth) continue;
+      for (const y of ptsAtDepth) {
+        if (selected.size >= budget) break;
+        if (!selected.has(y)) {
+          selected.add(y);
+          touchedSegments.add(idx);
+        }
+      }
+    }
+  }
+
+  return {
+    fineYs: [...selected].sort((a, b) => a - b),
+    prioritizedSegments: touchedSegments.size,
+  };
 }
 
 
@@ -536,8 +941,10 @@ export function installScrollSampler(): void {
 
       let effOpacity = parseFloat(cs.opacity);
       if (!Number.isFinite(effOpacity)) effOpacity = 0;
+      const prunedAncs: Element[] = [];
       let anc = el.parentElement;
       while (anc && anc !== document.body && !retainedSet.has(anc)) {
+        prunedAncs.push(anc);
         const acs = getComputedStyle(anc);
         const aop = parseFloat(acs.opacity);
         if (Number.isFinite(aop) && aop < 1) effOpacity *= aop;
@@ -545,6 +952,137 @@ export function installScrollSampler(): void {
       }
       if ((cs.display === 'none' || cs.visibility === 'hidden') && seenVisible.has(el)) {
         effOpacity = 0;
+      }
+
+      // STAGE128A: Sejajar dengan pelipatan `paint` di dom-pruner — bila daun/media
+      // memiliki leluhur ter-prune dengan transform 2D non-identitas (rotasi/skala/skew),
+      // komposisikan bagian linear 2×2-nya ke `transformMatrix` tiap sampel scroll agar
+      // rotasi statis maupun animasi scroll pada wrapper tetap terekam utuh.
+      let effTransformMatrix = roundMatrix(cs.transform);
+      const isPaintLeaf =
+        el.children.length === 0 || ['img', 'svg', 'video', 'canvas'].includes(el.tagName.toLowerCase());
+      if (isPaintLeaf) {
+        try {
+          const px = (s: string) => Number.parseFloat(s) || 0;
+          const parseLin = (styleDecl: CSSStyleDeclaration): DOMMatrix | null => {
+            let m = new DOMMatrix();
+            const rot = !styleDecl.rotate || styleDecl.rotate === 'none' ? '0deg' : styleDecl.rotate.replace(/^z\s+/, '');
+            if (!/^-?[\d.e+]+(deg|rad|turn|grad)$/.test(rot)) return null;
+            const ang = px(rot) * (rot.endsWith('turn') ? 360 : rot.endsWith('grad') ? 0.9 : rot.endsWith('rad') ? 180 / Math.PI : 1);
+            if (ang !== 0) m = m.rotate(ang);
+            if (styleDecl.scale && styleDecl.scale !== 'none') {
+              const sc = styleDecl.scale.split(/\s+/).map(Number);
+              if (sc.length > 2 && Number.isFinite(sc[2]) && Math.abs(sc[2]! - 1) > 0.002) return null;
+              m = m.scale(sc[0] ?? 1, sc[1] ?? sc[0] ?? 1);
+            }
+            if (styleDecl.transform && styleDecl.transform !== 'none') {
+              const tm = new DOMMatrix(styleDecl.transform);
+              if (!tm.is2D) return null;
+              m = m.multiply(tm);
+            }
+            if (!m.is2D) return null;
+            m.e = 0;
+            m.f = 0;
+            return m;
+          };
+          const nonIdent = (m: DOMMatrix): boolean =>
+            Math.abs(m.a - 1) > 0.002 || Math.abs(m.d - 1) > 0.002 || Math.abs(m.b) > 0.002 || Math.abs(m.c) > 0.002;
+          const isIsotropic = (m: DOMMatrix): boolean =>
+            Math.abs(m.a - m.d) <= 0.01 && Math.abs(m.b + m.c) <= 0.01;
+          const linearPrunedAncs: Element[] = [];
+          let walkAnc: Element | null = el.parentElement;
+          while (walkAnc && walkAnc !== document.body && walkAnc !== document.documentElement) {
+            if (retainedSet.has(walkAnc)) {
+              const klm = parseLin(getComputedStyle(walkAnc));
+              if (!klm || (nonIdent(klm) && !isIsotropic(klm))) break;
+            } else {
+              linearPrunedAncs.push(walkAnc);
+            }
+            walkAnc = walkAnc.parentElement;
+          }
+          let ancLin = new DOMMatrix();
+          let valid = true;
+          let hasAnc = false;
+          for (let i = linearPrunedAncs.length - 1; i >= 0; i -= 1) {
+            const acs = getComputedStyle(linearPrunedAncs[i]!);
+            const hasTf =
+              (acs.transform && acs.transform !== 'none') ||
+              (acs.rotate && acs.rotate !== 'none') ||
+              (acs.scale && acs.scale !== 'none');
+            if (!hasTf) continue;
+            const lm = parseLin(acs);
+            if (!lm) {
+              valid = false;
+              break;
+            }
+            if (nonIdent(lm)) {
+              ancLin = ancLin.multiply(lm);
+              hasAnc = true;
+            }
+          }
+          const det = ancLin.a * ancLin.d - ancLin.b * ancLin.c;
+          if (valid && hasAnc && nonIdent(ancLin) && Math.abs(det) > 1e-4) {
+            const width = px(cs.width) + (cs.boxSizing === 'border-box' ? 0 : px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth));
+            const height = px(cs.height) + (cs.boxSizing === 'border-box' ? 0 : px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth));
+            let ownM: DOMMatrix | null = new DOMMatrix();
+            const lengths = !cs.translate || cs.translate === 'none' ? [] : cs.translate.split(/\s+/);
+            const len = (s: string | undefined, size: number) => s?.endsWith('%') ? (px(s) * size) / 100 : px(s ?? '0');
+            if (lengths.length > 2 && px(lengths[2]!) !== 0) ownM = null;
+            if (ownM && lengths.length > 0) ownM = ownM.translate(len(lengths[0], width), len(lengths[1], height));
+            if (ownM) {
+              const rot = !cs.rotate || cs.rotate === 'none' ? '0deg' : cs.rotate.replace(/^z\s+/, '');
+              if (!/^-?[\d.e+]+(deg|rad|turn|grad)$/.test(rot)) {
+                ownM = null;
+              } else {
+                const ang = px(rot) * (rot.endsWith('turn') ? 360 : rot.endsWith('grad') ? 0.9 : rot.endsWith('rad') ? 180 / Math.PI : 1);
+                if (ang !== 0) ownM = ownM.rotate(ang);
+              }
+            }
+            if (ownM && cs.scale && cs.scale !== 'none') {
+              const sc = cs.scale.split(/\s+/).map(Number);
+              if (sc.length > 2 && Number.isFinite(sc[2]) && Math.abs(sc[2]! - 1) > 0.002) {
+                ownM = null;
+              } else {
+                ownM = ownM.scale(sc[0] ?? 1, sc[1] ?? sc[0] ?? 1);
+              }
+            }
+            if (ownM && cs.transform && cs.transform !== 'none') {
+              const tm = new DOMMatrix(cs.transform);
+              ownM = tm.is2D ? ownM.multiply(tm) : null;
+            }
+            if (ownM && ownM.is2D) {
+              effTransformMatrix = roundMatrix(ancLin.multiply(ownM).toString());
+            }
+          }
+        } catch {
+          /* pertahankan effTransformMatrix asal */
+        }
+      }
+
+      // STAGE128A: Warisi `clip-path` dari leluhur ter-prune ber-kotak sama
+      // (±8px) tiap sampel scroll agar animasi `clip-path` pada wrapper ter-prune
+      // ikut terekam di seluruh lintasan scroll.
+      let effClipPath: string | null = cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null;
+      if (!effClipPath && prunedAncs.length > 0) {
+        for (const pa of prunedAncs) {
+          try {
+            const pacs = getComputedStyle(pa);
+            if (pacs.clipPath && pacs.clipPath !== 'none') {
+              const par = pa.getBoundingClientRect();
+              if (
+                Math.abs(par.left - r.left) <= 8 &&
+                Math.abs(par.top - r.top) <= 8 &&
+                Math.abs(par.width - r.width) <= 8 &&
+                Math.abs(par.height - r.height) <= 8
+              ) {
+                effClipPath = pacs.clipPath;
+                break;
+              }
+            }
+          } catch {
+            /* abaikan */
+          }
+        }
       }
 
       let pinned = false;
@@ -567,14 +1105,14 @@ export function installScrollSampler(): void {
         width: Math.round(r.width),
         height: Math.round(r.height),
         opacity: round(effOpacity, 2),
-        transformMatrix: roundMatrix(cs.transform),
+        transformMatrix: effTransformMatrix,
         isPinned: pinned,
         // isPinVerified tidak diisi sampler (klaim sesaat ≠ bukti interval);
         // extractor yang menetapkannya dari kestabilan lintas lompatan.
         isVisible: visible,
         // STAGE112B: tersembunyi gaya ≠ sekadar di luar viewport (lihat ScrollState.styleHidden).
         styleHidden: cs.display === 'none' || cs.visibility === 'hidden',
-        clipPath: cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : null,
+        clipPath: effClipPath,
         color: normalizeSnapColor(cs.color),
         bgColor: normalizeSnapColor(cs.backgroundColor),
         zIndex: Number.isFinite(parsedZi) ? parsedZi : null,
@@ -968,7 +1506,7 @@ export async function sampleScrollStates(
     unconvergedProgress: [],
   };
 
-  const captured = new Map<string, { fingerprint: string }>();
+  const captured = new Map<string, { fingerprint: string; actualY: number; states: Record<string, ScrollState> }>();
 
   // STAGE126: jarak jauh ditempuh dengan langkah ≤400px (protokol kedatangan) —
   // lompatan besar (coarse ±3350px, kembali ke awal segmen refine) meninggalkan
@@ -990,9 +1528,11 @@ export async function sampleScrollStates(
     }
   };
 
-  const captureAt = async (progress: number): Promise<string> => {
+  const captureAt = async (
+    progress: number,
+  ): Promise<{ fingerprint: string; actualY: number; states: Record<string, ScrollState> }> => {
     const key = progress.toFixed(6);
-    if (captured.has(key)) return captured.get(key)!.fingerprint;
+    if (captured.has(key)) return captured.get(key)!;
 
     const isVisual = isVisualStep(progress);
     await glideDense(progress);
@@ -1072,12 +1612,18 @@ export async function sampleScrollStates(
     }
 
     const fingerprint = fingerprintScrollStates(states);
-    captured.set(key, { fingerprint });
-    return fingerprint;
+    const entry = { fingerprint, actualY, states };
+    captured.set(key, entry);
+    return entry;
   };
 
   const yToProgress = (y: number): number =>
     maxScroll <= 0 ? 0 : Math.min(1, Math.max(0, y / maxScroll));
+
+  const effectiveBudget =
+    options.maxDenseSamples > 0
+      ? options.maxDenseSamples
+      : computeAdaptiveMaxDenseSamples(maxScroll, metrics.viewportHeight);
 
   let denseAdaptive: DenseAdaptiveSummary;
 
@@ -1092,13 +1638,14 @@ export async function sampleScrollStates(
       fineSamplesAdded: 0,
       quietSegments: 0,
       totalSamples: dense.length,
+      effectiveBudget,
     };
   } else if (!adaptive) {
     // Legacy even spacing (unchanged planning: floor step at 120px for count).
     const planned = Math.ceil(maxScroll / Math.max(120, options.denseStepPx)) + 1;
     const denseCount = Math.max(
       options.minDenseSamples,
-      Math.min(options.maxDenseSamples, planned),
+      Math.min(effectiveBudget, planned),
     );
     const progressMap = new Map<string, number>();
     for (let index = 0; index < denseCount; index += 1) {
@@ -1118,9 +1665,21 @@ export async function sampleScrollStates(
       fineSamplesAdded: 0,
       quietSegments: 0,
       totalSamples: dense.length,
+      effectiveBudget,
     };
   } else {
-    const { coarseYs, fineStepPx, coarseStepPx } = planAdaptiveDenseYs(maxScroll, options.denseStepPx, 4, options.maxDenseSamples);
+    // STAGE128F: Cadangkan ~35% anggaran untuk refine berprioritas gradien pada
+    // anggaran realistis (≥40), sehingga halaman panjang (16k–53k px) tidak pernah
+    // menghabiskan seluruh kuota pada grid coarse saja. Anggaran kecil eksplisit
+    // (mis. maxDenseSamples: 12 di uji kontrak) tetap mendapat kuota coarse penuh.
+    const coarseBudget =
+      effectiveBudget >= 40 ? Math.max(20, Math.floor(effectiveBudget * 0.65)) : effectiveBudget;
+    const { coarseYs, fineStepPx, coarseStepPx } = planAdaptiveDenseYs(
+      maxScroll,
+      options.denseStepPx,
+      4,
+      coarseBudget,
+    );
     // STAGE114 (B2): stop visual digabungkan ke grid coarse MENAIK sejak awal, sehingga
     // tidak ada lompatan mundur di akhir sweep (stop 0.25/0.5/0.75 yang tidak tepat di
     // grid coarse dulu direkam SETELAH menyentuh dasar halaman — lompatan ke atas memicu
@@ -1132,36 +1691,69 @@ export async function sampleScrollStates(
       if (!coarseSet.has(y)) coarseYs.push(y);
     }
     coarseYs.sort((a, b) => a - b);
-    const coarseCaptured: { y: number; fingerprint: string }[] = [];
+    const coarseCaptured: {
+      y: number;
+      actualY: number;
+      fingerprint: string;
+      states: Record<string, ScrollState>;
+    }[] = [];
     const sampleDurations: number[] = [];
     for (const y of coarseYs) {
-      if (dense.length >= options.maxDenseSamples) break;
+      if (dense.length >= effectiveBudget) break;
       const startedAt = Date.now();
-      coarseCaptured.push({ y, fingerprint: await captureAt(yToProgress(y)) });
+      const snap = await captureAt(yToProgress(y));
+      coarseCaptured.push({ y, actualY: snap.actualY, fingerprint: snap.fingerprint, states: snap.states });
       sampleDurations.push(Date.now() - startedAt);
     }
 
+    // STAGE128F: Nilai setiap segmen coarse dengan kompensasi alir dokumen + deteksi
+    // kink kecepatan, lalu alokasikan kuota fine ke segmen bergradien tertinggi secara
+    // biseksi berlapis (satu sweep maju menaik agar tanpa bolak-balik arah scroll).
+    const scoredSegments: PrioritizedSegmentInput[] = [];
     let refineSegments = 0;
     let fineSamplesAdded = 0;
     let quietSegments = 0;
     for (let index = 0; index < coarseCaptured.length - 1; index += 1) {
-      const fromY = coarseCaptured[index]!.y;
-      const toY = coarseCaptured[index + 1]!.y;
-      const fpA = coarseCaptured[index]!.fingerprint;
-      const fpB = coarseCaptured[index + 1]!.fingerprint;
-      if (fpA === fpB) {
+      const prev = index > 0 ? coarseCaptured[index - 1] : undefined;
+      const curr = coarseCaptured[index]!;
+      const next = coarseCaptured[index + 1]!;
+      const after = index + 2 < coarseCaptured.length ? coarseCaptured[index + 2] : undefined;
+      const segScore = scoreAdaptiveSegment(
+        curr.actualY,
+        next.actualY,
+        curr.states,
+        next.states,
+        {
+          ...(prev ? { prevY: prev.actualY, prevStates: prev.states } : {}),
+          ...(after ? { nextY: after.actualY, nextStates: after.states } : {}),
+        },
+      );
+      if (segScore.quiet) {
         quietSegments += 1;
         continue;
       }
       refineSegments += 1;
-      for (const y of planRefineYs(fromY, toY, fineStepPx)) {
-        if (dense.length >= options.maxDenseSamples) break;
-        const before = dense.length;
-        const startedAt = Date.now();
-        await captureAt(yToProgress(y));
-        sampleDurations.push(Date.now() - startedAt);
-        if (dense.length > before) fineSamplesAdded += 1;
-      }
+      scoredSegments.push({
+        fromY: curr.y,
+        toY: next.y,
+        score: segScore.score,
+        quiet: false,
+      });
+    }
+
+    const fineBudget = Math.max(0, effectiveBudget - dense.length);
+    const { fineYs, prioritizedSegments } = selectPrioritizedFineYs(
+      scoredSegments,
+      fineStepPx,
+      fineBudget,
+    );
+    for (const y of fineYs) {
+      if (dense.length >= effectiveBudget) break;
+      const before = dense.length;
+      const startedAt = Date.now();
+      await captureAt(yToProgress(y));
+      sampleDurations.push(Date.now() - startedAt);
+      if (dense.length > before) fineSamplesAdded += 1;
     }
 
     // STAGE114 (B2): stop visual adalah jangkar bukti — selalu direkam (sudah ada di grid
@@ -1183,6 +1775,8 @@ export async function sampleScrollStates(
       fineSamplesAdded,
       quietSegments,
       totalSamples: dense.length,
+      effectiveBudget,
+      prioritizedSegments,
       ...(durationStats(sampleDurations) ? { sampleMs: durationStats(sampleDurations) } : {}),
     };
   }

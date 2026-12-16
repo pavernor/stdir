@@ -814,7 +814,7 @@ function walk(node: STDIRNode): STDIRNode[] {
     layout: [x, y, w, h] as [number, number, number, number],
     rendered: [x, y, w, h] as [number, number, number, number],
   });
-  const settledGeometry = [
+  const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [
     { progress: 0, scrollY: 0, boxes: { 'q0.1.2': mkBox(0, 900, 1440, 600), 'q0.1.2.3': mkBox(100, 1200, 200, 100), 'q0.1.2.6': mkBox(100, 1200, 400, 300), 'q0.1.2.4': mkBox(400, 1200, 200, 100) } },
     { progress: 0.25, scrollY: 275, boxes: { 'q0.1.2': mkBox(0, 625, 1440, 600), 'q0.1.2.3': mkBox(100, 1075, 200, 100), 'q0.1.2.6': mkBox(60, 300, 200, 100), 'q0.1.2.4': mkBox(400, 350, 200, 100) } },
     { progress: 0.5, scrollY: 550, boxes: { 'q0.1.2': mkBox(0, 350, 1440, 600), 'q0.1.2.3': mkBox(100, 650, 200, 100), 'q0.1.2.6': mkBox(60, 50, 200, 100), 'q0.1.2.4': mkBox(400, -200, 200, 100) } },
@@ -903,7 +903,7 @@ function walk(node: STDIRNode): STDIRNode[] {
     rendered: [8, y, 453, 688] as [number, number, number, number],
     clip,
   });
-  const settledGeometry = [
+  const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [
     { progress: 0, scrollY: 0, boxes: { 'q0.1.8': box(1200, 'inset(42.5%)') } },
     { progress: 0.25, scrollY: 275, boxes: { 'q0.1.8': box(925, 'inset(0%)') } },
     { progress: 0.5, scrollY: 550, boxes: { 'q0.1.8': box(650, 'inset(0%)') } },
@@ -962,8 +962,33 @@ function walk(node: STDIRNode): STDIRNode[] {
   const nodes2 = new Map(walk(spec2.root).map((node) => [node.id, node]));
   const xlinkOut = decodeURIComponent(String(nodes2.get('q0.1.11')?.visual?.src ?? ''));
   assert.match(xlinkOut, /xmlns:xlink="http:\/\/www\.w3\.org\/1999\/xlink"/, 'xlink prefix tanpa deklarasi mendapat xmlns:xlink (XML parser fatal tanpanya)');
+  // STAGE128A: <svg> pembawa <defs><filter id="goo"> wajib inline agar `filter: url("#goo")` di elemen lain ter-resolve.
+  const filterFixture = '<svg width="100" height="100" stroke-width="2" fill-rule="evenodd"><defs><filter id="goo"><feGaussianBlur stdDeviation="20"/></filter></defs></svg>';
+  const spec3 = buildSTDIR(makeTrace([
+    body,
+    element({ id: 'q0.1.12', tag: 'svg', role: 'media', rect: [0, 100, 100, 100], p: 'q0.1', svg: filterFixture, states: [baseState] } as unknown as CompactElement),
+    element({ id: 'q0.1.13', tag: 'svg', role: 'media', rect: [0, 0, 0, 0], p: 'q0.1', hid: 1, svg: filterFixture, states: [] } as unknown as CompactElement),
+    element({ id: 'q0.1.14', tag: 'div', role: 'container', rect: [20, 200, 120, 120], p: 'q0.1', clip: 'polygon(25% 0px, 75% 0px, 50% 100%)', states: [] } as unknown as CompactElement),
+    element({ id: 'q0.1.15', tag: 'div', role: 'container', rect: [20, 340, 120, 120], p: 'q0.1', mask: { image: '#myMask' }, states: [] } as unknown as CompactElement),
+    element({ id: 'q0.1.16', tag: 'div', role: 'container', rect: [160, 340, 120, 120], p: 'q0.1', mask: { image: 'linear-gradient(to bottom, black, transparent)' }, states: [] } as unknown as CompactElement),
+  ])).spec;
+  const filterNode = walk(spec3.root).find((node) => node.id === 'q0.1.12');
+  assert.ok(filterNode?.visual?.svgInline?.includes('<filter id="goo">') && !filterNode?.visual?.src,
+    'svg pembawa <filter id="..."> dirender inline, bukan <img data:>');
+  const zeroFilterNode = walk(spec3.root).find((node) => node.id === 'q0.1.13');
+  assert.ok(zeroFilterNode?.visual?.svgInline?.includes('<filter id="goo">'), 'svg defs 0×0 dirender inline');
+  assert.equal(zeroFilterNode?.layout?.position, 'absolute', 'svg defs 0×0 diposisikan absolut agar tidak menggeser flow');
+  assert.equal(zeroFilterNode?.visual?.pointerEvents, 'none', 'svg defs 0×0 tidak mencegat klik');
+  assert.equal(zeroFilterNode?.visual?.visibility, undefined, 'svg defs hid:1 tidak disembunyikan oleh styleHiddenIds');
+  const staticClipNode = walk(spec3.root).find((node) => node.id === 'q0.1.14');
+  assert.equal(staticClipNode?.visual?.clipPath, 'polygon(25% 0px, 75% 0px, 50% 100%)', 'element.clip statis (tanpa scroll states) diteruskan ke visual.clipPath');
+  const compiled3 = compileReact(spec3).source;
+  assert.ok(compiled3.includes('strokeWidth="2"') && compiled3.includes('fillRule="evenodd"') && !compiled3.includes('stroke-width='),
+    'atribut kebab-case SVG pada svgInline dikonversi ke camelCase JSX');
+  assert.ok(compiled3.includes('maskImage: "url(\\"#myMask\\")"'), 'maskImage #id di-emit sebagai url("#myMask")');
+  assert.ok(compiled3.includes('maskImage: "linear-gradient(to bottom, black, transparent)"'), 'maskImage linear-gradient di-emit langsung tanpa url()');
   void xlinkNode; void xlinkSrc;
-  console.log('  ✓ Test 18: svg entities sanitized for XML; external-subresource svgs render inline');
+  console.log('  ✓ Test 18: svg entities sanitized for XML; external-subresource & filter-defs (including 0×0) svgs render inline with camelCase JSX attrs; static element.clip & mask (#id/gradient) preserved');
 }
 
 // ── Test 19: induk berotasi — ukuran CSS anak dari paint.size, inset dari ──
@@ -2716,7 +2741,7 @@ function walk(node: STDIRNode): STDIRNode[] {
     });
     const link = element({ id: 'elem_23', tag: 'div', role: 'typography', p: 'elem_22', rect: [720, 921, 80, 32], text: 'About us', style: {}, states: [{ s: 0, y: 921, v: 1 }, { s: 1, y: 21, v: 1 }] });
     const box = (x: number, y: number, w: number, h: number) => ({ rendered: [x, y, w, h] as [number, number, number, number], layout: [x, y, w, h] as [number, number, number, number] });
-    const settledGeometry = [
+    const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [
       { progress: 0, scrollY: 0, boxes: { elem_21: box(0, 900, 1440, 900), elem_22: box(0, 675, 1440, 900), elem_23: box(720, 921, 80, 32) } },
       { progress: 0.5, scrollY: 450, boxes: { elem_21: box(0, 450, 1440, 900), elem_22: box(0, 340, 1440, 900), elem_23: box(720, 586, 80, 32) } },
       { progress: 1, scrollY: 900, boxes: { elem_21: box(0, 0, 1440, 900), elem_22: box(0, 0, 1440, 900), elem_23: box(720, 246, 80, 32) } },
@@ -2784,7 +2809,7 @@ function walk(node: STDIRNode): STDIRNode[] {
   {
     const stage = element({ id: 'elem_40', tag: 'div', role: 'container', rect: [0, 0, 1440, 2000], style: { pos: 'relative' } });
     const card = element({ id: 'elem_41', tag: 'div', role: 'container', p: 'elem_40', rect: [100, 300, 200, 200], style: {}, states: [{ s: 0, y: 300, v: 1 }, { s: 1, y: -2000, v: 1 }] });
-    const settledGeometry = [0, 1].map((progress) => ({
+    const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [0, 1].map((progress) => ({
       progress, scrollY: progress * 2000,
       boxes: {
         elem_40: box4(0, -progress * 2000, 1440, 2000),
@@ -3453,7 +3478,7 @@ function walk(node: STDIRNode): STDIRNode[] {
   const nav = element({ id: 'elem_2', tag: 'nav', role: 'container', rect: [0, 0, 1440, 76], p: 'elem_0', style: { pos: 'fixed' }, states: navStates });
   const stopYs = [0, 8076, 16152, 24227, 32303];
   const box = (x: number, y: number, w: number, h: number) => ({ layout: [x, y, w, h] as [number, number, number, number], rendered: [x, y, w, h] as [number, number, number, number] });
-  const settledGeometry = [0, 0.25, 0.5, 0.75, 1].map((progress, index) => ({
+  const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [0, 0.25, 0.5, 0.75, 1].map((progress, index) => ({
     progress, scrollY: stopYs[index]!,
     boxes: { elem_2: box(0, index === 0 || index === 4 ? 0 : -76, 1440, 76), elem_0: box(0, -stopYs[index]!, 1440, 33203) },
   }));
@@ -3593,7 +3618,7 @@ function walk(node: STDIRNode): STDIRNode[] {
       { s: 1, y: -1900, v: 0 },
     ],
   });
-  const settledGeometry = [
+  const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [
     { progress: 0, scrollY: 0, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, 0, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, 1200, 300, 200] as [number, number, number, number], rendered: [100, 1240, 300, 200] as [number, number, number, number] } } },
     { progress: 0.25, scrollY: 775, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, -76, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, 425, 300, 200] as [number, number, number, number], rendered: [100, 425, 300, 200] as [number, number, number, number] } } },
     { progress: 0.5, scrollY: 1550, boxes: { elem_2: { layout: [0, 0, 1440, 76] as [number, number, number, number], rendered: [0, 0, 1440, 76] as [number, number, number, number] }, elem_5: { layout: [100, -350, 300, 200] as [number, number, number, number], rendered: [100, -350, 300, 200] as [number, number, number, number] } } },
@@ -3643,7 +3668,7 @@ function walk(node: STDIRNode): STDIRNode[] {
       { s: 0.972, y: -105, v: 1, p: 1 },
     ],
   });
-  const settledGeometry = [
+  const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [
     { progress: 0, scrollY: 0, boxes: { elem_54: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, 0, 1440, 900] as [number, number, number, number] }, elem_55: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, 0, 1440, 900] as [number, number, number, number] } } },
     { progress: 1, scrollY: 49834, boxes: { elem_54: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, -1495.9, 1440, 900] as [number, number, number, number] }, elem_55: { layout: [0, 0, 1440, 900] as [number, number, number, number], rendered: [0, -1495.9, 1440, 900] as [number, number, number, number] } } },
   ];
@@ -4315,6 +4340,110 @@ function walk(node: STDIRNode): STDIRNode[] {
   } finally {
     rmSync(tmpSlugDir, { recursive: true, force: true });
   }
+}
+
+// ── Test 87 (STAGE128C): kartu pinned dengan lm tahan-scroll tidak double-pin dan anak tidak nested-pin ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 16664], style: { bg: '#1e1e1e', c: '#fff', fs: 16 } });
+  const section = element({ id: 'elem_110', tag: 'div', role: 'container', p: 'elem_0', rect: [0, 5340, 1440, 4275], states: [{ s: 0.285, y: 840, v: 1 }, { s: 0.615, y: -4360, v: 0 }] });
+  const card = element({
+    id: 'elem_150', tag: 'div', role: 'container', p: 'elem_110', rect: [0, 7590, 1440, 900],
+    pin: [[7600, 7882, 0.482, 0.5]],
+    states: [
+      { s: 0.425, y: 890, v: 1 },
+      { s: 0.482, y: 0, v: 1, p: 1, lm: [0, 10] },
+      { s: 0.488, y: 0, v: 1, p: 1, lm: [0, 110] },
+      { s: 0.495, y: 0, v: 1, p: 1, lm: [0, 210] },
+      { s: 0.5, y: 0, v: 1, p: 1, lm: [0, 292] },
+      { s: 0.514, y: 14, v: 1, p: 1, t: 'matrix(0.913, -0.034, 0.034, 0.913, 0, 0)', lm: [0, 510] },
+      { s: 0.565, y: 120, v: 1, t: 'matrix(0.56, -0.08, 0.08, 0.56, 0, 0)', lm: [0, 1310] },
+    ],
+  });
+  const inner = element({
+    id: 'elem_151', tag: 'div', role: 'container', p: 'elem_150', rect: [0, 7650, 1440, 816],
+    pin: [[7600, 7882, 0.482, 0.5]],
+    states: [
+      { s: 0.431, y: 850, v: 1 },
+      { s: 0.488, y: 60, v: 1, p: 1 },
+      { s: 0.495, y: 60, v: 1, p: 1 },
+      { s: 0.5, y: 60, v: 1, p: 1 },
+    ],
+  });
+  const grand = element({
+    id: 'elem_168', tag: 'div', role: 'container', p: 'elem_151', rect: [968, 7650, 448, 482],
+    pin: [[7600, 7882, 0.482, 0.5]],
+    states: [
+      { s: 0.431, y: 850, v: 1 },
+      { s: 0.488, y: 60, v: 1, p: 1 },
+      { s: 0.495, y: 60, v: 1, p: 1 },
+      { s: 0.5, y: 60, v: 1, p: 1 },
+    ],
+  });
+  const spec = buildSTDIR(makeTrace([body, section, card, inner, grand], { totalScrollHeight: 16664, scrollProgressMode: 'maxScroll' })).spec;
+  const cardTl = spec.kinetics.find((tl) => tl.triggerId === 'elem_150');
+  assert.ok(cardTl, 'kartu tetap punya timeline');
+  assert.notEqual(cardTl?.pin, true, 'kartu yang lm-nya sudah menahan pin tidak boleh memancarkan GSAP pin:true ganda');
+  assert.ok(cardTl?.tracks.some((tr) => tr.targetId === 'elem_150__wrap' && tr.property === 'translateY'), 'track wrapper translateY tahan-pin tetap utuh');
+  assert.ok(cardTl?.tracks.some((tr) => tr.targetId === 'elem_150' && tr.property === 'scale'), 'track scale tetap utuh');
+  assert.ok(!spec.kinetics.some((tl) => (tl.triggerId === 'elem_151' || tl.triggerId === 'elem_168') && tl.pin), 'anak/cucu di dalam kontainer pin tidak boleh memancarkan nested pin:true');
+  console.log('  ✓ Test 87: STAGE128C — kartu lm tahan-pin tanpa double-pin GSAP dan nol nested pin pada keturunan');
+}
+
+// ── Test 88 (STAGE128C): anak yang inset-nya disinkronkan ke s0Sample memakai basis drift s=0, bukan s=1 ──
+{
+  const body = element({ id: 'elem_0', tag: 'body', role: 'container', rect: [0, 0, 1440, 16664], style: { bg: '#1e1e1e', c: '#fff', fs: 16 } });
+  const footerWrap = element({
+    id: 'elem_381', tag: 'div', role: 'container', p: 'elem_0', rect: [0, 15764, 1440, 900],
+    states: [{ s: 0, y: 15764, v: 0 }, { s: 1, y: 0, v: 1 }],
+  });
+  // Footer parallax reveal: di s=0 offset lokal -393.5px terhadap elem_381, di s=1 masuk ke 0px.
+  const footerInner = element({
+    id: 'elem_382', tag: 'div', role: 'container', p: 'elem_381', rect: [0, 15370, 1440, 900],
+    states: [{ s: 0, y: 15370, v: 0 }, { s: 0.75, y: 3548, v: 0 }, { s: 1, y: 0, v: 1 }],
+  });
+  const settledGeometry: NonNullable<ProbeOutput['metadata']['settledGeometry']> = [
+    {
+      progress: 0, scrollY: 0,
+      boxes: {
+        elem_0: { layout: [0, 0, 1440, 16664], rendered: [0, 0, 1440, 16664] },
+        elem_381: { layout: [0, 15764.4, 1440, 900], rendered: [0, 15764.4, 1440, 900] },
+        elem_382: { layout: [0, 0, 1440, 900], rendered: [0, 15370.7, 1440, 900] },
+      },
+    },
+    {
+      progress: 0.75, scrollY: 11823,
+      boxes: {
+        elem_0: { layout: [0, 0, 1440, 16664], rendered: [0, -11823, 1440, 16664] },
+        elem_381: { layout: [0, 15764.4, 1440, 900], rendered: [0, 3941.4, 1440, 900] },
+        elem_382: { layout: [0, 0, 1440, 900], rendered: [0, 3547.9, 1440, 900] },
+      },
+    },
+    {
+      progress: 1, scrollY: 15764,
+      boxes: {
+        elem_0: { layout: [0, 0, 1440, 16664], rendered: [0, -15764, 1440, 16664] },
+        elem_381: { layout: [0, 15764.4, 1440, 900], rendered: [0, 0.4, 1440, 900] },
+        elem_382: { layout: [0, 0, 1440, 900], rendered: [0, 0.4, 1440, 900] },
+      },
+    },
+  ];
+  const spec = buildSTDIR(makeTrace([body, footerWrap, footerInner], {
+    totalScrollHeight: 16664,
+    scrollProgressMode: 'maxScroll',
+    settledGeometry,
+  })).spec;
+  const findNode = (n: STDIRNode, id: string): STDIRNode | null => {
+    if (n.id === id) return n;
+    for (const c of n.children ?? []) { const r = findNode(c, id); if (r) return r; }
+    return null;
+  };
+  const fNode = findNode(spec.root, 'elem_382');
+  assert.equal(fNode?.layout?.inset, 'left-[0px] top-[-393.7px]', `inset footer disinkronkan ke s0Sample (got ${fNode?.layout?.inset})`);
+  const tyTrack = spec.kinetics.flatMap((tl) => tl.tracks).find((tr) => tr.targetId === 'elem_382' && tr.property === 'translateY');
+  assert.ok(tyTrack, 'footer menerima track translateY');
+  assert.equal(tyTrack!.pivots[0]!.value, 0, `pivot s=0 harus 0 (bukan -393.7): got ${JSON.stringify(tyTrack!.pivots)}`);
+  assert.ok(Math.abs(Number(tyTrack!.pivots[tyTrack!.pivots.length - 1]!.value) - 393.7) <= 1, `pivot s=1 harus +393.7 (bukan 0): got ${JSON.stringify(tyTrack!.pivots)}`);
+  console.log('  ✓ Test 88: STAGE128C — anak disinkronkan ke s0Sample memakai basis drift s=0 (footer s=1 tepat 0px)');
 }
 
 console.log('[test] All build-stdir tests passed successfully!\n');

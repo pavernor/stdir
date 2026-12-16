@@ -335,6 +335,37 @@ export function triggerChannels(element: CompactElement): Set<string> {
   return out;
 }
 
+/**
+ * STAGE128C: Deteksi apakah elemen pinned parsial (`p===1` >= 3) sudah membawa
+ * kompensasi tahan-scroll yang akurat melalui track wrapper `lm[1]` (mis. kartu
+ * Services GSAP-pinned yang bergulir masuk dari bawah viewport, tertahan lewat
+ * `lm[1]: 0 -> +1310`, lalu skala/rotasi keluar). Memancarkan GSAP `pin: true`
+ * di atas track `__wrap.translateY` tersebut menerapkan tahan-pin DUA KALI dan
+ * mem-pin terlalu awal pada `states[0].s` sebelum kartu mencapai atas viewport.
+ */
+export function hasScrollHoldWrapperLm(element: CompactElement): boolean {
+  const states = element.states;
+  if (states.length < 3) return false;
+  const pinStates = states.filter((st) => st.p === 1);
+  if (pinStates.length < 3) return false;
+  const pinLmY = pinStates.map((st) => st.lm?.[1] ?? 0);
+  const firstPinLmY = pinLmY[0]!;
+  const lastPinLmY = pinLmY[pinLmY.length - 1]!;
+  if (lastPinLmY - firstPinLmY < 40) return false;
+  for (let i = 1; i < pinLmY.length; i += 1) {
+    if (pinLmY[i]! < pinLmY[i - 1]! - 12) return false;
+  }
+  const first = states[0]!;
+  const last = states[states.length - 1]!;
+  const firstPinned = pinStates[0]!;
+  const hasPrePinApproach = first.s < firstPinned.s - 1e-4 && (first.y ?? 0) > 40 && !first.p;
+  const hasUncoveredPin = Boolean(
+    element.pin?.length &&
+    element.pin.every(([, , s0, s1]) => first.s < s0 - 1e-3 || last.s > s1 + 1e-3),
+  );
+  return hasPrePinApproach || hasUncoveredPin;
+}
+
 export function buildTracks(
   element: CompactElement,
   states: CompactElement['states'],
@@ -365,6 +396,12 @@ export function buildTracks(
    * referensi → `expandedLayout`), otoritas menggantikan sweep cepat.
    */
   settledStopOpacity?: Map<string, Map<number, number>>,
+  /**
+   * STAGE128C: keturunan dari kontainer yang sudah di-pin (baik lewat GSAP `pin`
+   * maupun lewat kompensasi wrapper `lm`) — tidak boleh memancarkan `pin: true`
+   * bersarang sendiri.
+   */
+  pinnedSubtreeIds?: Set<string>,
 ): STDIRScrollTimeline | null {
   // Pivot dari trace dinormalisasi ke totalScrollHeight; GSAP men-scrub atas
   // rentang scroll (totalScrollHeight - viewportHeight). Tanpa koreksi ini
@@ -399,15 +436,29 @@ export function buildTracks(
   const clipReveals = clipPoints.map((point) => point.reveal);
   const hasClipMotion = clipPoints.length >= 2
     && Math.max(...clipReveals) - Math.min(...clipReveals) > 0.02;
-  const pinned =
+  const hasWrapperMotion = states.some((state) => state.lm && (Math.abs(state.lm[0]) > 1 || Math.abs(state.lm[1]) > 1));
+  const inertSticky = Boolean(inertStickyIds?.has(element.id));
+  const wrapperWillEmit =
+    hasWrapperMotion &&
+    !unreliableLmIds?.has(element.id) &&
+    (transformScroll ||
+      inertSticky ||
+      (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)));
+  const pinnedCandidate =
     element.style?.pos !== 'fixed' &&
     element.style?.pos !== 'sticky' &&
     !fixedSubtreeIds?.has(element.id) &&
     !stickyIds?.has(element.id) &&
     !stickySubtreeIds?.has(element.id) &&
+    !pinnedSubtreeIds?.has(element.id) &&
     (element.role === 'container' || element.role === 'card') &&
     states.filter((state) => state.p === 1).length >= 3;
-  const hasWrapperMotion = states.some((state) => state.lm && (Math.abs(state.lm[0]) > 1 || Math.abs(state.lm[1]) > 1));
+  // STAGE128C: bila track `__wrap.translateY` (`lm`) sudah menahan posisi pin secara
+  // eksak dan timeline memiliki fase sebelum/sesudah pin, tekan GSAP `pin: true` agar
+  // tidak terjadi tahan-pin ganda + `pinSpacing` yang menggeser seluruh halaman.
+  const pinned =
+    pinnedCandidate &&
+    !(wrapperWillEmit && !inertSticky && !transformScroll && hasScrollHoldWrapperLm(element));
   const hasColorOrBgMotion = states.some((state) =>
     Boolean((state as { col?: string; bg?: string }).col || (state as { col?: string; bg?: string }).bg),
   );
@@ -631,17 +682,11 @@ export function buildTracks(
   // pernah menempel, jadi `lm` terukurlah yang menahan elemen di viewport.
   // Track-nya menarget elemen sendiri, bukan `__wrap`, karena tidak ada pin CSS
   // yang boleh digeser ulang oleh wrapper.
-  const inertSticky = Boolean(inertStickyIds?.has(element.id));
-  // `pinnedEmissionIds`: elemen yang toNode akan emisi `position:fixed` lewat
-  // cabang p===1. Kunci CSS SUDAH memiliki posisi viewport-nya — trek
-  // kompensasi `lm` di atasnya adalah penghitungan ganda (locomotive elem_7:
-  // stage "fixed" membawa wrapper +5698px = maxScroll → ikut wrapper
-  // tergeser sejauh scroll penuh, menghilang dari viewport).
   // STAGE108: pada driver transform-scroll, gerak lm (pembalik-scroll horizontal/vertikal
   // hasil translate shelf) adalah gerak NYATA elemen relatif panggung fixed — pancarkan sebagai
   // track pada elemen itu sendiri (progress dokumen 0..1), tanpa menimpa scale/transform lain
   // (GSAP menggabungkan property terpisah). Supresi fixed/sticky/pinned sengaja dilewati.
-  if (hasWrapperMotion && !unreliableLmIds?.has(element.id) && (transformScroll || inertSticky || (!fixedSubtreeIds?.has(element.id) && !stickyIds?.has(element.id) && !pinnedEmissionIds?.has(element.id)))) {
+  if (wrapperWillEmit) {
     const wrapperTarget = inertSticky || transformScroll ? element.id : `${element.id}__wrap`;
     const wrapperY = states.map((state) => ({ progress: state.s, value: state.lm?.[1] ?? 0 }));
     if (wrapperY.some((point) => Math.abs(point.value) > 1)) {
@@ -709,7 +754,7 @@ export function applySettledGeometryTracks(
   samples: SettledGeometrySample[],
   totalScrollHeight: number,
   viewportHeight: number,
-  overridden: boolean,
+  overridden: boolean | 'first' | 'last',
   staticTranslate: [number, number] | null = null,
   staticSubtractedByPose = false,
 ): STDIRScrollTimeline | null {
@@ -718,6 +763,29 @@ export function applySettledGeometryTracks(
   // Basis pivot: simpul yang inset-nya DIKUNCI ke pose settle memakai offset
   // lokal stop terakhir sebagai basis; simpul ber-inset rect s=0 memakai
   // rect(anak) − rect(induk) seperti semula.
+  // STAGE128A: Bila elemen `paint` ber-origin pusat membawa track `rotate`/`scale`,
+  // ukuran AABB `rendered[2..3]` berubah sendiri akibat rotasi/skala di tempat —
+  // mengukur `rendered[0..1]` (sudut kiri-atas AABB) mencampurkan penyusutan AABB
+  // ke dalam drift translasi. Jangkar pusat kotak tetap invarian terhadap rotasi di tempat.
+  const useCenterAnchor = (() => {
+    if (!element.paint) return false;
+    const hasLinearTrack = (timeline?.tracks ?? []).some(
+      (track) =>
+        track.targetId === element.id &&
+        (track.property === 'rotate' ||
+          track.property === 'rotateZ' ||
+          track.property === 'scale' ||
+          track.property === 'scaleX' ||
+          track.property === 'scaleY'),
+    );
+    if (!hasLinearTrack) return false;
+    const [pw, ph] = element.paint.size;
+    if (!(pw > 0 && ph > 0)) return false;
+    const parts = element.paint.origin.split(/\s+/).map((s) => Number.parseFloat(s));
+    const ox = Number.isFinite(parts[0]) ? parts[0]! : pw / 2;
+    const oy = Number.isFinite(parts[1]) ? parts[1]! : ph / 2;
+    return Math.abs(ox - pw / 2) <= 2 && Math.abs(oy - ph / 2) <= 2;
+  })();
   const locals: Array<{ progress: number; x: number; y: number }> = [];
   for (const sample of samples) {
     const box = sample.boxes[element.id];
@@ -727,11 +795,14 @@ export function applySettledGeometryTracks(
     if (Math.abs(sample.scrollY - expectedY) > 8) continue;
     locals.push({
       progress: sample.progress,
-      x: box.rendered[0] - parentBox.rendered[0],
-      y: box.rendered[1] - parentBox.rendered[1],
+      x: (useCenterAnchor ? box.rendered[0] + box.rendered[2] / 2 : box.rendered[0]) - parentBox.rendered[0],
+      y: (useCenterAnchor ? box.rendered[1] + box.rendered[3] / 2 : box.rendered[1]) - parentBox.rendered[1],
     });
   }
+  const first = locals[0];
   const last = locals[locals.length - 1];
+  const overrideMode: 'first' | 'last' | null =
+    overridden === true ? 'last' : overridden === false ? null : overridden;
   // STAGE112A: basis drift = pose STATIS simpul (apa yang dirender sebelum GSAP
   // menyentuhnya), bukan rect pasca-transform. Bila inset dikurangi translasi
   // awal matriks sendiri (arm pra-transform, default) maka pose statisnya
@@ -741,10 +812,15 @@ export function applySettledGeometryTracks(
   // pada stop akhir — persis translasi yang sudah dibawa inset.
   // Untuk simpul yang inset-nya DIKUNCI pose settle: applySettledPose hanya
   // mengurangi translasi statis bila ia murni & konstan (`staticSubtractedByPose`).
-  const subtractX = staticTranslate && (!overridden || staticSubtractedByPose) ? staticTranslate[0] : 0;
-  const subtractY = staticTranslate && (!overridden || staticSubtractedByPose) ? staticTranslate[1] : 0;
-  const baseX = (overridden && last ? last.x : element.rect[0] - parent.rect[0]) - subtractX;
-  const baseY = (overridden && last ? last.y : element.rect[1] - parent.rect[1]) - subtractY;
+  // STAGE128C: bila inset disinkronkan ke `s0Sample` (`overrideMode === 'first'`),
+  // basis drift adalah `first` (s=0), BUKAN `last` (s=1) — mencegah footer yang
+  // inset-nya `top-[-393.7px]` mendapat track `-393.5 → 0` alih-alih `0 → +393.5`.
+  const subtractX = staticTranslate && (!overrideMode || staticSubtractedByPose) ? staticTranslate[0] : 0;
+  const subtractY = staticTranslate && (!overrideMode || staticSubtractedByPose) ? staticTranslate[1] : 0;
+  const initX = (useCenterAnchor ? element.rect[0] + element.rect[2] / 2 : element.rect[0]) - parent.rect[0];
+  const initY = (useCenterAnchor ? element.rect[1] + element.rect[3] / 2 : element.rect[1]) - parent.rect[1];
+  const baseX = (overrideMode === 'last' && last ? last.x : overrideMode === 'first' && first ? first.x : initX) - subtractX;
+  const baseY = (overrideMode === 'last' && last ? last.y : overrideMode === 'first' && first ? first.y : initY) - subtractY;
   const driftX = locals.map((point) => ({ progress: point.progress, value: Math.round((point.x - baseX) * 10) / 10 }));
   const driftY = locals.map((point) => ({ progress: point.progress, value: Math.round((point.y - baseY) * 10) / 10 }));
   const varies = (points: Array<{ value: number }>): boolean =>

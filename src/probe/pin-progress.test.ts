@@ -10,6 +10,8 @@ import {
   pinPhasesFromVerified,
   pinProgressAt,
 } from './pin-progress.js';
+import { anchorEvidenceSpans } from './compact-builder.js';
+import type { DenseScrollSample, ScrollState } from './types.js';
 
 console.log('[test] Starting pin-progress.test.ts...');
 
@@ -217,6 +219,53 @@ const pinnedStates: CompactElement['states'] = [
   assert.equal(legacyPin?.pinType, undefined, 'tanpa pinType di spec → fixed bawaan (tidak ada bidang di runtime)');
   assert.ok(buildKineticsModule(marked).source.includes('pinType: timeline.pinType'), 'runtime meneruskan pinType ke ScrollTrigger');
   console.log('  ✓ pinType transform diteruskan ke runtime ScrollTrigger');
+}
+
+{
+  // STAGE128F: regresi resolusi-invarian — sampel fine 25px (< PIN_SCROLL_DELTA=40)
+  // dan stop visual berjarak 32px/18px dari anchor coarse wajib mempertahankan
+  // satu fase `pvc`/`pin` kontinu, bukan terpecah karena pengecekan berurutan saja.
+  const mkSample = (y: number, vy: number, wobbleVy = vy): DenseScrollSample => {
+    const base: ScrollState = {
+      scrollProgress: y / 10000,
+      viewportY: vy,
+      viewportX: 0,
+      width: 400,
+      height: 300,
+      opacity: 1,
+      transformMatrix: null,
+      isPinned: false,
+      isVisible: true,
+    };
+    return {
+      progress: y / 10000,
+      actualY: y,
+      maxScroll: 10000,
+      states: {
+        sticky: base,
+        flowing: { ...base, viewportY: 8000 - y },
+        wobble: { ...base, viewportY: wobbleVy },
+      },
+    };
+  };
+  const ys = [7600, 7625, 7650, 7675, 7700, 7725, 7750, 7800, 7850, 7882, 7900];
+  const samples = ys.map((y, i) => mkSample(y, 60, i % 2 === 1 ? 85 : 60));
+  const stickyEv = anchorEvidenceSpans('sticky', samples);
+  assert.deepEqual(
+    stickyEv.pvc,
+    [[7600, 7900, 60, 60]],
+    `sampel fine 25px + stop 7882 (Δ32/18) membentuk satu pvc kontinu [7600, 7900] (got ${JSON.stringify(stickyEv.pvc)})`,
+  );
+  const flowEv = anchorEvidenceSpans('flowing', samples);
+  assert.equal(flowEv.pvc.length, 0, 'elemen mengalir normal di grid 25px tidak boleh jadi pvc');
+  assert.deepEqual(
+    flowEv.pfc,
+    [[7600, 7900]],
+    `elemen mengalir normal di grid 25px tetap mencatat pfc penuh (got ${JSON.stringify(flowEv.pfc)})`,
+  );
+  const wobbleEv = anchorEvidenceSpans('wobble', samples);
+  assert.equal(wobbleEv.pvc.length, 0, 'elemen berosilasi 60↔85 di titik tengah tidak boleh lolos pvc');
+  console.log('  ✓ STAGE128F: anchorEvidenceSpans invarian terhadap sampel fine 25px & stop Δ<40px (pvc kontinu, pfc utuh, wobble ditolak)');
 }
 
 console.log('[test] All pin-progress tests passed successfully!\n');

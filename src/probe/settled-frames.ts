@@ -8,7 +8,8 @@ import type {
   SettledGeometrySample,
 } from './types.js';
 import { arriveAtScrollProgress, isHorizontalOwner, jumpToScrollProgress, ownerFromEvidence, readScrollMax, readScrollOffset, type ScrollOwner } from './scroll-owner.js';
-import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, VIDEO_FREEZE_SEC } from './determinism.js';
+import { freezePage, freezeVideosOnPage, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
+import { mergeLazyZeroParityBoxes, type LazyHeightParityInfo } from './arm-parity.js';
 import { installDomPruner } from './dom-pruner.js';
 import { calibrateScrollDriver } from './scroll-calibration.js';
 
@@ -164,12 +165,37 @@ export async function captureSettledGeometry(
       const bridge = (window as unknown as { __PROBE__?: ProbeBridge }).__PROBE__;
       const out: Record<string, { layout: [number, number, number, number]; rendered: [number, number, number, number]; clip?: string }> = {};
       if (!bridge?.elements || !bridge?.elementIds) return out;
+      const retainedSet = new Set<Element>(bridge.elements);
       for (let index = 0; index < bridge.elements.length; index += 1) {
         const el = bridge.elements[index];
         const id = bridge.elementIds[index];
         if (!el || !id || !el.isConnected) continue;
         const rect = el.getBoundingClientRect();
         const cs = getComputedStyle(el);
+        let effClip: string | undefined = cs.clipPath && cs.clipPath !== 'none' ? cs.clipPath : undefined;
+        if (!effClip) {
+          let anc = el.parentElement;
+          while (anc && anc !== document.body && !retainedSet.has(anc)) {
+            try {
+              const acs = getComputedStyle(anc);
+              if (acs.clipPath && acs.clipPath !== 'none') {
+                const ar = anc.getBoundingClientRect();
+                if (
+                  Math.abs(ar.left - rect.left) <= 8 &&
+                  Math.abs(ar.top - rect.top) <= 8 &&
+                  Math.abs(ar.width - rect.width) <= 8 &&
+                  Math.abs(ar.height - rect.height) <= 8
+                ) {
+                  effClip = acs.clipPath;
+                  break;
+                }
+              }
+            } catch {
+              /* abaikan */
+            }
+            anc = anc.parentElement;
+          }
+        }
         out[id] = {
           layout: [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight],
           rendered: [
@@ -178,7 +204,7 @@ export async function captureSettledGeometry(
             Math.round(rect.width * 10) / 10,
             Math.round(rect.height * 10) / 10,
           ],
-          ...(cs.clipPath && cs.clipPath !== 'none' ? { clip: cs.clipPath } : {}),
+          ...(effClip ? { clip: effClip } : {}),
         };
       }
       return out;
@@ -319,16 +345,34 @@ export async function waitForViewportImages(page: Page, maxWaitMs = 5000): Promi
 export async function captureSettledFrames(
   context: BrowserContext,
   options: SettledFrameOptions,
-): Promise<{ frames: ReferenceFrameEvidence[]; boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> }> }> {
+): Promise<{
+  frames: ReferenceFrameEvidence[];
+  boxSamples: Array<{
+    progress: number;
+    scrollY: number;
+    boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>;
+    parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }>;
+    lazyHeightParity?: LazyHeightParityInfo;
+  }>;
+}> {
   const deadlineMs = options.stabilityDeadlineMs ?? 20000;
   const readyAfterNav = options.driver?.readySinceNavigationMs ?? 0;
   const steps = [...options.steps].sort((a, b) => a - b);
   let threshold = 0.995;
 
+  type BoxSampleEntry = {
+    progress: number;
+    scrollY: number;
+    boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>;
+    parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }>;
+    lazyHeightParity?: LazyHeightParityInfo;
+  };
+
   const captureOne = async (
     progress: number,
     stabilityThreshold: number,
-  ): Promise<{ evidence: ReferenceFrameEvidence; ambientFloor?: number; boxSample?: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> } }> => {
+  ): Promise<{ evidence: ReferenceFrameEvidence; ambientFloor?: number; boxSample?: BoxSampleEntry }> => {
+    const hasParitySelectors = Boolean(options.paritySelectors && Object.keys(options.paritySelectors).length > 0);
     const page = await context.newPage();
     try {
       const navStart = Date.now();
@@ -339,7 +383,7 @@ export async function captureSettledFrames(
       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
       await page.evaluate('globalThis.__name = globalThis.__name || ((fn) => fn)');
       if (options.prepare) await options.prepare(page);
-      if (options.boxSampling && options.pruneOptions) {
+      if (options.boxSampling && options.pruneOptions && !hasParitySelectors) {
         await page.evaluate(installDomPruner).catch(() => undefined);
         await page
           .evaluate((opts) => (window as unknown as { __PROBE__: { prune(o: Record<string, unknown>): unknown } }).__PROBE__.prune(opts), options.pruneOptions)
@@ -379,6 +423,91 @@ export async function captureSettledFrames(
         const mismatch = describeDocumentMismatch(options.expect, actual);
         if (mismatch) throw new Error(mismatch);
       }
+
+      const jumpToFraction = (fraction: number) =>
+        tOwner
+          ? jumpToScrollProgress(page, fraction, tOwner)
+          : page.evaluate(
+              ({ sel, p }) => {
+                const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+                const max = el
+                  ? Math.max(0, el.scrollHeight - el.clientHeight)
+                  : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                const target = Math.round(max * p);
+                if (el) {
+                  el.style.setProperty('scroll-behavior', 'auto', 'important');
+                  el.scrollTop = target;
+                } else {
+                  window.scrollTo({ left: 0, top: target, behavior: 'instant' as ScrollBehavior });
+                }
+              },
+              { sel: selector, p: fraction },
+            );
+      const readVerticalMax = () =>
+        page.evaluate((sel) => {
+          const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+          return el
+            ? Math.max(0, el.scrollHeight - el.clientHeight)
+            : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        }, selector);
+      const readVerticalDoc = () =>
+        page.evaluate((sel) => {
+          const el = sel ? document.querySelector<HTMLElement>(sel) : null;
+          return {
+            docH: el ? el.scrollHeight : document.documentElement.scrollHeight,
+            vh: el ? el.clientHeight : window.innerHeight,
+          };
+        }, selector);
+      const runLazyHeightParityPass = async (
+        tag: string,
+      ): Promise<{ maxBefore: number; maxAfter: number; expectRange: number } | null> => {
+        const doc0 = await readVerticalDoc().catch(() => ({ docH: 0, vh: 900 }));
+        const expectRange = options.expect?.scrollRange;
+        const longDoc = doc0.docH > doc0.vh * 3;
+        const max0 = await readVerticalMax().catch(() => 0);
+        const drift = expectRange !== undefined ? Math.abs(max0 - expectRange) : 0;
+        if (tOwner || xOwner || !longDoc || expectRange === undefined || expectRange <= doc0.vh * 3 || drift <= 40) {
+          return null;
+        }
+        // Eager-image parity (sama seperti preSweepScrollDom) + 1 bounded
+        // hydration pass agar tinggi lazy di seluruh dokumen mengembang sama
+        // seperti main sweep.
+        await page
+          .evaluate(() => {
+            for (const img of Array.from(document.querySelectorAll<HTMLImageElement>('img'))) {
+              if (img.loading === 'lazy') img.loading = 'eager';
+            }
+            const w = window as unknown as { __stage98Parity?: number };
+            w.__stage98Parity = (w.__stage98Parity ?? 0) + 1;
+          })
+          .catch(() => undefined);
+        for (let stop = 0.1; stop <= 1.0001; stop = Math.round((stop + 0.1) * 10) / 10) {
+          await jumpToFraction(stop);
+          await page.waitForTimeout(250);
+          await waitForViewportImages(page, 1500);
+        }
+        // STAGE126: turun kembali per 0.1 — satu lompatan 1.0 → 0 meninggalkan
+        // keadaan scroll situs basi sebelum frame/kotak diukur.
+        for (let stop = 0.9; stop >= 0.0999; stop = Math.round((stop - 0.1) * 10) / 10) {
+          await jumpToFraction(stop);
+          await page.waitForTimeout(80);
+        }
+        await jumpToFraction(0);
+        await page.waitForTimeout(250);
+        let prev = await readVerticalMax().catch(() => max0);
+        let stableReads = 0;
+        const stabDeadline = Date.now() + 2500;
+        while (Date.now() < stabDeadline && stableReads < 3) {
+          await page.waitForTimeout(300);
+          const cur = await readVerticalMax().catch(() => prev);
+          stableReads = Math.abs(cur - prev) <= 20 ? stableReads + 1 : 0;
+          prev = cur;
+        }
+        const maxAfter = await readVerticalMax().catch(() => 0);
+        console.log(`[stage98] parity pass stop=${progress}${tag} maxBefore=${max0} maxAfter=${maxAfter} expectRange=${expectRange}`);
+        options.onParityPass?.({ progress, maxBefore: max0, maxAfter, expectRange });
+        return { maxBefore: max0, maxAfter, expectRange };
+      };
 
       let offsetY = 0;
       let note: string | undefined;
@@ -454,96 +583,11 @@ export async function captureSettledFrames(
                 const el = sel ? document.querySelector<HTMLElement>(sel) : null;
                 return Math.round(el ? el.scrollTop : window.scrollY);
               }, selector);
-        const jumpTo = (fraction: number) =>
-          tOwner
-            ? jumpToScrollProgress(page, fraction, tOwner)
-            : page.evaluate(
-                ({ sel, p }) => {
-                  const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-                  const max = el
-                    ? Math.max(0, el.scrollHeight - el.clientHeight)
-                    : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-                  const target = Math.round(max * p);
-                  if (el) {
-                    el.style.setProperty('scroll-behavior', 'auto', 'important');
-                    el.scrollTop = target;
-                  } else {
-                    window.scrollTo({ left: 0, top: target, behavior: 'instant' as ScrollBehavior });
-                  }
-                },
-                { sel: selector, p: fraction },
-              );
+        const jumpTo = jumpToFraction;
         // STAGE98 (kontrak beku docs/STAGE98_LAZY_HEIGHT_PARITY.md §2.1): lazy
         // scroll-height parity antara clean-load arm dan main sweep. Guard ketat —
         // tanpa drift tinggi, perilaku 100% identik (nol overhead, situs stabil aman).
-        const readMax = () =>
-          page.evaluate((sel) => {
-            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-            return el
-              ? Math.max(0, el.scrollHeight - el.clientHeight)
-              : Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-          }, selector);
-        const readDoc = () =>
-          page.evaluate((sel) => {
-            const el = sel ? document.querySelector<HTMLElement>(sel) : null;
-            return {
-              docH: el ? el.scrollHeight : document.documentElement.scrollHeight,
-              vh: el ? el.clientHeight : window.innerHeight,
-            };
-          }, selector);
-        {
-          const doc0 = await readDoc().catch(() => ({ docH: 0, vh: 900 }));
-          const expectRange = options.expect?.scrollRange;
-          const longDoc = doc0.docH > doc0.vh * 3;
-          const max0 = await readMax().catch(() => 0);
-          const drift = expectRange !== undefined ? Math.abs(max0 - expectRange) : 0;
-          if (!tOwner && longDoc && expectRange !== undefined && expectRange > doc0.vh * 3 && drift > 40) {
-            // Eager-image parity (sama seperti preSweepScrollDom) + 1 bounded
-            // hydration pass agar tinggi lazy di seluruh dokumen mengembang sama
-            // seperti main sweep SEBELUM waypoint progresif.
-            await page
-              .evaluate(() => {
-                for (const img of Array.from(document.querySelectorAll<HTMLImageElement>('img'))) {
-                  if (img.loading === 'lazy') img.loading = 'eager';
-                }
-                const w = window as unknown as { __stage98Parity?: number };
-                w.__stage98Parity = (w.__stage98Parity ?? 0) + 1;
-              })
-              .catch(() => undefined);
-            // Sapu lebih rapat (10 stop) agar reveal berbasis IntersectionObserver
-            // di band apa pun tidak terloncat (lompatan 0.2 bisa melompati band
-            // dengan viewport 900px pada dokumen 35k px).
-            for (let stop = 0.1; stop <= 1.0001; stop = Math.round((stop + 0.1) * 10) / 10) {
-              await jumpTo(stop);
-              await page.waitForTimeout(250);
-              await waitForViewportImages(page, 1500);
-            }
-            // STAGE126: turun kembali per 0.1 — satu lompatan 1.0 → 0 meninggalkan
-            // keadaan scroll situs basi sebelum frame referensi stop ini dipotret.
-            for (let stop = 0.9; stop >= 0.0999; stop = Math.round((stop - 0.1) * 10) / 10) {
-              await jumpTo(stop);
-              await page.waitForTimeout(80);
-            }
-            await jumpTo(0);
-            await page.waitForTimeout(250);
-            // Stabilisasi scrollHeight berbatas waktu (maks 2500ms; berhenti begitu
-            // |ΔmaxScroll| <= 20px pada 3 bacaan berurutan berjarak 300ms — gambar
-            // eager di luar viewport terus mengalir saat pass, jadi butuh lebih dari
-            // 2 bacaan agar tidak berhenti prematur).
-            let prev = await readMax().catch(() => max0);
-            let stableReads = 0;
-            const stabDeadline = Date.now() + 2500;
-            while (Date.now() < stabDeadline && stableReads < 3) {
-              await page.waitForTimeout(300);
-              const cur = await readMax().catch(() => prev);
-              stableReads = Math.abs(cur - prev) <= 20 ? stableReads + 1 : 0;
-              prev = cur;
-            }
-            const maxAfter = await readMax().catch(() => 0);
-            console.log(`[stage98] parity pass stop=${progress} maxBefore=${max0} maxAfter=${maxAfter} expectRange=${expectRange}`);
-            options.onParityPass?.({ progress, maxBefore: max0, maxAfter, expectRange });
-          }
-        }
+        await runLazyHeightParityPass('');
         const stickDeadline = Date.now() + (options.stickDeadlineMs ?? 10000);
         let target = 0;
         // STAGE94: on tall pages (> 3 viewports to target), step progressively in
@@ -778,20 +822,64 @@ export async function captureSettledFrames(
       await fs.writeFile(file, prev);
       // Kanal layout expand (scroll-jack): kotak semua elemen jembatan pada
       // halaman beku ini — dok = scrollY + viewport y.
-      let boxSample: { progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> } | undefined;
-      if (options.boxSampling && options.pruneOptions && !documentCollapsed) {
-        boxSample = await page
-          .evaluate(({ sy, selectors }) => {
-            const bridge = (window as unknown as { __PROBE__?: { elements: Array<HTMLElement | null>; elementIds: Array<string> } }).__PROBE__;
+      const measureBoxes = () =>
+        page
+          .evaluate(({ selectors }) => {
             const out: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }> = {};
-            if (!bridge?.elements || !bridge?.elementIds) return { boxes: out, parity: {} as Record<string, { x: number; y: number; w: number; h: number }> };
+            const parity: Record<string, { x: number; y: number; w: number; h: number }> = {};
+            const effectiveOpacityOf = (node: Element): string => {
+              let op = 1;
+              for (let cur: Element | null = node; cur && cur !== document.documentElement; cur = cur.parentElement) {
+                const ccs = getComputedStyle(cur);
+                if (ccs.display === 'none' || ccs.visibility === 'hidden') return '0';
+                const v = parseFloat(ccs.opacity);
+                if (!Number.isFinite(v)) return '0';
+                op *= v;
+                if (op < 0.01) return '0';
+              }
+              return op >= 0.999 ? '1' : String(Math.round(op * 1000) / 1000);
+            };
+            // STAGE128C: bila `paritySelectors` tersedia (semua runProbe nyata),
+            // ukur `out[id]` langsung lewat selector DOM halaman utama — bukan
+            // dari `bridge.elements[index]` hasil prune ulang pada muatan segar
+            // (yang tidak menjalankan pre-sweep sehingga overlay opacity:0 menggeser
+            // seluruh indeks elem_N dan menimpa opacity elemen tampak menjadi 0).
+            if (selectors && Object.keys(selectors).length > 0) {
+              for (const [id, selector] of Object.entries(selectors)) {
+                let target: Element | null = null;
+                try {
+                  target = document.querySelector(selector);
+                } catch {
+                  target = null;
+                }
+                if (!target || !target.isConnected) continue;
+                const box = target.getBoundingClientRect();
+                const cs = getComputedStyle(target);
+                const effOp = effectiveOpacityOf(target);
+                const rect = {
+                  x: Math.round((box.x + window.scrollX) * 10) / 10,
+                  y: Math.round((box.y + window.scrollY) * 10) / 10,
+                  w: Math.round(box.width * 10) / 10,
+                  h: Math.round(box.height * 10) / 10,
+                };
+                parity[id] = rect;
+                out[id] = {
+                  ...rect,
+                  opacity: effOp,
+                  ...(cs.display && cs.display !== 'inline' && cs.display !== 'block' ? { display: cs.display } : {}),
+                };
+              }
+              return { boxes: out, parity };
+            }
+            const bridge = (window as unknown as { __PROBE__?: { elements: Array<HTMLElement | null>; elementIds: Array<string> } }).__PROBE__;
+            if (!bridge?.elements || !bridge?.elementIds) return { boxes: out, parity };
             for (let index = 0; index < bridge.elements.length; index += 1) {
               const el = bridge.elements[index];
               const id = bridge.elementIds[index];
               if (!el || !id || !el.isConnected) continue;
               const r = el.getBoundingClientRect();
               const cs = getComputedStyle(el);
-              const effOp = cs.display === 'none' || cs.visibility === 'hidden' ? '0' : cs.opacity;
+              const effOp = effectiveOpacityOf(el);
               out[id] = {
                 x: Math.round((r.x + window.scrollX) * 10) / 10,
                 y: Math.round((r.y + window.scrollY) * 10) / 10,
@@ -801,32 +889,55 @@ export async function captureSettledFrames(
                 ...(cs.display && cs.display !== 'inline' && cs.display !== 'block' ? { display: cs.display } : {}),
               };
             }
-            // STAGE126: paritas lengan — kotak elemen halaman utama (selector path
-            // DOM) di lengan referensi ini. Selector yang tak cocok dilewati (belum
-            // dirender pada muatan segar) dan dihitung sebagai tanpa pasangan.
-            const parity: Record<string, { x: number; y: number; w: number; h: number }> = {};
-            if (selectors) {
-              for (const [id, selector] of Object.entries(selectors)) {
-                let target: Element | null = null;
-                try {
-                  target = document.querySelector(selector);
-                } catch {
-                  target = null;
-                }
-                if (!target) continue;
-                const box = target.getBoundingClientRect();
-                parity[id] = {
-                  x: Math.round((box.x + window.scrollX) * 10) / 10,
-                  y: Math.round((box.y + window.scrollY) * 10) / 10,
-                  w: Math.round(box.width * 10) / 10,
-                  h: Math.round(box.height * 10) / 10,
+            return { boxes: out, parity };
+          }, { selectors: options.paritySelectors })
+          .then(({ boxes, parity }) => ({ progress, scrollY: Math.round(offsetY), boxes, parityBoxes: parity }))
+          .catch(() => undefined);
+
+      let boxSample: BoxSampleEntry | undefined;
+      if (options.boxSampling && (hasParitySelectors || options.pruneOptions) && !documentCollapsed) {
+        boxSample = await measureBoxes();
+        // STAGE128G: pada halaman lazy-mount (mis. iventions.com: +797 node &
+        // +1.649px setelah pre-sweep), screenshot s=0 dan kotak tampak di atas
+        // lipatan tetap berasal dari muatan segar, lalu SETELAH screenshot s=0
+        // tersimpan kita jalankan 1 hydration pass berbatas (guard STAGE98 yang
+        // sama — nol overhead pada situs stabil) untuk menyinkronkan kotak
+        // lazy-mounted & off-screen agar armParity dan expandedLayout[s=0] tidak
+        // mencatat ratusan unmatched / drift -1649px semu.
+        if (progress === 0 && boxSample && hasParitySelectors && !tOwner && !xOwner && options.expect?.scrollRange !== undefined) {
+          const doc0 = await readVerticalDoc().catch(() => ({ docH: 0, vh: 900 }));
+          const max0 = await readVerticalMax().catch(() => 0);
+          const expectRange = options.expect.scrollRange;
+          const drift = Math.abs(max0 - expectRange);
+          if (doc0.docH > doc0.vh * 3 && expectRange > doc0.vh * 3 && drift > 40) {
+            await unfreezePage(page).catch(() => undefined);
+            const passInfo = await runLazyHeightParityPass(' (post-screenshot lazy-mount sync)');
+            if (passInfo && !(passInfo.maxAfter < 100 && passInfo.expectRange > 500)) {
+              await page
+                .evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+                .catch(() => undefined);
+              const hydratedSample = await measureBoxes();
+              if (hydratedSample?.parityBoxes && boxSample.parityBoxes) {
+                const vp = page.viewportSize() ?? { width: 1440, height: 900 };
+                const cleanMatched = Object.keys(boxSample.parityBoxes).length;
+                const mergedParity = mergeLazyZeroParityBoxes(boxSample.parityBoxes, hydratedSample.parityBoxes, vp);
+                const mergedBoxes = mergeLazyZeroParityBoxes(boxSample.boxes, hydratedSample.boxes, vp);
+                boxSample = {
+                  ...boxSample,
+                  boxes: mergedBoxes,
+                  parityBoxes: mergedParity,
+                  lazyHeightParity: {
+                    scrollRangeBefore: passInfo.maxBefore,
+                    scrollRangeAfter: passInfo.maxAfter,
+                    expectRange: passInfo.expectRange,
+                    cleanMatched,
+                    hydratedMatched: Object.keys(mergedParity).length,
+                  },
                 };
               }
             }
-            return { boxes: out, parity };
-          }, { sy: Math.round(offsetY), selectors: options.paritySelectors })
-          .then(({ boxes, parity }) => ({ progress, scrollY: Math.round(offsetY), boxes, parityBoxes: parity }))
-          .catch(() => undefined);
+          }
+        }
       }
       return {
         boxSample,
@@ -879,7 +990,7 @@ export async function captureSettledFrames(
   const hasZero = steps.some((step) => step === 0);
   const rest = steps.filter((step) => step !== 0);
 
-  const boxSamples: Array<{ progress: number; scrollY: number; boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>; parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }> }> = [];
+  const boxSamples: BoxSampleEntry[] = [];
   // STAGE126: dokumen runtuh (halaman error) → satu percobaan ulang dengan muatan
   // segar; bila tetap runtuh, frame ditandai tidak stabil (stop = vacuous).
   const captureGuarded = async (progress: number, localThreshold: number): Promise<Awaited<ReturnType<typeof captureOne>>> => {

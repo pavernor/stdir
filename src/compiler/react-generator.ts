@@ -394,8 +394,11 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
     // STAGE112B: ikon ber-mask CSS — alfa `mask-image` + warna latar (prefiks
     // WebKit untuk paritas Chrome/Safari; Tailwind tak menyediakan utilitasnya).
     if (node.visual?.maskImage) {
-      const maskUrl = `url(${JSON.stringify(node.visual.maskImage)})`;
-      inlineStyle.push(`maskImage: ${JSON.stringify(maskUrl)}`, `WebkitMaskImage: ${JSON.stringify(maskUrl)}`);
+      const rawMask = node.visual.maskImage.trim();
+      const maskCssValue = /^(?:(?:repeating-)?(?:linear|radial|conic)-gradient|url)\(/i.test(rawMask)
+        ? rawMask
+        : `url(${JSON.stringify(rawMask)})`;
+      inlineStyle.push(`maskImage: ${JSON.stringify(maskCssValue)}`, `WebkitMaskImage: ${JSON.stringify(maskCssValue)}`);
       if (node.visual.maskSize) {
         inlineStyle.push(`maskSize: ${JSON.stringify(node.visual.maskSize)}`, `WebkitMaskSize: ${JSON.stringify(node.visual.maskSize)}`);
       }
@@ -690,9 +693,25 @@ export function compileReact(spec: STDIRSpec, options: CompileOptions = {}): Com
       // node terukur); markup dalamnya disuntik apa adanya.
       const rawAttrs = /<svg([^>]*)>/i.exec(node.visual.svgInline)?.[1] ?? '';
       const inner = node.visual.svgInline.replace(/^<svg[^>]*>/i, '').replace(/<\/svg>\s*$/i, '');
+      const isZeroBoxDefs = node.sizing?.width === '0px' && node.sizing?.minHeight === '0px';
       const cleanedRawAttrs = rawAttrs
         .replace(/\s(?:class|style)="[^"]*"/gi, '')
-        .replace(/\sxmlns="[^"]*"/i, '');
+        .replace(/\sxmlns(?::[a-z0-9_-]+)?="[^"]*"/gi, '')
+        .replace(/\sxml:[a-z0-9_-]+="[^"]*"/gi, '')
+        .replace(/\sdata-stdir-[a-z0-9_-]+="[^"]*"/gi, '')
+        .replace(/\s([a-zA-Z][a-zA-Z0-9:-]*)=("[^"]*")/g, (_m, rawName: string, val: string) => {
+          const lower = rawName.toLowerCase();
+          if (isZeroBoxDefs && (lower === 'width' || lower === 'height')) return '';
+          if (lower === 'viewbox') return ` viewBox=${val}`;
+          if (lower === 'preserveaspectratio') return ` preserveAspectRatio=${val}`;
+          if (lower.startsWith('data-') || lower.startsWith('aria-')) return ` ${rawName}=${val}`;
+          if (rawName.includes(':')) return '';
+          if (rawName.includes('-')) {
+            const camel = rawName.replace(/-([a-z])/gi, (_, ch: string) => ch.toUpperCase());
+            return ` ${camel}=${val}`;
+          }
+          return ` ${rawName}=${val}`;
+        }) + (isZeroBoxDefs ? ' width="0" height="0"' : '');
       element = `${pad}<svg${cleanedRawAttrs}${dataAttr}${classAttr}${styleAttr} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(inner)} }} />`;
     } else if (isLayeredCanonicalHost) {
       // Rail #4: struktur layer eksplisit —

@@ -790,7 +790,17 @@ export async function calibrateScrollDriver(
       .catch(() => undefined);
     await page.waitForTimeout(50);
   }
-  await page.mouse.move(0, 0);
+  // STAGE128G: Netralkan posisi penunjuk lalu keluarkan dari viewport:
+  // (1) Pindahkan ke pusat viewport (vw/2, vh/2) agar paralaks hero / pelacak
+  //     kursor kembali ke titik netral (tanpa kemiringan sudut (0,0));
+  // (2) Pindahkan ke luar viewport (-10, -10) — Chromium tidak mengirim
+  //     `mousemove` di (-10,-10), melainkan `mouseleave` dokumen sehingga
+  //     seluruh `:hover` (tombol MENU kiri-atas maupun carousel/showreel yang
+  //     lewat di tengah selama preSweep/dense-scan) bersih seperti muatan segar.
+  const vp = page.viewportSize() ?? { width: 1440, height: 900 };
+  await page.mouse.move(Math.round(vp.width / 2), Math.round(vp.height / 2));
+  await page.mouse.move(-10, -10);
+  await page.waitForTimeout(100);
   return evidence;
 }
 

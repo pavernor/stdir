@@ -48,6 +48,7 @@ interface CliOptions {
   denseStep: number;
   denseSettle: number;
   denseAdaptive: boolean;
+  maxDenseSamples: number;
   timeWindow: number;
   timeRuns: number;
   interactionDiscover: boolean;
@@ -78,7 +79,12 @@ program
   .option('--out <dir>', 'output directory (single URL) or base directory (benchmark)')
   .option('--steps <csv>', 'normalized scroll steps', '0,0.25,0.5,0.75,1')
   .option('--viewport <WxH>', 'viewport size', '1440x900')
-  .option('--max-elements <n>', 'maximum pruned elements kept per page', (value) => Number.parseInt(value, 10), 200)
+  .option(
+    '--max-elements <n>',
+    'maximum pruned elements kept per page ("auto"/0 scales with document height & section count; positive number enforces fixed cap)',
+    (value) => (value.trim().toLowerCase() === 'auto' ? 0 : Number.parseInt(value, 10)),
+    0,
+  )
   .option('--max-text-length <n>', 'max retained text chars per node; 0 = unlimited full copy (reconstruction fidelity)', (value) => Number.parseInt(value, 10), 0)
   .option('--timeout <ms>', 'navigation timeout', (value) => Number.parseInt(value, 10), 45000)
   .option('--settle <ms>', 'settle delay per scroll step', (value) => Number.parseInt(value, 10), 300)
@@ -88,6 +94,12 @@ program
   .option('--dense-step <px>', 'dense scan fine step in document pixels (adaptive refine; linear floor 120px when --no-dense-adaptive)', (value) => Number.parseInt(value, 10), 25)
   .option('--dense-settle <ms>', 'settle delay per dense scan sample', (value) => Number.parseInt(value, 10), 50)
   .option('--no-dense-adaptive', 'use legacy even-spaced dense samples instead of coarse→fine adaptive')
+  .option(
+    '--max-dense-samples <n>',
+    'maximum dense scroll samples ("auto"/0 scales 200..360 with document height; positive enforces fixed cap)',
+    (value) => (value.trim().toLowerCase() === 'auto' ? 0 : Number.parseInt(value, 10)),
+    0,
+  )
   .option('--time-window <ms>', 'pre-navigation load recording plus isolated scroll windows; 0 = off', (value) => Number.parseInt(value, 10), 0)
   .option('--time-runs <n>', 'replicate load windows for best-of-N entrance merging (no cross-window joins)', (value) => Number.parseInt(value, 10), 1)
   .option('--interaction-discover', 'auto-discover interaction clusters by differential probing (opt-in; bounded)', false)
@@ -121,7 +133,7 @@ function commonOverrides(options: CliOptions) {
   return {
     steps: parseSteps(options.steps),
     viewport: parseViewport(options.viewport),
-    maxElements: Number.isFinite(options.maxElements) ? options.maxElements : 200,
+    maxElements: Number.isFinite(options.maxElements) ? options.maxElements : 0,
     maxTextLength: Number.isFinite(options.maxTextLength) ? options.maxTextLength : 0,
     timeoutMs: Number.isFinite(options.timeout) ? options.timeout : 45000,
     settleMs: Number.isFinite(options.settle) ? options.settle : 300,
@@ -131,6 +143,7 @@ function commonOverrides(options: CliOptions) {
     denseStepPx: Number.isFinite(options.denseStep) ? options.denseStep : 25,
     denseSettleMs: Number.isFinite(options.denseSettle) ? options.denseSettle : 50,
     denseAdaptive: options.denseAdaptive,
+    maxDenseSamples: Number.isFinite(options.maxDenseSamples) ? options.maxDenseSamples : 0,
     timeWindowMs: Number.isFinite(options.timeWindow) ? options.timeWindow : 0,
     timeRuns: Number.isFinite(options.timeRuns) ? Math.max(1, options.timeRuns) : 1,
     interactionDiscovery: options.interactionDiscover,
@@ -164,7 +177,8 @@ async function runSingle(options: CliOptions): Promise<number> {
       (result.metadata.denseAdaptive
         ? `, ${result.metadata.denseAdaptive.mode}` +
           (result.metadata.denseAdaptive.mode === 'adaptive'
-            ? ` quiet=${result.metadata.denseAdaptive.quietSegments} refine=${result.metadata.denseAdaptive.refineSegments}`
+            ? ` quiet=${result.metadata.denseAdaptive.quietSegments} refine=${result.metadata.denseAdaptive.refineSegments} fine=${result.metadata.denseAdaptive.fineSamplesAdded}` +
+              (result.metadata.denseAdaptive.effectiveBudget ? `/${result.metadata.denseAdaptive.effectiveBudget}` : '')
             : '')
         : '') +
       `)`,

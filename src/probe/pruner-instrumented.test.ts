@@ -6,8 +6,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { installDomPruner } from './dom-pruner.js';
+import { installScrollSampler } from './scroll-sampler.js';
 import { preSweepScrollDom } from './webgl-intelligence.js';
-import { snapshotDynamicMedia } from './extractor.js';
+import { computeAdaptiveMaxElements, snapshotDynamicMedia, toCompactElement } from './extractor.js';
+import { computeLocalMotionResidual } from './compact-builder.js';
+import { captureSettledFrames } from './settled-frames.js';
 import { INSTALL_DETERMINISM_SCRIPT } from './determinism.js';
 import { ownerFromEvidence } from './scroll-owner.js';
 import type { BrowserPrunedElement } from './types.js';
@@ -1471,6 +1474,747 @@ try {
       fs.rmSync(heroOut, { recursive: true, force: true });
     }
     console.log('  ✓ Test 29: STAGE125 — video dalam hero fixed ber-transform (situs smooth) tetap mendapat poster dari jalur dasar');
+  }
+
+  // ── Test 30 (STAGE128A): leluhur ter-prune ber-rotasi/filter/mix-blend-mode + bingkai klip ──
+  // Pola hero iventions.com: bingkai klip `overflow:hidden` (1440×900) membungkus
+  // wrapper `filter:blur(2px)` → wrapper `rotate(40deg)` → dua kotak chevron 1584×1584
+  // ber-clip-path + wrapper `mix-blend-mode:overlay` membungkus logo. Saat wrapper
+  // dipangkas di bawah tekanan kuota:
+  //   (a) bingkai klip `overflow:hidden` non-rotasi dipertahankan agar grafis tidak meluber;
+  //   (b) rotasi 40° dari wrapper dilipat ke `paint` anak + `snapshotStates().transformMatrix`;
+  //   (c) `filter` dan `mix-blend-mode` diwariskan ke keturunan yang dipertahankan.
+  {
+    const logoSvg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1392" height="200"><rect width="1392" height="200" fill="#1e1e1e"/></svg>');
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:#f3efeb">
+      <div id="hero" style="position:relative;width:1440px;height:900px">
+        <div id="clip-frame" style="position:absolute;left:0;top:0;width:1440px;height:900px;background:#eae3dc;overflow:hidden">
+          <div id="goo-wrap" style="position:absolute;left:720px;top:450px;width:1584px;height:1584px;transform:translate(-792px,-792px);filter:blur(2px)">
+            <div id="rot-wrap" style="position:absolute;left:0;top:0;width:1584px;height:1584px;transform:rotate(40deg)">
+              <div id="chev-a" style="position:absolute;left:0;top:-500px;width:1584px;height:1584px;background:#9c93e8;clip-path:polygon(25% 0px,75% 0px,51% 100%,49% 100%)"></div>
+              <div id="chev-b" style="position:absolute;left:0;top:500px;width:1584px;height:1584px;background:#9c93e8;clip-path:polygon(49% 0px,51% 0px,180% 100%,-100% 100%)"></div>
+            </div>
+          </div>
+        </div>
+        <div id="blend-wrap" style="position:absolute;left:24px;top:676px;width:1392px;height:200px;mix-blend-mode:overlay;overflow:clip">
+          <img id="wordmark" src="${logoSvg}" alt="wordmark" style="position:absolute;left:0;top:0;width:1392px;height:200px" />
+        </div>
+      </div>
+      ${Array.from({ length: 50 }, (_, i) => `<article class="card" style="width:1440px;height:240px;background:#fff;margin-top:12px"><h4>Card ${i}</h4><p>Card body content ${i}</p></article>`).join('')}
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    await page.evaluate(installScrollSampler);
+    const res = await page.evaluate(() => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 24,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+      });
+      const idByDom = Object.fromEntries(
+        window.__PROBE__!.elements.map((el, i) => [el.id, window.__PROBE__!.elementIds[i]!]).filter(([name]) => name),
+      );
+      const snap0 = window.__PROBE__!.snapshotStates(0);
+      // Simulasikan animasi rotasi scroll pada wrapper ter-prune (`40deg` → `60deg`).
+      const rotEl = document.getElementById('rot-wrap')!;
+      rotEl.style.transform = 'rotate(60deg)';
+      const snap1 = window.__PROBE__!.snapshotStates(0.5);
+      return { items, idByDom, snap0, snap1 };
+    });
+    const byId = new Map(res.items.map((item) => [item.id, item]));
+    assert.ok(res.idByDom['clip-frame'], 'bingkai klip overflow:hidden bertahan di bawah tekanan kuota');
+    assert.ok(res.idByDom['chev-a'] && res.idByDom['chev-b'], 'kedua kotak chevron hero bertahan');
+    const chevA = byId.get(res.idByDom['chev-a']!)!;
+    assert.ok(chevA.paint, 'chev-a memiliki frame paint');
+    assert.deepEqual(chevA.paint!.size, [1584, 1584], 'ukuran CSS chev-a tetap 1584×1584');
+    const mA = /matrix\(([^)]+)\)/.exec(chevA.paint!.transform)?.[1]?.split(',').map((s) => Number(s.trim()));
+    assert.ok(mA && Math.abs(mA[0]! - Math.cos((40 * Math.PI) / 180)) < 0.01 && Math.abs(mA[1]! - Math.sin((40 * Math.PI) / 180)) < 0.01,
+      `paint.transform chev-a membawa rotasi 40° dari wrapper ter-prune (got ${chevA.paint!.transform})`);
+    assert.ok(chevA.paint!.offset[0] < -300 && chevA.paint!.offset[1] < -300,
+      `paint.offset chev-a dihitung ulang dari sudut AABB rotasi (got ${JSON.stringify(chevA.paint!.offset)})`);
+    assert.equal(chevA.styles.filter, 'blur(2px)', 'filter leluhur ter-prune diwariskan ke chev-a');
+    assert.equal(chevA.parentRef, res.idByDom['clip-frame'], 'chev-a bernaung di bawah bingkai klip overflow:hidden');
+    const wordmark = byId.get(res.idByDom['wordmark']!)!;
+    assert.ok(wordmark, 'wordmark hero bertahan');
+    assert.equal(wordmark.styles.mixBlendMode, 'overlay', 'mix-blend-mode wrapper ter-prune diwariskan ke img wordmark');
+    const st0 = res.snap0[res.idByDom['chev-a']!]!;
+    const st1 = res.snap1[res.idByDom['chev-a']!]!;
+    assert.ok(st0.transformMatrix?.includes('0.766'), `snapshotStates s=0 melipat rotasi 40° wrapper (got ${st0.transformMatrix})`);
+    assert.ok(st1.transformMatrix?.includes('0.5'), `snapshotStates s=0.5 menangkap perubahan rotasi 60° wrapper (got ${st1.transformMatrix})`);
+    console.log('  ✓ Test 30: STAGE128A — bingkai klip dipertahankan; rotasi/filter/mix-blend-mode wrapper ter-prune dilipat ke paint & snapshotStates');
+  }
+
+  // ── Test 31 (STAGE128B): subtree opacity:0 permanen dipangkas pasca pre-sweep; fade-in & preserved bertahan ──
+  {
+    const imgUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#8072ff"/></svg>');
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:2800px;background:#f3efeb">
+      <div id="preloader" style="position:fixed;inset:0;width:1440px;height:900px;background:#f3efe9;opacity:0;pointer-events:none;z-index:9999"></div>
+      <header style="position:fixed;top:0;left:0;width:1440px;height:45px;z-index:100">
+        <button id="menu-btn" style="width:120px;height:45px;background:#e0ff98">MENU</button>
+        <div id="menu-overlay" style="position:fixed;inset:0;width:1440px;height:900px;opacity:0;pointer-events:none">
+          <div id="menu-bg" style="width:1440px;height:900px;background:#e0ff98">
+            <a id="menu-link-1" href="#a" style="display:block;width:200px;height:40px">About</a>
+            <a id="menu-link-2" href="#b" style="display:block;width:200px;height:40px">Work</a>
+            <a id="menu-link-3" href="#c" style="display:block;width:200px;height:40px">Contact</a>
+          </div>
+        </div>
+        <div id="discovered-drawer" style="position:fixed;inset:0;width:1440px;height:900px;opacity:0;pointer-events:none;background:#e0ff98">
+          <p style="width:200px;height:40px">Discovered Drawer</p>
+        </div>
+      </header>
+      <section id="hero" style="position:relative;width:1440px;height:900px;background:#eae3dc">
+        <h1 id="hero-title" style="margin:0;padding-top:300px;font-size:64px">Visible Hero Title</h1>
+      </section>
+      <section id="mid" style="position:relative;width:1440px;height:900px;background:#fff">
+        <p id="scroll-fade" style="margin:0;padding-top:200px;font-size:32px;opacity:0">Appears On Scroll</p>
+        <img id="webgl-ghost" data-ghost-image="card-1" src="${imgUrl}" style="width:120px;height:120px;opacity:0" />
+        ${Array.from({ length: 10 }, (_, i) => `<img id="dead-slide-${i}" src="${imgUrl}" alt="Logo" style="position:absolute;left:1000px;top:200px;width:120px;height:120px;opacity:0" />`).join('')}
+      </section>
+      <script>
+        addEventListener('scroll', () => {
+          const el = document.getElementById('scroll-fade');
+          if (el) el.style.opacity = window.scrollY >= 400 ? '1' : '0';
+        });
+      </script>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    const swept = await preSweepScrollDom(page, [0.25, 0.5, 1]);
+    await page.evaluate(installDomPruner);
+    const res = await page.evaluate((preserveSelectors) => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 20,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+        preserveSelectors,
+      });
+      const idByDom = Object.fromEntries(
+        window.__PROBE__!.elements.map((el, i) => [el.id, window.__PROBE__!.elementIds[i]!]).filter(([name]) => name),
+      );
+      return { items, idByDom };
+    }, ['#discovered-drawer', ...swept.preserveSelectors]);
+    assert.equal(res.idByDom['preloader'], undefined, 'preloader opacity:0 permanen dibuang');
+    assert.equal(res.idByDom['menu-overlay'], undefined, 'overlay menu opacity:0 permanen dibuang');
+    assert.equal(res.idByDom['menu-bg'], undefined, 'latar overlay menu di dalam subtree opacity:0 dibuang');
+    assert.equal(res.idByDom['menu-link-1'], undefined, 'tautan di dalam subtree opacity:0 dibuang');
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal(res.idByDom[`dead-slide-${i}`], undefined, `gambar slide non-aktif dead-slide-${i} opacity:0 dibuang`);
+    }
+    assert.ok(res.idByDom['hero-title'], 'judul hero tampak bertahan');
+    assert.ok(res.idByDom['scroll-fade'], 'elemen opacity:0 yang fade-in saat scroll tetap dipertahankan');
+    assert.ok(res.idByDom['discovered-drawer'], 'drawer opacity:0 yang di-preserve discovery tetap dipertahankan');
+    assert.ok(res.idByDom['webgl-ghost'], 'proxy WebGL data-ghost-image tetap dipertahankan');
+    console.log('  ✓ Test 31: STAGE128B — subtree & gambar opacity:0 permanen dipangkas pasca pre-sweep; scroll fade-in, preserved, dan WebGL proxy bertahan');
+  }
+
+  // ── Test 32 (STAGE128A/B): pembungkus <figure> ber-rotasi dilewati & dilipat melintasi
+  // leluhur filter non-rotasi; trek sticky terbatas dipertahankan; lazy-mount opacity:0 dibuang ──
+  {
+    const imgUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#8072ff"/></svg>');
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:6000px;background:#f3efeb">
+      <main id="main-root" style="position:relative;width:1440px;height:6000px">
+        <section id="sticky-track" style="position:relative;width:1440px;height:1800px">
+          <div id="hero-sticky" style="position:sticky;top:0;width:1440px;height:900px">
+            <div id="hero-clip" style="position:absolute;left:0;top:0;width:1440px;height:900px;background:#eae3dc;overflow:hidden">
+              <figure id="rot-figure" style="margin:0;position:relative;width:1440px;height:900px;transform:rotate(-3.15deg)">
+                <div id="goo-host" style="position:absolute;left:720px;top:450px;width:1584px;height:1584px;transform:translate(-792px,-792px);filter:url(#goo)">
+                  <div id="rot-inner" style="position:absolute;left:0;top:0;width:1584px;height:1584px;transform:rotate(40deg)">
+                    <div id="chev-leaf" style="position:absolute;left:0;top:-500px;width:1584px;height:1584px;background:#9c93e8;clip-path:polygon(25% 0px,75% 0px,51% 100%,49% 100%)"></div>
+                  </div>
+                </div>
+              </figure>
+            </div>
+          </div>
+        </section>
+        <section id="lazy-sec" style="position:relative;width:1440px;height:900px;background:#1e1e1e">
+          <h2 id="lazy-heading" style="margin:0;color:#fff;font-size:48px">Clients</h2>
+        </section>
+      </main>
+      <script>
+        let mounted = false;
+        addEventListener('scroll', () => {
+          if (!mounted && window.scrollY >= 400) {
+            mounted = true;
+            const sec = document.getElementById('lazy-sec');
+            const dead = document.createElement('img');
+            dead.id = 'lazy-dead-logo';
+            dead.src = ${JSON.stringify(imgUrl)};
+            dead.alt = 'Logo';
+            dead.style.cssText = 'position:absolute;left:1000px;top:100px;width:120px;height:120px;opacity:0';
+            sec.appendChild(dead);
+            const live = document.createElement('img');
+            live.id = 'lazy-live-logo';
+            live.src = ${JSON.stringify(imgUrl)};
+            live.alt = 'Active';
+            live.style.cssText = 'position:absolute;left:1000px;top:300px;width:120px;height:120px;opacity:1';
+            sec.appendChild(live);
+          }
+        });
+      </script>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    const swept = await preSweepScrollDom(page, [0.25, 0.5, 1]);
+    await page.evaluate(installDomPruner);
+    await page.evaluate(installScrollSampler);
+    const res = await page.evaluate((preserveSelectors) => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 60,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+        preserveSelectors,
+      });
+      const idByDom = Object.fromEntries(
+        window.__PROBE__!.elements.map((el, i) => [el.id, window.__PROBE__!.elementIds[i]!]).filter(([name]) => name),
+      );
+      const snap0 = window.__PROBE__!.snapshotStates(0);
+      return { items, idByDom, snap0 };
+    }, swept.preserveSelectors);
+    const byId = new Map(res.items.map((item) => [item.id, item]));
+    assert.equal(res.idByDom['rot-figure'], undefined, 'pembungkus <figure> kosong ber-rotasi dilewati agar tidak mendistorsi left/top anak');
+    assert.ok(res.idByDom['goo-host'], 'kontainer filter non-rotasi goo-host tetap dipertahankan');
+    assert.ok(res.idByDom['chev-leaf'], 'daun chevron bertahan');
+    const chev = byId.get(res.idByDom['chev-leaf']!)!;
+    const m = /matrix\(([^)]+)\)/.exec(chev.paint?.transform ?? '')?.[1]?.split(',').map((s) => Number(s.trim()));
+    const expectedRad = ((40 - 3.15) * Math.PI) / 180;
+    assert.ok(
+      m && Math.abs(m[0]! - Math.cos(expectedRad)) < 0.01 && Math.abs(m[1]! - Math.sin(expectedRad)) < 0.01,
+      `paint.transform melipat -3.15° + 40° = 36.85° melintasi goo-host non-rotasi (got ${chev.paint?.transform})`,
+    );
+    const st0 = res.snap0[res.idByDom['chev-leaf']!]!;
+    const sm = /matrix\(([^)]+)\)/.exec(st0.transformMatrix ?? '')?.[1]?.split(',').map((s) => Number(s.trim()));
+    assert.ok(
+      sm && Math.abs(sm[0]! - Math.cos(expectedRad)) < 0.01 && Math.abs(sm[1]! - Math.sin(expectedRad)) < 0.01,
+      `snapshotStates melipat 36.85° melintasi goo-host non-rotasi (got ${st0.transformMatrix})`,
+    );
+    assert.ok(res.idByDom['sticky-track'], 'induk trek sticky terbatas 1800px dipertahankan');
+    assert.equal(byId.get(res.idByDom['hero-sticky']!)?.parentRef, res.idByDom['sticky-track'], 'hero-sticky bernaung di bawah sticky-track 1800px');
+    assert.equal(res.idByDom['lazy-dead-logo'], undefined, 'img lazy-mount opacity:0 permanen ikut dibuang pasca pre-sweep');
+    assert.ok(res.idByDom['lazy-live-logo'], 'img lazy-mount yang tampak tetap dipertahankan');
+    console.log('  ✓ Test 32: STAGE128A/B — <figure> ber-rotasi dilewati & dilipat melintasi filter host; sticky-track dipertahankan; lazy-mount opacity:0 dibuang');
+  }
+
+  // ── Test 33 (STAGE128A lanjutan): rescue <svg><defs> ter-klip & 0×0, hero bertahan dari
+  // banjir 60 <h3> di bawah lipatan, isFlattenable/clip-path/multi-filter/rotate-individual,
+  // serta kartu tercat non-daun di dalam pembungkus ber-rotasi tidak kehilangan rotasi ──
+  {
+    const logoSvg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1392" height="200"><rect width="1392" height="200" fill="#1e1e1e"/></svg>');
+    await page.setContent(`<!doctype html><html><head><style>
+      .flat-clip { clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%); }
+      .rot-card-wrap { transform: rotate(-7deg); }
+    </style></head><body style="margin:0;background:#f3efeb">
+      <div id="hero" style="position:relative;width:1440px;height:900px">
+        <div id="clip-frame-33" style="position:absolute;left:0;top:0;width:1440px;height:900px;background:#eae3dc;overflow:hidden">
+          <figure id="fig-33" style="margin:0;position:relative;width:1440px;height:900px;transform:rotate(-3.15deg)">
+            <div id="goo-host-33" style="position:absolute;left:720px;top:450px;width:1584px;height:1584px;transform:translate(-792px,-792px);filter:url(#goo33)">
+              <div id="rot-inner-33" style="width:1584px;height:1584px;transform:rotate(40deg)">
+                <div id="chev-a-33" style="position:absolute;left:0;top:-720px;width:1584px;height:1584px;background:#9c93e8;clip-path:polygon(25% 0px,75% 0px,51% 100%,49% 100%)"></div>
+                <div id="chev-b-33" style="position:absolute;left:0;top:720px;width:1584px;height:1584px;background:#9c93e8;clip-path:polygon(49% 0px,51% 0px,180% 100%,-100% 100%)"></div>
+              </div>
+              <svg id="goo-svg-33" data-stdir-collapsed="1" style="width:1584px;height:1584px;overflow:hidden"><defs><filter id="goo33"><feGaussianBlur in="SourceGraphic" stdDeviation="20"/></filter></defs></svg>
+            </div>
+          </figure>
+        </div>
+        <img id="hero-wordmark-33" src="${logoSvg}" alt="wordmark" style="position:absolute;left:24px;top:676px;width:1392px;height:200px" />
+        <svg id="zero-clip-defs" style="position:absolute;width:0;height:0"><defs><clipPath id="badge-clip-33"><circle cx="40" cy="40" r="35"/></clipPath></defs></svg>
+        <div id="badge-box-33" style="position:absolute;left:40px;top:40px;width:80px;height:80px;background:#ff5229;clip-path:url(#badge-clip-33)"></div>
+      </div>
+      <div id="diff-clip-wrap" class="flat-clip" style="position:relative;width:400px;height:200px">
+        <div id="diff-clip-child" style="position:absolute;left:50px;top:40px;width:120px;height:120px;background:#3a7"></div>
+      </div>
+      <div id="same-clip-outer" style="position:relative;width:160px;height:160px;clip-path:inset(10px 20px)">
+        <div id="same-clip-leaf" style="width:160px;height:160px;background:#37a"></div>
+      </div>
+      <div id="flt-outer" style="filter:blur(2px)">
+        <div id="flt-mid" style="filter:brightness(0.9)">
+          <div id="rot-anc-ind" style="transform:rotate(30deg)">
+            <div id="ind-rot-leaf" style="width:80px;height:80px;rotate:15deg;background:#a37"></div>
+          </div>
+        </div>
+      </div>
+      <article id="rot-card-host" class="rot-card-wrap" style="width:320px;height:180px">
+        <div id="rot-card-bg" style="width:320px;height:180px;background:#1e1e1e;color:#fff;padding:12px">
+          <h4>Tilted Card</h4>
+          <p>Card body inside rotated host</p>
+        </div>
+      </article>
+      ${Array.from({ length: 60 }, (_, i) => `<section style="width:1440px;height:220px;background:#fff;margin-top:12px"><h3>Section Heading ${i}</h3><p>Body ${i}</p></section>`).join('')}
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    await page.evaluate(installScrollSampler);
+    // (a) Di bawah tekanan kuota ketat (36) + 60 <h3> di bawah lipatan: hero + <svg> defs bertahan & total <= 36.
+    const tight33 = await page.evaluate(() => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 36,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+      });
+      const idByDom = Object.fromEntries(
+        window.__PROBE__!.elements.map((el, i) => [el.id, window.__PROBE__!.elementIds[i]!]).filter(([name]) => name),
+      );
+      return { items, idByDom };
+    });
+    const tightMap = new Map(tight33.items.map((item) => [item.id, item]));
+    assert.ok(tight33.items.length <= 36, `jumlah elemen tetap <= maxElements 36 (got ${tight33.items.length})`);
+    assert.ok(tight33.idByDom['clip-frame-33'], 'bingkai klip hero bertahan dari banjir 60 <h3>');
+    assert.ok(tight33.idByDom['goo-host-33'], 'induk filter SVG url(#goo33) bertahan dari banjir 60 <h3>');
+    assert.ok(tight33.idByDom['chev-a-33'] && tight33.idByDom['chev-b-33'], 'kedua chevron hero bertahan dari banjir 60 <h3>');
+    assert.ok(tight33.idByDom['hero-wordmark-33'], 'wordmark hero bertahan dari banjir 60 <h3>');
+    assert.ok(tight33.idByDom['goo-svg-33'], '<svg><defs><filter id="goo33"> ter-klip di y=1242 ditarik masuk ke trace');
+    assert.ok(tight33.idByDom['zero-clip-defs'], '<svg><defs><clipPath id="badge-clip-33"> 0×0 ditarik masuk ke trace');
+    const gooSvgItem = tightMap.get(tight33.idByDom['goo-svg-33']!)!;
+    assert.ok(gooSvgItem.svg && gooSvgItem.svg.includes('id="goo33"'), 'markup <svg> defs terserialisasi utuh');
+    assert.ok(!gooSvgItem.svg!.includes('data-stdir-'), 'atribut instrumen data-stdir-* dibersihkan dari markup <svg>');
+    // (b) Uji komposisi multi-filter, individual CSS `rotate`, different-box clip-path, same-box clip-path, dan rotated non-leaf card.
+    const wide33 = await page.evaluate(() => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 18,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+        preserveSelectors: ['#same-clip-leaf', '#ind-rot-leaf', '#rot-card-host', '#diff-clip-child'],
+      });
+      const idByDom = Object.fromEntries(
+        window.__PROBE__!.elements.map((el, i) => [el.id, window.__PROBE__!.elementIds[i]!]).filter(([name]) => name),
+      );
+      const snap0 = window.__PROBE__!.snapshotStates(0);
+      document.getElementById('same-clip-outer')!.style.clipPath = 'inset(0px 0px)';
+      const snap1 = window.__PROBE__!.snapshotStates(0.5);
+      return { items, idByDom, snap0, snap1 };
+    });
+    const wideMap = new Map(wide33.items.map((item) => [item.id, item]));
+    assert.ok(wide33.idByDom['diff-clip-wrap'], 'pembungkus clip-path berbeda kotak tidak di-flatten & dipertahankan');
+    assert.equal(wide33.idByDom['same-clip-outer'], undefined, 'pembungkus same-box ter-prune di bawah kuota');
+    const sameClipLeaf = wideMap.get(wide33.idByDom['same-clip-leaf']!)!;
+    assert.equal(sameClipLeaf.styles.clipPath, 'inset(10px 20px)', 'clip-path same-box leluhur ter-prune diwariskan ke styles.clipPath');
+    assert.equal(wide33.snap0[sameClipLeaf.id]?.clipPath, 'inset(10px 20px)', 'snapshotStates s=0 mewarisi clip-path leluhur ter-prune');
+    assert.equal(wide33.snap1[sameClipLeaf.id]?.clipPath, 'inset(0px)', 'snapshotStates s=0.5 menangkap mutasi clip-path leluhur ter-prune');
+    const indRotLeaf = wideMap.get(wide33.idByDom['ind-rot-leaf']!)!;
+    assert.ok(
+      indRotLeaf.styles.filter?.includes('brightness(0.9)') && indRotLeaf.styles.filter?.includes('blur(2px)'),
+      `multi-filter dari dua leluhur ter-prune dikomposisikan (got ${indRotLeaf.styles.filter})`,
+    );
+    const m45 = /matrix\(([^)]+)\)/.exec(indRotLeaf.paint?.transform ?? '')?.[1]?.split(',').map((s) => Number(s.trim()));
+    const cos45 = Math.cos((45 * Math.PI) / 180);
+    assert.ok(m45 && Math.abs(m45[0]! - cos45) < 0.01 && Math.abs(m45[1]! - cos45) < 0.01,
+      `paint.transform melipat rotate(30deg) leluhur + rotate:15deg anak = 45° (got ${indRotLeaf.paint?.transform})`);
+    const sm45 = /matrix\(([^)]+)\)/.exec(wide33.snap0[indRotLeaf.id]?.transformMatrix ?? '')?.[1]?.split(',').map((s) => Number(s.trim()));
+    assert.ok(sm45 && Math.abs(sm45[0]! - cos45) < 0.01 && Math.abs(sm45[1]! - cos45) < 0.01,
+      `snapshotStates melipat rotate(30deg) leluhur + rotate:15deg anak = 45° (got ${wide33.snap0[indRotLeaf.id]?.transformMatrix})`);
+    assert.ok(wide33.idByDom['rot-card-host'], 'pembungkus ber-rotasi di sekitar kartu tercat non-daun tidak dilewati oleh unpaintedRotatedWrapper');
+    console.log('  ✓ Test 33: STAGE128A — rescue <svg><defs> ter-klip & 0×0, ketahanan hero dari 60 <h3>, clip-path/multi-filter/rotate-individual, & kartu tercat ber-rotasi');
+  }
+
+  // ── Test 34 (STAGE128B lanjutan): stop dinamis preSweep halaman 16.664px menangkap fade-in
+  // di celah 0.6–0.75; collapsed opacity:0 tidak bocor ke data-stdir-reveal; saudara opacity:0
+  // di sebelah <canvas> dipangkas; batas computeAdaptiveMaxElements ──
+  {
+    assert.equal(computeAdaptiveMaxElements(1800, 900, 2), 200, 'halaman pendek tetap 200');
+    assert.equal(computeAdaptiveMaxElements(6000, 900, 6), 200, 'halaman sedang tetap 200');
+    assert.equal(computeAdaptiveMaxElements(16664, 900, 11), 518, 'halaman 16.664px (iventions) diskalakan ke 518');
+    assert.equal(computeAdaptiveMaxElements(5400, 900, 12), 384, 'halaman 12 seksi padat diskalakan menurut jumlah seksi');
+    assert.equal(computeAdaptiveMaxElements(60000, 900, 40), 600, 'halaman mega mentok batas aman 600');
+    assert.equal(computeAdaptiveMaxElements(0, 0, -5), 200, 'input batas 0/negatif aman di lantai 200');
+    assert.equal(computeAdaptiveMaxElements(Number.NaN, Number.NaN, Number.NaN), 200, 'input NaN aman di lantai 200');
+
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:16664px;background:#f3efeb">
+      <div id="hero-34" style="width:1440px;height:900px;background:#eae3dc"><h1>Hero 34</h1></div>
+      <div id="dead-collapsed-overlay" style="position:fixed;inset:0;opacity:0;pointer-events:none">
+        <div style="height:0;overflow:hidden"><p id="dead-collapsed-text">Never visible overlay text inside collapsed box</p></div>
+      </div>
+      <div id="opacity-zero-canvas-wrap" style="position:fixed;inset:0;width:1440px;height:900px;opacity:0">
+        <canvas id="hidden-stage-canvas" width="300" height="200" style="width:300px;height:200px"></canvas>
+        <div id="dead-canvas-sibling-1" style="width:200px;height:80px;background:#f00"><p>Dead sibling 1</p></div>
+        <div id="dead-canvas-sibling-2" style="width:200px;height:80px;background:#0f0"><p>Dead sibling 2</p></div>
+      </div>
+      <section id="band-mid-gap" style="position:absolute;left:0;top:10200px;width:1440px;height:900px;background:#1e1e1e">
+        <h2 id="mid-gap-fade" style="margin:0;padding:40px;color:#fff;font-size:48px;opacity:0">Visible Only Around 10200px</h2>
+      </section>
+      <script>
+        addEventListener('scroll', () => {
+          const el = document.getElementById('mid-gap-fade');
+          if (!el) return;
+          // Hanya terlihat pada jendela sempit y ∈ [9800..10700] (di tengah celah lama 0.6=9458 .. 0.75=11823).
+          el.style.opacity = window.scrollY >= 9800 && window.scrollY <= 10700 ? '1' : '0';
+        });
+      </script>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    // Tanpa parameter `steps` eksplisit → preSweepScrollDom memakai kerapatan stop adaptif halaman panjang.
+    const swept = await preSweepScrollDom(page);
+    await page.evaluate(installDomPruner);
+    const res = await page.evaluate((preserveSelectors) => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 60,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+        preserveSelectors,
+      });
+      const idByDom = Object.fromEntries(
+        window.__PROBE__!.elements.map((el, i) => [el.id, window.__PROBE__!.elementIds[i]!]).filter(([name]) => name),
+      );
+      const deadRevealAttr = document.getElementById('dead-collapsed-text')?.getAttribute('data-stdir-reveal');
+      return { items, idByDom, deadRevealAttr };
+    }, swept.preserveSelectors);
+    assert.ok(res.idByDom['mid-gap-fade'], 'seksi fade-in sempit di y=10200 (celah 0.6–0.75 lama) ditangkap oleh stop adaptif preSweepScrollDom');
+    assert.equal(res.deadRevealAttr, null, 'teks terlipat di dalam overlay opacity:0 permanen tidak diberi data-stdir-reveal');
+    assert.equal(res.idByDom['dead-collapsed-overlay'], undefined, 'overlay opacity:0 permanen dibuang');
+    assert.equal(res.idByDom['dead-collapsed-text'], undefined, 'teks terlipat di dalam overlay opacity:0 permanen dibuang');
+    assert.ok(res.idByDom['hidden-stage-canvas'], '<canvas> di dalam pembungkus opacity:0 tetap terlindungi');
+    assert.equal(res.idByDom['dead-canvas-sibling-1'], undefined, 'saudara tak-terlihat di sebelah <canvas> dalam pembungkus opacity:0 ikut dipangkas');
+    assert.equal(res.idByDom['dead-canvas-sibling-2'], undefined, 'saudara kedua tak-terlihat di sebelah <canvas> ikut dipangkas');
+    console.log('  ✓ Test 34: STAGE128B — stop adaptif 16.664px, anti-bocor collapsed opacity:0, pangkas saudara canvas opacity:0, & batas computeAdaptiveMaxElements');
+  }
+
+  // ── Test 35 (STAGE128A/B audit regresi): mask url(#id)/gradient, plain-div rotated card,
+  // SplitText .line-mask tanpa banjir, display:none <svg><defs>, batas kuota exact,
+  // gradient clip-host, duplicate filter, clip-path-only keyframes, & delayed 350ms fade-in ──
+  {
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:#fff">
+      <svg id="mask-defs-35" style="position:absolute;width:0;height:0"><defs><mask id="cmask35"><circle cx="50" cy="50" r="40" fill="white"/></mask></defs></svg>
+      <svg id="disp-none-35" style="display:none" width="100" height="100"><defs><filter id="fdisp35"><feGaussianBlur stdDeviation="2"/></filter></defs><rect width="100" height="100" fill="blue"/></svg>
+      <div id="masked-url-35" style="position:absolute;left:20px;top:20px;width:100px;height:100px;background:#e11;mask-image:url(#cmask35);-webkit-mask-image:url(#cmask35)"></div>
+      <div id="masked-grad-35" style="position:absolute;left:140px;top:20px;width:100px;height:100px;background:#11e;mask-image:linear-gradient(to bottom, black 50%, transparent);-webkit-mask-image:linear-gradient(to bottom, black 50%, transparent)"></div>
+      <div id="uses-disp-none-35" style="position:absolute;left:260px;top:20px;width:100px;height:100px;background:#f00;filter:url(#fdisp35)"></div>
+      <div id="plain-rot-35" class="css-4af9ja" style="position:absolute;left:400px;top:40px;width:240px;height:160px;transform:rotate(-12deg)">
+        <div id="card-35" class="css-1a2b3c" style="width:240px;height:160px;background:#9c93e8;padding:16px;box-sizing:border-box">
+          <h3 style="margin:0">Card 35</h3><p style="margin:4px 0 0">Rotated non-leaf card</p>
+        </div>
+      </div>
+      <div id="grad-clip-35" style="position:absolute;left:700px;top:40px;width:240px;height:140px;overflow:hidden">
+        <div id="grad-child-35" style="width:500px;height:500px;background-image:linear-gradient(45deg, red, blue)"></div>
+      </div>
+      <div id="dup-flt-anc-35" style="position:absolute;left:20px;top:220px;width:100px;height:100px;filter:blur(2px)">
+        <div id="dup-flt-leaf-35" style="width:100px;height:100px;background:#0a0;filter:blur(2px)"></div>
+      </div>
+      <h1 id="split-h1-35" class="css-bex63m" style="position:absolute;left:20px;top:360px;width:400px;font-size:32px;line-height:40px">
+        <div class="undefined will-change-transform">
+          <span class="css-3w1c3c"><div class="line-mask fix-mask-clip-mask" style="position:relative;overflow:clip;clip-path:inset(3.33px 0px 0px)"><div class="line fix-clip" style="position:relative;overflow:clip;clip-path:inset(3.33px 0px 0px)">First split line</div></div></span>
+          <span class="css-3w1c3c"><div class="line-mask fix-mask-clip-mask" style="position:relative;overflow:clip;clip-path:inset(3.33px 0px 0px)"><div class="line fix-clip" style="position:relative;overflow:clip;clip-path:inset(3.33px 0px 0px)">Second split line</div></div></span>
+        </div>
+      </h1>
+    </body></html>`);
+    await page.evaluate(() => {
+      (window as unknown as { __name?: unknown }).__name = (window as unknown as { __name?: unknown }).__name ?? ((fn: unknown) => fn);
+    });
+    await page.evaluate(installDomPruner);
+    await page.evaluate(installScrollSampler);
+    const res35 = await page.evaluate(() => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 80,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+      });
+      const byDom: Record<string, BrowserPrunedElement> = {};
+      window.__PROBE__!.elements.forEach((el, i) => {
+        if (el.id) byDom[el.id] = items[i]!;
+      });
+      const leakedLineMasks = window.__PROBE__!.elements.filter((el) => /line-mask|fix-clip/.test(el.className)).length;
+      return { byDom, leakedLineMasks };
+    });
+    assert.ok(res35.byDom['mask-defs-35'], '<svg><defs><mask id="cmask35"> ditarik masuk');
+    assert.equal(res35.byDom['masked-url-35']?.mask?.image, '#cmask35', 'mask-image: url(#cmask35) terekam');
+    assert.ok(res35.byDom['masked-grad-35']?.mask?.image.startsWith('linear-gradient('), 'mask-image: linear-gradient(...) terekam');
+    assert.ok(res35.byDom['disp-none-35'], '<svg style="display:none"><defs><filter> tetap ditarik masuk');
+    assert.ok(!res35.byDom['disp-none-35']?.svg?.includes('<rect'), 'primitif grafis non-defs dibuang dari <svg display:none>');
+    assert.ok(res35.byDom['plain-rot-35'], 'pembungkus <div> polos (tanpa CLASS_HINT) ber-rotasi sekitar kartu non-daun dipertahankan');
+    assert.ok(res35.byDom['grad-clip-35'] && res35.byDom['grad-child-35'], 'anak linear-gradient dan bingkai overflow:hidden-nya dipertahankan');
+    assert.equal(res35.leakedLineMasks, 0, 'SplitText .line-mask/.fix-clip di dalam wrapper <div> tidak bocor menjadi kandidat terpisah');
+
+    // Uji batas kuota exact (optional.length === heuristicBudget) + duplicate filter di bawah tekanan kuota.
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:#fff;height:2700px">
+      <svg id="defs-b1" style="position:absolute;width:0;height:0"><defs><filter id="fb1"><feGaussianBlur stdDeviation="2"/></filter></defs></svg>
+      <svg id="defs-b2" style="position:absolute;width:0;height:0"><defs><filter id="fb2"><feGaussianBlur stdDeviation="3"/></filter></defs></svg>
+      <div id="cb1" style="width:100px;height:100px;background:#f00;filter:url(#fb1)"></div>
+      <div id="cb2" style="width:100px;height:100px;background:#0f0;filter:url(#fb2)"></div>
+      <div id="cb3" style="width:100px;height:100px;background:#00f"></div>
+      <div id="dup-outer" style="position:absolute;left:300px;top:100px;width:120px;height:120px;filter:blur(2px)">
+        <div id="dup-inner" style="width:120px;height:120px;background:#0a0;filter:blur(2px)"></div>
+      </div>
+      <div id="flow-clip-35" style="position:absolute;left:500px;top:400px;width:300px;height:300px;background:#8072ff;clip-path:inset(50% 0% 50% 0%)"></div>
+    </body></html>`);
+    await page.evaluate(installDomPruner);
+    await page.evaluate(installScrollSampler);
+    const exactCap = await page.evaluate(() => {
+      const items = window.__PROBE__!.prune({ maxElements: 5, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 } });
+      return items.length;
+    });
+    assert.ok(exactCap <= 5, `rescue SVG defs pada batas exact tetap mematuhi maxElements=5 (got ${exactCap})`);
+    const dupAndClip = await page.evaluate(() => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 3,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+        preserveSelectors: ['#dup-inner', '#flow-clip-35'],
+      });
+      const byDom: Record<string, BrowserPrunedElement> = {};
+      window.__PROBE__!.elements.forEach((el, i) => { if (el.id) byDom[el.id] = items[i]!; });
+      const samples = [0, 0.1, 0.2, 0.3, 0.4].map((p) => {
+        const y = Math.round(p * 1800);
+        window.scrollTo(0, y);
+        const pct = Math.round((1 - p / 0.4) * 50);
+        document.getElementById('flow-clip-35')!.style.clipPath = `inset(${pct}% 0% ${pct}% 0%)`;
+        return { progress: p, targetY: y, actualY: y, maxScroll: 1800, states: window.__PROBE__!.snapshotStates(p) };
+      });
+      return { byDom, samples };
+    });
+    assert.equal(dupAndClip.byDom['dup-inner']?.styles.filter, 'blur(2px) blur(2px)', 'duplicate blur(2px) pada induk ter-prune + anak dikomposisikan utuh');
+    const flowClipCompact = toCompactElement(dupAndClip.byDom['flow-clip-35']!, dupAndClip.samples as any, 80, 'Arial');
+    assert.equal(flowClipCompact.states.length, 5, `elemen in-flow yang hanya menganimasikan clip-path mempertahankan semua 5 keyframe (got ${flowClipCompact.states.length})`);
+
+    // Uji preSweepScrollDom: fade-in tertunda 350ms di pita sempit tetap tertangkap, overlay fixed permanen dibuang.
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:6000px;background:#fff">
+      <div style="height:900px;background:#eae3dc"><h1>Hero 35</h1></div>
+      <section style="position:relative;height:900px;margin-top:2000px;background:#fff">
+        <div id="slow-fade-35" style="width:600px;height:200px;background:#9c93e8;opacity:0">Delayed 350ms Reveal</div>
+      </section>
+      <div id="perm-fixed-35" style="position:fixed;inset:0;opacity:0;background:#000"><p>Never Visible</p></div>
+      <script>
+        let timer = null;
+        addEventListener('scroll', () => {
+          const el = document.getElementById('slow-fade-35');
+          if (!el) return;
+          if (window.scrollY >= 2400 && window.scrollY <= 3000) {
+            if (!timer) timer = setTimeout(() => { el.style.opacity = '1'; }, 350);
+          } else {
+            if (timer) { clearTimeout(timer); timer = null; }
+            el.style.opacity = '0';
+          }
+        });
+      </script>
+    </body></html>`);
+    const swept35 = await preSweepScrollDom(page);
+    await page.evaluate(installDomPruner);
+    const delayRes = await page.evaluate((preserveSelectors) => {
+      window.__PROBE__!.prune({ maxElements: 50, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 }, preserveSelectors });
+      const ids = new Set(window.__PROBE__!.elements.map((e) => e.id).filter(Boolean));
+      return { slowKept: ids.has('slow-fade-35'), permHiddenKept: ids.has('perm-fixed-35') };
+    }, swept35.preserveSelectors);
+    assert.equal(delayRes.slowKept, true, 'fade-in tertunda 350ms di pita sempit tetap bertahan pasca preSweepScrollDom');
+    assert.equal(delayRes.permHiddenKept, false, 'overlay fixed opacity:0 permanen tetap dipangkas');
+    console.log('  ✓ Test 35: STAGE128A/B — mask url(#id)/gradient, plain-div rotated card, SplitText .line-mask bersih, display:none defs, exact budget, duplicate filter, clip-path keyframes, & delayed 350ms fade-in');
+  }
+
+  // ── Test 36 (STAGE128C): Fixes A, B, C + GSAP SplitText v3.13+ leaf line <div> ──
+  {
+    // (1) Fix B: computeLocalMotionResidual — anak diam di dalam kartu 3D tilt (matrix3d)
+    // maupun kartu skala+rotasi tidak menghasilkan residual -W/2,-H/2; kontainer berskala
+    // sendiri tidak menghasilkan drift X dari penyusutan AABB.
+    const samples3D: any[] = [
+      {
+        progress: 0, targetY: 0, actualY: 0, maxScroll: 1000,
+        states: {
+          parent: { scrollProgress: 0, viewportX: 508, viewportY: 11774, width: 425, height: 292, opacity: 1, transformMatrix: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -75, 1)', isPinned: false, isVisible: false },
+          child: { scrollProgress: 0, viewportX: 508, viewportY: 11774, width: 425, height: 292, opacity: 1, transformMatrix: null, isPinned: false, isVisible: false },
+        },
+      },
+      {
+        progress: 0.75, targetY: 750, actualY: 750, maxScroll: 1000,
+        states: {
+          parent: { scrollProgress: 0.75, viewportX: 497, viewportY: 306, width: 446, height: 314, opacity: 1, transformMatrix: 'matrix3d(0.971, 0, 0.238, 0, -0.062, 0.966, 0.251, 0, -0.23, -0.259, 0.938, 0, 0, 0, -75, 1)', isPinned: true, isVisible: true },
+          child: { scrollProgress: 0.75, viewportX: 497, viewportY: 306, width: 446, height: 314, opacity: 1, transformMatrix: null, isPinned: true, isVisible: true },
+        },
+      },
+    ];
+    const res3D = computeLocalMotionResidual(samples3D, 'child', 'parent');
+    const r3d = res3D?.get(1) ?? [999, 999];
+    assert.ok(Math.abs(r3d[0]) < 1 && Math.abs(r3d[1]) < 1, `anak diam dalam induk matrix3d harus residual ~0, bukan (-240,-162.5): got ${JSON.stringify(r3d)}`);
+
+    const samplesScaleCard: any[] = [
+      {
+        progress: 0.43, targetY: 6800, actualY: 6800, maxScroll: 15764,
+        states: {
+          sec: { scrollProgress: 0.43, viewportX: 0, viewportY: -1460, width: 1440, height: 4275, opacity: 1, transformMatrix: null, isPinned: false, isVisible: true },
+          card: { scrollProgress: 0.43, viewportX: 0, viewportY: 790, width: 1440, height: 900, opacity: 1, transformMatrix: null, isPinned: false, isVisible: true },
+          inner: { scrollProgress: 0.43, viewportX: 0, viewportY: 850, width: 1440, height: 816, opacity: 1, transformMatrix: null, isPinned: false, isVisible: true },
+        },
+      },
+      {
+        progress: 0.51, targetY: 8000, actualY: 8000, maxScroll: 15764,
+        states: {
+          sec: { scrollProgress: 0.51, viewportX: 0, viewportY: -2660, width: 1440, height: 4275, opacity: 1, transformMatrix: null, isPinned: false, isVisible: true },
+          card: { scrollProgress: 0.51, viewportX: 23, viewportY: 6.4, width: 1394.3, height: 887.2, opacity: 1, transformMatrix: 'matrix(0.957, -0.018, 0.018, 0.957, 0, 0)', isPinned: true, isVisible: true },
+          inner: { scrollProgress: 0.51, viewportX: 23.3, viewportY: 63.7, width: 1393, height: 807, opacity: 1, transformMatrix: null, isPinned: true, isVisible: true },
+        },
+      },
+    ];
+    const resInner = computeLocalMotionResidual(samplesScaleCard, 'inner', 'card');
+    const ri = resInner?.get(1) ?? [999, 999];
+    assert.ok(Math.abs(ri[0]) < 2 && Math.abs(ri[1]) < 2, `anak diam dalam kartu skala+rotasi harus residual ~0, bukan (-719,-476): got ${JSON.stringify(ri)}`);
+    const resCard = computeLocalMotionResidual(samplesScaleCard, 'card', 'sec', undefined, '720px 450px');
+    const rc = resCard?.get(1) ?? [999, 999];
+    assert.ok(Math.abs(rc[0]) < 1, `kartu skala+rotasi terhadap seksi tidak boleh menghasilkan drift X AABB (+23px): got ${JSON.stringify(rc)}`);
+    assert.ok(Math.abs(rc[1] - 410) < 2, `kartu skala+rotasi tetap mencatat pin-hold Y (+410px): got ${JSON.stringify(rc)}`);
+
+    // (2) Fix C + SplitText v3.13+ (<div class="line-mask"><div>leaf</div></div>):
+    // - hover-swap terklip di header fixed tidak mendapat data-stdir-reveal (+scrollY)
+    // - teks terklip di sticky yang terbuka mid-scroll memakai koordinat s=0 (data-stdir-top-box)
+    // - h4 SplitText dengan daun <div> polos di dalam .line-mask kolaps jadi 1 heading
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:3600px;background:#fff">
+      <header style="position:fixed;top:0;left:0;width:1440px;height:80px;z-index:10">
+        <button style="position:absolute;right:24px;top:24px;width:120px;height:20px;overflow:hidden;border:0;padding:0;background:transparent">
+          <p id="btn-front" style="margin:0;height:20px;line-height:20px">GOT A PROJECT?</p>
+          <p id="btn-hover" style="margin:0;height:20px;line-height:20px">GOT A PROJECT?</p>
+        </button>
+      </header>
+      <div style="height:900px"></div>
+      <div id="sticky-track" style="position:relative;height:1800px">
+        <div id="sticky-stage" style="position:sticky;top:0;height:900px">
+          <div id="sticky-clip" style="position:absolute;left:100px;top:400px;width:600px;height:40px;overflow:hidden">
+            <p id="sticky-reveal" style="margin:0;height:40px;line-height:40px;transform:translateY(60px)">2026: Budapest. Nine spaces.</p>
+          </div>
+        </div>
+      </div>
+      <section style="padding:40px">
+        <h4 id="split-h4" style="margin:0;font-size:24px;line-height:28px;width:330px">
+          <div class="line-mask" style="overflow:clip"><div style="display:block">Sports event branding: behind</div></div>
+          <div class="line-mask" style="overflow:clip"><div style="display:block">the UEFA Champions League</div></div>
+          <div class="line-mask" style="overflow:clip"><div style="display:block">Final 2026 Hospitality</div></div>
+        </h4>
+      </section>
+      <script>
+        addEventListener('scroll', () => {
+          const el = document.getElementById('sticky-reveal');
+          if (el) el.style.transform = window.scrollY >= 900 ? 'translateY(0px)' : 'translateY(60px)';
+        });
+      </script>
+    </body></html>`);
+    const swept36 = await preSweepScrollDom(page);
+    await page.evaluate(installDomPruner);
+    const fixCRes = await page.evaluate((preserveSelectors) => {
+      const hoverReveal = document.getElementById('btn-hover')?.getAttribute('data-stdir-reveal');
+      const stickyReveal = document.getElementById('sticky-reveal')?.getAttribute('data-stdir-reveal');
+      const items = window.__PROBE__!.prune({ maxElements: 60, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 }, preserveSelectors });
+      const h4Lines = items.filter((it) => it.tagName === 'div' && /Sports event branding|Champions League|Hospitality/.test(it.text));
+      const h4Host = items.find((it) => it.tagName === 'h4');
+      return { hoverReveal, stickyReveal, h4Lines: h4Lines.length, h4Text: h4Host?.text ?? '' };
+    }, swept36.preserveSelectors);
+    assert.equal(fixCRes.hoverReveal, null, `hover-swap terklip di header fixed tidak boleh mendapat data-stdir-reveal (got ${fixCRes.hoverReveal})`);
+    const stickyRevealY = Number(fixCRes.stickyReveal?.split(',')[1]);
+    assert.ok(Number.isFinite(stickyRevealY) && Math.abs(stickyRevealY - 1360) <= 5, `teks sticky reveal memakai koordinat s=0 (~1360), bukan mid-scroll +900 (~2260): got ${fixCRes.stickyReveal}`);
+    assert.equal(fixCRes.h4Lines, 0, `h4 SplitText v3.13+ (.line-mask > div polos) tidak boleh membocorkan anak div baris (got ${fixCRes.h4Lines})`);
+    assert.ok(fixCRes.h4Text.includes('Sports event branding'), 'host h4 SplitText tetap utuh dengan teks lengkap');
+
+    // (3) Fix A: captureSettledFrames memakai paritySelectors agar overlay opacity:0 pada
+    // muatan segar tidak menggeser indeks elem_N dan menimpa opacity hero menjadi 0.
+    const tmpHtmlPath = path.join(os.tmpdir(), `stdir-fixA-${Date.now()}.html`);
+    const tmpShotsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stdir-fixA-shots-'));
+    fs.writeFileSync(tmpHtmlPath, `<!doctype html><html><body style="margin:0;height:1800px;background:#fff">
+      <div id="perm-overlay" style="position:fixed;inset:0;opacity:0;background:#000"><p>Hidden menu</p></div>
+      <div id="hero-goo" style="position:absolute;left:100px;top:100px;width:400px;height:400px;background:#9c93e8"></div>
+    </body></html>`);
+    try {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        const { boxSamples } = await captureSettledFrames(ctx, {
+          url: pathToFileURL(tmpHtmlPath).href,
+          steps: [0],
+          driver: null,
+          screenshotsDirAbs: tmpShotsDir,
+          timeoutMs: 10000,
+          boxSampling: true,
+          paritySelectors: { elem_1: '#hero-goo' },
+          pruneOptions: { maxElements: 20, minWidth: 0.5, minHeight: 0.5, maxTextLength: 0, viewport: { width: 1440, height: 900 }, preserveSelectors: [] },
+          stabilityDeadlineMs: 2000,
+          parallel: 1,
+          similarity: async () => 1,
+        });
+        const box1 = boxSamples[0]?.boxes['elem_1'];
+        assert.ok(box1, 'elem_1 tercatat di boxSamples via paritySelectors');
+        assert.equal(box1!.opacity, '1', `elem_1 (#hero-goo) wajib opacity '1', bukan '0' dari #perm-overlay yang bergeser indeks (got ${JSON.stringify(box1)})`);
+        assert.equal(box1!.w, 400, 'lebar elem_1 cocok persis #hero-goo (400px), bukan overlay 1440px');
+      } finally {
+        await ctx.close();
+      }
+    } finally {
+      fs.rmSync(tmpHtmlPath, { force: true });
+      fs.rmSync(tmpShotsDir, { recursive: true, force: true });
+    }
+    console.log('  ✓ Test 36: STAGE128C — Fix A (paritySelectors boxSampling), Fix B (matrix3d/scale residual), Fix C (fixed/sticky collapse + SplitText .line-mask > div)');
+  }
+
+  // ── Test 37 (STAGE128D): footer parallax ever-unclipped, scale(1.01) overflow clipper, & post-rewind revealBox ──
+  {
+    await page.setContent(`<!doctype html><html><body style="margin:0;height:2700px;background:#1e1e1e;color:#fff">
+      <div style="height:1800px;background:#eae3dc"></div>
+      <div id="footer-clip" style="position:relative;width:1440px;height:900px;overflow:clip;background:#1e1e1e">
+        <footer id="footer-parallax" style="position:relative;width:1440px;height:900px;overflow:hidden;background:#1e1e1e">
+          <h2 id="footer-h2" style="margin:0;position:absolute;left:236px;top:52px;font-size:48px;color:#fff">Step into the Spotlight</h2>
+          <a id="footer-link" href="/work" style="position:absolute;left:968px;top:82px;font-size:28px;color:#fff">Work</a>
+          <div id="spot-outer" style="position:absolute;left:0;top:680px;width:1440px;height:200px;background:#1e1e1e">
+            <div id="spot-clip" style="position:absolute;left:50%;top:50%;width:1440px;height:200px;overflow:hidden;transform:translate(-720px,-100px) scale(1.01)">
+              <div id="spot-radial" style="position:absolute;left:50%;top:50%;width:7200px;height:7200px;transform:translate(-3600px,-3600px);background-image:radial-gradient(circle, rgba(0,0,0,0) 3%, rgb(30,30,30) 10%);border-radius:50%;pointer-events:none"></div>
+            </div>
+          </div>
+        </footer>
+      </div>
+      <script>
+        let seenScroll = false;
+        addEventListener('scroll', () => {
+          const fp = document.getElementById('footer-parallax');
+          if (!fp) return;
+          if (window.scrollY > 100) seenScroll = true;
+          if (!seenScroll) return;
+          const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          const p = Math.min(1, Math.max(0, window.scrollY / max));
+          const ty = Math.round(-400 * (1 - p));
+          fp.style.transform = 'translateY(' + ty + 'px)';
+        });
+      </script>
+    </body></html>`);
+    const swept37 = await preSweepScrollDom(page);
+    await page.evaluate(installDomPruner);
+    const res37 = await page.evaluate((preserveSelectors) => {
+      const items = window.__PROBE__!.prune({
+        maxElements: 60,
+        minWidth: 0.5,
+        minHeight: 0.5,
+        maxTextLength: 0,
+        viewport: { width: 1440, height: 900 },
+        preserveSelectors,
+      });
+      const byDomId: Record<string, BrowserPrunedElement> = {};
+      window.__PROBE__!.elements.forEach((el, i) => { if (el.id) byDomId[el.id] = items[i]!; });
+      return {
+        hasH2: Boolean(byDomId['footer-h2']),
+        h2Y: byDomId['footer-h2']?.rect.y,
+        hasLink: Boolean(byDomId['footer-link']),
+        hasSpotClip: Boolean(byDomId['spot-clip']),
+        spotClipOv: byDomId['spot-clip']?.styles.overflow,
+        spotParent: byDomId['spot-radial']?.parentRef,
+        spotClipId: byDomId['spot-clip']?.id,
+      };
+    }, swept37.preserveSelectors);
+    assert.equal(res37.hasH2, true, 'heading footer parallax yang terbuka di s=1.0 tetap dipertahankan meski terklip pasca-rewind s=0');
+    assert.equal(res37.hasLink, true, 'tautan footer parallax tetap dipertahankan via data-stdir-ever-unclipped');
+    assert.ok(typeof res37.h2Y === 'number' && Math.abs(res37.h2Y - (1800 - 400 + 52)) <= 5, `rect.y heading footer cocok posisi s=0 pasca-rewind (~1452): got ${res37.h2Y}`);
+    assert.equal(res37.hasSpotClip, true, 'bingkai overflow:hidden ber-scale(1.01) pembungkus spotlight 7200×7200 wajib diselamatkan');
+    assert.equal(res37.spotParent, res37.spotClipId, 'spotlight 7200×7200 tetap berada langsung di bawah bingkai klip scale(1.01)');
+    console.log('  ✓ Test 37: STAGE128D — footer parallax ever-unclipped dipertahankan pada koordinat s=0 & bingkai overflow:hidden scale(1.01) diselamatkan');
   }
 } finally {
   await browser.close();

@@ -36,6 +36,19 @@ export interface ArmParityEntry {
   main: [number, number, number, number];
 }
 
+export interface LazyHeightParityInfo {
+  /** Rentang scroll lengan referensi di s=0 sebelum hidrasi lazy (muatan segar). */
+  scrollRangeBefore: number;
+  /** Rentang scroll lengan referensi setelah hydration pass pasca-screenshot. */
+  scrollRangeAfter: number;
+  /** Rentang scroll acuan dari halaman utama (pasca pre-sweep). */
+  expectRange: number;
+  /** Jumlah elemen halaman utama berpasangan di s=0 sebelum hidrasi. */
+  cleanMatched: number;
+  /** Jumlah elemen halaman utama berpasangan setelah sinkronisasi lazy-mount. */
+  hydratedMatched: number;
+}
+
 export interface ArmParityReport {
   /** Elemen halaman utama yang kotak lengan-referensinya ditemukan dan terlayar di kedua sisi. */
   compared: number;
@@ -69,6 +82,8 @@ export interface ArmParityReport {
   tolerancePx: number;
   /** Viewport s=0 yang dipakai memilah terlihat / di luar lipatan (tanpa ini semua elemen dianggap terlihat). */
   viewport?: { width: number; height: number };
+  /** STAGE128G: bukti sinkronisasi lazy-mount pasca-screenshot di lengan s=0 (bila aktif). */
+  lazyHeightParity?: LazyHeightParityInfo;
   /** 8 elemen TERLIHAT berselisih terbesar (bukti untuk laporan). */
   top: ArmParityEntry[];
   /** 4 elemen di luar viewport berselisih terbesar (informasi). */
@@ -88,10 +103,56 @@ const SCALE_ISOTROPY = 0.2;
 const SHELL_HEIGHT_FACTOR = 1.5;
 /** Dekorasi penunjuk: kecil, tidak menerima tetikus, melompat lintas halaman. */
 const POINTER_MAX_SIDE_PX = 96;
+/** Pengikut kursor fixed (`position: fixed` + `pointer-events: none`): lingkaran/pill hingga 180px. */
+const FIXED_POINTER_MAX_SIDE_PX = 180;
 const POINTER_MIN_JUMP_PX = 400;
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
 const largest = (entry: ArmParityEntry): number => Math.max(...entry.delta.map(Math.abs));
+
+/**
+ * STAGE128G: Gabungkan kotak paritas lengan s=0 dari muatan segar (`clean`) dan
+ * hasil sinkronisasi lazy-mount pasca-screenshot (`hydrated`):
+ *  - Seluruh elemen yang SUDAH terlihat di viewport s=0 pada muatan segar WAJIB
+ *    mempertahankan kotak `clean` agar deteksi dunia basi di atas lipatan
+ *    (STAGE126, mis. hero switchblade x=636 vs 290) tetap 100% tajam;
+ *  - Elemen lazy-mounted (belum ada di `clean`), belum terlayar (`w/h < 0.5`),
+ *    atau berada di luar viewport s=0 yang bergeser akibat pertumbuhan tinggi
+ *    dokumen (`+1.649px`) disinkronkan dari `hydrated` (selama kotak `hydrated`
+ *    untuk elemen off-screen tidak tiba-tiba masuk viewport akibat gagal balik).
+ */
+export function mergeLazyZeroParityBoxes<T extends ArmBox>(
+  clean: Record<string, T>,
+  hydrated: Record<string, T>,
+  viewport: { width: number; height: number },
+): Record<string, T> {
+  const isLaidOut = (b: ArmBox): boolean => b.w >= 0.5 && b.h >= 0.5;
+  const isOnScreen = (b: ArmBox): boolean =>
+    isLaidOut(b) &&
+    b.y < viewport.height &&
+    b.y + b.h > 0 &&
+    b.x < viewport.width &&
+    b.x + b.w > 0;
+
+  const out: Record<string, T> = { ...clean };
+  for (const [id, hBox] of Object.entries(hydrated)) {
+    const cBox = clean[id];
+    if (cBox && isOnScreen(cBox)) {
+      // Otoritas muatan segar di atas lipatan tidak pernah ditimpa.
+      continue;
+    }
+    if (!cBox || !isLaidOut(cBox)) {
+      if (isLaidOut(hBox)) out[id] = hBox;
+      continue;
+    }
+    // Elemen off-screen pada clean load: terima kotak pasca-hidrasi bila tetap
+    // off-screen dan terlayar (menghilangkan drift -1649px akibat lazy-mount).
+    if (isLaidOut(hBox) && !isOnScreen(hBox)) {
+      out[id] = hBox;
+    }
+  }
+  return out;
+}
 
 export function computeArmParity(
   main: Array<{ id: string; tag?: string; rect: [number, number, number, number] }>,
@@ -178,10 +239,14 @@ export function describeArmParity(report: ArmParityReport): string {
   const offScreen = report.differOffScreen
     ? `; ${report.differOffScreen} elemen lain berselisih di luar viewport s=0 (riwayat-dependent di bawah lipatan — tidak diadili di sini)`
     : '';
+  const lazySync = report.lazyHeightParity
+    ? ` [lazy-sync: range ${report.lazyHeightParity.scrollRangeBefore}→${report.lazyHeightParity.scrollRangeAfter}px, matched ${report.lazyHeightParity.cleanMatched}→${report.lazyHeightParity.hydratedMatched}]`
+    : '';
   return (
     `${report.differ}/${report.visibleCompared} elemen terlihat di s=0 berselisih >${report.tolerancePx}px dengan lengan referensi ` +
     `(${report.compared} dibandingkan; ${report.unmatched} tanpa pasangan${report.notLaidOut ? `, ${report.notLaidOut} belum terlayar di lengan` : ''}${report.excluded ? `, ${report.excluded} dikecualikan (bukan kontrak pose)` : ''}; per sumbu ${axes}; maks |Δ| x=${report.maxAbs.x} y=${report.maxAbs.y} w=${report.maxAbs.w} h=${report.maxAbs.h})` +
     offScreen +
+    lazySync +
     (worst ? ` — ${worst}` : '')
   );
 }
@@ -194,8 +259,8 @@ export interface ArmParityExclusionCounts {
 }
 
 export interface ArmParityExclusionInput {
-  /** `pe` = gaya padat di trace; `pointerEvents` = gaya terhitung pruner, sebelum dipadatkan. */
-  elements: Array<{ id: string; style?: { pe?: 'none' | 'auto'; pointerEvents?: string } }>;
+  /** `pe`/`pos` = gaya padat di trace; `pointerEvents`/`position` = gaya terhitung pruner, sebelum dipadatkan. */
+  elements: Array<{ id: string; style?: { pe?: 'none' | 'auto'; pointerEvents?: string; pos?: string; position?: string } }>;
   main: Array<{ id: string; rect: [number, number, number, number] }>;
   armBoxes: Record<string, ArmBox> | undefined | null;
   /** Jendela waktu load: x/y relatif terhadap awal jendela. Rentang = amplitudo gerak. */
@@ -281,7 +346,9 @@ export function classifyArmParityExclusions(input: ArmParityExclusionInput): { i
     }
     const style = styleOf.get(element.id);
     const pointerNone = style?.pe === 'none' || style?.pointerEvents === 'none';
-    const small = arm.w < POINTER_MAX_SIDE_PX && arm.h < POINTER_MAX_SIDE_PX && w < POINTER_MAX_SIDE_PX && h < POINTER_MAX_SIDE_PX;
+    const isFixed = style?.pos === 'fixed' || style?.position === 'fixed';
+    const maxSide = isFixed ? FIXED_POINTER_MAX_SIDE_PX : POINTER_MAX_SIDE_PX;
+    const small = arm.w <= maxSide && arm.h <= maxSide && w <= maxSide && h <= maxSide;
     if (pointerNone && small && dw <= tolerancePx && dh <= tolerancePx && Math.hypot(dx, dy) > POINTER_MIN_JUMP_PX) {
       ids.add(element.id);
       counts.pointer += 1;

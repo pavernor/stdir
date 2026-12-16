@@ -21,6 +21,7 @@ import { chromium, type Page } from 'playwright';
 import {
   calibrateScrollDriver,
   captureSettledFrames,
+  computeAdaptiveMaxDenseSamples,
   decideHorizontalOwner,
   decideWheelOwner,
   describeDocumentMismatch,
@@ -32,6 +33,8 @@ import {
   planRefineYs,
   preferContainerScroller,
   sampleScrollStates,
+  scoreAdaptiveSegment,
+  selectPrioritizedFineYs,
   stepLabel,
 } from './scroll-sampler.js';
 import { captureScrollTime } from './early-time.js';
@@ -94,6 +97,120 @@ console.log('[test] Starting scroll-scroller.test.ts...');
     assert.equal(stats.p50, 30);
     assert.ok(stats.p95 >= 30 && stats.p95 <= 1000);
     console.log('  ✓ STAGE114 B5: durationStats (min/p50/p95/max) untuk telemetri dense scan');
+  }
+
+  // STAGE128F: skala anggaran adaptif + penskoran gradien ber-kompensasi alir + biseksi prioritas.
+  {
+    // 1. computeAdaptiveMaxDenseSamples
+    assert.equal(computeAdaptiveMaxDenseSamples(0, 900), 200);
+    assert.equal(computeAdaptiveMaxDenseSamples(4000, 900), 200, 'halaman pendek tetap 200');
+    assert.equal(computeAdaptiveMaxDenseSamples(15764, 900), 280, 'halaman ~16k px skala ke 280');
+    assert.equal(computeAdaptiveMaxDenseSamples(53229, 900), 360, 'halaman 53k px dibatasi 360');
+
+    // 2. scoreAdaptiveSegment — alir normal + header fixed statis → quiet
+    const makeState = (overrides: Partial<ScrollState> = {}): ScrollState => ({
+      scrollProgress: 0,
+      viewportY: 400,
+      viewportX: 0,
+      width: 200,
+      height: 80,
+      opacity: 1,
+      transformMatrix: null,
+      isPinned: false,
+      isVisible: true,
+      ...overrides,
+    });
+    const flowA = {
+      nav: makeState({ viewportY: 0, isPinned: true }),
+      card: makeState({ viewportY: 500 }),
+      hiddenOffscreen: makeState({ viewportY: 4000, isVisible: false, transformMatrix: 'matrix(1, 0, 0, 1, 0, 0)' }),
+      transparentModal: makeState({ viewportY: 100, opacity: 0, transformMatrix: 'matrix(1, 0, 0, 1, 0, 0)' }),
+    };
+    const flowB = {
+      nav: makeState({ viewportY: 0, isPinned: true }),
+      card: makeState({ viewportY: 400 }), // bergeser persis -100px untuk scrollDelta=+100px
+      hiddenOffscreen: makeState({ viewportY: 3900, isVisible: false, transformMatrix: 'matrix(0.5, 0.86, -0.86, 0.5, 0, 0)' }),
+      transparentModal: makeState({ viewportY: 100, opacity: 0, transformMatrix: 'matrix(0.5, 0.86, -0.86, 0.5, 0, 0)' }),
+    };
+    const quietSeg = scoreAdaptiveSegment(1000, 1100, flowA, flowB);
+    assert.equal(quietSeg.quiet, true, 'alir normal + nav fixed statis + offscreen/opacity:0 → quiet');
+    assert.equal(quietSeg.score, 0);
+
+    // 3. Parallax berkecepatan konstan (-0.5x) vs kink latch (-0.5x → 0)
+    const pPrev = { footer: makeState({ viewportY: 450 }) };
+    const pCurr = { footer: makeState({ viewportY: 400 }) };
+    const pNext = { footer: makeState({ viewportY: 350 }) };
+    const pAfter = { footer: makeState({ viewportY: 300 }) };
+    const linearParallax = scoreAdaptiveSegment(14100, 14200, pCurr, pNext, {
+      prevY: 14000,
+      prevStates: pPrev,
+      nextY: 14300,
+      nextStates: pAfter,
+    });
+    assert.equal(linearParallax.quiet, true, 'parallax kecepatan konstan lintas prev/curr/next → interpolasi linear sudah eksak');
+
+    const pLatch = { footer: makeState({ viewportY: 348 }) }; // tiba-tiba berhenti (vel -0.5 → -0.02)
+    const kinkSeg = scoreAdaptiveSegment(14100, 14200, pCurr, pLatch, {
+      prevY: 14000,
+      prevStates: pPrev,
+      nextY: 14300,
+      nextStates: { footer: makeState({ viewportY: 348 }) },
+    });
+    assert.equal(kinkSeg.quiet, false, 'titik belok/latch kecepatan wajib terdeteksi aktif');
+    assert.equal(kinkSeg.dominantChannel, 'motion');
+    assert.ok(kinkSeg.score >= 2, `skor kink cukup tinggi (got ${kinkSeg.score})`);
+
+    // 4. Saluran transform, clip-path, pin, opacity mengalahkan segmen jitter ringan
+    const rotSeg = scoreAdaptiveSegment(
+      0,
+      100,
+      { hero: makeState({ transformMatrix: 'matrix(1, 0, 0, 1, 0, 0)' }) },
+      { hero: makeState({ viewportY: 300, transformMatrix: 'matrix(0.766, 0.643, -0.643, 0.766, 0, 0)' }) },
+    );
+    const clipSeg = scoreAdaptiveSegment(
+      9000,
+      9100,
+      { img: makeState({ clipPath: 'inset(100% 0% 0% 0%)' }) },
+      { img: makeState({ viewportY: 300, clipPath: 'inset(20% 0% 0% 0%)' }) },
+    );
+    const pinSeg = scoreAdaptiveSegment(
+      6000,
+      6100,
+      { card: makeState({ viewportY: 50, isPinned: false }) },
+      { card: makeState({ viewportY: 0, isPinned: true }) },
+    );
+    const subtleOp = scoreAdaptiveSegment(
+      2000,
+      2100,
+      { caption: makeState({ opacity: 0.9 }) },
+      { caption: makeState({ viewportY: 300, opacity: 1.0 }) },
+    );
+    assert.equal(rotSeg.dominantChannel, 'transform');
+    assert.equal(clipSeg.dominantChannel, 'clip');
+    assert.equal(pinSeg.dominantChannel, 'pin');
+    assert.equal(subtleOp.dominantChannel, 'opacity');
+    assert.ok(rotSeg.score > subtleOp.score && clipSeg.score > subtleOp.score && pinSeg.score > subtleOp.score);
+
+    // 5. selectPrioritizedFineYs: biseksi berlapis memprioritaskan segmen bawah/tengah bergradien tinggi
+    const plan = selectPrioritizedFineYs(
+      [
+        { fromY: 0, toY: 100, score: 1.2 },       // segmen atas ringan
+        { fromY: 100, toY: 200, score: 0, quiet: true },
+        { fromY: 5000, toY: 5100, score: 18.0 },  // Services rotasi tinggi
+        { fromY: 9000, toY: 9100, score: 12.0 },  // Clip-path reveal
+        { fromY: 11000, toY: 11100, score: 8.0 }, // Stats pin
+      ],
+      25,
+      5,
+    );
+    assert.equal(plan.fineYs.length, 5, 'anggaran 5 fine terpenuhi persis');
+    assert.equal(plan.prioritizedSegments, 4, 'depth-0 memberi titik tengah ke semua 4 segmen aktif dulu');
+    assert.deepEqual(
+      plan.fineYs,
+      [50, 5025, 5050, 9050, 11050],
+      'depth-0: 5050,9050,11050,50; depth-1: 5025 (segmen skor tertinggi); dikembalikan terurut menaik',
+    );
+    console.log('  ✓ STAGE128F: computeAdaptiveMaxDenseSamples, scoreAdaptiveSegment, selectPrioritizedFineYs');
   }
   console.log('  ✓ adaptive dense planning + fingerprint');
 }
@@ -1461,6 +1578,82 @@ try {
       await page.close();
     }
     console.log('  ✓ STAGE126 protokol kedatangan: glide ≤400px/langkah menuju target (jarak kecil tanpa langkah antara), waitForBoxesStable (stabil vs ambien)');
+  }
+
+  // ── 3r. STAGE128F: denseAdaptive alokasi fine berprioritas gradien & quietSegments sejati ──
+  // Halaman 5.400px (maxScroll=4.600px) dengan:
+  //   - 0..1.600px: seksi alir normal + header fixed statis (wajib terdeteksi quiet!);
+  //   - 1.600..2.400px: perubahan opacity tipis (skor rendah);
+  //   - 3.000..4.000px: transisi tajam rotasi + clip-path reveal (skor tinggi).
+  // Di bawah anggaran ketat (maxDenseSamples=52), sampel fine harus diarahkan ke
+  // zona 3.000..4.000px alih-alih habis di 0..1.400px.
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await page.setContent(`<!doctype html><html><body style="margin:0;height:5400px;font:16px sans-serif;background:#f7f7f7">
+        <header id="nav" style="position:fixed;top:0;left:0;right:0;height:56px;background:#111;color:#fff;z-index:10">Fixed Nav</header>
+        <section id="s0" style="height:1600px;padding:80px 40px;box-sizing:border-box"><h2>Static top 1</h2></section>
+        <section id="s1" style="height:1200px;padding:80px 40px;box-sizing:border-box"><div id="fade" style="width:240px;height:120px;background:#555;opacity:1">Subtle fade</div></section>
+        <section id="s2" style="height:1400px;padding:80px 40px;box-sizing:border-box">
+          <div id="hero-card" style="position:sticky;top:120px;width:360px;height:240px;background:#0a6;transform:rotate(0deg);clip-path:inset(80% 0% 0% 0%)">Kinetic stage</div>
+        </section>
+        <section id="s3" style="height:1200px;padding:80px 40px;box-sizing:border-box"><h2>Static bottom</h2></section>
+        <script>
+          const fade = document.getElementById('fade');
+          const card = document.getElementById('hero-card');
+          const update = () => {
+            const y = window.scrollY;
+            const fp = Math.max(0, Math.min(1, (y - 1600) / 800));
+            fade.style.opacity = String(1 - 0.12 * fp);
+            const kp = Math.max(0, Math.min(1, (y - 3000) / 800));
+            card.style.transform = 'rotate(' + (kp * 48).toFixed(2) + 'deg) scale(' + (1 + kp * 0.25).toFixed(3) + ')';
+            card.style.clipPath = 'inset(' + ((1 - kp) * 80).toFixed(1) + '% 0% 0% 0%)';
+          };
+          addEventListener('scroll', update, { passive: true });
+          update();
+        </script>
+      </body></html>`);
+      await page.evaluate(() => { (globalThis as unknown as { __name?: unknown }).__name = (fn: unknown) => fn; });
+      await page.evaluate(installScrollSampler);
+      await page.evaluate(() => {
+        const bridge = window.__PROBE__ as ProbeBridge;
+        bridge.elements = Array.from(document.querySelectorAll<HTMLElement>('#nav, #s0, #fade, #hero-card, #s3'));
+        bridge.elementIds = bridge.elements.map((_, i) => `elem_${i}`);
+      });
+      await page.evaluate(() => window.__PROBE__!.prepareScroll());
+      const sampled = await sampleScrollStates(page, {
+        steps: [0, 0.5, 1],
+        settleMs: 0,
+        denseScan: true,
+        denseStepPx: 25,
+        denseSettleMs: 0,
+        minDenseSamples: 1,
+        maxDenseSamples: 52,
+        captureScreenshots: false,
+        screenshotsDirAbs: '',
+      });
+      const da = sampled.denseAdaptive!;
+      assert.equal(da.mode, 'adaptive');
+      assert.equal(da.effectiveBudget, 52, 'effectiveBudget mencerminkan batas eksplisit');
+      assert.ok(da.quietSegments >= 6, `seksi alir normal + fixed nav statis wajib menghasilkan quietSegments ≥ 6 (got ${da.quietSegments})`);
+      assert.ok(da.fineSamplesAdded >= 8, `cadangan fine ~35% terpakai untuk refine (got ${da.fineSamplesAdded})`);
+      assert.ok(da.totalSamples <= 55, `anggaran ketat dihormati (total=${da.totalSamples})`);
+      assert.ok((da.prioritizedSegments ?? 0) >= 4, `prioritizedSegments tercatat (${da.prioritizedSegments})`);
+
+      // Cek kepadatan sampel: zona kinetik 2.900..4.000px jauh lebih rapat dibanding zona tenang 0..1.400px.
+      const ys = sampled.dense.map((d) => d.actualY);
+      const topQuietCount = ys.filter((y) => y >= 100 && y <= 1300).length;
+      const kineticCount = ys.filter((y) => y >= 2900 && y <= 4100).length;
+      assert.ok(
+        kineticCount > topQuietCount,
+        `sampel fine harus terkonsentrasi di zona kinetik 2900..4100px (${kineticCount}) > zona statis 100..1300px (${topQuietCount})`,
+      );
+      console.log(
+        `  ✓ e2e STAGE128F: quiet=${da.quietSegments}, refine=${da.refineSegments}, fine=${da.fineSamplesAdded}/${da.effectiveBudget}, density kinetic=${kineticCount} vs quietTop=${topQuietCount}`,
+      );
+    } finally {
+      await page.close();
+    }
   }
 } finally {
   await browser.close();

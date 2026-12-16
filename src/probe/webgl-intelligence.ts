@@ -1,8 +1,26 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import type { Page } from 'playwright';
-import { arriveAtScrollProgress, jumpToScrollProgress, readScrollOffset, WINDOW_OWNER, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
+import { arriveAtScrollProgress, jumpToScrollProgress, readScrollMax, readScrollOffset, WINDOW_OWNER, type ScrollDriverKind, type ScrollOwner } from './scroll-owner.js';
 import type { RenderingParadigm } from './types.js';
+import {
+  classifyRenderingParadigm,
+  mergeParadigmSignals,
+  type RenderingParadigmSignals,
+} from './consent-and-fonts.js';
+
+export const WEBGL_ENGINE_LIBRARIES = new Set([
+  'three',
+  'postprocessing-godrays',
+  'curtains',
+  'babylon',
+  'pixi',
+  'ogl',
+  'rive',
+  'spline',
+  'regl',
+  'playcanvas',
+]);
 
 export interface PreSweepResult {
   preserveSelectors: string[];
@@ -42,6 +60,7 @@ export interface WebglIntelligenceReport {
   domProxies: WebglDomProxyInfo[];
   discoveredAssetUrls: string[];
   shaders: WebglShaderSnippet[];
+  paradigmEvidence?: RenderingParadigmSignals;
 }
 
 /**
@@ -55,8 +74,33 @@ export async function preSweepScrollDom(
   steps?: number[],
   owner: ScrollOwner = WINDOW_OWNER,
 ): Promise<PreSweepResult> {
-  const stops = steps ?? [0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 0.8, 1.0];
+  const defaultStops = [0.05, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 0.8, 0.9, 1.0];
+  let stops = steps ?? defaultStops;
   try {
+    if (!steps) {
+      const [maxScroll, vh] = await Promise.all([
+        readScrollMax(page, owner).catch(() => 0),
+        page.evaluate(() => Math.max(1, window.innerHeight)).catch(() => 900),
+      ]);
+      // STAGE128B: Pada halaman panjang (> 8 viewport, mis. 16.664px), 12 stop
+      // menyisakan celah >1.200–2.300px antar stop sehingga seksi fade-in
+      // selebar ≤1 viewport bisa terlewati dan salah ditandai `opacity-zero`.
+      // Rapatkan stop adaptif maksimal ~1 viewport/stop (batas 32 stop).
+      if (maxScroll > vh * 8) {
+        const count = Math.min(32, Math.max(12, Math.ceil(maxScroll / Math.max(1, vh))));
+        const raw: number[] = [0.05, 0.25, 0.5, 0.75, 1.0];
+        for (let i = 1; i <= count; i += 1) raw.push(i / count);
+        raw.sort((a, b) => a - b);
+        const deduped: number[] = [];
+        for (const p of raw) {
+          if (deduped.length === 0 || p - deduped[deduped.length - 1]! >= 0.005) {
+            deduped.push(Math.round(p * 10000) / 10000);
+          }
+        }
+        if (deduped[deduped.length - 1] !== 1) deduped.push(1);
+        stops = deduped;
+      }
+    }
     await page.evaluate('globalThis.__name ||= (f) => f');
     await page.evaluate(() => {
       for (const img of Array.from(document.querySelectorAll<HTMLImageElement>('img'))) {
@@ -118,6 +162,10 @@ export async function preSweepScrollDom(
         if (text.length < 8 || text.length > 240) continue;
         if (!hiddenByCollapse(el)) continue;
         el.setAttribute('data-stdir-collapsed', '1');
+        const tr = el.getBoundingClientRect();
+        if (tr.width >= 8 && tr.height >= 8) {
+          el.setAttribute('data-stdir-top-box', `${Math.round(tr.left)},${Math.round(tr.top)},${Math.round(tr.width)},${Math.round(tr.height)}`);
+        }
         marked += 1;
       }
       // Bentuk terlipat: akar svg (ilustrasi celah kata yang melebar saat
@@ -129,9 +177,17 @@ export async function preSweepScrollDom(
         const tag = el.tagName.toLowerCase();
         const isSvgRoot = tag === 'svg';
         if (!isSvgRoot && (isSvgNs(el) || el.children.length === 0)) continue;
+        // STAGE128A: `<svg>` pembawa `<defs>` murni (tanpa primitif grafis di luar
+        // `<defs>`) bukan bentuk terlipat yang perlu kotak reveal palsu — ia ditarik
+        // langsung lewat referensi `url("#id")` di pruner.
+        if (isSvgRoot && !el.querySelector('path, rect, circle, ellipse, line, polyline, polygon, text, image, use')) continue;
         if (!isSvgRoot && !painted(el)) continue;
         if (!hiddenByCollapse(el)) continue;
         el.setAttribute('data-stdir-collapsed', '1');
+        const tr = el.getBoundingClientRect();
+        if (tr.width >= 8 && tr.height >= 8) {
+          el.setAttribute('data-stdir-top-box', `${Math.round(tr.left)},${Math.round(tr.top)},${Math.round(tr.width)},${Math.round(tr.height)}`);
+        }
         shapeMarked += 1;
       }
       // STAGE115: teks yang `visibility: hidden` di s=0 (mis. seksi testimonial
@@ -153,6 +209,40 @@ export async function preSweepScrollDom(
         if (r.width < 8 || r.height < 8) continue;
         el.setAttribute('data-stdir-hidden-top', '1');
         hiddenMarked += 1;
+      }
+      // STAGE128B: Lacak keterlihatan lintas seluruh pre-sweep (`data-stdir-ever-visible`)
+      // dan tandai akar subtree `opacity < 0.01` dengan `data-stdir-opacity-zero="1"`.
+      // Evaluasi diulang di setiap stop gulir dan pasca-rewind agar simpul lazy-mount
+      // (mis. slide karousel/logo non-aktif yang baru muncul di DOM tengah halaman
+      // dengan `opacity: 0`) ikut tertangkap tanpa membuang elemen yang pernah tampil.
+      document.documentElement.setAttribute('data-stdir-preswept', '1');
+      const initOpCache = new Map<Element, number>();
+      const initEffOpacity = (node: Element): number => {
+        const cached = initOpCache.get(node);
+        if (cached !== undefined) return cached;
+        const parent = node.parentElement;
+        const parentOp = parent && parent !== document.documentElement ? initEffOpacity(parent) : 1;
+        if (parentOp < 0.01) {
+          initOpCache.set(node, 0);
+          return 0;
+        }
+        const v = parseFloat(getComputedStyle(node).opacity);
+        const eff = Number.isFinite(v) ? parentOp * v : 0;
+        initOpCache.set(node, eff);
+        return eff;
+      };
+      for (const el of Array.from(document.querySelectorAll('body *'))) {
+        if (el.hasAttribute('data-node')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        if (initEffOpacity(el) >= 0.01) {
+          el.setAttribute('data-stdir-ever-visible', '1');
+        } else {
+          const op = parseFloat(cs.opacity);
+          if (Number.isFinite(op) && op < 0.01) {
+            el.setAttribute('data-stdir-opacity-zero', '1');
+          }
+        }
       }
     });
 
@@ -188,10 +278,111 @@ export async function preSweepScrollDom(
 
     for (const progress of stops) {
       await jumpToScrollProgress(page, progress, owner);
-      await page.waitForTimeout(160);
-      await page.evaluate(
-        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      );
+      // STAGE128B: Pecah jeda dasar 160ms (90ms + 70ms) untuk mendeteksi smooth-scroll
+      // (Lenis) yang masih meluncur atau elemen fade-in tertunda di viewport tanpa
+      // menambah latensi pada halaman statis. Overlay permanen hanya ditunggu sekali.
+      await page.evaluate(async (scrollOwner) => {
+        const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+        const nextTwoFrames = () =>
+          new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const readPos = (): [number, number] => {
+          let offset = window.scrollY;
+          if (scrollOwner.driver === 'x-window') offset = window.scrollX;
+          else if ((scrollOwner.driver === 'container' || scrollOwner.driver === 'x-container') && scrollOwner.selector) {
+            const c = document.querySelector(scrollOwner.selector);
+            if (c instanceof HTMLElement) offset = scrollOwner.driver === 'x-container' ? c.scrollLeft : c.scrollTop;
+          }
+          const mainTop = (document.querySelector('main') ?? document.body.firstElementChild ?? document.body).getBoundingClientRect().top;
+          return [offset, mainTop];
+        };
+        const effOpOf = (node: Element): number => {
+          let op = 1;
+          for (let cur: Element | null = node; cur && cur !== document.documentElement; cur = cur.parentElement) {
+            const v = parseFloat(getComputedStyle(cur).opacity);
+            if (!Number.isFinite(v)) return 0;
+            op *= v;
+            if (op < 0.01) return 0;
+          }
+          return op;
+        };
+        const vw = window.innerWidth || 1440;
+        const vh = window.innerHeight || 900;
+        const findUncheckedZeroInView = (): Element[] => {
+          const out: Element[] = [];
+          for (const el of Array.from(document.querySelectorAll('[data-stdir-opacity-zero="1"]'))) {
+            if (el.hasAttribute('data-stdir-ever-visible')) continue;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none') continue;
+            const r = el.getBoundingClientRect();
+            const inActiveBand =
+              r.width >= 16 &&
+              r.height >= 16 &&
+              r.right > 0 &&
+              r.left < vw &&
+              ((r.top < vh * 0.85 && r.bottom > vh * 0.15) ||
+                (cs.position === 'fixed' && r.bottom > 0 && r.top < vh));
+            if (!inActiveBand) continue;
+            const prevTopRaw = el.getAttribute('data-stdir-settled-top');
+            if (prevTopRaw !== null) {
+              const prevTopVal = Number(prevTopRaw);
+              if (Number.isFinite(prevTopVal) && Math.abs(r.top - prevTopVal) <= 120) continue;
+            }
+            if (effOpOf(el) < 0.01) out.push(el);
+          }
+          return out;
+        };
+        const hasRunningOpacityAnim = (): boolean => {
+          try {
+            return document.getAnimations().some((anim) => {
+              if (anim.playState !== 'running') return false;
+              const timing = anim.effect?.getTiming?.();
+              return timing && typeof timing.iterations === 'number' && Number.isFinite(timing.iterations) && timing.iterations <= 2;
+            });
+          } catch {
+            return false;
+          }
+        };
+
+        await sleep(90);
+        const [off0, top0] = readPos();
+        await sleep(70);
+        await nextTwoFrames();
+        let [prevOff, prevTop] = readPos();
+        let moving = Math.abs(prevOff - off0) > 1 || Math.abs(prevTop - top0) > 1;
+        const startExtra = performance.now();
+
+        if (moving) {
+          let stableStreak = 0;
+          while (performance.now() - startExtra < 700) {
+            await sleep(80);
+            const [curOff, curTop] = readPos();
+            if (Math.abs(curOff - prevOff) <= 1 && Math.abs(curTop - prevTop) <= 1) {
+              stableStreak += 1;
+              if (stableStreak >= 2) break;
+            } else {
+              stableStreak = 0;
+            }
+            prevOff = curOff;
+            prevTop = curTop;
+          }
+        }
+
+        const pendingZero = findUncheckedZeroInView();
+        if (pendingZero.length > 0 || hasRunningOpacityAnim()) {
+          const revealDeadline = performance.now() + 420;
+          while (performance.now() < revealDeadline) {
+            const stillZero = pendingZero.filter((el) => el.isConnected && effOpOf(el) < 0.01);
+            if (stillZero.length === 0 && !hasRunningOpacityAnim()) break;
+            await sleep(80);
+          }
+          for (const el of pendingZero) {
+            if (el.isConnected && effOpOf(el) < 0.01) {
+              el.setAttribute('data-stdir-settled-top', String(Math.round(el.getBoundingClientRect().top)));
+            }
+          }
+        }
+        await nextTwoFrames();
+      }, owner);
 
       const stepFindings = await page.evaluate((owner) => {
         const pathOf = (el: Element): string => {
@@ -206,25 +397,120 @@ export async function preSweepScrollDom(
           }
           return parts.join(' > ');
         };
+        const opCache = new Map<Element, number>();
+        const effectiveOpacityOf = (node: Element): number => {
+          const cached = opCache.get(node);
+          if (cached !== undefined) return cached;
+          const parent = node.parentElement;
+          const parentOp = parent && parent !== document.documentElement ? effectiveOpacityOf(parent) : 1;
+          if (parentOp < 0.01) {
+            opCache.set(node, 0);
+            return 0;
+          }
+          const v = parseFloat(getComputedStyle(node).opacity);
+          const eff = Number.isFinite(v) ? parentOp * v : 0;
+          opCache.set(node, eff);
+          return eff;
+        };
+        const resolveOwner = () => {
+          if (owner.driver === 'container' || owner.driver === 'x-container') {
+            const found = owner.selector ? document.querySelector(owner.selector) : null;
+            return found instanceof HTMLElement ? found : null;
+          }
+          return null;
+        };
+        const ownerEl = resolveOwner();
+        const offsetX = owner.driver === 'x-window'
+          ? window.scrollX
+          : owner.driver === 'x-container'
+            ? (ownerEl?.scrollLeft ?? 0)
+            : 0;
+        const offsetY = owner.driver === 'x-window' || owner.driver === 'x-container'
+          ? 0
+          : ownerEl instanceof HTMLElement
+            ? ownerEl.scrollTop
+            : window.scrollY;
+        const hiddenByCollapseNow = (node: Element, nodeRect: DOMRect): boolean => {
+          if (nodeRect.width < 1 || nodeRect.height < 1) return true;
+          for (let anc = node.parentElement; anc && anc !== document.body; anc = anc.parentElement) {
+            const acs = getComputedStyle(anc);
+            const clipsX = acs.overflowX === 'hidden' || acs.overflowX === 'clip';
+            const clipsY = acs.overflowY === 'hidden' || acs.overflowY === 'clip';
+            const scrollsX = acs.overflowX === 'auto' || acs.overflowX === 'scroll' || acs.overflowX === 'overlay';
+            const scrollsY = acs.overflowY === 'auto' || acs.overflowY === 'scroll' || acs.overflowY === 'overlay';
+            if (!clipsX && !clipsY) continue;
+            const nr = anc.getBoundingClientRect();
+            const outsideX = nodeRect.right <= nr.left + 1 || nodeRect.left >= nr.right - 1;
+            const outsideY = nodeRect.bottom <= nr.top + 1 || nodeRect.top >= nr.bottom - 1;
+            if ((outsideX && clipsX && !scrollsX) || (outsideY && clipsY && !scrollsY)) return true;
+          }
+          return false;
+        };
+        const fixedOrStickyKind = (node: Element): 'fixed' | 'sticky' | null => {
+          for (let cur: Element | null = node; cur && cur !== document.body; cur = cur.parentElement) {
+            const pos = getComputedStyle(cur).position;
+            if (pos === 'fixed') return 'fixed';
+            if (pos === 'sticky') return 'sticky';
+          }
+          return null;
+        };
+        const vwNow = window.innerWidth || 1440;
+        const vhNow = window.innerHeight || 900;
         const found: Array<{ selector: string; text: string; isMediaOrProxy: boolean }> = [];
+        // STAGE128B: Satu lintasan O(N) termemoisasi per stop — memperbarui status
+        // `ever-visible`/`opacity-zero` sekaligus mengumpulkan media/teks reveal.
         for (const el of Array.from(document.querySelectorAll('body *'))) {
           if (el.hasAttribute('data-node')) continue;
-          const tag = el.tagName.toLowerCase();
           const cs = getComputedStyle(el);
           if (cs.display === 'none') continue;
+          const effOp = effectiveOpacityOf(el);
+          if (effOp >= 0.01) {
+            el.setAttribute('data-stdir-ever-visible', '1');
+            if (el.hasAttribute('data-stdir-opacity-zero')) {
+              el.removeAttribute('data-stdir-opacity-zero');
+            }
+          } else if (!el.hasAttribute('data-stdir-ever-visible')) {
+            const ownOp = parseFloat(cs.opacity);
+            if (Number.isFinite(ownOp) && ownOp < 0.01) {
+              el.setAttribute('data-stdir-opacity-zero', '1');
+            }
+          }
+          const tag = el.tagName.toLowerCase();
           const r = el.getBoundingClientRect();
-          const isProxy =
+          // STAGE128D: Elemen yang terbukti terlihat & tidak terklip di dalam
+          // viewport pada salah satu stop gulir (mis. isi footer parallax
+          // `translateY(-394px)` yang meluncur masuk di s=1.0 namun terklip oleh
+          // `overflow:clip` saat rewind ke s=0) ditandai `data-stdir-ever-unclipped`
+          // agar `isClippedAway` di s=0 tidak membuangnya saat prune.
+          if (
+            effOp >= 0.01 &&
+            !el.hasAttribute('data-stdir-ever-unclipped') &&
+            r.width >= 8 &&
+            r.height >= 8 &&
+            r.bottom > 0 &&
+            r.top < vhNow &&
+            r.right > 0 &&
+            r.left < vwNow &&
+            !hiddenByCollapseNow(el, r)
+          ) {
+            el.setAttribute('data-stdir-ever-unclipped', '1');
+          }
+          const explicitWebglProxy =
             tag === 'canvas' ||
             el.hasAttribute('data-ghost-image') ||
             el.hasAttribute('data-webgl') ||
             el.hasAttribute('data-sampler') ||
-            el.hasAttribute('data-three') ||
-            (tag === 'img' && Boolean((el as HTMLImageElement).currentSrc || el.getAttribute('src')));
+            el.hasAttribute('data-three');
+          const visibleImg =
+            tag === 'img' &&
+            Boolean((el as HTMLImageElement).currentSrc || el.getAttribute('src')) &&
+            effOp >= 0.01;
+          const isProxy = explicitWebglProxy || visibleImg;
           if (isProxy && r.width >= 16 && r.height >= 16) {
             found.push({ selector: pathOf(el), text: '', isMediaOrProxy: true });
             continue;
           }
-          if (el.children.length === 0 && r.width >= 8 && r.height >= 8) {
+          if (el.children.length === 0 && r.width >= 8 && r.height >= 8 && effOp >= 0.01) {
             const scramble = (el.getAttribute('data-scramble-text') ?? '').replace(/\s+/g, ' ').trim();
             const text = scramble || (el.textContent ?? '').replace(/\s+/g, ' ').trim();
             if (text.length >= 2) {
@@ -235,34 +521,33 @@ export async function preSweepScrollDom(
           // ber-paint) yang kini ter-render: rekam kotak dokumennya supaya
           // prune di s=0 masih punya geometri (ilustrasi celah kata + pill
           // ber-border layanan two26). Tanpa ini elemen hilang dari trace.
+          // STAGE128B + STAGE128C:
+          // 1. Syaratkan `effOp >= 0.01` agar overlay `opacity:0` tidak bocor ke `data-stdir-reveal`.
+          // 2. Untuk `wasCollapsed`, syaratkan `!hiddenByCollapseNow(el, r)` — elemen hover-swap
+          //    (mis. tombol header) atau slide karousel tak-aktif yang tetap terklip di semua stop
+          //    tidak boleh mendapat kotak `r.top + offsetY` palsu (+700..900px).
+          // 3. Elemen di dalam leluhur `fixed`/`sticky`: jangan pernah menambahkan `offsetY`
+          //    tengah-scroll ke koordinat s=0; gunakan `data-stdir-top-box` bila sudah berukuran
+          //    di s=0 (atau `r.left/top` tanpa offset scroll untuk `fixed`).
           const wasCollapsed = el.getAttribute('data-stdir-collapsed') === '1';
           const wasHiddenTop = el.getAttribute('data-stdir-hidden-top') === '1' && cs.visibility === 'visible';
-          if ((wasCollapsed || wasHiddenTop) && !el.hasAttribute('data-stdir-reveal') && r.width >= 8 && r.height >= 8) {
-            // Kotak DOKUMEN: koordinat viewport + offset gulir pemilik pada sumbu
-            // masing-masing. Untuk pemilik vertikal `left` scroll-invarian; pada
-            // pemilik sumbu-X (STAGE112B) `left` viewport bergeser sejauh offset —
-            // tanpa koreksi ini label kolom yang baru ter-render saat pre-sweep
-            // direkam di x viewport (garonzi1925: 1182 alih-alih 1565 → Δx −383).
-            const resolveOwner = () => {
-              if (owner.driver === 'container' || owner.driver === 'x-container') {
-                const found = owner.selector ? document.querySelector(owner.selector) : null;
-                return found instanceof HTMLElement ? found : null;
-              }
-              return null;
-            };
-            const offsetX = owner.driver === 'x-window'
-              ? window.scrollX
-              : owner.driver === 'x-container'
-                ? (resolveOwner()?.scrollLeft ?? 0)
-                : 0;
-            const offsetY = owner.driver === 'x-window' || owner.driver === 'x-container'
-              ? 0
-              : resolveOwner() instanceof HTMLElement
-                ? (resolveOwner() as HTMLElement).scrollTop
-                : window.scrollY;
-            const x = Math.round(r.left + offsetX);
-            const y = Math.round(r.top + offsetY);
-            el.setAttribute('data-stdir-reveal', `${x},${y},${Math.round(r.width)},${Math.round(r.height)}`);
+          if (
+            (wasCollapsed || wasHiddenTop) &&
+            !el.hasAttribute('data-stdir-reveal') &&
+            r.width >= 8 &&
+            r.height >= 8 &&
+            effOp >= 0.01 &&
+            (!wasCollapsed || !hiddenByCollapseNow(el, r))
+          ) {
+            const posKind = fixedOrStickyKind(el);
+            const topBox = el.getAttribute('data-stdir-top-box');
+            if ((posKind === 'fixed' || posKind === 'sticky') && topBox) {
+              el.setAttribute('data-stdir-reveal', topBox);
+            } else {
+              const x = Math.round(r.left + (posKind === 'fixed' ? 0 : offsetX));
+              const y = Math.round(r.top + (posKind === 'fixed' ? 0 : offsetY));
+              el.setAttribute('data-stdir-reveal', `${x},${y},${Math.round(r.width)},${Math.round(r.height)}`);
+            }
             const revealText = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
             if (revealText) el.setAttribute('data-stdir-reveal-text', revealText.slice(0, 240));
           }
@@ -298,9 +583,43 @@ export async function preSweepScrollDom(
       await page.waitForTimeout(120);
     }
     await page.waitForTimeout(250);
-    await page.evaluate(
-      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    );
+    await page.evaluate(() => {
+      const opCache = new Map<Element, number>();
+      const effectiveOpacityOf = (node: Element): number => {
+        const cached = opCache.get(node);
+        if (cached !== undefined) return cached;
+        const parent = node.parentElement;
+        const parentOp = parent && parent !== document.documentElement ? effectiveOpacityOf(parent) : 1;
+        if (parentOp < 0.01) {
+          opCache.set(node, 0);
+          return 0;
+        }
+        const v = parseFloat(getComputedStyle(node).opacity);
+        const eff = Number.isFinite(v) ? parentOp * v : 0;
+        opCache.set(node, eff);
+        return eff;
+      };
+      for (const el of Array.from(document.querySelectorAll('body *'))) {
+        if (el.hasAttribute('data-stdir-settled-top')) {
+          el.removeAttribute('data-stdir-settled-top');
+        }
+        if (el.hasAttribute('data-node')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        if (effectiveOpacityOf(el) >= 0.01) {
+          el.setAttribute('data-stdir-ever-visible', '1');
+          if (el.hasAttribute('data-stdir-opacity-zero')) {
+            el.removeAttribute('data-stdir-opacity-zero');
+          }
+        } else if (!el.hasAttribute('data-stdir-ever-visible')) {
+          const ownOp = parseFloat(cs.opacity);
+          if (Number.isFinite(ownOp) && ownOp < 0.01) {
+            el.setAttribute('data-stdir-opacity-zero', '1');
+          }
+        }
+      }
+      return new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
     return {
       preserveSelectors: [...preserveSet].slice(0, 48),
       revealedTextBySelector,
@@ -322,6 +641,7 @@ export async function extractWebglAndBundleIntelligence(
   page: Page,
   outDir: string,
   renderingParadigm: RenderingParadigm = 'webgl-canvas',
+  paradigmSignals?: RenderingParadigmSignals | null,
 ): Promise<WebglIntelligenceReport> {
   await page.evaluate('globalThis.__name ||= (f) => f');
   const origin = (() => {
@@ -391,14 +711,26 @@ export async function extractWebglAndBundleIntelligence(
       const hasProxyAttr = Array.from(el.attributes).some((a) =>
         /^data-(ghost|webgl|sampler|curtains|three|shader)/i.test(a.name),
       );
-      const hiddenImg = tag === 'img' && cs.visibility === 'hidden' && Boolean((el as HTMLImageElement).currentSrc || el.getAttribute('src'));
-      if (!hasProxyAttr && !hiddenImg) continue;
       const r = el.getBoundingClientRect();
+      const srcVal = tag === 'img' ? ((el as HTMLImageElement).currentSrc || el.getAttribute('src') || '') : '';
+      const isBlurPlaceholder =
+        /ImagePlaceholder/i.test(el.getAttribute('class') ?? '') ||
+        /[?&]w=(?:16|32|48|64)\b/.test(srcVal);
+      // STAGE128E: hanya `<img>` tersembunyi berukuran media nyata (≥ 32×32, bukan
+      // ikon 0×0/11×11 atau thumbnail blur-up Next.js) yang dihitung kandidat proxy.
+      const hiddenImg =
+        tag === 'img' &&
+        cs.visibility === 'hidden' &&
+        Boolean(srcVal) &&
+        r.width >= 32 &&
+        r.height >= 32 &&
+        !isBlurPlaceholder;
+      if (!hasProxyAttr && !hiddenImg) continue;
       const attrs: Record<string, string> = {};
       for (const a of Array.from(el.attributes)) {
         if (a.name.startsWith('data-') || a.name === 'class') attrs[a.name] = a.value.slice(0, 120);
       }
-      const src = tag === 'img' ? ((el as HTMLImageElement).currentSrc || el.getAttribute('src') || undefined) : undefined;
+      const src = srcVal || undefined;
       domProxies.push({
         selector: pathOf(el),
         tag,
@@ -456,6 +788,12 @@ export async function extractWebglAndBundleIntelligence(
       if (/GodRays|EffectComposer/.test(code)) detectedLibraries.add('postprocessing-godrays');
       if (/\bLenis\b|lenis/.test(code)) detectedLibraries.add('lenis');
       if (/Curtains\b/.test(code)) detectedLibraries.add('curtains');
+      if (/BABYLON\.Engine|BabylonJS/.test(code)) detectedLibraries.add('babylon');
+      if (/PIXI\.Application|PixiJS/.test(code)) detectedLibraries.add('pixi');
+      if (/@rive-app|RiveCanvas|rive-wasm/.test(code)) detectedLibraries.add('rive');
+      if (/@splinetool|spline-viewer/.test(code)) detectedLibraries.add('spline');
+      if (/\bcreateREGL\b/.test(code)) detectedLibraries.add('regl');
+      if (/\bpc\.Application\b/.test(code)) detectedLibraries.add('playcanvas');
 
       for (const match of code.matchAll(ASSET_PATH_RE)) {
         const raw = match[0];
@@ -489,13 +827,31 @@ export async function extractWebglAndBundleIntelligence(
     }
   }
 
+  const explicitWebglProxyCount = domScan.domProxies.filter((proxy) =>
+    Object.keys(proxy.attributes ?? {}).some((name) =>
+      /^data-(ghost|webgl|sampler|curtains|three|shader)/i.test(name),
+    ),
+  ).length;
+  const bundleWebglLibraryCount = [...detectedLibraries].filter((lib) => WEBGL_ENGINE_LIBRARIES.has(lib)).length;
+  const refinedSignals = paradigmSignals
+    ? mergeParadigmSignals(null, paradigmSignals, {
+        bundleShaderCount: shaders.length,
+        bundleWebglLibraryCount,
+        explicitWebglProxyCount,
+      })
+    : null;
+  const finalParadigm: RenderingParadigm = refinedSignals
+    ? classifyRenderingParadigm(refinedSignals)
+    : renderingParadigm;
+
   const report: WebglIntelligenceReport = {
-    renderingParadigm,
+    renderingParadigm: finalParadigm,
     detectedLibraries: [...detectedLibraries],
     canvases: domScan.canvases,
     domProxies: domScan.domProxies.slice(0, 64),
     discoveredAssetUrls: [...discoveredAssetUrls].slice(0, 120),
     shaders,
+    ...(refinedSignals ? { paradigmEvidence: refinedSignals } : {}),
   };
 
   if (report.canvases.length > 0 || report.domProxies.length > 0 || report.shaders.length > 0) {

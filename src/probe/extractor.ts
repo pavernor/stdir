@@ -37,9 +37,10 @@ import {
 import {
   captureFontDescriptors,
   clickCarouselCandidate,
-  detectRenderingParadigm,
+  detectRenderingParadigmWithEvidence,
   dismissConsent,
   hideConsentResidue,
+  mergeParadigmSignals,
 } from './consent-and-fonts.js';
 import {
   CANVAS_SCENE_LUMA_DELTA,
@@ -156,6 +157,26 @@ export function resolveGpuAngleArgs(explicit?: string | null, envOverride?: stri
     : ['--use-gl=angle', `--use-angle=${raw}`];
 }
 
+/**
+ * STAGE128B: Anggaran elemen adaptif sadar panjang dokumen + jumlah seksi utama
+ * ketika pemanggil memakai `--max-elements auto` (`<= 0`). Halaman pendek/sedang
+ * (≤ 7 viewport & ≤ 6 seksi) tetap di lantai 200; halaman panjang (mis. 16.664px,
+ * 11 seksi) diskalakan hingga batas aman 600.
+ */
+export function computeAdaptiveMaxElements(
+  docHeightPx: number,
+  viewportHeightPx: number,
+  sectionCount = 0,
+): number {
+  const vh = Math.max(1, Number.isFinite(viewportHeightPx) ? viewportHeightPx : 900);
+  const docH = Math.max(vh, Number.isFinite(docHeightPx) ? docHeightPx : vh);
+  const viewports = docH / vh;
+  const sections = Math.max(0, Number.isFinite(sectionCount) ? sectionCount : 0);
+  const byHeight = Math.round(viewports * 28);
+  const bySections = Math.round(sections * 32);
+  return Math.min(600, Math.max(200, byHeight, bySections));
+}
+
 export function createConfig(partial: Partial<ProbeConfig> & { url: string }): ProbeConfig {
   const steps =
     partial.steps && partial.steps.length > 0
@@ -181,7 +202,7 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     interactionDiscovery: partial.interactionDiscovery ?? false,
     denseSettleMs: partial.denseSettleMs ?? 50,
     minDenseSamples: partial.minDenseSamples ?? 8,
-    maxDenseSamples: partial.maxDenseSamples ?? 200, // STAGE74: dinaikkan dari 60 (S3 degenerasi); 200 ≈ halaman 50k px @ 250px
+    maxDenseSamples: partial.maxDenseSamples ?? 0, // STAGE128F: 0 = auto (skala 200..360 sesuai maxScroll/vh); >0 = batas eksplisit
     maxKeyframes: partial.maxKeyframes ?? 3,
     captureScreenshots: partial.captureScreenshots ?? true,
     headless: partial.headless ?? true,
@@ -355,7 +376,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     // Utuh → keadaan setelah load (hidrasi selesai) jadi baseline: animasi masuk /
     // preloader yang dibongkar bukan keruntuhan.
     integrity.baseline = baselineOf(healthy);
-    const renderingParadigm = await detectRenderingParadigm(page).catch(() => 'dom' as RenderingParadigm);
+    const initialParadigm = await detectRenderingParadigmWithEvidence(page).catch(() => null);
+    let renderingParadigm: RenderingParadigm = initialParadigm?.paradigm ?? 'dom';
 
     let consentDismissed: string | null = null;
     if (config.dismissCookies) {
@@ -488,7 +510,22 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     if (!boxesStable) console.log('[probe] pre-sweep: boxes still changing after 1.5s (ambient animation) — measuring as-is');
     // STAGE127: titik pemeriksa 1 — pre-sweep selesai, sebelum prune membaca DOM.
     await checkIntegrity('pre-sweep');
-    const webglReport = await extractWebglAndBundleIntelligence(page, config.outDir, renderingParadigm).catch(() => null);
+    const postSweepParadigm = await detectRenderingParadigmWithEvidence(page).catch(() => null);
+    const mergedParadigmSignals = mergeParadigmSignals(
+      initialParadigm?.signals ?? null,
+      postSweepParadigm?.signals ?? null,
+    );
+    const webglReport = await extractWebglAndBundleIntelligence(
+      page,
+      config.outDir,
+      postSweepParadigm?.paradigm ?? renderingParadigm,
+      mergedParadigmSignals,
+    ).catch(() => null);
+    if (webglReport?.renderingParadigm) {
+      renderingParadigm = webglReport.renderingParadigm;
+    } else if (postSweepParadigm?.paradigm) {
+      renderingParadigm = postSweepParadigm.paradigm;
+    }
 
     await page.evaluate(installDomPruner);
     await page.evaluate(installSomOverlay);
@@ -525,10 +562,60 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     }
     const rawDomNodeCount = await page.evaluate(() => document.querySelectorAll('*').length);
     const domHtmlLength = await page.evaluate(() => document.documentElement.outerHTML.length);
+    // STAGE128B: `maxElements <= 0` (`--max-elements auto`) menskalakan kuota
+    // elemen secara adaptif terhadap panjang dokumen + jumlah seksi utama
+    // (200..600); nilai positif tetap menghormati batas eksplisit pemanggil.
+    const [budgetMetrics, ownerMaxScroll] = await Promise.all([
+      page
+        .evaluate(({ vw, vh }) => {
+          const docH = Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0);
+          const sectionCandidates = new Set<Element>();
+          for (const el of Array.from(document.querySelectorAll('section, article, footer, main > div, body > div'))) {
+            sectionCandidates.add(el);
+          }
+          const qualifying: Element[] = [];
+          for (const el of sectionCandidates) {
+            try {
+              const cs = getComputedStyle(el);
+              if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+              let op = 1;
+              for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = cur.parentElement) {
+                const v = parseFloat(getComputedStyle(cur).opacity);
+                if (!Number.isFinite(v)) { op = 0; break; }
+                op *= v;
+                if (op < 0.01) { op = 0; break; }
+              }
+              if (op < 0.01) continue;
+              const r = el.getBoundingClientRect();
+              if (r.width >= vw * 0.6 && r.height >= vh * 0.4 && r.height < docH * 0.85) {
+                qualifying.push(el);
+              }
+            } catch {
+              /* abaikan */
+            }
+          }
+          // STAGE128B: Dedup seksi bersarang (mis. `body > div` pembungkus `<footer>`
+          // atau `<article>` di dalam `<section>`) agar jumlah seksi tidak tergandakan.
+          let majorSections = 0;
+          for (const el of qualifying) {
+            if (!qualifying.some((other) => other !== el && other.contains(el))) {
+              majorSections += 1;
+            }
+          }
+          return { docH, majorSections };
+        }, { vw: config.viewport.width, vh: config.viewport.height })
+        .catch(() => ({ docH: config.viewport.height, majorSections: 0 })),
+      readScrollMax(page, scrollOwner).catch(() => 0),
+    ]);
+    const effectiveDocH = Math.max(budgetMetrics.docH, ownerMaxScroll + config.viewport.height);
+    const effectiveMaxElements =
+      config.maxElements > 0
+        ? config.maxElements
+        : computeAdaptiveMaxElements(effectiveDocH, config.viewport.height, budgetMetrics.majorSections);
     const pruned = await page.evaluate(
       (options) => window.__PROBE__!.prune(options),
       {
-        maxElements: config.maxElements,
+        maxElements: effectiveMaxElements,
         minWidth: 0.5,
         minHeight: 0.5,
         maxTextLength: config.maxTextLength,
@@ -848,7 +935,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
         // STAGE126: paritas lengan — selector path DOM per id prune halaman utama.
         paritySelectors: Object.fromEntries(bindings.map((binding) => [binding.id, binding.selector])),
         pruneOptions: {
-          maxElements: config.maxElements,
+          maxElements: effectiveMaxElements,
           minWidth: 0.5,
           minHeight: 0.5,
           maxTextLength: config.maxTextLength,
@@ -1135,7 +1222,8 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       // elemen yang sama di lengan referensi. Selisih = dua lengan mengukur dunia
       // berbeda (keadaan scroll riwayat-dependent); kandidat dibangun dari dunia
       // halaman utama tetapi diadili terhadap screenshot lengan.
-      const zeroParityBoxes = settledResult?.boxSamples?.find((sample) => sample.progress === 0)?.parityBoxes;
+      const zeroBoxSample = settledResult?.boxSamples?.find((sample) => sample.progress === 0);
+      const zeroParityBoxes = zeroBoxSample?.parityBoxes;
       if (zeroParityBoxes) {
         // Kotak halaman utama = pose DIAM s=0 (settledGeometry), bukan rect prune
         // (pra-animasi-masuk). Lengan referensi memotret muatan segar. Selisih yang
@@ -1155,6 +1243,9 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
           viewport: config.viewport,
         });
         const armParity = computeArmParity(main, zeroParityBoxes, undefined, config.viewport, exclusions.ids);
+        if (zeroBoxSample?.lazyHeightParity) {
+          armParity.lazyHeightParity = zeroBoxSample.lazyHeightParity;
+        }
         output.metadata.armParity = armParity;
         const breakdown = describeArmParityExclusions(exclusions.counts);
         console.log(`[probe] arm-parity s=0 (pose diam halaman utama vs lengan): ${describeArmParity(armParity)}${breakdown ? `; dikecualikan: ${breakdown}` : ''}`);

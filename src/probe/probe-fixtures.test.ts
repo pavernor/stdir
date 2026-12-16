@@ -26,11 +26,18 @@ import fs from 'fs-extra';
 import { createConfig, runProbe } from './extractor.js';
 import { validateProbeTrace } from './trace-contract.js';
 import { PageIntegrityError, assessPageIntegrity, describePageIntegrityFailure } from './page-integrity.js';
-import { detectRenderingParadigm } from './consent-and-fonts.js';
+import {
+  classifyRenderingParadigm,
+  detectRenderingParadigm,
+  detectRenderingParadigmWithEvidence,
+  mergeParadigmSignals,
+  type RenderingParadigmSignals,
+} from './consent-and-fonts.js';
 import { PROBE_INIT_SCRIPT } from './init-script.js';
 import type { CompactElement, PageIntegritySnapshot, ProbeOutput } from './types.js';
 import { buildSTDIR } from '../dsl/build-stdir.js';
 import type { STDIRNode } from '../dsl/types.js';
+import { evaluateArmParity } from '../eval/demo-contract.js';
 
 let passed = 0;
 function pass(name: string): void {
@@ -730,6 +737,78 @@ const server = http.createServer((req, res) => {
   } else if (pathname === '/collapse-arm-only') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(FIXTURE_COLLAPSE_ARM_ONLY_HTML);
+  } else if (pathname === '/lazy-arm-parity') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Lazy Arm Parity Fixture</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; font-family: sans-serif; background: #f3efeb; color: #1e1e1e; }
+    #menu-btn { position: fixed; top: 0; left: 0; width: 120px; height: 48px; background: #e0ff98; border: 0; cursor: pointer; overflow: hidden; }
+    #menu-label { display: inline-block; transition: none; }
+    #menu-btn:hover #menu-label { transform: translateY(-10px); }
+    #cursor { position: fixed; top: 0; left: 0; width: 135px; height: 135px; border-radius: 999px; pointer-events: none; transform: translate(652.5px, 382.5px); background: rgba(0,0,0,0.03); }
+    #hero { height: 1100px; padding: 140px 80px; position: relative; }
+    #hero-card { width: 420px; height: 220px; background: #1e1e1e; color: #fff; padding: 32px; transform-origin: center; }
+    #mid { height: 1800px; padding: 80px; background: #e8e2db; }
+    #hover-pill { position: fixed; left: 674px; top: 404px; width: 0; height: 0; border-radius: 50%; background: #e0ff98; pointer-events: none; overflow: hidden; }
+    #mid:hover ~ #hover-pill, body.mid-hover #hover-pill { width: 92px; height: 92px; }
+    #lazy-slot { min-height: 0; }
+    .lazy-card { height: 150px; margin: 0; padding: 24px 80px; background: #dcd5cd; border-bottom: 1px solid #c5bcb2; }
+    #footer { height: 1700px; padding: 80px; background: #1e1e1e; color: #f3efeb; }
+  </style>
+</head>
+<body>
+  <button id="menu-btn"><span id="menu-label">MENU</span></button>
+  <div id="cursor"></div>
+  <div id="hover-pill">NEXT</div>
+  <main>
+    <section id="hero">
+      <div id="hero-card"><h1>Lazy Parity Hero</h1><p>Neutral pointer keeps hero upright.</p></div>
+    </section>
+    <section id="mid"><h2>Middle narrative</h2><p>Scroll past y=1200 to mount lazy cards.</p></section>
+    <section id="lazy-slot"></section>
+    <footer id="footer"><h2 id="footer-title">Footer Anchor</h2><p>Document shifts +600px after lazy mount.</p></footer>
+  </main>
+  <script>
+    const heroCard = document.getElementById('hero-card');
+    const cursor = document.getElementById('cursor');
+    const slot = document.getElementById('lazy-slot');
+    const mid = document.getElementById('mid');
+    mid.addEventListener('mouseenter', () => document.body.classList.add('mid-hover'));
+    mid.addEventListener('mouseleave', () => document.body.classList.remove('mid-hover'));
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        window.addEventListener('mousemove', (e) => {
+          cursor.style.transform = 'translate(' + (e.clientX - 67.5) + 'px,' + (e.clientY - 67.5) + 'px)';
+          const nx = (e.clientX / window.innerWidth) - 0.5;
+          const ny = (e.clientY / window.innerHeight) - 0.5;
+          if (Math.abs(nx) > 0.1 || Math.abs(ny) > 0.1) {
+            heroCard.style.transform = 'rotate(' + ((nx + ny) * 6).toFixed(2) + 'deg)';
+          } else {
+            heroCard.style.transform = 'none';
+          }
+        });
+      }, 80);
+    });
+    let mounted = false;
+    window.addEventListener('scroll', () => {
+      if (!mounted && window.scrollY >= 1200) {
+        mounted = true;
+        for (let i = 1; i <= 4; i++) {
+          const card = document.createElement('div');
+          card.className = 'lazy-card';
+          card.innerHTML = '<h3>Lazy Card ' + i + '</h3><p>Mounted on scroll pass</p>';
+          slot.appendChild(card);
+        }
+      }
+    }, { passive: true });
+  </script>
+</body>
+</html>`);
   } else {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
@@ -1077,6 +1156,258 @@ try {
       await browser.close();
     }
     pass('Fixture 11 (canvas context registry): detectRenderingParadigm tidak membuat konteks; kanvas WebGL aplikasi tetap terdeteksi');
+  }
+
+  // Fixture 12 (STAGE128E): klasifikasi renderingParadigm membedakan kanvas WebGL
+  // kosong/dekoratif/lokal dari situs WebGL penuh berdasarkan cakupan DOM tampak,
+  // aktivitas piksel/draw, dan bukti shader/proxy.
+  {
+    const baseSignals = (partial: Partial<RenderingParadigmSignals>): RenderingParadigmSignals => ({
+      webglViewportCoverage: 0,
+      maxCanvasViewportCoverage: 0,
+      webglDocumentCoverage: 0,
+      exposedWebglViewportCoverage: 0,
+      maxCanvasPaintedRatio: 0,
+      visibleWebglCanvasCount: 0,
+      hasAboveMainWebglCanvas: false,
+      allBehindMainPassive: false,
+      webglDrawCalls: 0,
+      webglShaderPrograms: 0,
+      offscreenTransfers: 0,
+      visibleDomTextCount: 0,
+      visibleDomMediaCount: 0,
+      opaqueDomViewportCoverage: 0,
+      documentViewports: 1,
+      ...partial,
+    });
+
+    // (1) iventions.com pattern: 1 full-viewport behind-main passive canvas, 0 painted pixels,
+    // 0 shaders/WebGL libs/proxies, rich opaque DOM (18.5 viewports) → 'dom'.
+    assert.equal(
+      classifyRenderingParadigm(
+        baseSignals({
+          webglViewportCoverage: 1,
+          maxCanvasViewportCoverage: 1,
+          webglDocumentCoverage: 0.054,
+          exposedWebglViewportCoverage: 0,
+          maxCanvasPaintedRatio: 0,
+          visibleWebglCanvasCount: 1,
+          allBehindMainPassive: true,
+          webglDrawCalls: 1,
+          webglShaderPrograms: 1,
+          visibleDomTextCount: 240,
+          visibleDomMediaCount: 37,
+          opaqueDomViewportCoverage: 1,
+          documentViewports: 18.5,
+          bundleShaderCount: 0,
+          bundleWebglLibraryCount: 0,
+          explicitWebglProxyCount: 0,
+        }),
+      ),
+      'dom',
+      'kanvas behind-main kosong (0 piksel, 0 shader) di situs DOM kaya wajib dom',
+    );
+
+    // (2) rive.app pattern: 11 small local WebGL widgets across 22 viewports (max single canvas 0.37) → 'hybrid'.
+    assert.equal(
+      classifyRenderingParadigm(
+        baseSignals({
+          webglViewportCoverage: 0.95,
+          maxCanvasViewportCoverage: 0.37,
+          webglDocumentCoverage: 0.1,
+          exposedWebglViewportCoverage: 0.4,
+          maxCanvasPaintedRatio: 0.65,
+          visibleWebglCanvasCount: 11,
+          webglDrawCalls: 120,
+          visibleDomTextCount: 365,
+          visibleDomMediaCount: 20,
+          opaqueDomViewportCoverage: 0.6,
+          documentViewports: 22.4,
+          bundleWebglLibraryCount: 1,
+        }),
+      ),
+      'hybrid',
+      'banyak kanvas widget lokal di situs DOM panjang wajib hybrid, bukan webgl-canvas',
+    );
+
+    // (3) Multi-section rich DOM site with active painted behind-main WebGL hero backdrop → 'hybrid'.
+    assert.equal(
+      classifyRenderingParadigm(
+        baseSignals({
+          webglViewportCoverage: 1,
+          maxCanvasViewportCoverage: 1,
+          webglDocumentCoverage: 0.09,
+          exposedWebglViewportCoverage: 0.8,
+          maxCanvasPaintedRatio: 0.72,
+          visibleWebglCanvasCount: 1,
+          allBehindMainPassive: true,
+          webglDrawCalls: 180,
+          webglShaderPrograms: 4,
+          visibleDomTextCount: 85,
+          visibleDomMediaCount: 18,
+          opaqueDomViewportCoverage: 0.2,
+          documentViewports: 11,
+          bundleShaderCount: 4,
+          bundleWebglLibraryCount: 1,
+          explicitWebglProxyCount: 0,
+        }),
+      ),
+      'hybrid',
+      'backdrop WebGL behind-main aktif pada situs DOM panjang multi-seksi wajib hybrid',
+    );
+
+    // (4) madebyigor3 pattern: full-vp behind + above-main Three.js canvases + 17 explicit proxies → 'webgl-canvas'.
+    assert.equal(
+      classifyRenderingParadigm(
+        baseSignals({
+          webglViewportCoverage: 1,
+          maxCanvasViewportCoverage: 1,
+          webglDocumentCoverage: 0.1,
+          exposedWebglViewportCoverage: 1,
+          maxCanvasPaintedRatio: 0.85,
+          visibleWebglCanvasCount: 2,
+          hasAboveMainWebglCanvas: true,
+          allBehindMainPassive: false,
+          webglDrawCalls: 600,
+          webglShaderPrograms: 16,
+          visibleDomTextCount: 68,
+          visibleDomMediaCount: 2,
+          opaqueDomViewportCoverage: 0.1,
+          documentViewports: 19.7,
+          bundleShaderCount: 16,
+          bundleWebglLibraryCount: 2,
+          explicitWebglProxyCount: 17,
+        }),
+      ),
+      'webgl-canvas',
+      'situs WebGL penuh ber-proxy eksplisit + above-main canvas tetap webgl-canvas',
+    );
+
+    // (5) Pure 100vh WebGL site with minimal DOM HUD (zacamil / lume) → 'webgl-canvas'.
+    assert.equal(
+      classifyRenderingParadigm(
+        baseSignals({
+          webglViewportCoverage: 1,
+          maxCanvasViewportCoverage: 1,
+          webglDocumentCoverage: 1,
+          exposedWebglViewportCoverage: 0.92,
+          maxCanvasPaintedRatio: 0.95,
+          visibleWebglCanvasCount: 1,
+          allBehindMainPassive: true,
+          webglDrawCalls: 240,
+          visibleDomTextCount: 6,
+          visibleDomMediaCount: 1,
+          opaqueDomViewportCoverage: 0.08,
+          documentViewports: 1,
+        }),
+      ),
+      'webgl-canvas',
+      'pengalaman WebGL 100vh dengan DOM tipis tetap webgl-canvas',
+    );
+
+    // (6) mergeParadigmSignals preserves peak runtime signals across pre/post-sweep + bundle refinement.
+    const merged = mergeParadigmSignals(
+      baseSignals({ visibleWebglCanvasCount: 1, maxCanvasViewportCoverage: 1, webglViewportCoverage: 1, maxCanvasPaintedRatio: 0.5, allBehindMainPassive: true }),
+      baseSignals({ visibleWebglCanvasCount: 1, maxCanvasViewportCoverage: 1, webglViewportCoverage: 1, maxCanvasPaintedRatio: 0, visibleDomTextCount: 40, visibleDomMediaCount: 10, documentViewports: 6, allBehindMainPassive: true }),
+      { bundleShaderCount: 2, bundleWebglLibraryCount: 1, explicitWebglProxyCount: 0 },
+    );
+    assert.equal(merged?.maxCanvasPaintedRatio, 0.5, 'merge mempertahankan rasio piksel tercat tertinggi');
+    assert.equal(classifyRenderingParadigm(merged!), 'hybrid');
+
+    // (7) Live Chromium proof:
+    // - Behind-main empty WebGL canvas behind opaque rich DOM → 'dom'
+    // - Local painted WebGL card inside rich DOM → 'hybrid'
+    // - Hidden (opacity:0) full-viewport WebGL canvas → 'dom'
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1200, height: 600 } });
+      await context.addInitScript({ content: PROBE_INIT_SCRIPT });
+      const page = await context.newPage();
+
+      // Case A: behind-main blank WebGL canvas + rich opaque DOM (iventions pattern)
+      await page.setContent(`<!doctype html><html><body style="margin:0;height:3600px">
+        <div style="position:fixed;inset:0;z-index:0;pointer-events:none">
+          <canvas id="bg-gl" width="1200" height="600" style="display:block;width:1200px;height:600px;pointer-events:none"></canvas>
+        </div>
+        <main style="position:relative;z-index:2;background:#eae3dc;min-height:3600px;padding:40px">
+          ${Array.from({ length: 24 }, (_, i) => `<p style="margin:12px 0;font-size:18px;color:#111">Rich DOM section copy line ${i}</p>`).join('')}
+        </main>
+        <script>
+          const gl = document.getElementById('bg-gl').getContext('webgl2') || document.getElementById('bg-gl').getContext('webgl');
+          window.__glOk = Boolean(gl);
+          if (gl) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        </script>
+      </body></html>`);
+      const glOk = await page.evaluate(() => (window as unknown as { __glOk?: boolean }).__glOk === true);
+      if (glOk) {
+        const evA = await detectRenderingParadigmWithEvidence(page);
+        assert.equal(evA.paradigm, 'dom', `kanvas behind-main kosong tertutup DOM opak harus dom (got ${evA.paradigm}, signals=${JSON.stringify(evA.signals)})`);
+        assert.ok(evA.signals.opaqueDomViewportCoverage >= 0.9, `DOM opak menutup viewport: got ${evA.signals.opaqueDomViewportCoverage}`);
+        assert.equal(evA.signals.exposedWebglViewportCoverage, 0, `kanvas tertutup penuh: got ${evA.signals.exposedWebglViewportCoverage}`);
+
+        // Case B: local painted WebGL widget inside rich DOM + 5 off-screen widgets → 'hybrid'
+        await page.setContent(`<!doctype html><html><body style="margin:0;height:3600px;background:#fff">
+          <main style="position:relative;padding:24px">
+            ${Array.from({ length: 20 }, (_, i) => `<p style="margin:8px 0;font-size:16px">Editorial text block ${i}</p>`).join('')}
+            <canvas id="card-0" width="480" height="320" style="position:absolute;left:640px;top:40px;width:480px;height:320px"></canvas>
+            ${Array.from({ length: 5 }, (_, i) => `<canvas class="off" width="480" height="320" style="position:absolute;left:100px;top:${1000 + i * 450}px;width:480px;height:320px"></canvas>`).join('')}
+          </main>
+          <script>
+            for (const c of document.querySelectorAll('canvas')) {
+              const gl = c.getContext('webgl2') || c.getContext('webgl');
+              if (gl) { gl.clearColor(0.5, 0.2, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+            }
+          </script>
+        </body></html>`);
+        const evB = await detectRenderingParadigmWithEvidence(page);
+        assert.equal(evB.paradigm, 'hybrid', `kanvas widget lokal + kanvas off-screen harus hybrid (got ${evB.paradigm}, signals=${JSON.stringify(evB.signals)})`);
+        assert.ok(evB.signals.maxCanvasViewportCoverage < 0.5, `maxCanvasViewportCoverage dihitung per-viewport (${evB.signals.maxCanvasViewportCoverage})`);
+
+        // Case C: hidden (opacity: 0) full-viewport WebGL canvas → 'dom'
+        await page.setContent(`<!doctype html><html><body style="margin:0;background:#fff">
+          <div style="opacity:0"><canvas id="hid" width="1200" height="600" style="width:1200px;height:600px"></canvas></div>
+          <script>
+            const gl = document.getElementById('hid').getContext('webgl');
+            if (gl) { gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+          </script>
+        </body></html>`);
+        assert.equal(await detectRenderingParadigm(page), 'dom', 'kanvas WebGL opacity:0 bukan webgl-canvas');
+      }
+    } finally {
+      await browser.close();
+    }
+    pass('Fixture 12 (STAGE128E renderingParadigm): bedakan kanvas kosong/dekoratif/lokal (dom/hybrid) vs situs WebGL penuh');
+  }
+
+  // Fixture 13 (STAGE128G): sinkronisasi armParity pada halaman lazy-mount (+600px & 4 kartu baru)
+  // + parkir pointer netral di pusat (tidak menghover tombol MENU kiri-atas maupun memiringkan hero).
+  {
+    const probed = await runProbe(fastProbeOpts(`${baseUrl}/lazy-arm-parity`, 'lazy-arm-parity', true));
+    assert.ok(probed.contract, 'runProbe must attach contract result');
+    assert.equal(probed.contract.valid, true, `lazy-arm-parity contract errors: ${JSON.stringify(probed.contract.errors)}`);
+    const parity = probed.metadata.armParity;
+    assert.ok(parity, 'trace membawa bukti armParity (STAGE128G)');
+    assert.ok(parity.lazyHeightParity, 'sinkronisasi lazyHeightParity pasca-screenshot aktif di s=0');
+    assert.ok(
+      parity.lazyHeightParity.scrollRangeAfter > parity.lazyHeightParity.scrollRangeBefore + 400,
+      `rentang scroll lengan tumbuh setelah lazy-sync: ${JSON.stringify(parity.lazyHeightParity)}`,
+    );
+    assert.ok(
+      parity.lazyHeightParity.hydratedMatched > parity.lazyHeightParity.cleanMatched,
+      `jumlah elemen berpasangan bertambah pasca lazy-sync: ${JSON.stringify(parity.lazyHeightParity)}`,
+    );
+    assert.equal(parity.unmatched, 0, `seluruh kartu lazy-mounted harus berpasangan (got unmatched=${parity.unmatched})`);
+    assert.equal(parity.differ, 0, `tombol MENU kiri-atas & hero paralaks tidak boleh terpicu pointer (0,0): ${JSON.stringify(parity.top)}`);
+    assert.equal(
+      probed.elements.some((e) => (e.text ?? '').includes('NEXT') && e.rect[2] > 10),
+      false,
+      'kursor hover carousel (#hover-pill) tidak boleh terbuka saat #mid digulir lewat pusat viewport',
+    );
+    assert.equal(parity.differOffScreen, 0, `footer di bawah lipatan harus tersinkronisasi 0px (got ${parity.differOffScreen}: ${JSON.stringify(parity.topOffScreen)})`);
+    const evalCheck = evaluateArmParity(probed);
+    assert.equal(evalCheck.status, 'pass', `evaluateArmParity harus PASS: ${evalCheck.detail}`);
+    pass('Fixture 13 (STAGE128G lazy-mount armParity + neutral pointer park): unmatched=0, differ=0, differOffScreen=0, lazy-sync terverifikasi');
   }
 } finally {
   server.close();

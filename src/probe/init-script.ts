@@ -27,12 +27,47 @@ export const CANVAS_CONTEXT_PATCH_SCRIPT = `
 (() => {
   const orig = HTMLCanvasElement.prototype.getContext;
   const known = (globalThis.__probeCanvasContexts = new WeakMap());
+  const activity = (globalThis.__probeCanvasActivity = new WeakMap());
+  const ensureActivity = (canvas) => {
+    let rec = activity.get(canvas);
+    if (!rec) {
+      rec = { draws: 0, shaders: 0, programs: 0, offscreen: false };
+      activity.set(canvas, rec);
+    }
+    return rec;
+  };
   HTMLCanvasElement.prototype.getContext = function (type, attrs) {
-    if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+    const isGl = type === "webgl" || type === "webgl2" || type === "experimental-webgl";
+    if (isGl) {
       attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
     }
     const ctx = orig.call(this, type, attrs);
-    if (ctx) known.set(this, type === "experimental-webgl" ? "webgl" : type);
+    if (ctx) {
+      known.set(this, type === "experimental-webgl" ? "webgl" : type);
+      if (isGl && !ctx.__probeGlWrapped) {
+        const rec = ensureActivity(this);
+        const wrap = (name, key) => {
+          if (typeof ctx[name] === "function") {
+            const fn = ctx[name];
+            ctx[name] = function (...a) {
+              rec[key] += 1;
+              return fn.apply(this, a);
+            };
+          }
+        };
+        wrap("drawArrays", "draws");
+        wrap("drawElements", "draws");
+        wrap("drawArraysInstanced", "draws");
+        wrap("drawElementsInstanced", "draws");
+        wrap("shaderSource", "shaders");
+        wrap("linkProgram", "programs");
+        try {
+          Object.defineProperty(ctx, "__probeGlWrapped", { value: true, enumerable: false });
+        } catch {
+          ctx.__probeGlWrapped = true;
+        }
+      }
+    }
     return ctx;
   };
 })();
@@ -52,7 +87,20 @@ export const WORKER_CANVAS_PATCH_SCRIPT = `
   }
   if (HTMLCanvasElement.prototype.transferControlToOffscreen) {
     const orig = HTMLCanvasElement.prototype.transferControlToOffscreen;
-    HTMLCanvasElement.prototype.transferControlToOffscreen = function (...a) { S.offscreenTransfers += 1; return orig.apply(this, a); };
+    HTMLCanvasElement.prototype.transferControlToOffscreen = function (...a) {
+      S.offscreenTransfers += 1;
+      const activity = globalThis.__probeCanvasActivity;
+      if (activity) {
+        let rec = activity.get(this);
+        if (!rec) {
+          rec = { draws: 0, shaders: 0, programs: 0, offscreen: true };
+          activity.set(this, rec);
+        } else {
+          rec.offscreen = true;
+        }
+      }
+      return orig.apply(this, a);
+    };
   }
 })();
 `;

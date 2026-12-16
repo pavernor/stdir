@@ -202,26 +202,446 @@ export async function captureFontDescriptors(
  * probe). Canvas yang belum punya konteks = belum WebGL (klasifikasi sama seperti
  * bila canvas itu belum ada di DOM).
  */
-export async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
+export interface RenderingParadigmSignals {
+  /** Viewport-intersected coverage of visible WebGL / OffscreenCanvas elements (0..1). */
+  webglViewportCoverage: number;
+  /** Largest single visible WebGL canvas's viewport-intersected coverage (0..1). */
+  maxCanvasViewportCoverage: number;
+  /** Total visible WebGL canvas area relative to full document area (0..1). */
+  webglDocumentCoverage: number;
+  /** Fraction of 8×6 viewport grid points where a visible WebGL canvas is NOT covered by opaque non-ancestor DOM (0..1). */
+  exposedWebglViewportCoverage: number;
+  /** Max fraction of non-transparent pixels across readable visible WebGL canvases (0..1), or null if unreadable/offscreen. */
+  maxCanvasPaintedRatio: number | null;
+  /** Number of visible WebGL / OffscreenCanvas elements. */
+  visibleWebglCanvasCount: number;
+  /** True if any visible WebGL canvas sits above `<main>` (or dominates with no `<main>`). */
+  hasAboveMainWebglCanvas: boolean;
+  /** True if every visible WebGL canvas sits behind `<main>` with `pointer-events: none`. */
+  allBehindMainPassive: boolean;
+  /** Cumulative WebGL draw calls observed via init-script instrumentation. */
+  webglDrawCalls: number;
+  /** Cumulative WebGL shader links observed via init-script instrumentation. */
+  webglShaderPrograms: number;
+  /** OffscreenCanvas transfers to Web Workers observed via init-script instrumentation. */
+  offscreenTransfers: number;
+  /** Visible DOM text-bearing leaf elements (non-empty text >= 2 chars). */
+  visibleDomTextCount: number;
+  /** Visible DOM media elements (`<img>`/`<video>`/`<svg>` >= 24×24). */
+  visibleDomMediaCount: number;
+  /** Fraction of 8×6 viewport grid points covered by opaque painted non-canvas DOM surfaces (0..1). */
+  opaqueDomViewportCoverage: number;
+  /** Total document height measured in viewport heights (`docHeight / vh`). */
+  documentViewports: number;
+  /** Optional bundle shader count from `extractWebglAndBundleIntelligence`. */
+  bundleShaderCount?: number;
+  /** Optional WebGL engine count (three, curtains, babylon, pixi, ogl, rive, spline, etc.). */
+  bundleWebglLibraryCount?: number;
+  /** Optional explicit WebGL DOM proxy count (`data-ghost*`/`data-webgl`/`data-sampler`/etc.). */
+  explicitWebglProxyCount?: number;
+}
+
+export interface RenderingParadigmEvidence {
+  paradigm: RenderingParadigm;
+  registryInstalled: boolean;
+  signals: RenderingParadigmSignals;
+}
+
+/**
+ * STAGE128E: Klasifikasi murni paradigma render (`dom` | `hybrid` | `webgl-canvas`)
+ * berdasarkan sinyal gabungan kanvas tampak, aktivitas piksel/shader/draw WebGL,
+ * serta cakupan & kekayaan DOM tampak.
+ *
+ * Membedakan:
+ * - Kanvas WebGL kosong/tak-tergambar/tertutup DOM opak di belakang `<main>`
+ *   (mis. iventions.com: 1 kanvas behind-main 0 shader 0 piksel non-transparan,
+ *   2.511 node DOM) → `dom` (bukan `webgl-canvas`).
+ * - Kanvas WebGL lokal/widget di dalam situs DOM panjang (mis. locomotive,
+ *   rive.app dengan 11 kartu kecil) atau backdrop WebGL aktif di belakang DOM
+ *   kaya multi-seksi → `hybrid`.
+ * - Situs WebGL penuh (kanvas tunggal ≥ 85% viewport dengan DOM tipis/HUD,
+ *   arsitektur DOM-proxy eksplisit seperti `data-ghost-image`, atau kanvas
+ *   WebGL aktif terbuka mendominasi viewport) → `webgl-canvas`.
+ */
+export function classifyRenderingParadigm(s: RenderingParadigmSignals): RenderingParadigm {
+  if (
+    s.visibleWebglCanvasCount === 0 ||
+    (s.webglViewportCoverage < 0.05 && s.webglDocumentCoverage < 0.05)
+  ) {
+    return 'dom';
+  }
+
+  const sparseDom =
+    s.visibleDomTextCount < 8 &&
+    s.visibleDomMediaCount < 4 &&
+    s.opaqueDomViewportCoverage < 0.45;
+  const richDom =
+    s.visibleDomTextCount >= 15 ||
+    (s.visibleDomTextCount >= 8 && s.documentViewports >= 2) ||
+    s.visibleDomMediaCount >= 6;
+
+  const hasPaintedPixels = s.maxCanvasPaintedRatio !== null && s.maxCanvasPaintedRatio >= 0.01;
+  const confirmedBlank = s.maxCanvasPaintedRatio !== null && s.maxCanvasPaintedRatio < 0.005;
+  const hasRuntimeActivity = s.offscreenTransfers > 0 || hasPaintedPixels;
+  const hasBundleActivity =
+    (s.bundleShaderCount ?? 0) > 0 ||
+    (s.bundleWebglLibraryCount ?? 0) > 0 ||
+    (s.explicitWebglProxyCount ?? 0) > 0;
+  const hasDrawLoop = s.webglDrawCalls >= 3;
+  const explicitProxies = s.explicitWebglProxyCount ?? 0;
+
+  if (richDom) {
+    // Kanvas WebGL kosong (0 piksel tercat) tanpa worker, tanpa shader/library WebGL,
+    // dan tanpa proxy eksplisit di situs DOM kaya bukanlah render WebGL nyata.
+    if (confirmedBlank && s.offscreenTransfers === 0 && !hasBundleActivity) {
+      return 'dom';
+    }
+    // Kanvas pasif di belakang `<main>` yang hampir seluruhnya tertutup DOM opak
+    // tanpa piksel tercat maupun proxy eksplisit juga tidak berkontribusi visual.
+    if (
+      s.allBehindMainPassive &&
+      s.exposedWebglViewportCoverage < 0.1 &&
+      explicitProxies === 0 &&
+      !hasPaintedPixels &&
+      s.offscreenTransfers === 0
+    ) {
+      return 'dom';
+    }
+    // Dekorasi WebGL kecil (< 15% viewport dan < 15% dokumen) pada situs DOM kaya.
+    if (s.webglViewportCoverage < 0.15 && s.webglDocumentCoverage < 0.15 && explicitProxies === 0) {
+      return 'dom';
+    }
+  }
+
+  // Situs WebGL penuh membutuhkan panggung kanvas tunggal setara viewport penuh
+  // (bukan penjumlahan banyak kartu kecil off-screen seperti rive.app).
+  const hasFullViewportStage =
+    s.maxCanvasViewportCoverage >= 0.85 || (s.webglViewportCoverage >= 0.9 && sparseDom);
+
+  if (hasFullViewportStage) {
+    // (a) Halaman kanvas murni / DOM tipis (termasuk Fixture 11 & situs 100vh WebGL).
+    if (sparseDom) return 'webgl-canvas';
+    // (b) Arsitektur WebGL + DOM proxy eksplisit (`data-ghost-image`, `data-webgl`, dll.).
+    if (explicitProxies >= 2 && (hasRuntimeActivity || hasBundleActivity || hasDrawLoop)) {
+      return 'webgl-canvas';
+    }
+    // (c) Kanvas WebGL aktif benar-benar terbuka dan mendominasi permukaan viewport.
+    const multiSectionPassiveBackdrop =
+      s.allBehindMainPassive &&
+      !s.hasAboveMainWebglCanvas &&
+      explicitProxies < 2 &&
+      s.documentViewports >= 3 &&
+      (s.visibleDomTextCount >= 30 || (s.visibleDomTextCount >= 20 && s.visibleDomMediaCount >= 6));
+    if (
+      !multiSectionPassiveBackdrop &&
+      s.exposedWebglViewportCoverage >= 0.6 &&
+      (s.hasAboveMainWebglCanvas || s.opaqueDomViewportCoverage < 0.45 || s.documentViewports <= 1.5) &&
+      (hasRuntimeActivity || hasBundleActivity || hasDrawLoop)
+    ) {
+      return 'webgl-canvas';
+    }
+  }
+
+  if (
+    s.webglViewportCoverage >= 0.15 ||
+    s.webglDocumentCoverage >= 0.08 ||
+    (hasBundleActivity && s.visibleWebglCanvasCount > 0)
+  ) {
+    return 'hybrid';
+  }
+  return 'dom';
+}
+
+export function mergeParadigmSignals(
+  initial: RenderingParadigmSignals | null,
+  postSweep: RenderingParadigmSignals | null,
+  bundle?: {
+    bundleShaderCount?: number;
+    bundleWebglLibraryCount?: number;
+    explicitWebglProxyCount?: number;
+  },
+): RenderingParadigmSignals | null {
+  const base = postSweep ?? initial;
+  if (!base) return null;
+  const maxNullable = (a: number | null, b: number | null): number | null => {
+    if (a === null) return b;
+    if (b === null) return a;
+    return Math.max(a, b);
+  };
+  return {
+    ...base,
+    webglViewportCoverage: Math.max(initial?.webglViewportCoverage ?? 0, postSweep?.webglViewportCoverage ?? 0),
+    maxCanvasViewportCoverage: Math.max(initial?.maxCanvasViewportCoverage ?? 0, postSweep?.maxCanvasViewportCoverage ?? 0),
+    webglDocumentCoverage: Math.max(initial?.webglDocumentCoverage ?? 0, postSweep?.webglDocumentCoverage ?? 0),
+    exposedWebglViewportCoverage: Math.max(initial?.exposedWebglViewportCoverage ?? 0, postSweep?.exposedWebglViewportCoverage ?? 0),
+    maxCanvasPaintedRatio: maxNullable(initial?.maxCanvasPaintedRatio ?? null, postSweep?.maxCanvasPaintedRatio ?? null),
+    visibleWebglCanvasCount: Math.max(initial?.visibleWebglCanvasCount ?? 0, postSweep?.visibleWebglCanvasCount ?? 0),
+    hasAboveMainWebglCanvas: Boolean(initial?.hasAboveMainWebglCanvas || postSweep?.hasAboveMainWebglCanvas),
+    allBehindMainPassive:
+      initial && postSweep
+        ? initial.allBehindMainPassive && postSweep.allBehindMainPassive
+        : base.allBehindMainPassive,
+    webglDrawCalls: Math.max(initial?.webglDrawCalls ?? 0, postSweep?.webglDrawCalls ?? 0),
+    webglShaderPrograms: Math.max(initial?.webglShaderPrograms ?? 0, postSweep?.webglShaderPrograms ?? 0),
+    offscreenTransfers: Math.max(initial?.offscreenTransfers ?? 0, postSweep?.offscreenTransfers ?? 0),
+    visibleDomTextCount: Math.max(initial?.visibleDomTextCount ?? 0, postSweep?.visibleDomTextCount ?? 0),
+    visibleDomMediaCount: Math.max(initial?.visibleDomMediaCount ?? 0, postSweep?.visibleDomMediaCount ?? 0),
+    documentViewports: Math.max(initial?.documentViewports ?? 1, postSweep?.documentViewports ?? 1),
+    ...(bundle?.bundleShaderCount !== undefined ? { bundleShaderCount: bundle.bundleShaderCount } : {}),
+    ...(bundle?.bundleWebglLibraryCount !== undefined ? { bundleWebglLibraryCount: bundle.bundleWebglLibraryCount } : {}),
+    ...(bundle?.explicitWebglProxyCount !== undefined ? { explicitWebglProxyCount: bundle.explicitWebglProxyCount } : {}),
+  };
+}
+
+/**
+ * Measure WebGL canvas coverage, painted-pixel/draw activity, stacking exposure,
+ * and visible DOM richness without creating any new canvas context (STAGE127+128E).
+ */
+export async function detectRenderingParadigmWithEvidence(page: Page): Promise<RenderingParadigmEvidence> {
   await page.evaluate('globalThis.__name ||= (f) => f').catch(() => undefined);
   const measured = await page.evaluate(() => {
-    const viewportArea = window.innerWidth * window.innerHeight;
+    const vw = Math.max(1, window.innerWidth || 1440);
+    const vh = Math.max(1, window.innerHeight || 900);
+    const viewportArea = vw * vh;
+    const docH = Math.max(vh, document.documentElement.scrollHeight || vh, document.body?.scrollHeight || vh);
+    const docArea = vw * docH;
     const known = (window as unknown as { __probeCanvasContexts?: WeakMap<HTMLCanvasElement, string> }).__probeCanvasContexts;
-    let webglArea = 0;
+    const activity = (window as unknown as {
+      __probeCanvasActivity?: WeakMap<HTMLCanvasElement, { draws: number; shaders: number; programs: number; offscreen?: boolean }>;
+    }).__probeCanvasActivity;
+    const workerInfo = (window as unknown as { __probeWorkerCanvas?: { offscreenTransfers?: number } }).__probeWorkerCanvas;
+
+    const isVisiblyShown = (el: Element): boolean => {
+      let op = 1;
+      for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = cur.parentElement) {
+        const cs = getComputedStyle(cur);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
+        const v = Number.parseFloat(cs.opacity);
+        if (!Number.isFinite(v)) return false;
+        op *= v;
+        if (op < 0.01) return false;
+      }
+      return true;
+    };
+
+    const parseAlpha = (color: string): number => {
+      const raw = (color || '').trim();
+      if (!raw || raw === 'transparent') return 0;
+      const rgba = /^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/i.exec(raw);
+      if (rgba) return Number.parseFloat(rgba[1]!) || 0;
+      const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(raw);
+      if (slash) {
+        const n = Number.parseFloat(slash[1]!) || 0;
+        return slash[2] === '%' ? n / 100 : n;
+      }
+      return 1;
+    };
+
+    const main = document.querySelector('main, [role="main"]');
+    const mainZ = main ? Number.parseInt(getComputedStyle(main).zIndex, 10) : Number.NaN;
+
+    const webglCanvases: Array<{
+      el: HTMLCanvasElement;
+      rect: DOMRect;
+      relation: 'behind-main' | 'above-main' | 'inside-main' | 'no-main';
+      passive: boolean;
+    }> = [];
+    let sumInViewportArea = 0;
+    let maxCanvasVpRatio = 0;
+    let sumDocArea = 0;
+    let maxPaintedRatio: number | null = null;
+    let anyUnreadable = false;
+    let totalDraws = 0;
+    let totalPrograms = 0;
+
     for (const canvas of Array.from(document.querySelectorAll('canvas'))) {
+      const ctxType = known?.get(canvas) ?? '';
+      const act = activity?.get(canvas);
+      const isWebgl = /^webgl/.test(ctxType) || Boolean(act?.offscreen);
+      if (!isWebgl) continue;
+      if (!isVisiblyShown(canvas)) continue;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2) continue;
-      if (!known || !/^webgl/.test(known.get(canvas) ?? '')) continue;
-      webglArea += rect.width * rect.height;
+
+      const ix0 = Math.max(0, rect.left);
+      const iy0 = Math.max(0, rect.top);
+      const ix1 = Math.min(vw, rect.right);
+      const iy1 = Math.min(vh, rect.bottom);
+      const inVpArea = Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
+      sumInViewportArea += inVpArea;
+      const singleVpRatio = inVpArea / viewportArea;
+      if (singleVpRatio > maxCanvasVpRatio) maxCanvasVpRatio = singleVpRatio;
+      sumDocArea += rect.width * rect.height;
+
+      if (act) {
+        totalDraws += act.draws || 0;
+        totalPrograms += act.programs || 0;
+      }
+
+      if (act?.offscreen) {
+        anyUnreadable = true;
+      } else {
+        try {
+          const probe = document.createElement('canvas');
+          probe.width = 64;
+          probe.height = 40;
+          const g = probe.getContext('2d');
+          if (g) {
+            g.drawImage(canvas, 0, 0, 64, 40);
+            const data = g.getImageData(0, 0, 64, 40).data;
+            let painted = 0;
+            for (let i = 0; i < data.length; i += 4) {
+              if ((data[i + 3] ?? 0) > 2) painted += 1;
+            }
+            const ratio = painted / (64 * 40);
+            maxPaintedRatio = maxPaintedRatio === null ? ratio : Math.max(maxPaintedRatio, ratio);
+          }
+        } catch {
+          anyUnreadable = true;
+        }
+      }
+
+      const cs = getComputedStyle(canvas);
+      const host = canvas.parentElement ?? canvas;
+      const hostCs = getComputedStyle(host);
+      const ownZ = Number.parseInt(cs.zIndex, 10);
+      const parentZ = Number.parseInt(hostCs.zIndex, 10);
+      const effZ = Number.isFinite(ownZ) ? ownZ : Number.isFinite(parentZ) ? parentZ : null;
+      let relation: 'behind-main' | 'above-main' | 'inside-main' | 'no-main' = 'no-main';
+      if (main) {
+        if (main.contains(canvas)) {
+          relation = 'inside-main';
+        } else {
+          const zCmp = (effZ ?? 0) - (Number.isFinite(mainZ) ? mainZ : 0);
+          if (zCmp < 0) relation = 'behind-main';
+          else if (zCmp > 0) relation = 'above-main';
+          else {
+            const cmp = main.compareDocumentPosition(canvas);
+            relation = (cmp & Node.DOCUMENT_POSITION_PRECEDING) !== 0 ? 'behind-main' : 'above-main';
+          }
+        }
+      }
+      const effPe = cs.pointerEvents !== 'auto' ? cs.pointerEvents : hostCs.pointerEvents;
+      webglCanvases.push({ el: canvas, rect, relation, passive: effPe === 'none' });
     }
-    return { ratio: viewportArea === 0 ? 0 : Math.min(1, webglArea / viewportArea), registry: known !== undefined };
+
+    // 8×6 viewport grid: measure opaque DOM coverage vs exposed WebGL canvas area.
+    const cols = 8;
+    const rows = 6;
+    const totalPts = cols * rows;
+    let opaqueDomPts = 0;
+    let exposedWebglPts = 0;
+
+    const isOpaqueDomSurface = (el: Element): boolean => {
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'html' || tag === 'body' || tag === 'canvas') return false;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      const op = Number.parseFloat(cs.opacity);
+      if (!Number.isFinite(op) || op < 0.8) return false;
+      if (tag === 'img' || tag === 'video') return true;
+      if (parseAlpha(cs.backgroundColor) >= 0.85) return true;
+      if (cs.backgroundImage && cs.backgroundImage !== 'none' && /(?:url|gradient)\(/i.test(cs.backgroundImage)) {
+        return true;
+      }
+      return false;
+    };
+
+    for (let ry = 0; ry < rows; ry += 1) {
+      const py = Math.min(vh - 1, Math.max(1, Math.round(((ry + 0.5) / rows) * vh)));
+      for (let cx = 0; cx < cols; cx += 1) {
+        const px = Math.min(vw - 1, Math.max(1, Math.round(((cx + 0.5) / cols) * vw)));
+        const stack = document.elementsFromPoint(px, py);
+        const coveringCanvases = webglCanvases.filter(
+          (c) => px >= c.rect.left && px <= c.rect.right && py >= c.rect.top && py <= c.rect.bottom,
+        );
+        let hasOpaqueDom = false;
+        let occludedAllCanvases = coveringCanvases.length > 0;
+        for (const el of stack) {
+          const tag = el.tagName.toLowerCase();
+          if (tag === 'body' || tag === 'html') break;
+          if (tag === 'canvas' && coveringCanvases.some((c) => c.el === el)) {
+            occludedAllCanvases = false;
+            break;
+          }
+          if (isOpaqueDomSurface(el)) {
+            const containsCanvas = coveringCanvases.some((c) => el.contains(c.el));
+            if (!containsCanvas) {
+              hasOpaqueDom = true;
+              break;
+            }
+          }
+        }
+        if (hasOpaqueDom) opaqueDomPts += 1;
+        if (coveringCanvases.length > 0) {
+          // If an above-main canvas covers this point, opaque DOM behind it does not occlude it.
+          const anyAbove = coveringCanvases.some((c) => c.relation === 'above-main');
+          if (!hasOpaqueDom || anyAbove || !occludedAllCanvases) {
+            exposedWebglPts += 1;
+          }
+        }
+      }
+    }
+
+    // Count substantive visible DOM text leaves and DOM media across the document.
+    let visibleDomTextCount = 0;
+    let visibleDomMediaCount = 0;
+    const skipTags = new Set(['script', 'style', 'noscript', 'template', 'svg', 'canvas']);
+    for (const el of Array.from(document.querySelectorAll('body *'))) {
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'img' || tag === 'video' || tag === 'svg') {
+        if (tag === 'svg' && el.parentElement?.closest('svg')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width >= 24 && r.height >= 24 && isVisiblyShown(el)) {
+          visibleDomMediaCount += 1;
+        }
+        continue;
+      }
+      if (skipTags.has(tag) || el.closest('svg')) continue;
+      if (el.children.length > 0) continue;
+      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (text.length < 2) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 4 && r.height >= 4 && isVisiblyShown(el)) {
+        visibleDomTextCount += 1;
+      }
+    }
+
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+    const signals: RenderingParadigmSignals = {
+      webglViewportCoverage: round3(Math.min(1, sumInViewportArea / viewportArea)),
+      maxCanvasViewportCoverage: round3(Math.min(1, maxCanvasVpRatio)),
+      webglDocumentCoverage: round3(Math.min(1, sumDocArea / docArea)),
+      exposedWebglViewportCoverage: round3(exposedWebglPts / totalPts),
+      maxCanvasPaintedRatio: maxPaintedRatio !== null ? round3(maxPaintedRatio) : anyUnreadable ? null : null,
+      visibleWebglCanvasCount: webglCanvases.length,
+      hasAboveMainWebglCanvas: webglCanvases.some((c) => c.relation === 'above-main'),
+      allBehindMainPassive:
+        webglCanvases.length > 0 && webglCanvases.every((c) => c.relation === 'behind-main' && c.passive),
+      webglDrawCalls: totalDraws,
+      webglShaderPrograms: totalPrograms,
+      offscreenTransfers: workerInfo?.offscreenTransfers ?? 0,
+      visibleDomTextCount,
+      visibleDomMediaCount,
+      opaqueDomViewportCoverage: round3(opaqueDomPts / totalPts),
+      documentViewports: round3(docH / vh),
+    };
+    return { signals, registryInstalled: known !== undefined };
   });
-  if (!measured.registry) {
+
+  if (!measured.registryInstalled) {
     console.warn('[probe] rendering paradigm: canvas context registry missing (probe init script not installed) — assuming dom');
   }
-  if (measured.ratio < 0.2) return 'dom';
-  if (measured.ratio >= 0.9) return 'webgl-canvas';
-  return 'hybrid';
+  return {
+    paradigm: classifyRenderingParadigm(measured.signals),
+    registryInstalled: measured.registryInstalled,
+    signals: measured.signals,
+  };
+}
+
+export async function detectRenderingParadigm(page: Page): Promise<RenderingParadigm> {
+  const { paradigm } = await detectRenderingParadigmWithEvidence(page);
+  return paradigm;
 }
 
 /**

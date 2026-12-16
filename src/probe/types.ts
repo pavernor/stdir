@@ -93,6 +93,8 @@ export interface ComputedStyles {
   zIndex?: string;
   /** Computed CSS filter ('none' atau daftar fungsi blur/contrast/dll.). */
   filter?: string;
+  /** Computed CSS clip-path (hanya bila ≠ 'none'). */
+  clipPath?: string;
   /** Computed CSS backdrop-filter ('none' atau efek glass blur/saturate). */
   backdropFilter?: string;
   /** Computed CSS mix-blend-mode ('normal' atau mode komposit). */
@@ -103,6 +105,8 @@ export interface ComputedStyles {
   perspective?: string;
   /** Computed CSS transform-style ('flat' | 'preserve-3d'). */
   transformStyle?: string;
+  /** STAGE128C: computed CSS transform-origin (dipakai oleh compact-builder untuk offset AABB rotasi/skala). */
+  transformOrigin?: string;
   /** STAGE90: computed box-shadow ('none' when unset). */
   boxShadow?: string;
   /** STAGE90: computed text-shadow ('none' when unset). */
@@ -775,6 +779,9 @@ export interface TraceMetadata {
     fineSamplesAdded: number;
     quietSegments: number;
     totalSamples: number;
+    effectiveBudget?: number;
+    prioritizedSegments?: number;
+    sampleMs?: { min: number; p50: number; p95: number; max: number };
   };
   keyframeCoverage: number;
   sampledAt: string;
@@ -827,6 +834,8 @@ export interface TraceMetadata {
     boxes: Record<string, { x: number; y: number; w: number; h: number; opacity?: string; display?: string }>;
     /** STAGE126: kotak elemen halaman utama (kunci = id prune utama) di lengan pada stop ini — paritas lengan (di s=0). */
     parityBoxes?: Record<string, { x: number; y: number; w: number; h: number }>;
+    /** STAGE128G: ringkasan sinkronisasi lazy-mount pasca-screenshot di s=0 (bila tinggi lengan muatan segar tertinggal >40px). */
+    lazyHeightParity?: import('./arm-parity.js').LazyHeightParityInfo;
   }>;
   /**
    * Kontrak videoFreeze: semua video dibekukan (pause + seek 0.5 dtk) sebelum
@@ -897,6 +906,7 @@ export interface ProbeConfig {
   interactionDiscovery?: boolean;
   denseSettleMs: number;
   minDenseSamples: number;
+  /** STAGE128F: ≤ 0 berarti auto-skala (200..360 sesuai maxScroll/vh); > 0 = batas eksplisit. */
   maxDenseSamples: number;
   maxKeyframes: number;
   captureScreenshots: boolean;

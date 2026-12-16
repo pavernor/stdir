@@ -609,7 +609,8 @@ export function evaluatePinContract(
  */
 export function evaluateArmParity(trace: ProbeOutput): DemoCheck {
   const name = 'probe: arm-parity';
-  const armBoxes = trace.metadata?.expandedLayout?.find((sample) => sample.progress === 0)?.parityBoxes;
+  const zeroSample = trace.metadata?.expandedLayout?.find((sample) => sample.progress === 0);
+  const armBoxes = zeroSample?.parityBoxes;
   if (!armBoxes || Object.keys(armBoxes).length === 0) {
     return { name, status: 'not-applicable', detail: 'trace tanpa kotak paritas lengan (probe < STAGE126) — paritas tidak dapat diukur' };
   }
@@ -632,6 +633,9 @@ export function evaluateArmParity(trace: ProbeOutput): DemoCheck {
     ...(viewportBox ? { viewport: viewportBox } : {}),
   });
   const report = computeArmParity(main, armBoxes, undefined, viewportBox, exclusions.ids);
+  if (zeroSample?.lazyHeightParity) {
+    report.lazyHeightParity = zeroSample.lazyHeightParity;
+  }
   const breakdown = describeArmParityExclusions(exclusions.counts);
   const suffix = breakdown ? `; dikecualikan: ${breakdown}` : '';
   if (report.compared === 0 && report.excluded === 0) {

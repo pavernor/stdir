@@ -648,6 +648,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     };
     for (const el of elements) {
       if (el.hid !== 1) continue;
+      // STAGE128A: `<svg>` pembawa `<defs>` dokumen (`<filter>`/`<clipPath>`/`<mask>`)
+      // yang ditarik masuk dalam ukuran 0×0 harus tetap aktif di DOM agar referensi `url("#id")` resolve.
+      if (el.tag === 'svg' && el.svg && /<(?:filter|clipPath|mask)\b[^>]*\bid\s*=/i.test(el.svg)) continue;
       // STAGE115: `<canvas>` tersembunyi sepanjang halaman (`hid: 1`) BUKAN proxy
       // tekstur `<img>` untuk WebGL — jangan dikecualikan hanya karena berbagi
       // kotak 100vw×100vh dengan `<main>`/`<section>` terlihat.
@@ -1201,6 +1204,22 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
           ...(layout ?? {}),
         };
       }
+      // STAGE128A: `<svg>` 0×0 pembawa definisi dokumen (`<filter id="…">`,
+      // `<clipPath id="…">`, `<mask id="…">`) diposisikan absolut 0,0 agar tidak
+      // menggeser gap/flow saudara di dalam kontainer flex sambil tetap aktif di DOM.
+      if (
+        layoutMode === 'measured' &&
+        width === 0 &&
+        height === 0 &&
+        element.svg &&
+        /<(?:filter|clipPath|mask)\b[^>]*\bid\s*=/i.test(element.svg)
+      ) {
+        return {
+          position: 'absolute',
+          inset: 'left-[0px] top-[0px]',
+          ...(layout ?? {}),
+        };
+      }
       return layout;
     })();
 
@@ -1688,12 +1707,22 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // Simpul ini dirender INLINE dengan href terlokalisi; lihat
         // svgInline di react-generator.
         const hasExternalSubresource = /<(?:xlink:)?image[^>]*href="https?:\/\//i.test(body);
-        if (hasExternalSubresource) {
+        // STAGE128A: <svg> pembawa definisi bercakupan dokumen (<filter id="…">,
+        // <clipPath id="…">, <mask id="…">) wajib dirender INLINE — <img
+        // src="data:image/svg+xml"> mengisolasi #id dari dokumen induk sehingga
+        // `filter: url("#goo")` / `clip-path: url("#…")` di elemen lain gagal
+        // ter-resolve.
+        const hasDocumentScopedDefs = /<(?:filter|clipPath|mask)\b[^>]*\bid\s*=/i.test(body);
+        if (hasExternalSubresource || hasDocumentScopedDefs) {
           body = body.replace(/((?:xlink:)?href=")(https?:\/\/[^"]+)(")/g, (match: string, pre: string, url: string, post: string) => {
             const localized = localizeMediaUrl(url);
             return localized.startsWith('/assets/media/') || localized.startsWith('data:') ? `${pre}${localized}${post}` : match;
           });
           visual.svgInline = body;
+          if (hasDocumentScopedDefs && element.rect[2] === 0 && element.rect[3] === 0) {
+            visual.pointerEvents = 'none';
+            visual.overflowHidden = true;
+          }
         } else {
           // Prefiks xlink tanpa deklarasi: parser HTML menoleransi, parser
           // XML image/svg+xml fatal ("Namespace prefix xlink is not
@@ -2496,6 +2525,9 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
   // disentuh (mekanismenya sudah model lain, teruji di stop 0.25).
   const settledPose = new Map<string, { x: number; y: number; w: number; h: number }>();
   const settledOverridden = new Set<string>();
+  // STAGE128C: simpul yang inset-nya disinkronkan ke `s0Sample` (bukan `lastSample`)
+  // saat induk dipindahkan oleh `settledPose` — basis drift-nya adalah pose s=0.
+  const settledSyncedToFirst = new Set<string>();
   // STAGE112A: simpul yang inset-nya dikunci ke pose settle DAN translasi
   // statisnya dikurangkan (staticPureTranslate) — konsumen drift perlu tahu
   // persis translasi mana yang sudah dibawa inset.
@@ -2594,7 +2626,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         // inset-nya masih relatif terhadap `parent.rect` lama (abatable elem_21 rect.y=1615
         // vs sg0.y=182 → elem_22 terlempar -1433px). Sinkronkan inset anak ke posisi
         // lokal `settledGeometry` pada s=0 (fallback lastSample).
-        const syncLocal = (s0Sample ? localOf(s0Sample, node.id) : null) ?? localOf(lastSample, node.id);
+        const s0Local = s0Sample ? localOf(s0Sample, node.id) : null;
+        const syncLocal = s0Local ?? localOf(lastSample, node.id);
         if (syncLocal) {
           const el = byId.get(node.id);
           const mStatic = node.visual?.transform ? parseMatrix2D(node.visual.transform) : null;
@@ -2612,7 +2645,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
             .replace(/left-\[-?\d+(?:\.\d+)?px\]/, `left-[${round1(adjX)}]`)
             .replace(/top-\[-?\d+(?:\.\d+)?px\]/, `top-[${round1(adjY)}]`);
           if (staticPureTranslate) settledStaticSubtracted.add(node.id);
-          settledOverridden.add(node.id);
+          if (s0Local) settledSyncedToFirst.add(node.id);
+          else settledOverridden.add(node.id);
           const s0Box = s0Sample?.boxes[node.id];
           if (
             el &&
@@ -2655,18 +2689,45 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (!m) return null;
       return Math.abs(m.b) > 0.01 || Math.abs(m.c) > 0.01 ? m : null;
     };
+    const effectiveRotationOf = (id: string | undefined): Mat2D | null => {
+      let cur = id;
+      let rot: Mat2D | null = null;
+      while (cur) {
+        const own = rotationOf(nodesById.get(cur));
+        if (own) {
+          if (rot) return null; // rantai rotasi bertingkat di luar cakupan satu-tingkat
+          rot = own;
+        }
+        cur = byId.get(cur)?.p;
+      }
+      return rot;
+    };
+    const invertAabbSize = (rect: [number, number, number, number], rot: Mat2D): [number, number] | null => {
+      const absA = Math.abs(rot.a);
+      const absB = Math.abs(rot.b);
+      const absC = Math.abs(rot.c);
+      const absD = Math.abs(rot.d);
+      const detAbs = absA * absD - absB * absC;
+      if (!Number.isFinite(detAbs) || Math.abs(detAbs) <= 0.05) return null;
+      const w = (rect[2] * absD - rect[3] * absB) / detAbs;
+      const h = (rect[3] * absA - rect[2] * absC) / detAbs;
+      if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+      return [w, h];
+    };
     const round1 = (value: number): number => Math.round(value * 10) / 10;
+    const adjustedRotRoots = new Set<string>();
     for (const element of elements) {
       const parentId = element.p;
       if (!parentId) continue;
       const node = nodesById.get(element.id);
       const parentNode = nodesById.get(parentId);
-      const parentRot = rotationOf(parentNode);
+      const parentRot = effectiveRotationOf(parentId);
       if (!node || !parentNode || !parentRot) continue;
       if (rotationOf(node)) continue;
-      const cssSize = paintSizeById.get(element.id);
       const parentElement = byId.get(parentId);
-      if (!cssSize || !parentElement) continue;
+      if (!parentElement) continue;
+      const cssSize = paintSizeById.get(element.id) ?? invertAabbSize(element.rect, parentRot);
+      if (!cssSize) continue;
       const ccX = element.rect[0] + element.rect[2] / 2;
       const ccY = element.rect[1] + element.rect[3] / 2;
       const pcX = parentElement.rect[0] + parentElement.rect[2] / 2;
@@ -2677,19 +2738,16 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
       if (!Number.isFinite(det) || Math.abs(det) < 0.01) continue;
       const localCx = (parentRot.d * dx - parentRot.c * dy) / det;
       const localCy = (-parentRot.b * dx + parentRot.a * dy) / det;
-      // Ukuran CSS induk dari sistem AABB (hanya bila grandparent tidak
-      // berotasi): AABB = [|a|W + |b|H; |c|W + |d|H] — solusi memakai nilai
-      // MUTLAK (komponen rotasi boleh negatif).
+      // Ukuran CSS induk dari sistem AABB (hanya bila rantai rotasi satu-tingkat):
+      // AABB = [|a|W + |b|H; |c|W + |d|H] — solusi memakai nilai MUTLAK.
       const grandParentId = parentElement.p;
-      const grandParentNode = grandParentId ? nodesById.get(grandParentId) : undefined;
       const grandParentElement = grandParentId ? byId.get(grandParentId) : undefined;
-      const absA = Math.abs(parentRot.a), absB = Math.abs(parentRot.b);
-      const absC = Math.abs(parentRot.c), absD = Math.abs(parentRot.d);
-      const detAbs = absA * absD - absB * absC;
-      const parentCssW = (parentElement.rect[2] * absD - parentElement.rect[3] * absB) / detAbs;
-      const parentCssH = (parentElement.rect[3] * absA - parentElement.rect[2] * absC) / detAbs;
+      const parentIsDirectRotRoot = rotationOf(parentNode) !== null;
+      const parentCss = invertAabbSize(parentElement.rect, parentRot);
+      const parentCssW = parentCss?.[0] ?? Number.NaN;
+      const parentCssH = parentCss?.[1] ?? Number.NaN;
       const parentUsable =
-        rotationOf(grandParentNode) === null &&
+        (!parentIsDirectRotRoot || effectiveRotationOf(grandParentId) === null) &&
         Number.isFinite(parentCssW) && Number.isFinite(parentCssH) &&
         parentCssW > 0 && parentCssH > 0;
       const inset = node.layout?.inset ?? '';
@@ -2717,7 +2775,8 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         }
         settledOverridden.add(node.id);
       }
-      if (parentUsable && parentNode.sizing) {
+      if (parentIsDirectRotRoot && parentUsable && parentNode.sizing && !adjustedRotRoots.has(parentNode.id)) {
+        adjustedRotRoots.add(parentNode.id);
         // Induk: jangkar PUSAT AABB — inset baru = pusat AABB − origin
         // grandparent − setengah ukuran CSS baru. AABB hasil rotasi kotak
         // baru tetap sama (pusat dipertahankan), tetapi kini ukuran CSS-nya
@@ -2765,9 +2824,36 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
     indexNodes(rootNode);
   }
 
+  // STAGE128C: cegah pin bersarang — hanya kontainer terluar yang menjadi akar
+  // pin (GSAP `pin: true` atau wrapper kompensasi `lm`), keturunannya ikut bergerak
+  // bersama induk tanpa memancarkan `pin: true` tambahan.
+  const pinnedContainerIds = new Set<string>();
+  for (const el of elements) {
+    if (
+      el.style?.pos !== 'fixed' &&
+      el.style?.pos !== 'sticky' &&
+      !fixedSubtreeIds.has(el.id) &&
+      !stickyInfo.has(el.id) &&
+      !stickySubtreeIds.has(el.id) &&
+      (el.role === 'container' || el.role === 'card') &&
+      el.states.filter((st) => st.p === 1).length >= 3
+    ) {
+      pinnedContainerIds.add(el.id);
+    }
+  }
+  const pinnedSubtreeIds = new Set<string>();
+  for (const el of elements) {
+    for (let cursor = el.p; cursor; cursor = byId.get(cursor)?.p) {
+      if (pinnedContainerIds.has(cursor)) {
+        pinnedSubtreeIds.add(el.id);
+        break;
+      }
+    }
+  }
+
   for (const element of elements) {
     if (element.states.length === 0) continue;
-    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll, unreliableLmIds, settledStopOpacity);
+    let timeline = buildTracks(element, element.states, trace.metadata.totalScrollHeight, heroMedia, heroAnchor, hxOwners, scrollScale, fixedSubtreeIds, new Set(stickyInfo.keys()), fixedHideIds, childHideIds, stickySubtreeIds, stickyInertIds, pinnedEmissionIds, isTransformScroll, unreliableLmIds, settledStopOpacity, pinnedSubtreeIds);
     // Elemen yang posisi viewport-nya dimiliki CSS (root fixed/evidence,
     // root sticky, sticky inert) tidak boleh menerima drift settle: offset
     // "anak terkunci − induk menggulir" adalah kompensasi scroll, bukan gerak
@@ -2783,7 +2869,7 @@ export function buildSTDIR(trace: ProbeOutput, options: BuildSTDIROptions = {}):
         settledSamples,
         trace.metadata.totalScrollHeight,
         settledViewportHeight,
-        settledOverridden.has(element.id),
+        settledOverridden.has(element.id) ? 'last' : settledSyncedToFirst.has(element.id) ? 'first' : false,
         // STAGE112A: drift relatif ke pose statis inset (rect − translasi
         // statis yang dikurangkan), lihat staticTranslateOfTransform.
         staticTranslateOfTransform(nodesById.get(element.id)?.visual?.transform),

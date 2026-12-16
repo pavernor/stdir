@@ -6,7 +6,6 @@ import {
   isPureTranslation,
   parseMatrix2D,
   requiresAxisDecomposition,
-  withOrigin,
 } from './matrix.js';
 import { attachPinProgress } from './pin-progress.js';
 import type {
@@ -30,14 +29,70 @@ function isActiveState(state: ScrollState): boolean {
   return state.isVisible || state.opacity < 0.99 || state.transformMatrix !== null || state.isPinned;
 }
 
-function computeLocalMotionResidual(
+function paintAabbOffset(
+  matrix: ReturnType<typeof parseMatrix2D>,
+  paint?: BrowserPrunedElement['paint'],
+): [number, number] {
+  if (!matrix) return [0, 0];
+  if (!paint || isPureTranslation(matrix)) return [matrix.e, matrix.f];
+  const [width, height] = paint.size;
+  if (!(width > 0 && height > 0)) return [matrix.e, matrix.f];
+  const parts = paint.origin.split(/\s+/).map((s) => Number.parseFloat(s));
+  const ox = Number.isFinite(parts[0]) ? parts[0]! : width / 2;
+  const oy = Number.isFinite(parts[1]) ? parts[1]! : height / 2;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  for (const [cx, cy] of [[0, 0], [width, 0], [0, height], [width, height]] as const) {
+    const dx = cx - ox;
+    const dy = cy - oy;
+    const tx = matrix.a * dx + matrix.c * dy + ox + matrix.e;
+    const ty = matrix.b * dx + matrix.d * dy + oy + matrix.f;
+    if (tx < minX) minX = tx;
+    if (ty < minY) minY = ty;
+  }
+  return [minX, minY];
+}
+
+function paintCenterOffset(
+  matrix: ReturnType<typeof parseMatrix2D>,
+  paint?: BrowserPrunedElement['paint'],
+): [number, number] {
+  if (!matrix) return [0, 0];
+  if (!paint || isPureTranslation(matrix)) return [matrix.e, matrix.f];
+  const [width, height] = paint.size;
+  if (!(width > 0 && height > 0)) return [matrix.e, matrix.f];
+  const parts = paint.origin.split(/\s+/).map((s) => Number.parseFloat(s));
+  const ox = Number.isFinite(parts[0]) ? parts[0]! : width / 2;
+  const oy = Number.isFinite(parts[1]) ? parts[1]! : height / 2;
+  const cx = width / 2 - ox;
+  const cy = height / 2 - oy;
+  return [
+    matrix.a * cx + matrix.c * cy + ox + matrix.e - width / 2,
+    matrix.b * cx + matrix.d * cy + oy + matrix.f - height / 2,
+  ];
+}
+
+export function computeLocalMotionResidual(
   samples: DenseScrollSample[],
   childId: string,
   parentId: string,
+  initialPaint?: BrowserPrunedElement['paint'],
+  initialTransformOrigin?: string,
 ): Map<number, [number, number]> | null {
   const residuals = new Map<number, [number, number]>();
   let baselineIndex = -1;
   let baselineLocal: [number, number] | null = null;
+  // STAGE128C: bila induk mengalami transform linear non-identitas (rotasi,
+  // skala, atau proyeksi 3D) di sampel mana pun, ukur offset lokal dari PUSAT
+  // ke PUSAT dan kalikan balik dengan matriks linear 2×2 induk. Pusat AABB
+  // adalah invarian afin terhadap rotasi/skala induk sehingga anak yang diam
+  // di dalam induk ber-skala/3D-tilt menghasilkan residual 0 (sebelumnya
+  // pengurangan origin tanpa penjumlahan balik menghasilkan lompatan −W/2,−H/2
+  // pada elem_303 dan elem_112/132/151).
+  const parentHasLinearTransform = samples.some((sample) => {
+    const m = parseMatrix2D(sample.states[parentId]?.transformMatrix ?? null);
+    return m !== null && !isPureTranslation(m);
+  });
 
   for (let index = 0; index < samples.length; index += 1) {
     const sample = samples[index];
@@ -45,27 +100,30 @@ function computeLocalMotionResidual(
     const parent = sample?.states[parentId];
     if (!sample || !child || !parent) continue;
 
-    const delta: [number, number] = [
-      child.viewportX - parent.viewportX,
-      child.viewportY - parent.viewportY,
-    ];
     const parentMatrix = parseMatrix2D(parent.transformMatrix);
     let local: [number, number];
 
-    if (parentMatrix && !isPureTranslation(parentMatrix)) {
-      const originX = parent.width / 2;
-      const originY = parent.height / 2;
-      const originAdjusted = withOrigin(parentMatrix, originX, originY);
-      const inverseMatrix = inverse(originAdjusted);
-      if (!inverseMatrix) {
-        local = delta;
+    if (parentHasLinearTransform) {
+      const deltaCenter: [number, number] = [
+        (child.viewportX + child.width / 2) - (parent.viewportX + parent.width / 2),
+        (child.viewportY + child.height / 2) - (parent.viewportY + parent.height / 2),
+      ];
+      if (parentMatrix && !isPureTranslation(parentMatrix)) {
+        const inverseMatrix = inverse(parentMatrix);
+        local = inverseMatrix
+          ? [
+              inverseMatrix.a * deltaCenter[0] + inverseMatrix.c * deltaCenter[1],
+              inverseMatrix.b * deltaCenter[0] + inverseMatrix.d * deltaCenter[1],
+            ]
+          : deltaCenter;
       } else {
-        const dx = delta[0] - originX;
-        const dy = delta[1] - originY;
-        local = [inverseMatrix.a * dx + inverseMatrix.c * dy, inverseMatrix.b * dx + inverseMatrix.d * dy];
+        local = deltaCenter;
       }
     } else {
-      local = delta;
+      local = [
+        child.viewportX - parent.viewportX,
+        child.viewportY - parent.viewportY,
+      ];
     }
 
     if (baselineIndex === -1) {
@@ -77,8 +135,33 @@ function computeLocalMotionResidual(
     const own = parseMatrix2D(child.transformMatrix);
     const ownBaselineState = samples[baselineIndex]?.states[childId];
     const ownBaseline = parseMatrix2D(ownBaselineState?.transformMatrix ?? null);
-    const ownDeltaX = (own?.e ?? 0) - (ownBaseline?.e ?? 0);
-    const ownDeltaY = (own?.f ?? 0) - (ownBaseline?.f ?? 0);
+    const effectivePaint: BrowserPrunedElement['paint'] | undefined =
+      initialPaint ??
+      (ownBaselineState &&
+      (!ownBaseline || isPureTranslation(ownBaseline)) &&
+      ownBaselineState.width > 0 &&
+      ownBaselineState.height > 0
+        ? {
+            size: [ownBaselineState.width, ownBaselineState.height],
+            offset: [0, 0],
+            origin:
+              initialTransformOrigin ??
+              `${ownBaselineState.width / 2}px ${ownBaselineState.height / 2}px`,
+            transform: '',
+          }
+        : undefined);
+    // STAGE128A + STAGE128C: kurangkan pergeseran AABB (jalur sudut kiri-atas)
+    // atau pergeseran pusat (jalur pusat-ke-pusat) akibat transform `own` elemen
+    // sendiri agar `lm` hanya merekam gerak orbit/translasi nyata, bukan penyusutan
+    // AABB simetris saat kartu/chevron ber-skala/rotasi.
+    const [ownOffX, ownOffY] = parentHasLinearTransform
+      ? paintCenterOffset(own, effectivePaint)
+      : paintAabbOffset(own, effectivePaint);
+    const [baseOffX, baseOffY] = parentHasLinearTransform
+      ? paintCenterOffset(ownBaseline, effectivePaint)
+      : paintAabbOffset(ownBaseline, effectivePaint);
+    const ownDeltaX = ownOffX - baseOffX;
+    const ownDeltaY = ownOffY - baseOffY;
     const base = baselineLocal ?? [0, 0];
     residuals.set(index, [
       local[0] - base[0] - ownDeltaX,
@@ -116,6 +199,7 @@ function significance(previous: ScrollState, current: ScrollState, scrollDelta: 
     Math.abs(current.opacity - previous.opacity) * 120 +
     Math.min(240, flowDeviation) +
     (matrixChanged(previous.transformMatrix, current.transformMatrix) ? 70 : 0) +
+    (current.clipPath !== previous.clipPath ? 70 : 0) +
     (current.isPinned !== previous.isPinned ? 90 : 0) +
     (current.isVisible !== previous.isVisible ? 40 : 0) +
     (current.color !== previous.color ? 300 : 0) +
@@ -175,6 +259,7 @@ export function plateauBoundaryIndexes(raw: Array<ScrollState | null>, kept: num
       Math.abs(a.opacity - b.opacity) > EPS_OPACITY ||
       a.isPinned !== b.isPinned ||
       a.transformMatrix !== b.transformMatrix ||
+      a.clipPath !== b.clipPath ||
       a.color !== b.color ||
       a.bgColor !== b.bgColor
     ) return false;
@@ -282,34 +367,68 @@ function mergeVerified(
   return out.map((sp) => [round1(sp.y0), round1(sp.y1), round1(sp.anchorMin), round1(sp.anchorMax)]);
 }
 
+/**
+ * STAGE128F: Cari indeks sampel terukur terdekat `j < index` dengan jarak scroll
+ * `|actualY[index] - actualY[j]| >= PIN_SCROLL_DELTA` sepanjang rentang terlihat
+ * tanpa celah. Tanpa jendela kumulatif ini, sampel fine `denseStepPx=25` (< 40px)
+ * maupun stop visual berjarak < 40px dari anchor coarse selalu dilewati sehingga
+ * memecah satu fase pin kontinu menjadi potongan kecil dan melenyapkan bukti
+ * `pvc`/`pfc`/`pvo`. Untuk pasangan coarse (≥ 40px), `j = index - 1` langsung
+ * cocok — identik dengan perilaku sebelumnya.
+ */
+function findPinWindowStart(
+  samples: DenseScrollSample[],
+  id: string,
+  index: number,
+  anchorY: (st: ScrollState) => number,
+): { startIndex: number; scrollDelta: number; anchorMin: number; anchorMax: number } | null {
+  const current = samples[index]?.states[id];
+  if (!current || !current.isVisible) return null;
+  const y1 = samples[index]!.actualY;
+  const a1 = anchorY(current);
+  let anchorMin = a1;
+  let anchorMax = a1;
+  for (let j = index - 1; j >= 0; j -= 1) {
+    const prev = samples[j]?.states[id];
+    if (!prev || !prev.isVisible) return null;
+    const aj = anchorY(prev);
+    if (aj < anchorMin) anchorMin = aj;
+    if (aj > anchorMax) anchorMax = aj;
+    const scrollDelta = Math.abs(y1 - samples[j]!.actualY);
+    if (scrollDelta >= PIN_SCROLL_DELTA) {
+      return { startIndex: j, scrollDelta, anchorMin, anchorMax };
+    }
+  }
+  return null;
+}
+
 /** Bukti anchoring dari seri MENTAH (pra-decimation): verifikasi perilaku
  *  per interval + interval bertentangan. Frame JANGKAR (viewportY −
  *  translasi-sendiri) — konsisten dengan kanal anchor-flow, sehingga
  *  animasi entrance pada elemen fixed tidak memutus verifikasi.
  *  Semua interval dalam PIKSEL SCROLL AKTUAL (kontrak §12 — koordinat
  *  kanonik lintas produsen). */
-function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEvidenceSpans {
+export function anchorEvidenceSpans(id: string, samples: DenseScrollSample[]): AnchorEvidenceSpans {
   const verified: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }> = [];
   const contradicted: Array<[number, number]> = [];
   const observed: Array<{ y0: number; y1: number; anchorMin: number; anchorMax: number }> = [];
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
   for (let index = 1; index < samples.length; index += 1) {
-    const current = samples[index]?.states[id];
-    const previous = samples[index - 1]?.states[id];
-    if (!current || !previous) continue;
-    const scrollDelta = Math.abs((samples[index]?.actualY ?? 0) - (samples[index - 1]?.actualY ?? 0));
-    if (scrollDelta < PIN_SCROLL_DELTA) continue;
-    if (!current.isVisible || !previous.isVisible) continue;
-    const y0 = samples[index - 1]!.actualY;
+    const win = findPinWindowStart(samples, id, index, anchorY);
+    if (!win) continue;
+    const current = samples[index]!.states[id]!;
+    const previous = samples[win.startIndex]!.states[id]!;
+    const y0 = samples[win.startIndex]!.actualY;
     const y1 = samples[index]!.actualY;
     const a0 = anchorY(previous);
     const a1 = anchorY(current);
-    const delta = Math.abs(a1 - a0);
+    const spanDelta = win.anchorMax - win.anchorMin;
+    const endpointDelta = Math.abs(a1 - a0);
     // pvo (kontrak §13): SEMUA interval terukur — termasuk dead-zone predikat.
-    observed.push({ y0, y1, anchorMin: Math.min(a0, a1), anchorMax: Math.max(a0, a1) });
-    if (delta <= PIN_ANCHOR_EPS_PX) {
-      verified.push({ y0, y1, anchorMin: Math.min(a0, a1), anchorMax: Math.max(a0, a1) });
-    } else if (delta >= Math.max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO * scrollDelta)) {
+    observed.push({ y0, y1, anchorMin: win.anchorMin, anchorMax: win.anchorMax });
+    if (spanDelta <= PIN_ANCHOR_EPS_PX) {
+      verified.push({ y0, y1, anchorMin: win.anchorMin, anchorMax: win.anchorMax });
+    } else if (endpointDelta >= Math.max(FLOW_CONTRA_MIN_PX, FLOW_CONTRA_RATIO * win.scrollDelta)) {
       contradicted.push([y0, y1]);
     }
   }
@@ -323,6 +442,8 @@ function buildKeyframeStates(
   maxKeyframes: number,
   options: {
     initialRect?: { width: number; height: number };
+    initialPaint?: BrowserPrunedElement['paint'];
+    initialTransformOrigin?: string;
     initialColor?: string;
     initialBg?: string;
     initialPos?: string;
@@ -362,29 +483,30 @@ function buildKeyframeStates(
       }
     }
   }
-  const residuals = parentRef ? computeLocalMotionResidual(samples, id, parentRef) : null;
+  const residuals = parentRef
+    ? computeLocalMotionResidual(samples, id, parentRef, options.initialPaint, options.initialTransformOrigin)
+    : null;
   const evidence = anchorEvidenceSpans(id, samples);
   const anchorY = (st: ScrollState): number => st.viewportY - ownTyOf(st.transformMatrix);
   const needsAx = raw.some((st) => st !== null && requiresAxisDecomposition(st.transformMatrix));
 
   for (let index = 1; index < raw.length; index += 1) {
     const current = raw[index];
-    const previous = raw[index - 1];
-    if (!current || !previous) continue;
-    const scrollDelta = Math.abs(
-      (samples[index]?.actualY ?? 0) - (samples[index - 1]?.actualY ?? 0),
-    );
-    if (
-      current.isVisible &&
-      previous.isVisible &&
-      scrollDelta >= PIN_SCROLL_DELTA &&
+    if (!current || !current.isVisible) continue;
+    const win = findPinWindowStart(samples, id, index, anchorY);
+    if (win && win.anchorMax - win.anchorMin <= PIN_ANCHOR_EPS_PX) {
       // FRAME JANGKAR (bukan visual): konsisten dengan kanal — animasi
       // entrance pada fixed tidak memutus verifikasi; fixed-di-dalam-leluhur
       // ber-transform tetap TIDAK terverifikasi (jangkarnya ikut dokumen).
-      Math.abs(anchorY(current) - anchorY(previous)) <= PIN_ANCHOR_EPS_PX
-    ) {
-      current.isPinned = true;
-      current.isPinVerified = true; // kontrak A: verifikasi perilaku (interval ada di evidence.pvc)
+      // STAGE128F: tandai seluruh sampel (startIndex, index] dalam jendela
+      // terverifikasi agar sampel fine 25px maupun stop visual < 40px dari
+      // anchor tidak kehilangan `isPinned`/`isPinVerified`.
+      for (let k = win.startIndex + 1; k <= index; k += 1) {
+        const st = raw[k];
+        if (!st || !st.isVisible) continue;
+        st.isPinned = true;
+        st.isPinVerified = true; // kontrak A: verifikasi perilaku (interval ada di evidence.pvc)
+      }
     }
   }
 
@@ -417,6 +539,7 @@ function buildKeyframeStates(
       isActiveState(state) &&
       (Math.abs(state.opacity - previous.opacity) > EPS_OPACITY ||
         matrixChanged(previous.transformMatrix, state.transformMatrix) ||
+        state.clipPath !== previous.clipPath ||
         state.isPinned !== previous.isPinned ||
         flowDeviation > FLOW_DEVIATION_PX ||
         colorChanged ||
@@ -722,6 +845,8 @@ export function toCompactElement(
   {
     const built = buildKeyframeStates(item.id, item.parentRef, samples, maxKeyframes, {
       initialRect: item.rect,
+      initialPaint: item.paint,
+      initialTransformOrigin: item.styles.transformOrigin,
       initialColor: color,
       initialBg: background,
       initialPos: pos || 'static',
@@ -731,6 +856,8 @@ export function toCompactElement(
     if (built.hiddenThroughout) compact.hid = 1;
     if (item.textAgg) compact.agg = 1;
     if (item.mask) compact.mask = item.mask;
+    const staticClip = (item.styles.clipPath ?? '').trim();
+    if (staticClip && staticClip !== 'none') compact.clip = staticClip;
     const pin = attachPinProgress(compact.states, samples, built.evidence.pvc);
     if (pin) compact.pin = pin;
     if (built.evidence.pvc.length > 0) compact.pvc = built.evidence.pvc;

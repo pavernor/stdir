@@ -763,7 +763,72 @@ ${frames.map((value) => `<img data-canvas-frame="${value}" src="data:image/gif;b
     'unverified',
     'kotak lengan tanpa satu pun elemen berpasangan → tidak dapat diadili',
   );
-  console.log('  ✓ STAGE126 arm-parity: hitungan murni (0 selisih / fase basi Δ-346, terlihat vs luar viewport) + check dua lengan pass/fail/unverified/not-applicable; skala, cangkang, gelisah, penunjuk dikecualikan');
+
+  // STAGE128G: mergeLazyZeroParityBoxes menjaga otoritas clean-load di atas lipatan
+  // sambil menyinkronkan elemen lazy-mounted & off-screen; pengikut kursor fixed ≤180px
+  // juga dikecualikan sebagai dekorasi penunjuk.
+  const { mergeLazyZeroParityBoxes } = await import('../probe/arm-parity.js');
+  const mergedZero = mergeLazyZeroParityBoxes(
+    {
+      hero: box(290, 80, 600, 300),        // on-screen clean load (WAJIB bertahan!)
+      lazySvg: box(40, 2200, 0, 0),        // belum terlayar pada clean load
+      footer: box(0, 13215, 1440, 900),    // off-screen bergeser -1649px sebelum hidrasi
+      offToOnBug: box(0, 1400, 200, 100),  // guard: gagal balik menarik elemen ke viewport
+    },
+    {
+      hero: box(636, 80, 600, 300),        // versi basi pasca-scroll (HARUS diabaikan!)
+      lazySvg: box(40, 2200, 180, 80),     // terlayar setelah hidrasi
+      lazyCard: box(80, 5832, 363, 25),    // baru di-mount saat scroll (unmatched sebelumnya)
+      footer: box(0, 14864, 1440, 900),    // tersinkronisasi ke posisi pasca-hidrasi
+      offToOnBug: box(0, 100, 200, 100),   // masuk viewport secara tak sah → tolak timpa
+    },
+    { width: 1440, height: 900 },
+  );
+  assert.equal(mergedZero.hero!.x, 290, 'kotak on-screen s=0 tetap otoritas clean-load (deteksi hero basi utuh)');
+  assert.deepEqual(mergedZero.lazySvg, box(40, 2200, 180, 80), 'elemen w=0/h=0 di clean-load terisi dari hydrated');
+  assert.deepEqual(mergedZero.lazyCard, box(80, 5832, 363, 25), 'elemen lazy-mounted yang sebelumnya unmatched kini hadir');
+  assert.equal(mergedZero.footer!.y, 14864, 'elemen off-screen tersinkronisasi dari 13215 ke 14864 (drift -1649px hilang)');
+  assert.equal(mergedZero.offToOnBug!.y, 1400, 'elemen off-screen tidak ditimpa jika kotak hydrated mendadak masuk viewport');
+
+  const fixedCursorExcl = classifyArmParityExclusions({
+    elements: [
+      { id: 'cursor_135', style: { pe: 'none', pos: 'fixed' } },
+      { id: 'nonfixed_135', style: { pe: 'none', pos: 'absolute' } },
+      { id: 'big_fixed_220', style: { pe: 'none', pos: 'fixed' } },
+    ],
+    main: [
+      { id: 'cursor_135', rect: rendered(-67.5, -67.5, 135, 135) },
+      { id: 'nonfixed_135', rect: rendered(-67.5, -67.5, 135, 135) },
+      { id: 'big_fixed_220', rect: rendered(-110, -110, 220, 220) },
+    ],
+    armBoxes: {
+      cursor_135: box(652.5, 382.5, 135, 135),
+      nonfixed_135: box(652.5, 382.5, 135, 135),
+      big_fixed_220: box(610, 340, 220, 220),
+    },
+    viewport: { width: 1440, height: 900 },
+  });
+  assert.equal(fixedCursorExcl.ids.has('cursor_135'), true, 'pengikut kursor fixed 135×135 pe:none dikecualikan');
+  assert.equal(fixedCursorExcl.ids.has('nonfixed_135'), false, 'elemen non-fixed >96px tidak dikecualikan');
+  assert.equal(fixedCursorExcl.ids.has('big_fixed_220'), false, 'elemen fixed >180px tidak dikecualikan');
+
+  const lazyTrace = traceOf({
+    parityBoxes: { elem_1: box(290, -36, 860, 756) },
+    settled: { elem_1: rendered(290, -36, 860, 756) },
+    elements: heroElements.slice(0, 1),
+  });
+  lazyTrace.metadata.expandedLayout![0]!.lazyHeightParity = {
+    scrollRangeBefore: 14115,
+    scrollRangeAfter: 15764,
+    expectRange: 15764,
+    cleanMatched: 251,
+    hydratedMatched: 430,
+  };
+  const lazyEval = evaluateArmParity(lazyTrace);
+  assert.equal(lazyEval.status, 'pass');
+  assert.match(lazyEval.detail, /\[lazy-sync: range 14115→15764px, matched 251→430\]/);
+
+  console.log('  ✓ STAGE126+128G arm-parity: hitungan murni, lazy-mount zero-sync, pengecualian (skala, cangkang, gelisah, penunjuk/kursor fixed)');
 }
 
 console.log('[test] All demo-contract tests passed successfully!\n');
