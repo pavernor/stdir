@@ -383,38 +383,121 @@ try {
     console.log('  ✓ Test 3: early-time.ts captures GSAP force3D translate3d (matrix3d) entrance ramps instead of dropping non-2D frames');
   }
 
-  // ── Test 4: Real madebyigor2 Trace zIndex Inversion Fix & Multi-Phase canvasFrames Crossfade ──
+  // ── Test 4: Synthetic zIndex Inversion Fix & Multi-Phase canvasFrames Crossfade ──
   {
-    const igorTracePath = path.resolve('runs/demo/madebyigor2/trace.json');
-    if (await fs.pathExists(igorTracePath)) {
-      const igorTrace: ProbeOutput = await fs.readJson(igorTracePath);
-      const cloned: ProbeOutput = structuredClone(igorTrace);
-      const canvasEl = cloned.elements.find((e) => e.id === 'elem_1');
-      assert.ok(canvasEl, 'elem_1 <canvas> present in madebyigor2 trace');
-      canvasEl.canvasFrames = [
-        { progress: 0, path: 'assets/media/canvas-canvas-0.png', meanLuminance: 0.68 },
-        { progress: 0.5, path: 'assets/media/canvas-canvas-0-s50.png', meanLuminance: 0.64 },
-        { progress: 1, path: 'assets/media/canvas-canvas-0-s100.png', meanLuminance: 0.08 },
-      ];
+    const syntheticCanvasTrace: ProbeOutput = {
+      metadata: {
+        url: 'https://synthetic.example/canvas-stage',
+        slug: 'synthetic-canvas-stage',
+        title: 'Synthetic Canvas Stage',
+        viewport: [1440, 900],
+        totalScrollHeight: 3600,
+        scrollSteps: [0, 0.5, 1],
+        denseScanCount: 3,
+        keyframeCoverage: 1,
+        sampledAt: new Date().toISOString(),
+        elementCount: 5,
+        rawDomNodeCount: 5,
+        domTokensEstimate: 10,
+        estimatedTokens: 10,
+        renderingParadigm: 'hybrid',
+        dominantFontFamily: 'Inter',
+        consentDismissed: null,
+        userAgent: 'test',
+      },
+      legend: '',
+      elements: [
+        {
+          id: 'elem_0',
+          tag: 'div',
+          role: 'container',
+          rect: [0, 0, 1440, 900],
+          style: { pos: 'fixed', zi: -1 },
+          states: [
+            { s: 0, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 0.5, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 1, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+          ],
+        },
+        {
+          id: 'elem_1',
+          p: 'elem_0',
+          tag: 'canvas',
+          role: 'media',
+          rect: [0, 0, 1440, 900],
+          style: { pos: 'absolute' },
+          shot: 'assets/media/canvas-canvas-0.png',
+          canvasFrames: [
+            { progress: 0, path: 'assets/media/canvas-canvas-0.png', meanLuminance: 0.68 },
+            { progress: 0.5, path: 'assets/media/canvas-canvas-0-s50.png', meanLuminance: 0.64 },
+            { progress: 1, path: 'assets/media/canvas-canvas-0-s100.png', meanLuminance: 0.08 },
+          ],
+          states: [
+            { s: 0, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 0.5, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 1, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+          ],
+        },
+        {
+          id: 'elem_2',
+          tag: 'header',
+          role: 'container',
+          rect: [0, 0, 1440, 64],
+          style: { pos: 'fixed', zi: 30 },
+          text: 'Brand Nav',
+          states: [
+            { s: 0, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 0.5, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 1, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+          ],
+        },
+        {
+          id: 'elem_9',
+          tag: 'main',
+          role: 'container',
+          rect: [0, 0, 1440, 3600],
+          style: { pos: 'relative' },
+          states: [
+            { s: 0, y: 0, o: 1, v: 1 },
+            { s: 0.5, y: -1350, o: 1, v: 1 },
+            { s: 1, y: -2700, o: 1, v: 1 },
+          ],
+        },
+        {
+          id: 'elem_10',
+          p: 'elem_9',
+          tag: 'h1',
+          role: 'heading',
+          rect: [120, 220, 800, 96],
+          style: { pos: 'relative', fs: 64, c: '#f5f5f7' },
+          text: 'Foreground Hero Copy',
+          states: [
+            { s: 0, y: 220, o: 1, v: 1 },
+            { s: 0.5, y: -1130, o: 1, v: 1 },
+            { s: 1, y: -2480, o: 1, v: 1 },
+          ],
+        },
+      ],
+      screenshots: [],
+    };
 
-      const { spec } = buildSTDIR(cloned);
-      assert.equal(validateSTDIR(spec).valid, true);
-      const elem0 = findNode(spec.root, 'elem_0');
-      const elem1 = findNode(spec.root, 'elem_1');
-      const elem2 = findNode(spec.root, 'elem_2');
-      const elem9 = findNode(spec.root, 'elem_9');
-      assert.ok(elem0 && elem1 && elem2 && elem9);
-      assert.equal(elem0.layout?.zIndex, 0, 'elem_0 fixed background canvas container MUST be zIndex 0 (never 30/50)');
-      assert.equal(elem0.visual?.pointerEvents, 'none', 'elem_0 fixed background canvas container MUST have pointerEvents: none');
-      assert.equal(elem9.layout?.zIndex, 10, 'elem_9 <main> page content MUST be zIndex 10 (above elem_0 zIndex 0)');
-      assert.ok((elem2.layout?.zIndex ?? 0) >= 30, 'elem_2 fixed top navbar MUST sit above <main> (>= 30)');
+    const { spec } = buildSTDIR(syntheticCanvasTrace);
+    assert.equal(validateSTDIR(spec).valid, true);
+    const elem0 = findNode(spec.root, 'elem_0');
+    const elem1 = findNode(spec.root, 'elem_1');
+    const elem2 = findNode(spec.root, 'elem_2');
+    const elem9 = findNode(spec.root, 'elem_9');
+    assert.ok(elem0 && elem1 && elem2 && elem9);
+    assert.equal(elem0.layout?.zIndex, 0, 'elem_0 fixed background canvas container MUST be zIndex 0 (never 30/50)');
+    assert.equal(elem0.visual?.pointerEvents, 'none', 'elem_0 fixed background canvas container MUST have pointerEvents: none');
+    assert.equal(elem9.layout?.zIndex, 10, 'elem_9 <main> page content MUST be zIndex 10 (above elem_0 zIndex 0)');
+    assert.ok((elem2.layout?.zIndex ?? 0) >= 30, 'elem_2 fixed top navbar MUST sit above <main> (>= 30)');
 
-      const compiled = compileReact(spec);
-      assert.ok(compiled.source.includes('data-canvas-frames="true"'), 'multi-phase canvasFrames container emitted');
-      assert.ok(compiled.source.includes('data-canvas-frame="1"'), 'progress=1 canvas frame emitted');
-      assert.ok(compiled.source.includes('disposeCanvasFrames'), 'scroll-reactive crossfade runtime emitted');
-      console.log('  ✓ Test 4: Real madebyigor2 trace verified — elem_0 z-0 < elem_9 <main> z-10 < elem_2 nav z-30 + multi-phase canvasFrames');
-    }
+    const compiled = compileReact(spec);
+    assert.ok(compiled.source.includes('data-canvas-frames="true"'), 'multi-phase canvasFrames container emitted');
+    assert.ok(compiled.source.includes('data-canvas-frame="1"'), 'progress=1 canvas frame emitted');
+    assert.ok(compiled.source.includes('disposeCanvasFrames'), 'scroll-reactive crossfade runtime emitted');
+    console.log('  ✓ Test 4: Synthetic background canvas trace verified — elem_0 z-0 < elem_9 <main> z-10 < elem_2 nav z-30 + multi-phase canvasFrames');
   }
 
   // ── Test 5: Hilir Occlusion Contract & Perceptual Visual Diff Gate ──
@@ -557,44 +640,103 @@ try {
     assert.equal(heroStage?.styles.zIndex, '40', 'un-retained div.z-40 wrapper propagates zIndex 40 to retained <section>');
     await page.close();
 
-    const jjettasTracePath = path.resolve('runs/demo/jjettas-glm53/trace.json');
-    if (await fs.pathExists(jjettasTracePath)) {
-      const jjTrace = (await fs.readJson(jjettasTracePath)) as ProbeOutput;
-      const { spec: jjSpec } = buildSTDIR(jjTrace);
-      const elem0 = findNode(jjSpec.root, 'elem_0');
-      const mainEl = jjTrace.elements.find((el) => el.tag === 'main');
-      const mainNode = mainEl ? findNode(jjSpec.root, mainEl.id) : undefined;
-      const heroEl = jjTrace.elements.find((el) => el.tag === 'section' && el.style?.zi === 40);
-      const heroNode = heroEl ? findNode(jjSpec.root, heroEl.id) : undefined;
-      const backdropEl = jjTrace.elements.find(
-        (el) => el.p === mainEl?.id && el.style?.pos === 'fixed' && el.states.some((s) => typeof s.bg === 'string'),
-      );
-      const backdropNode = backdropEl ? findNode(jjSpec.root, backdropEl.id) : undefined;
+    const syntheticStickyTrace: ProbeOutput = {
+      metadata: {
+        url: 'https://synthetic.example/sticky-stage',
+        slug: 'synthetic-sticky-stage',
+        title: 'Synthetic Sticky Stage',
+        viewport: [1440, 900],
+        totalScrollHeight: 3600,
+        scrollSteps: [0, 0.5, 1],
+        denseScanCount: 3,
+        keyframeCoverage: 1,
+        sampledAt: new Date().toISOString(),
+        elementCount: 4,
+        rawDomNodeCount: 4,
+        domTokensEstimate: 10,
+        estimatedTokens: 10,
+        renderingParadigm: 'dom',
+        dominantFontFamily: 'Inter',
+        consentDismissed: null,
+        userAgent: 'test',
+      },
+      legend: '',
+      elements: [
+        {
+          id: 'elem_0',
+          tag: 'div',
+          role: 'container',
+          rect: [0, 0, 1440, 900],
+          style: { pos: 'fixed', zi: -1 },
+          states: [
+            { s: 0, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 0.5, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 1, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+          ],
+        },
+        {
+          id: 'elem_1',
+          tag: 'main',
+          role: 'container',
+          rect: [0, 0, 1440, 3600],
+          style: { pos: 'relative' },
+          states: [
+            { s: 0, y: 0, o: 1, v: 1 },
+            { s: 0.5, y: -1350, o: 1, v: 1 },
+            { s: 1, y: -2700, o: 1, v: 1 },
+          ],
+        },
+        {
+          id: 'elem_2',
+          p: 'elem_1',
+          tag: 'div',
+          role: 'container',
+          rect: [0, 0, 1440, 900],
+          style: { pos: 'fixed', pe: 'none' },
+          states: [
+            { s: 0, y: 0, o: 1, v: 1, p: 1, pv: 1, bg: 'oklab(0.18 0.01 -0.02)' },
+            { s: 0.5, y: 0, o: 1, v: 1, p: 1, pv: 1, bg: 'oklab(0.32 -0.02 0.04)' },
+            { s: 1, y: 0, o: 1, v: 1, p: 1, pv: 1, bg: 'oklab(0.92 0.00 0.00)' },
+          ],
+        },
+        {
+          id: 'elem_3',
+          p: 'elem_1',
+          tag: 'section',
+          role: 'container',
+          rect: [0, 0, 1440, 900],
+          style: { pos: 'sticky', zi: 40 },
+          text: 'Sticky Hero Stage',
+          states: [
+            { s: 0, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 0.5, y: 0, o: 1, v: 1, p: 1, pv: 1 },
+            { s: 1, y: 0, o: 0, v: 0, p: 1, pv: 1 },
+          ],
+        },
+      ],
+      screenshots: [],
+    };
+    const { spec: stickySpec } = buildSTDIR(syntheticStickyTrace);
+    const elem0 = findNode(stickySpec.root, 'elem_0');
+    const mainNode = findNode(stickySpec.root, 'elem_1');
+    const backdropNode = findNode(stickySpec.root, 'elem_2');
+    const heroNode = findNode(stickySpec.root, 'elem_3');
 
-      assert.equal(elem0?.layout?.zIndex, 0, 'elem_0 (zi:-1 fixed texture) gets zIndex 0');
-      if (mainNode) {
-        assert.equal(mainNode.layout?.zIndex, 10, '<main> gets zIndex 10 above elem_0');
-      }
-      if (backdropNode && backdropEl) {
-        assert.equal(backdropNode.layout?.zIndex, -1, 'fixed color backdrop inside <main> gets zIndex -1 behind sections');
-        const tlBackdrop = jjSpec.kinetics.find((tl) => tl.id === `tl_${backdropEl.id}`);
-        const bgTrack = tlBackdrop?.tracks.find((t) => t.property === 'backgroundColor');
-        assert.ok(
-          bgTrack?.pivots.every((p) => typeof p.value === 'string' && p.value.includes(' ')),
-          'oklab(...) backgroundColor pivots preserve CSS Color 4 spaces',
-        );
-      }
-      if (heroNode && heroEl) {
-        assert.equal(heroNode.layout?.zIndex, 40, 'Hero stage inside sticky pane gets zIndex 40');
-        if (heroEl.states.some((s) => s.v === 0)) {
-          const tlHero = jjSpec.kinetics.find((tl) => tl.id === `tl_${heroEl.id}`);
-          const opTrackHero = tlHero?.tracks.find((t) => t.property === 'opacity');
-          assert.ok(opTrackHero && opTrackHero.pivots.some((p) => p.value === 0), 'Hero stage emits opacity->0 track on in-place stage hide');
-        }
-      }
-      assert.equal(jjSpec.kinetics.filter((tl) => tl.pin).length, 0, 'sticky/fixed subtrees never receive duplicate GSAP pin spacers');
-    }
-    console.log('  ✓ Test 6: SplitText atomic host, z-index wrapper propagation, oklab spacing, and JJettas sticky/fixed pin guard verified');
+    assert.equal(elem0?.layout?.zIndex, 0, 'elem_0 (zi:-1 fixed texture) gets zIndex 0');
+    assert.equal(mainNode?.layout?.zIndex, 10, '<main> gets zIndex 10 above elem_0');
+    assert.equal(backdropNode?.layout?.zIndex, -1, 'fixed color backdrop inside <main> gets zIndex -1 behind sections');
+    const tlBackdrop = stickySpec.kinetics.find((tl) => tl.id === 'tl_elem_2');
+    const bgTrack = tlBackdrop?.tracks.find((t) => t.property === 'backgroundColor');
+    assert.ok(
+      bgTrack && bgTrack.pivots.every((p) => typeof p.value === 'string' && p.value.includes(' ')),
+      'oklab(...) backgroundColor pivots preserve CSS Color 4 spaces',
+    );
+    assert.equal(heroNode?.layout?.zIndex, 40, 'Hero stage inside sticky pane gets zIndex 40');
+    const tlHero = stickySpec.kinetics.find((tl) => tl.id === 'tl_elem_3');
+    const opTrackHero = tlHero?.tracks.find((t) => t.property === 'opacity');
+    assert.ok(opTrackHero && opTrackHero.pivots.some((p) => p.value === 0), 'Hero stage emits opacity->0 track on in-place stage hide');
+    assert.equal(stickySpec.kinetics.filter((tl) => tl.pin).length, 0, 'sticky/fixed subtrees never receive duplicate GSAP pin spacers');
+    console.log('  ✓ Test 6: SplitText atomic host, z-index wrapper propagation, oklab spacing, and sticky/fixed pin guard verified');
   }
 
   // ── Test 7: STAGE122 — verifyForegroundOcclusion ignores CSS-clipped hover text (clip-path) over z-index:-1 background canvas ──

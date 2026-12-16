@@ -3,48 +3,75 @@
   "stage": {
     "id": "scene-root",
     "kind": "webgl",
-    "model": "models/octopus.glb"
+    "model": "models/synthetic-cube.glb"
   },
   "drivers": {
     "scroll": "document",
-    "clock": "synthetic-reserved"
+    "clock": "unused",
+    "arming": "none"
+  },
+  "camera": {
+    "position": [
+      0,
+      0,
+      5
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fov": 40
+  },
+  "background": "#000000",
+  "lights": {
+    "ambient": 1.5,
+    "key": 2.5,
+    "fill": 1
   },
   "anchors": [
     {
-      "s": 0.0,
+      "s": 0,
       "tau": 0,
       "state": {
-        "rotationY": 0.0,
-        "rotationX": 0.0,
-        "posY": 0.0
+        "rotationX": 0,
+        "rotationY": 0,
+        "rotationZ": 0,
+        "posY": 0
       }
     },
     {
-      "s": 0.5,
+      "s": 0.33,
       "tau": 0,
       "state": {
-        "rotationY": 3.14159,
-        "rotationX": 0.25,
-        "posY": 0.35
+        "rotationX": 0.4,
+        "rotationY": 0.5,
+        "rotationZ": 0.2,
+        "posY": 0
       }
     },
     {
-      "s": 0.75,
+      "s": 0.66,
       "tau": 0,
       "state": {
-        "rotationY": 4.9,
-        "rotationX": 0.1768,
-        "posY": 0.2475
+        "rotationX": 0.8,
+        "rotationY": 1,
+        "rotationZ": 0.4,
+        "posY": 0
       }
     },
     {
-      "s": 1.0,
+      "s": 1,
       "tau": 0,
       "state": {
-        "rotationY": 6.28318,
-        "rotationX": 0.0,
-        "posY": 0.0
+        "rotationX": 1.2,
+        "rotationY": 1.5,
+        "rotationZ": 0.6,
+        "posY": 0
       }
     }
+  ],
+  "modelsInventory": [
+    "models/synthetic-cube.glb"
   ]
 }

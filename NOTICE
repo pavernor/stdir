@@ -1,0 +1,14 @@
+ST-DIR — Spatiotemporal UI Reconstruction & Compilation
+Copyright 2025-2026 Alvin Vincent Oswald Reba
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-Party Components
+----------------------
+- Geist & Geist Mono fonts (crates/stdir-cli/assets/fonts/):
+  Copyright (c) 2023 Vercel, Inc.
+  Licensed under the SIL Open Font License, Version 1.1 (see crates/stdir-cli/assets/fonts/OFL.txt).
+
+- hls.js (playground/public/hls.min.js):
+  Copyright (c) 2015-present Video Dev / Dailymotion.
+  Licensed under the Apache License, Version 2.0.

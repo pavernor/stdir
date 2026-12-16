@@ -2,8 +2,10 @@
 name = "stdir-cli"
 version = "0.1.0"
 edition = "2021"
-description = "ST-DIR production CLI (binary `stdir`) — hybrid supervisor untuk mesin TypeScript: probe/export/verify/report dengan supervisi process-group Unix"
-license = "MIT"
+description = "ST-DIR production CLI (binary `stdir`) — native supervisor for the TypeScript probe/export/verify/report engine with Unix process-group supervision"
+license = "Apache-2.0"
+repository = "https://github.com/pavernor/stdir"
+readme = "../../README.md"
 
 [[bin]]
 name = "stdir"

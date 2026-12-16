@@ -1,0 +1,52 @@
+{
+  "version": "scene-ir/0.1",
+  "stage": {
+    "id": "scene-root",
+    "kind": "webgl",
+    "model": "models/synthetic-cube.glb"
+  },
+  "drivers": {
+    "scroll": "document",
+    "clock": "unused",
+    "arming": "none"
+  },
+  "camera": {
+    "position": [
+      0,
+      0,
+      5
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fov": 40
+  },
+  "background": "#0a0a0a",
+  "anchors": [
+    {
+      "s": 0,
+      "tau": 0,
+      "frame": "frames/synthetic/anchor_00.png"
+    },
+    {
+      "s": 0.33,
+      "tau": 0,
+      "frame": "frames/synthetic/anchor_01.png"
+    },
+    {
+      "s": 0.66,
+      "tau": 0,
+      "frame": "frames/synthetic/anchor_02.png"
+    },
+    {
+      "s": 1,
+      "tau": 0,
+      "frame": "frames/synthetic/anchor_03.png"
+    }
+  ],
+  "modelsInventory": [
+    "models/synthetic-cube.glb"
+  ]
+}

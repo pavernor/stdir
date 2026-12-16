@@ -1,5 +1,8 @@
 # ST-DIR — Spatiotemporal UI Reconstruction & Compilation
 
+[![CI](https://github.com/pavernor/stdir/actions/workflows/ci.yml/badge.svg)](https://github.com/pavernor/stdir/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 Deterministic neurosymbolic pipeline that captures live, scroll-animated, and WebGL-heavy websites into standalone **React 19 + Tailwind CSS + GSAP ScrollTrigger** applications — backed by formal probe contracts (**P1–P8**), post-build invariants (**I1–I6**), multi-viewport verification, a native Rust CLI (`stdir`), and an **Export → Figma** converter.
 
 ---
@@ -179,9 +182,13 @@ All benchmarks enforce frozen strict tolerances (`MIN_LIFT = 0.25`, `VACUOUS_BAS
 - [`docs/MEASUREMENT_CONTRACT.md`](docs/MEASUREMENT_CONTRACT.md) — Formal visual, layout, pin, and determinism contracts
 - [`docs/STAGE127_PAGE_INTEGRITY.md`](docs/STAGE127_PAGE_INTEGRITY.md) — Page integrity guard and P8 probe contract
 - [`docs/PAPER_DRAFT.md`](docs/PAPER_DRAFT.md) & [`docs/PAPER_DESIGN_INTENT.md`](docs/PAPER_DESIGN_INTENT.md) — Research manuscripts
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`SECURITY.md`](SECURITY.md) — Contribution guidelines and vulnerability disclosure
 
 ---
 
 ## Licensing & Provenance
 
-Only public web URLs were probed for research evaluation. Captured site fonts, screenshots, and 3D models remain the property of their respective owners and are excluded from this repository except where required for minimal reproduction fixtures. Embedded Geist fonts in `crates/stdir-cli/assets/fonts/` are distributed under SIL OFL 1.1 (`OFL.txt`).
+ST-DIR is licensed under the **Apache License, Version 2.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+- **No third-party site assets in Git:** All unit and integration fixtures in this repository (`fixtures/`, `playground-r3f/public/`) are self-authored synthetic HTML/GLB/PNG assets. Local probe outputs (`runs/`) are gitignored so third-party fonts, screenshots, videos, and 3D models remain outside the public repository.
+- **Bundled CLI typography:** Embedded Geist Sans and Geist Mono fonts in `crates/stdir-cli/assets/fonts/` are distributed under the SIL Open Font License 1.1 (`OFL.txt`).

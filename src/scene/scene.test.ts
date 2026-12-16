@@ -11,22 +11,16 @@ import type { STDIRSpec } from '../dsl/types.js';
 
 console.log('[test] Starting src/scene/scene.test.ts...');
 
-// 1. Semua 5 IR tersertifikasi di playground-r3f/public/ wajib valid terhadap disk
+// 1. Self-authored synthetic SceneIR fixtures in playground-r3f/public/ validate against disk
 {
   const publicDir = path.resolve('playground-r3f/public');
-  const files = [
-    'scene-ir.json',
-    'scene-ir-zacamil.json',
-    'scene-ir-honda.json',
-    'scene-ir-doordennis-band.json',
-    'scene-ir-doordennis-3d.json',
-  ];
+  const files = ['scene-ir-synthetic-3d.json', 'scene-ir-synthetic-band.json'];
   for (const file of files) {
     const ir = await fs.readJson(path.join(publicDir, file));
     const check = validateSceneIR(ir, publicDir);
     assert.equal(check.valid, true, `${file} harus valid: ${check.errors.join('; ')}`);
   }
-  console.log('  ✓ Test 1: 5/5 IR tersertifikasi lulus validateSceneIR terhadap aset di disk');
+  console.log('  ✓ Test 1: 2/2 synthetic SceneIR fixtures pass validateSceneIR against disk assets');
 }
 
 // 2. Kasus negatif validator: versi salah, anchor tak urut, rotationZ non-number, frame hilang
@@ -108,7 +102,7 @@ console.log('[test] Starting src/scene/scene.test.ts...');
   assert.equal(v1.sceneStageSource, undefined, 'v1 DOM tanpa spec.scene tidak menerbitkan SceneStage.tsx');
 
   // Mode 3D mesh (SCENE_IR STAGE82/84 — vanilla Three.js live WebGL canvas)
-  const ir3d: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-doordennis-3d.json'));
+  const ir3d: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-synthetic-3d.json'));
   assert.equal(isBandModeSceneIR(ir3d), false);
   const spec3d: STDIRSpec = { ...baseSpec, scene: ir3d };
   assert.equal(validateSTDIR(spec3d).valid, true, 'STDIRSpec ber-scene 3D valid');
@@ -123,13 +117,13 @@ console.log('[test] Starting src/scene/scene.test.ts...');
   assert.ok(out3d.sceneStageSource?.includes('clockDriven'), 'SceneStage 3D menghormati kontrak drivers.clock (tidak memutar animasi saat unused)');
 
   // Mode band (SCENE_IR STAGE81/84 — zero Three.js import)
-  const irBand: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-doordennis-band.json'));
+  const irBand: SceneIR = await fs.readJson(path.resolve('playground-r3f/public/scene-ir-synthetic-band.json'));
   assert.equal(isBandModeSceneIR(irBand), true);
   const specBand: STDIRSpec = { ...baseSpec, scene: irBand };
   assert.equal(validateSTDIR(specBand).valid, true, 'STDIRSpec ber-scene band valid');
   const outBand = compileReact(specBand);
   assert.ok(outBand.sceneStageSource?.includes('data-scene-mode="band"'), 'SceneStage mode band terdeteksi');
-  assert.ok(outBand.sceneStageSource?.includes('data-scene-frame="frames/doordennis/anchor_00.png"'), 'emits band frame layers');
+  assert.ok(outBand.sceneStageSource?.includes('data-scene-frame="frames/synthetic/anchor_00.png"'), 'emits band frame layers');
   assert.ok(!outBand.sceneStageSource?.includes('GLTFLoader'), 'mode band bebas ketergantungan Three.js');
 
   // Spec dengan scene invalid wajib ditolak validateSTDIR & compileReact
@@ -164,15 +158,6 @@ console.log('[test] Starting src/scene/scene.test.ts...');
     glbBuf.writeUInt32LE(0x4e4f534a, 16); // 'JSON'
     paddedJson.copy(glbBuf, 20);
     assert.equal(glbUsesDraco(glbBuf), true, 'GLB ber-KHR_draco_mesh_compression terdeteksi Draco');
-
-    const locoRing = path.resolve('runs/cohort75/locomotive/assets/models/33b115d8b7f5_ring.compressed.glb');
-    const locoXavier = path.resolve('runs/cohort75/locomotive/assets/models/976d3c3b0c80_xavier-rigged.compressed.glb');
-    if (await fs.pathExists(locoRing)) {
-      assert.equal(glbUsesDraco(locoRing), true, 'locomotive ring.compressed.glb terdeteksi Draco');
-    }
-    if (await fs.pathExists(locoXavier)) {
-      assert.equal(glbUsesDraco(locoXavier), true, 'locomotive xavier-rigged.compressed.glb terdeteksi Draco');
-    }
 
     assert.ok(resolveLocalDracoDecoderDir(), 'local offline Draco decoder dir tersedia di three');
 

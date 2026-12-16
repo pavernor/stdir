@@ -1,9 +1,18 @@
 {
-  "name": "opencode-st-research",
+  "name": "stdir",
   "version": "0.1.0",
-  "private": true,
+  "license": "Apache-2.0",
+  "author": "Alvin Vincent Oswald Reba",
   "type": "module",
-  "description": "Spatiotemporal UI Generation research - Playwright Dynamic Probe (Phase 1)",
+  "description": "ST-DIR — Deterministic spatiotemporal UI reconstruction & compilation pipeline (Playwright probe, ST-DIR v2 invariants, React 19/Tailwind/GSAP compiler, Rust CLI, and Figma converter)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pavernor/stdir.git"
+  },
+  "homepage": "https://github.com/pavernor/stdir#readme",
+  "bugs": {
+    "url": "https://github.com/pavernor/stdir/issues"
+  },
   "scripts": {
     "probe": "tsx src/probe/run.ts",
     "build:cli": "cargo build --release --manifest-path crates/stdir-cli/Cargo.toml",
