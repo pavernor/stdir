@@ -9,6 +9,8 @@ stdir-v3/.venv/
 .DS_Store
 .env
 *.env
+figma_api.key
+*.key
 
 # --- regenerable generated pages (includes copied font binaries) ---
 src/generated/

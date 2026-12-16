@@ -20,7 +20,8 @@ import { Command } from 'commander';
 import { measureExport } from './measure.js';
 import { buildIR, planAssets, type AssetPlan } from './build-ir.js';
 import { assembleStoryboard, detectScrollDriven } from './storyboard.js';
-import { prepareAssets, writePluginBundle, writeReport } from './emit.js';
+import { prepareAssets, prepareFonts, writePluginBundle, writeReport } from './emit.js';
+import { writeMcpBundle } from './mcp-emit.js';
 import type { IRPage } from './types.js';
 import type { Measurement } from './measure.js';
 
@@ -36,6 +37,7 @@ interface Options {
   assets?: string;
   storyboard?: boolean;
   stops: string;
+  port: string;
   json?: boolean;
 }
 
@@ -53,6 +55,7 @@ const program = new Command()
   .option('--assets <dir>', 'probe assets directory used to resolve fonts', '')
   .option('--stops <list>', 'storyboard scroll stops as fractions of max scroll', '0,0.25,0.5,0.75,1')
   .option('--no-storyboard', 'always emit one full-document frame, even for scroll-driven pages')
+  .option('--port <n>', 'localhost port the plugin manifest allows (must match serve.ts)', '4177')
   .option('--json', 'print the summary as JSON')
   .parse(process.argv);
 
@@ -114,6 +117,7 @@ async function main(): Promise<void> {
     const trace = await fs.readFile(tracePath, 'utf8').then(JSON.parse).catch(() => null);
     if (!trace?.elements) return null;
     const shots = new Map<string, string[]>();
+    const dense = new Set<string>();
     for (const el of trace.elements as Array<Record<string, unknown>>) {
       const id = String(el.id ?? '');
       if (!id) continue;
@@ -124,10 +128,12 @@ async function main(): Promise<void> {
         for (const frame of frames) if (frame?.path) paths.push(frame.path);
       }
       if (paths.length > 0) shots.set(id, paths);
+      if (el.denseRaster === 1 && paths.length > 0) dense.add(id);
     }
     if (shots.size === 0) return null;
     return {
       shots,
+      dense,
       roots: [runDir, path.join(runDir, 'app', 'public'), path.join(runDir, 'app', 'dist')],
     };
   })();
@@ -164,18 +170,23 @@ async function main(): Promise<void> {
     for (let index = 0; index < stops.length; index += 1) {
       const stop = stops[index]!;
       const scrollY = Math.round(stop * maxScroll);
+      // Walk the earlier stops before measuring this one, mirroring how the verifier
+      // captures (`captureAtOffsets` visits offsets in order). A direct jump gives a
+      // different scroll history, which changes counters and pin progress.
+      const arrivalPath = stops.slice(0, index).map((s) => Math.round(s * maxScroll));
       measurements.push(
-        scrollY === 0 ? rest : await measureExport({ distDir, viewport, settleMs, scrollTo: scrollY }),
+        scrollY === 0
+          ? rest
+          : await measureExport({ distDir, viewport, settleMs, scrollTo: scrollY, arrivalPath }),
       );
     }
 
-    // One asset plan for all panels: every panel must resolve the same URL set,
-    // otherwise panel 2..N lose their images (each panel only sees its own band).
-    const unionElements = new Map<string, Measurement['elements'][number]>();
-    for (const m of measurements) {
-      for (const el of m.elements) unionElements.set(el.id, el);
-    }
-    const union: Measurement = { ...rest, elements: [...unionElements.values()] };
+    // One asset plan for all panels: walk EVERY measurement snapshot without
+    // collapsing by element id, because composite media/canvas hosts switch
+    // `resolvedMediaSrc` across scroll stops (keeping only the last stop would
+    // drop panel 0's active frame when later stops hide it). `planAssets`
+    // deduplicates URLs internally.
+    const union: Measurement = { ...rest, elements: measurements.flatMap((m) => m.elements) };
     const plan = await planAssets(union, buildOptions);
 
     const panels: IRPage[] = [];
@@ -210,10 +221,38 @@ async function main(): Promise<void> {
   }
 
   await fs.mkdir(outDir, { recursive: true });
-  await fs.writeFile(path.join(outDir, 'ir.json'), JSON.stringify(ir, null, 1));
+  // Planning walks the whole document union (needed so every panel can resolve its
+  // URLs), which leaves copied files no layer references. Prune them before
+  // normalising so the bundle carries only what the file actually paints.
+  const referenced = new Set<string>();
+  for (const node of ir.nodes) {
+    for (const fill of node.fills ?? []) {
+      if (fill.type === 'image') referenced.add(fill.asset);
+    }
+    if (node.image) referenced.add(node.image.asset);
+  }
+  let pruned = 0;
+  for (const [key, asset] of Object.entries(ir.assets)) {
+    if (referenced.has(key)) continue;
+    await fs.rm(path.join(assetsOutDir, asset.file), { force: true });
+    delete ir.assets[key];
+    pruned += 1;
+  }
+  if (pruned > 0) process.stderr.write(`[figma] pruned ${pruned} unreferenced asset(s)\n`);
   const prepare = await prepareAssets(ir, assetsOutDir);
+  await prepareFonts(ir, fontsDir || null, path.join(outDir, 'plugin', 'fonts'));
+  // Written once, after asset and font preparation: both steps rewrite file names
+  // (WebP/AVIF → PNG, WOFF2 → TTF/OTF) and fill real dimensions, so an earlier
+  // write would ship stale IR paths and trigger 404s in preview.html.
   await fs.writeFile(path.join(outDir, 'ir.json'), JSON.stringify(ir, null, 1));
-  await writePluginBundle({ outDir, ir, measurement, fontsSourceDir: fontsDir || null });
+  await writePluginBundle({
+    outDir,
+    ir,
+    measurement,
+    fontsSourceDir: null,
+    port: Number(options.port) || 4177,
+  });
+  const mcp = await writeMcpBundle({ outDir, ir, assetsDir: assetsOutDir });
   await writeReport({ outDir, ir, measurement, prepare });
 
   const summary = {
@@ -223,6 +262,7 @@ async function main(): Promise<void> {
     stats: ir.stats,
     assets: Object.keys(ir.assets).length,
     fonts: ir.fonts.length,
+    mcp,
     consoleErrors: measurement.consoleErrors.length,
     documentHeight: ir.page.height,
   };
@@ -234,8 +274,9 @@ async function main(): Promise<void> {
         `Mode    ${mode}${mode === 'storyboard' ? ` · ${ir.panels?.length ?? 0} panels` : ''}`,
         `IR      ${ir.nodes.length} nodes → ${path.join(outDir, 'ir.json')}`,
         `Layers  ${ir.stats.frames} frame · ${ir.stats.texts} text · ${ir.stats.images} image · ${ir.stats.rects} rect`,
-        `Assets  ${Object.keys(ir.assets).length} files · ${ir.fonts.length} font style(s)`,
+        `Assets  ${Object.keys(ir.assets).length} files (${prepare.nativeVectors} native SVG · ${mcp.uniqueRasterFiles} raster ~${Math.round(mcp.totalRasterBytes / 1024)} KB) · ${ir.fonts.length} font style(s)`,
         `Plugin  ${path.join(outDir, 'plugin')}`,
+        `MCP     ${mcp.dir} (${mcp.panels} panel script(s) · ${mcp.uploadBatches} upload batch(es))`,
         `Report  ${path.join(outDir, 'REPORT.md')}`,
       ].join('\n') + '\n',
     );

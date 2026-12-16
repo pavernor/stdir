@@ -73,6 +73,7 @@ function nodeStyle(node: IRNode, ir: IRPage, parentOrigin: { x: number; y: numbe
     );
   }
   const imageFill = fills.find((f) => f.type === 'image');
+  const gradFill = fills.find((f) => f.type === 'gradient-linear');
   if (imageFill && imageFill.type === 'image') {
     const asset = ir.assets[imageFill.asset];
     if (asset) {
@@ -81,10 +82,43 @@ function nodeStyle(node: IRNode, ir: IRPage, parentOrigin: { x: number; y: numbe
       style.push('background-repeat:no-repeat');
       style.push('background-position:center');
     }
+  } else if (gradFill && gradFill.type === 'gradient-linear') {
+    const stops = gradFill.stops
+      .map((s) => {
+        const col =
+          s.opacity !== undefined && s.opacity < 1
+            ? `color-mix(in srgb, ${s.color} ${Math.round(s.opacity * 100)}%, transparent)`
+            : s.color;
+        return `${col} ${Math.round(s.position * 10000) / 100}%`;
+      })
+      .join(', ');
+    style.push(`background-image:linear-gradient(${gradFill.angleDeg}deg, ${stops})`);
   }
   if (node.strokes && node.strokes.length > 0) {
     const stroke = node.strokes[0]!;
-    style.push(`box-shadow:inset 0 0 0 ${stroke.weight}px ${stroke.color}`);
+    style.push('box-sizing:border-box');
+    if (stroke.sides) {
+      style.push('border-style:solid');
+      style.push(`border-color:${stroke.color}`);
+      style.push(`border-top-width:${stroke.sides.top ?? 0}px`);
+      style.push(`border-right-width:${stroke.sides.right ?? 0}px`);
+      style.push(`border-bottom-width:${stroke.sides.bottom ?? 0}px`);
+      style.push(`border-left-width:${stroke.sides.left ?? 0}px`);
+    } else {
+      style.push(`border:${stroke.weight}px solid ${stroke.color}`);
+    }
+  }
+  if (node.effects && node.effects.length > 0) {
+    const shadows = node.effects
+      .map((e) => {
+        const col =
+          e.opacity < 1
+            ? `color-mix(in srgb, ${e.color} ${Math.round(e.opacity * 100)}%, transparent)`
+            : e.color;
+        return `${e.type === 'INNER_SHADOW' ? 'inset ' : ''}${e.offsetX}px ${e.offsetY}px ${e.radius}px ${e.spread}px ${col}`;
+      })
+      .join(', ');
+    style.push(`box-shadow:${shadows}`);
   }
 
   if (node.kind === 'text' && node.text) {
@@ -107,9 +141,13 @@ function nodeStyle(node: IRNode, ir: IRPage, parentOrigin: { x: number; y: numbe
     style.push(`font-weight:${weight}`);
     style.push(`line-height:${t.lineHeightPx}px`);
     style.push(`letter-spacing:${t.letterSpacingPx}px`);
-    style.push(`color:${t.color}`);
+    style.push(
+      t.opacity !== undefined && t.opacity < 1
+        ? `color:color-mix(in srgb, ${t.color} ${Math.round(t.opacity * 100)}%, transparent)`
+        : `color:${t.color}`,
+    );
     style.push(`text-align:${t.align.toLowerCase()}`);
-    style.push('white-space:pre-wrap');
+    style.push(t.nowrap ? 'white-space:pre' : 'white-space:pre-wrap');
     if (t.textCase === 'UPPER') style.push('text-transform:uppercase');
     if (t.textCase === 'LOWER') style.push('text-transform:lowercase');
     if (t.textCase === 'TITLE') style.push('text-transform:capitalize');

@@ -37,7 +37,7 @@ const program = new Command()
   .description('Serve a Figma plugin bundle to the development plugin (localhost only)')
   .option('--dir <dir>', 'bundle directory that contains ir.json and plugin/', '.')
   .option('--port <port>', 'port the plugin manifest was generated with', '4177')
-  .option('--bind <host>', 'bind address', '127.0.0.1')
+  .option('--bind <host>', 'bind address (plugin fetches localhost, so bind both stacks)', '::')
   .parse(process.argv);
 
 const options = program.opts<{ dir: string; port: string; bind: string }>();
@@ -45,9 +45,17 @@ const root = path.resolve(options.dir);
 const port = Number(options.port);
 
 const server = http.createServer((req, res) => {
-  const rawPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
-  const filePath = path.join(root, rawPath);
-  if (!filePath.startsWith(root)) {
+  let rawPath: string;
+  try {
+    rawPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+  } catch {
+    res.writeHead(400).end('bad request');
+    return;
+  }
+  const filePath = path.resolve(root, `.${path.posix.normalize(rawPath)}`);
+  // `startsWith(root)` alone lets `/root-evil` pass for root `/root`; require a
+  // separator so traversal cannot escape the bundle.
+  if (filePath !== root && !filePath.startsWith(root + path.sep)) {
     res.writeHead(403).end('forbidden');
     return;
   }

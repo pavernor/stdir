@@ -60,7 +60,10 @@ export function assembleStoryboard(options: StoryboardOptions): IRPage {
     const height = panel.page.height;
     panels.push({
       index: panelIndex,
-      name: `stop ${stop.toFixed(2)} @ ${Math.round(panel.meta.documentHeight * stop)}px`,
+      // Label with the offset that was actually measured. `documentHeight * stop`
+      // is not it: scroll range is (documentHeight - viewportHeight) * stop, which
+      // was off by up to one viewport (labelled 33203px for a 32303px measurement).
+      name: `stop ${stop.toFixed(2)} @ ${Math.round(options.measurements[panelIndex]?.scrollY ?? 0)}px`,
       scrollY: Math.round((options.measurements[panelIndex]?.scrollY ?? 0)),
       height,
     });

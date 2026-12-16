@@ -8,7 +8,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { chromium, type Browser } from 'playwright';
-import { serveDir } from './measure.js';
+import { serveDir, waitForSettled } from './measure.js';
 
 export interface CaptureOptions {
   /** Directory served as the site root. */
@@ -24,12 +24,12 @@ export interface CaptureOptions {
   /** Extra settle time after load (fonts, initial animations). */
   settleMs?: number;
   /**
-   * Wait after arriving at each offset before capturing. Scroll-driven pages keep
-   * moving for ~1s after a jump (measured on `runs/raw-sondaven`: the same offset
-   * shows a gallery at 220ms and an empty background at 1200ms), so capturing too
-   * early compares a transient against a settled state.
+   * Upper bound for waiting on a stable render at each offset. A fixed delay cannot
+   * capture "settled": on raw-garonzi1925 the entrance animation still sits at
+   * opacity 0.022 after 1200 ms and only finishes later, so a fixed wait captured a
+   * faded page on whichever side used it.
    */
-  waitMs?: number;
+  settleCapMs?: number;
   /** Clip screenshot to this box in page coordinates (per-panel storyboard crops). */
   clip?: { x: number; y: number; width: number; height: number };
   /** Hide everything except this selector before capturing (panel isolation). */
@@ -65,7 +65,7 @@ export async function captureAtOffsets(options: CaptureOptions): Promise<Capture
     const documentHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     for (const offset of options.offsets) {
       await page.evaluate((y) => window.scrollTo(0, y), offset);
-      await page.waitForTimeout(options.waitMs ?? 220);
+      await waitForSettled(page, options.settleCapMs ?? 15000);
       const file = path.join(options.outDir, `${options.prefix}_${String(offset).padStart(6, '0')}.png`);
       // A clip can extend past the viewport (storyboard panels sit side by side),
       // so ask for a full-page capture whenever a clip is given.

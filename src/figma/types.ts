@@ -11,6 +11,13 @@ export type IRNodeKind = 'frame' | 'rect' | 'text' | 'image' | 'svg';
 export type IRPaint =
   | { type: 'solid'; color: string; opacity?: number; blendMode?: string }
   | {
+      type: 'gradient-linear';
+      /** CSS linear-gradient angle in degrees (180 = top-to-bottom, 90 = left-to-right). */
+      angleDeg: number;
+      stops: Array<{ position: number; color: string; opacity?: number }>;
+      blendMode?: string;
+    }
+  | {
       type: 'image';
       asset: string;
       scaleMode: 'FILL' | 'FIT' | 'CROP' | 'TILE';
@@ -18,6 +25,16 @@ export type IRPaint =
       opacity?: number;
       blendMode?: string;
     };
+
+export interface IREffect {
+  type: 'DROP_SHADOW' | 'INNER_SHADOW';
+  color: string;
+  opacity: number;
+  offsetX: number;
+  offsetY: number;
+  radius: number;
+  spread: number;
+}
 
 export interface IRText {
   characters: string;
@@ -29,13 +46,19 @@ export interface IRText {
   textCase?: 'UPPER' | 'LOWER' | 'TITLE';
   align: 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED';
   color: string;
+  /** Source alpha 0..1. Discarding it turned faded text into solid black. */
+  opacity?: number;
   /** Fixed box from measurement: textAutoResize NONE, so wrapping stays as measured. */
   width: number;
   height: number;
+  /** Source had white-space: nowrap — keep it on one line even after font substitution. */
+  nowrap?: boolean;
 }
 
 export interface IRStroke {
   color: string;
+  /** Source alpha 0..1; Figma strokes carry paint opacity separately from colour. */
+  opacity?: number;
   weight: number;
   sides?: { top?: number; right?: number; bottom?: number; left?: number };
 }
@@ -60,6 +83,7 @@ export interface IRNode {
   cornerRadius?: number;
   fills?: IRPaint[];
   strokes?: IRStroke[];
+  effects?: IREffect[];
   text?: IRText;
   image?: { asset: string; scaleMode: 'FILL' | 'FIT'; fit?: string };
   svg?: { markup?: string; asset?: string };
@@ -77,14 +101,37 @@ export interface IRAsset {
   /** Source path in the probe run, e.g. assets/media/x.webp */
   source: string;
   convertedFrom?: string;
+  /**
+   * Delivery kind after asset preparation:
+   *  - `svg`: Figma-safe standalone SVG kept for native vector import (`createNodeFromSvg`)
+   *  - `raster`: Figma-native bitmap (PNG/JPEG/GIF) for `createImage` / `upload_assets`
+   */
+  kind?: 'raster' | 'svg';
+  /** Short SHA-256 hex digest of the prepared asset bytes (used for upload deduplication). */
+  sha256?: string;
 }
 
 export interface IRFont {
+  /** CSS font-family measured from the rendered app (used by preview.html). */
   family: string;
+  /** CSS-derived style name (e.g. Regular, Medium, Bold). */
   style: string;
   weight: number;
-  /** Local font file shipped with the bundle, when the probe captured one. */
+  /** Local font file shipped in `plugin/fonts/`, when the probe captured one. */
   file?: string;
+  /**
+   * Real OpenType family name read from the font binary (`nameID 16`, fallback
+   * `nameID 1`). Figma indexes installed fonts under this name, not the CSS alias.
+   */
+  figmaFamily?: string;
+  /**
+   * Real OpenType subfamily or nearest `fvar` named instance style for `weight`.
+   */
+  figmaStyle?: string;
+  /** PostScript name (`nameID 6`) from the font binary. */
+  postScriptName?: string;
+  /** True when the font binary carries an `fvar` variable-font table. */
+  variable?: boolean;
 }
 
 export interface IRPage {

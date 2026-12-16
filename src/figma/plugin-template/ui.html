@@ -73,7 +73,13 @@
         if (msg.type === 'error') {
           fill.style.width = '100%';
           fill.style.background = 'var(--figma-color-bg-danger)';
-          status.innerHTML = '<span class="bad">Failed.</span> ' + msg.message;
+          status.textContent = '';
+          const badge = document.createElement('span');
+          badge.className = 'bad';
+          badge.textContent = 'Failed. ';
+          status.appendChild(badge);
+          // Message text comes from an error string; never inject it as markup.
+          status.appendChild(document.createTextNode(String(msg.message)));
           runBtn.disabled = false;
           return;
         }
@@ -81,9 +87,14 @@
           finished = true;
           fill.style.width = '100%';
           const suffix = msg.reportTotal > msg.report.length ? ' (showing ' + msg.report.length + ')' : '';
-          status.innerHTML =
-            '<span class="ok">Imported ' + msg.layers + '/' + msg.total + ' layers</span> · ' +
-            msg.assets + ' assets · ' + msg.seconds + 's';
+          status.textContent = '';
+          const ok = document.createElement('span');
+          ok.className = 'ok';
+          ok.textContent = 'Imported ' + msg.layers + '/' + msg.total + ' layers';
+          status.appendChild(ok);
+          status.appendChild(
+            document.createTextNode(' · ' + msg.assets + ' assets · ' + msg.seconds + 's'),
+          );
           list.innerHTML = '';
           const header = document.createElement('li');
           header.textContent = msg.reportTotal === 0 ? 'No problems reported.' : msg.reportTotal + ' note(s):' + suffix;
