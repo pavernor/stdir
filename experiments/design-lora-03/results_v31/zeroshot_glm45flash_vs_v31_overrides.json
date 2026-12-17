@@ -1,0 +1,145 @@
+{
+  "evaluatedAt": "2026-12-17T06:51:30.935Z",
+  "arm": "experiments/design-lora-03/results_v31/zeroshot_glm45flash",
+  "comparedAgainst": "results_v31/eval_v3_dpo_offline_7b.jsonl (v3.1 greedy T=0)",
+  "n": 20,
+  "metric": "compiler overrides per page (grammarFit; discrete, OS-invariant)",
+  "zeroShot": {
+    "meanOverrides": 0.35,
+    "zeroOverridePct": 70,
+    "fontOverrideFreePct": 95
+  },
+  "v31": {
+    "meanOverrides": 1.4,
+    "zeroOverridePct": 50,
+    "fontOverrideFreePct": 60
+  },
+  "paired": {
+    "zeroShotFewer": 10,
+    "v31Fewer": 2,
+    "ties": 8,
+    "signP": 0.03857
+  },
+  "perDomain": [
+    {
+      "domain": "adammount.org",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "charmling.app",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "danielkiss.hu",
+      "zero": 0,
+      "v31": 3,
+      "delta": -3
+    },
+    {
+      "domain": "esrbespoke.au",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "howvideo.works",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "zero": 2,
+      "v31": 0,
+      "delta": 2
+    },
+    {
+      "domain": "m3-pg.de",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "mattjinn.com",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "mimosaagency.com",
+      "zero": 0,
+      "v31": 3,
+      "delta": -3
+    },
+    {
+      "domain": "nightkidz.shop",
+      "zero": 1,
+      "v31": 2,
+      "delta": -1
+    },
+    {
+      "domain": "reapi.ai",
+      "zero": 0,
+      "v31": 3,
+      "delta": -3
+    },
+    {
+      "domain": "rewordsai.app",
+      "zero": 0,
+      "v31": 2,
+      "delta": -2
+    },
+    {
+      "domain": "sandeep.design",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "supabase.com",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "superlist.com",
+      "zero": 0,
+      "v31": 0,
+      "delta": 0
+    },
+    {
+      "domain": "tej.as",
+      "zero": 0,
+      "v31": 3,
+      "delta": -3
+    },
+    {
+      "domain": "vercel.com",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "wama.com.br",
+      "zero": 0,
+      "v31": 3,
+      "delta": -3
+    },
+    {
+      "domain": "wearecollins.com",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    }
+  ]
+}

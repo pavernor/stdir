@@ -530,7 +530,10 @@ function labB(hex: string): number {
   const y = f(R * 0.2126729 + G * 0.7151522 + B * 0.072175);
   const x = f((R * 0.4124564 + G * 0.3575761 + B * 0.1804375) / 0.95047);
   const z = f((R * 0.0193339 + G * 0.119192 + B * 0.9503041) / 1.08883);
-  return 500 * (x - y) + 200 * (y - z);
+  // CIE L*a*b*: a* = 500(f_x - f_y) is the red-green axis, b* = 200(f_y - f_z) the yellow-blue one.
+  // Only b* says warm/cool (higher = yellower); summing both let a saturated magenta (a* = +98,
+  // b* = -61) pass as "warm" on the strength of its red-green axis alone.
+  return 200 * (y - z);
 }
 
 function isDark(hex: string): boolean {

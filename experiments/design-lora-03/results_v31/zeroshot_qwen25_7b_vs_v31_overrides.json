@@ -1,0 +1,115 @@
+{
+  "evaluatedAt": "2026-12-17T07:14:49.586Z",
+  "arm": "experiments/design-lora-03/results_v31/zeroshot_qwen25_7b",
+  "comparedAgainst": "results_v31/eval_v3_dpo_offline_7b.jsonl (v3.1 greedy T=0)",
+  "n": 15,
+  "metric": "compiler overrides per page (grammarFit; discrete, OS-invariant)",
+  "zeroShot": {
+    "meanOverrides": 1.067,
+    "zeroOverridePct": 0,
+    "fontOverrideFreePct": 93.3
+  },
+  "v31": {
+    "meanOverrides": 1.533,
+    "zeroOverridePct": 46.7,
+    "fontOverrideFreePct": 53.3
+  },
+  "paired": {
+    "zeroShotFewer": 8,
+    "v31Fewer": 7,
+    "ties": 0,
+    "signP": 1
+  },
+  "perDomain": [
+    {
+      "domain": "adammount.org",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "builtenvirons.com.au",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "danielkiss.hu",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "esrbespoke.au",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "juanmoraromero.com",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "m3-pg.de",
+      "zero": 2,
+      "v31": 0,
+      "delta": 2
+    },
+    {
+      "domain": "mattjinn.com",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "mimosaagency.com",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "nightkidz.shop",
+      "zero": 1,
+      "v31": 2,
+      "delta": -1
+    },
+    {
+      "domain": "reapi.ai",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "sandeep.design",
+      "zero": 1,
+      "v31": 0,
+      "delta": 1
+    },
+    {
+      "domain": "tej.as",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "vercel.com",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "wama.com.br",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    },
+    {
+      "domain": "wearecollins.com",
+      "zero": 1,
+      "v31": 3,
+      "delta": -2
+    }
+  ]
+}

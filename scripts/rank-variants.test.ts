@@ -149,13 +149,22 @@ function makeDevCandidate(opts: {
   };
 }
 
-// 1) loadDefaultPrior gracefully degrades on missing path and loads real/synthetic prior when present
+// 1) loadDefaultPrior degrades *safely*: a missing training JSONL falls back to the committed
+//    frozen prior (never to trainCount = 0, which would zero every designFit z-score).
 {
-  const empty = loadDefaultPrior('/nonexistent/does-not-exist.jsonl');
-  assert.equal(empty.trainCount, 0);
+  const frozenPath = path.join(ROOT, 'models', 'brief-fit-prior-v31.json');
+  const missing = loadDefaultPrior('/nonexistent/does-not-exist.jsonl');
+  if (fs.existsSync(frozenPath)) {
+    assert.equal(missing.source, 'frozen-json');
+    assert.equal(missing.trainCount, 122, `expected the committed frozen prior (122 rows), got ${missing.trainCount}`);
+  } else {
+    assert.equal(missing.source, 'empty');
+    assert.equal(missing.trainCount, 0);
+  }
   const defaultTrainPath = path.join(ROOT, 'experiments', 'design-lora-03', 'data_v31', 'sft_train.jsonl');
   if (fs.existsSync(defaultTrainPath)) {
     const real = loadDefaultPrior();
+    assert.equal(real.source, 'train-jsonl');
     assert.ok(real.trainCount >= 100, `expected >= 100 training rows in default prior, got ${real.trainCount}`);
   } else {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rank-variants-prior-'));

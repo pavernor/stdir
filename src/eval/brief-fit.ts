@@ -430,6 +430,66 @@ export interface BriefDesignPrior {
   readonly global: Record<DesignDim, Readonly<Record<string, number>>>;
 }
 
+/**
+ * On-disk form of a fitted prior. The 122 training rows are deliberately NOT serialized: they
+ * carry third-party page copy. Everything `designFit` actually reads (dims, hyper-parameters,
+ * idf, marginals, and the per-row category/industry/tokens/TF-IDF vector) is kept, so a fresh
+ * clone ranks with the same prior the paper evaluated instead of silently falling back to
+ * `fitBriefDesignPrior([])` (trainCount = 0 → uniform `designFit`).
+ */
+export interface SerializedBriefDesignPrior {
+  readonly version: 'brief-fit-prior/1.0';
+  readonly trainCount: number;
+  readonly dims: readonly DesignDim[];
+  readonly options: Required<BriefDesignPriorOptions>;
+  readonly idf: Record<string, number>;
+  readonly global: Record<DesignDim, Record<string, number>>;
+  /** Provenance only (source file, corpus hash, date); never read by the ranker. */
+  readonly meta?: Record<string, unknown>;
+  readonly rows: ReadonlyArray<{
+    readonly domain: string;
+    readonly category: string;
+    readonly industry: DesignGrammar;
+    readonly tokens: DesignTokens;
+    readonly vec: Record<string, number>;
+  }>;
+}
+
+export function serializeBriefDesignPrior(prior: BriefDesignPrior, meta: Record<string, unknown> = {}): SerializedBriefDesignPrior {
+  return {
+    version: 'brief-fit-prior/1.0',
+    trainCount: prior.rows.length,
+    dims: prior.dims,
+    options: prior.options,
+    idf: Object.fromEntries(prior.idf),
+    global: prior.global,
+    meta,
+    rows: prior.rows.map((r) => ({
+      domain: r.domain,
+      category: r.category,
+      industry: r.industry,
+      tokens: r.tokens,
+      vec: Object.fromEntries(r.vec),
+    })),
+  };
+}
+
+export function deserializeBriefDesignPrior(json: SerializedBriefDesignPrior): BriefDesignPrior {
+  return {
+    dims: json.dims,
+    options: json.options,
+    rows: json.rows.map((r) => ({
+      domain: r.domain,
+      category: r.category,
+      industry: r.industry,
+      tokens: r.tokens,
+      vec: new Map(Object.entries(r.vec)),
+    })),
+    idf: new Map(Object.entries(json.idf)),
+    global: json.global,
+  };
+}
+
 function briefWords(brief: ParsedBrief): string[] {
   // The category line is its own feature, so its words are not repeated as text.
   return words(brief.text).filter((w) => w.length >= 3);

@@ -130,9 +130,11 @@ export function labB(hex: string): number {
   const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
   const [R, G, B] = [lin(r), lin(g), lin(b)] as [number, number, number];
   const y = f(R * 0.2126729 + G * 0.7151522 + B * 0.072175);
-  const x = f((R * 0.4124564 + G * 0.3575761 + B * 0.1804375) / 0.95047);
   const z = f((R * 0.0193339 + G * 0.119192 + B * 0.9503041) / 1.08883);
-  return 500 * (x - y) + 200 * (y - z);
+  // CIE L*a*b* b* (yellow-blue axis). This must not include a* = 500(f_x - f_y): the previous
+  // expression returned a* + b*, which classified a saturated magenta (#FF00FF: a* = +98,
+  // b* = -61) as a warm ground because its red-green axis outweighed its cold blue one.
+  return 200 * (y - z);
 }
 
 /** Most legible text colour on `bg` among the palette's own colours (never a foreign hue). */

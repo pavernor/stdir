@@ -1,0 +1,11 @@
+{
+  "arm": "glm-4.5-flash",
+  "apiBase": "https://api.z.ai/api/paas/v4",
+  "samples": 4,
+  "temperature": 0.7,
+  "briefs": 21,
+  "greedyFailures": 0,
+  "sampleFailures": 0,
+  "errors": [],
+  "generatedAt": "2026-12-17T06:00:40Z"
+}

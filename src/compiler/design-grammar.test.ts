@@ -3,6 +3,7 @@ import type { DesignBlueprint } from './blueprint-compiler.js';
 import {
   DESIGN_GRAMMARS,
   HEADER_STYLES,
+  colorContext,
   resolveDesignGrammar,
   resolveGrammarDesign,
   shortBrand,
@@ -264,4 +265,15 @@ function mk(over: Partial<{
   assert.equal(shortBrand('   '), '');
 }
 
-console.log('design-grammar.test.ts: ALL 4 SUITES PASSED');
+// 5) The warm/cool classifier reads the yellow-blue axis (b*), never a* + b*
+{
+  // Saturated magenta: a* = +98, b* = -61. Summing both axes returned +37 and called it warm.
+  assert.equal(colorContext(mk({ ground: '#ff00ff' })).warm, false);
+  assert.equal(colorContext(mk({ ground: '#7c3aed' })).warm, false, 'violet is cool');
+  assert.equal(colorContext(mk({ ground: '#06b6d4' })).warm, false, 'cyan is cool');
+  assert.equal(colorContext(mk({ ground: '#f7f0e4' })).warm, true, 'cream is warm');
+  assert.equal(colorContext(mk({ ground: '#d9b98c' })).warm, true, 'ochre is warm');
+  assert.equal(colorContext(mk({ ground: '#1a202c' })).warm, false, 'near-black slate is neutral-cool');
+}
+
+console.log('design-grammar.test.ts: ALL 5 SUITES PASSED');

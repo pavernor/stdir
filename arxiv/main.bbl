@@ -1,0 +1,387 @@
+%%% -*-BibTeX-*-
+%%% Do NOT edit. File created by BibTeX with style
+%%% ACM-Reference-Format-Journals [18-Jan-2012].
+
+\begin{thebibliography}{26}
+
+%%% ====================================================================
+%%% NOTE TO THE USER: you can override these defaults by providing
+%%% customized versions of any of these macros before the \bibliography
+%%% command.  Each of them MUST provide its own final punctuation,
+%%% except for \shownote{} and \showURL{}.  The latter two
+%%% do not use final punctuation, in order to avoid confusing it with
+%%% the Web address.
+%%%
+%%% To suppress output of a particular field, define its macro to expand
+%%% to an empty string, or better, \unskip, like this:
+%%%
+%%% \newcommand{\showURL}[1]{\unskip}   % LaTeX syntax
+%%%
+%%% \def \showURL #1{\unskip}           % plain TeX syntax
+%%%
+%%% ====================================================================
+
+\ifx \showCODEN    \undefined \def \showCODEN     #1{\unskip}     \fi
+\ifx \showISBNx    \undefined \def \showISBNx     #1{\unskip}     \fi
+\ifx \showISBNxiii \undefined \def \showISBNxiii  #1{\unskip}     \fi
+\ifx \showISSN     \undefined \def \showISSN      #1{\unskip}     \fi
+\ifx \showLCCN     \undefined \def \showLCCN      #1{\unskip}     \fi
+\ifx \shownote     \undefined \def \shownote      #1{#1}          \fi
+\ifx \showarticletitle \undefined \def \showarticletitle #1{#1}   \fi
+\ifx \showURL      \undefined \def \showURL       {\relax}        \fi
+% The following commands are used for tagged output and should be
+% invisible to TeX
+\providecommand\bibfield[2]{#2}
+\providecommand\bibinfo[2]{#2}
+\providecommand\natexlab[1]{#1}
+\providecommand\showeprint[2][]{arXiv:#2}
+
+\bibitem[Beltramelli(2018)]%
+        {beltramelli2018pix2code}
+\bibfield{author}{\bibinfo{person}{Tony Beltramelli}.}
+  \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{pix2code: Generating Code from a Graphical User
+  Interface Screenshot}. In \bibinfo{booktitle}{\emph{Proceedings of the ACM
+  SIGCHI Symposium on Engineering Interactive Computing Systems (EICS)}}.
+  \bibinfo{publisher}{ACM}, Article \bibinfo{articleno}{3},
+  \bibinfo{numpages}{3:1--3:6}~pages.
+\newblock
+\href{https://doi.org/10.1145/3220134.3220135}{doi:\nolinkurl{10.1145/3220134.3220135}}
+
+
+\bibitem[Brown et~al\mbox{.}(2024)]%
+        {brown2024monkeys}
+\bibfield{author}{\bibinfo{person}{Bradley Brown}, \bibinfo{person}{Jordan
+  Juravsky}, \bibinfo{person}{Ryan Ehrlich}, \bibinfo{person}{Ronald Clark},
+  \bibinfo{person}{Quoc~V. Le}, \bibinfo{person}{Christopher R{\'e}}, {and}
+  \bibinfo{person}{Azalia Mirhoseini}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Large Language Monkeys: Scaling Inference Compute
+  with Repeated Sampling}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2407.21787}}
+  (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Chaudhuri et~al\mbox{.}(2021)]%
+        {chaudhuri2021neurosymbolic}
+\bibfield{author}{\bibinfo{person}{Swarat Chaudhuri}, \bibinfo{person}{Kevin
+  Ellis}, \bibinfo{person}{Oleksandr Polozov}, \bibinfo{person}{Rishabh Singh},
+  \bibinfo{person}{Armando Solar-Lezama}, {and} \bibinfo{person}{Yisong Yue}.}
+  \bibinfo{year}{2021}\natexlab{}.
+\newblock \showarticletitle{Neurosymbolic Programming}.
+\newblock \bibinfo{journal}{\emph{Foundations and Trends in Programming
+  Languages}} \bibinfo{volume}{7}, \bibinfo{number}{3} (\bibinfo{year}{2021}),
+  \bibinfo{pages}{158--243}.
+\newblock
+\href{https://doi.org/10.1561/2500000049}{doi:\nolinkurl{10.1561/2500000049}}
+
+
+\bibitem[Chen et~al\mbox{.}(2018)]%
+        {chen2018neural}
+\bibfield{author}{\bibinfo{person}{Chunyang Chen}, \bibinfo{person}{Ting Su},
+  \bibinfo{person}{Guozhu Meng}, \bibinfo{person}{Zhenchang Xing}, {and}
+  \bibinfo{person}{Yang Liu}.} \bibinfo{year}{2018}\natexlab{}.
+\newblock \showarticletitle{From {UI} Design Image to {GUI} Skeleton: A Neural
+  Machine Translator to Bootstrap Mobile {GUI} Implementation}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 40th International Conference on
+  Software Engineering (ICSE)}}. \bibinfo{publisher}{ACM},
+  \bibinfo{pages}{665--676}.
+\newblock
+\href{https://doi.org/10.1145/3180155.3180240}{doi:\nolinkurl{10.1145/3180155.3180240}}
+
+
+\bibitem[Dettmers et~al\mbox{.}(2023)]%
+        {dettmers2023qlora}
+\bibfield{author}{\bibinfo{person}{Tim Dettmers}, \bibinfo{person}{Artidoro
+  Pagnoni}, \bibinfo{person}{Ari Holtzman}, {and} \bibinfo{person}{Luke
+  Zettlemoyer}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{{QLoRA}: Efficient Finetuning of Quantized {LLMs}}.
+  In \bibinfo{booktitle}{\emph{Advances in Neural Information Processing
+  Systems (NeurIPS)}}, Vol.~\bibinfo{volume}{36}.
+  \bibinfo{pages}{10088--10115}.
+\newblock
+
+
+\bibitem[Dong et~al\mbox{.}(2024)]%
+        {dong2024xgrammar}
+\bibfield{author}{\bibinfo{person}{Yixin Dong}, \bibinfo{person}{Charlie~F.
+  Ruan}, \bibinfo{person}{Yaxing Cai}, \bibinfo{person}{Ruihang Lai},
+  \bibinfo{person}{Ziyi Xu}, \bibinfo{person}{Yilong Zhao}, {and}
+  \bibinfo{person}{Tianqi Chen}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{XGrammar}: Flexible and Efficient Structured
+  Generation Engine for Large Language Models}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2411.15100}}
+  (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Ellis et~al\mbox{.}(2023)]%
+        {ellis2023dreamcoder}
+\bibfield{author}{\bibinfo{person}{Kevin Ellis}, \bibinfo{person}{Lionel Wong},
+  \bibinfo{person}{Maxwell Nye}, \bibinfo{person}{Mathias Sabl{\'e}-Meyer},
+  \bibinfo{person}{Luc Cary}, \bibinfo{person}{Lore Anaya~Pozo},
+  \bibinfo{person}{Luke Hewitt}, \bibinfo{person}{Armando Solar-Lezama}, {and}
+  \bibinfo{person}{Joshua~B. Tenenbaum}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{{DreamCoder}: Growing Generalizable, Interpretable
+  Knowledge with Wake-Sleep {Bayesian} Program Learning}.
+\newblock \bibinfo{journal}{\emph{Philosophical Transactions of the Royal
+  Society A}} \bibinfo{volume}{381}, \bibinfo{number}{2251}
+  (\bibinfo{year}{2023}), \bibinfo{pages}{20220050}.
+\newblock
+\href{https://doi.org/10.1098/rsta.2022.0050}{doi:\nolinkurl{10.1098/rsta.2022.0050}}
+
+
+\bibitem[Gao et~al\mbox{.}(2023)]%
+        {gao2023scaling}
+\bibfield{author}{\bibinfo{person}{Leo Gao}, \bibinfo{person}{John Schulman},
+  {and} \bibinfo{person}{Jacob Hilton}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Scaling Laws for Reward Model Overoptimization}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 40th International Conference on
+  Machine Learning (ICML)}} \emph{(\bibinfo{series}{Proceedings of Machine
+  Learning Research}, Vol.~\bibinfo{volume}{202})}. \bibinfo{publisher}{PMLR},
+  \bibinfo{pages}{10835--10866}.
+\newblock
+
+
+\bibitem[Hill(1973)]%
+        {hill1973diversity}
+\bibfield{author}{\bibinfo{person}{Mark~O. Hill}.}
+  \bibinfo{year}{1973}\natexlab{}.
+\newblock \showarticletitle{Diversity and Evenness: A Unifying Notation and Its
+  Consequences}.
+\newblock \bibinfo{journal}{\emph{Ecology}} \bibinfo{volume}{54},
+  \bibinfo{number}{2} (\bibinfo{year}{1973}), \bibinfo{pages}{427--432}.
+\newblock
+
+
+\bibitem[Holm(1979)]%
+        {holm1979simple}
+\bibfield{author}{\bibinfo{person}{Sture Holm}.}
+  \bibinfo{year}{1979}\natexlab{}.
+\newblock \showarticletitle{A Simple Sequentially Rejective Multiple Test
+  Procedure}.
+\newblock \bibinfo{journal}{\emph{Scandinavian Journal of Statistics}}
+  \bibinfo{volume}{6}, \bibinfo{number}{2} (\bibinfo{year}{1979}),
+  \bibinfo{pages}{65--70}.
+\newblock
+
+
+\bibitem[Kirk et~al\mbox{.}(2024)]%
+        {kirk2024understanding}
+\bibfield{author}{\bibinfo{person}{Robert Kirk}, \bibinfo{person}{Ishita
+  Mediratta}, \bibinfo{person}{Christoforos Nalmpantis},
+  \bibinfo{person}{Jelena Luketina}, \bibinfo{person}{Eric Hambro},
+  \bibinfo{person}{Edward Grefenstette}, {and} \bibinfo{person}{Roberta
+  Raileanu}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Understanding the Effects of {RLHF} on {LLM}
+  Generalisation and Diversity}. In \bibinfo{booktitle}{\emph{International
+  Conference on Learning Representations (ICLR)}}.
+\newblock
+
+
+\bibitem[Lauren{\c{c}}on et~al\mbox{.}(2024)]%
+        {laurencon2024websight}
+\bibfield{author}{\bibinfo{person}{Hugo Lauren{\c{c}}on},
+  \bibinfo{person}{L{\'e}o Tronchon}, {and} \bibinfo{person}{Victor Sanh}.}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Unlocking the Conversion of Web Screenshots into
+  {HTML} Code with the {WebSight} Dataset}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2403.09029}}
+  (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Moran et~al\mbox{.}(2020)]%
+        {moran2020machine}
+\bibfield{author}{\bibinfo{person}{Kevin Moran}, \bibinfo{person}{Carlos
+  Bernal-C{\'a}rdenas}, \bibinfo{person}{Michael Curcio},
+  \bibinfo{person}{Richard Bonett}, \bibinfo{person}{Carlos P{\'e}rez}, {and}
+  \bibinfo{person}{Denys Poshyvanyk}.} \bibinfo{year}{2020}\natexlab{}.
+\newblock \showarticletitle{Machine Learning-Based Prototyping of Graphical
+  User Interfaces for Mobile Apps}.
+\newblock \bibinfo{journal}{\emph{IEEE Transactions on Software Engineering}}
+  \bibinfo{volume}{46}, \bibinfo{number}{2} (\bibinfo{year}{2020}),
+  \bibinfo{pages}{196--221}.
+\newblock
+\href{https://doi.org/10.1109/TSE.2018.2844788}{doi:\nolinkurl{10.1109/TSE.2018.2844788}}
+
+
+\bibitem[Oquab et~al\mbox{.}(2024)]%
+        {oquab2024dinov2}
+\bibfield{author}{\bibinfo{person}{Maxime Oquab}, \bibinfo{person}{Timoth{\'e}e
+  Darcet}, \bibinfo{person}{Th{\'e}o Moutakanni}, \bibinfo{person}{Huy~V. Vo},
+  \bibinfo{person}{Marc Szafraniec}, \bibinfo{person}{Vasil Khalidov},
+  \bibinfo{person}{Pierre Fernandez}, \bibinfo{person}{Daniel Haziza},
+  \bibinfo{person}{Francisco Massa}, \bibinfo{person}{Alaaeldin El-Nouby},
+  \bibinfo{person}{Mido Assran}, \bibinfo{person}{Nicolas Ballas},
+  \bibinfo{person}{Wojciech Galuba}, \bibinfo{person}{Russell Howes},
+  \bibinfo{person}{Po-Yao Huang}, \bibinfo{person}{Shang-Wen Li},
+  \bibinfo{person}{Ishan Misra}, \bibinfo{person}{Michael Rabbat},
+  \bibinfo{person}{Vasu Sharma}, \bibinfo{person}{Gabriel Synnaeve},
+  \bibinfo{person}{Hu Xu}, \bibinfo{person}{Herv{\'e} J{\'e}gou},
+  \bibinfo{person}{Julien Mairal}, \bibinfo{person}{Patrick Labatut},
+  \bibinfo{person}{Armand Joulin}, {and} \bibinfo{person}{Piotr Bojanowski}.}
+  \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{DINOv2}: Learning Robust Visual Features without
+  Supervision}.
+\newblock \bibinfo{journal}{\emph{Transactions on Machine Learning Research
+  (TMLR)}} (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Pang et~al\mbox{.}(2024)]%
+        {pang2024rpo}
+\bibfield{author}{\bibinfo{person}{Richard~Yuanzhe Pang},
+  \bibinfo{person}{Weizhe Yuan}, \bibinfo{person}{Kyunghyun Cho},
+  \bibinfo{person}{He He}, \bibinfo{person}{Sainbayar Sukhbaatar}, {and}
+  \bibinfo{person}{Jason Weston}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Iterative Reasoning Preference Optimization}. In
+  \bibinfo{booktitle}{\emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}}, Vol.~\bibinfo{volume}{37}. \bibinfo{pages}{116617--116637}.
+\newblock
+
+
+\bibitem[Platt(1999)]%
+        {platt1999probabilistic}
+\bibfield{author}{\bibinfo{person}{John~C. Platt}.}
+  \bibinfo{year}{1999}\natexlab{}.
+\newblock \showarticletitle{Probabilistic Outputs for Support Vector Machines
+  and Comparisons to Regularized Likelihood Methods}.
+\newblock In \bibinfo{booktitle}{\emph{Advances in Large Margin Classifiers}}.
+  \bibinfo{publisher}{MIT Press}, \bibinfo{pages}{61--74}.
+\newblock
+
+
+\bibitem[{Qwen Team} et~al\mbox{.}(2024)]%
+        {yang2024qwen25}
+\bibfield{author}{\bibinfo{person}{{Qwen Team}}, \bibinfo{person}{An Yang},
+  \bibinfo{person}{Baosong Yang}, \bibinfo{person}{Beichen Zhang},
+  \bibinfo{person}{Binyuan Hui}, \bibinfo{person}{Bo Zheng},
+  \bibinfo{person}{Bowen Yu}, {et~al\mbox{.}}} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{Qwen2.5 Technical Report}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2412.15115}}
+  (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Rafailov et~al\mbox{.}(2023)]%
+        {rafailov2023dpo}
+\bibfield{author}{\bibinfo{person}{Rafael Rafailov}, \bibinfo{person}{Archit
+  Sharma}, \bibinfo{person}{Eric Mitchell}, \bibinfo{person}{Christopher~D.
+  Manning}, \bibinfo{person}{Stefano Ermon}, {and} \bibinfo{person}{Chelsea
+  Finn}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Direct Preference Optimization: Your Language Model
+  is Secretly a Reward Model}. In \bibinfo{booktitle}{\emph{Advances in Neural
+  Information Processing Systems (NeurIPS)}}, Vol.~\bibinfo{volume}{36}.
+  \bibinfo{pages}{53728--53741}.
+\newblock
+
+
+\bibitem[Si et~al\mbox{.}(2025)]%
+        {si2025design2code}
+\bibfield{author}{\bibinfo{person}{Chenglei Si}, \bibinfo{person}{Yanzhe
+  Zhang}, \bibinfo{person}{Ryan Li}, \bibinfo{person}{Zhengyuan Yang},
+  \bibinfo{person}{Ruibo Liu}, {and} \bibinfo{person}{Diyi Yang}.}
+  \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{{Design2Code}: Benchmarking Multimodal Code
+  Generation for Automated Front-End Engineering}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the 2025 Conference of the Nations
+  of the Americas Chapter of the Association for Computational Linguistics:
+  Human Language Technologies (Volume 1: Long Papers)}}.
+  \bibinfo{publisher}{Association for Computational Linguistics},
+  \bibinfo{pages}{3956--3974}.
+\newblock
+\href{https://doi.org/10.18653/v1/2025.naacl-long.199}{doi:\nolinkurl{10.18653/v1/2025.naacl-long.199}}
+
+
+\bibitem[Skalse et~al\mbox{.}(2022)]%
+        {skalse2022defining}
+\bibfield{author}{\bibinfo{person}{Joar Skalse}, \bibinfo{person}{Nikolaus
+  H.~R. Howe}, \bibinfo{person}{Dmitrii Krasheninnikov}, {and}
+  \bibinfo{person}{David Krueger}.} \bibinfo{year}{2022}\natexlab{}.
+\newblock \showarticletitle{Defining and Characterizing Reward Gaming}. In
+  \bibinfo{booktitle}{\emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}}, Vol.~\bibinfo{volume}{35}. \bibinfo{pages}{9460--9471}.
+\newblock
+
+
+\bibitem[Snell et~al\mbox{.}(2025)]%
+        {snell2025scaling}
+\bibfield{author}{\bibinfo{person}{Charlie Snell}, \bibinfo{person}{Jaehoon
+  Lee}, \bibinfo{person}{Kelvin Xu}, {and} \bibinfo{person}{Aviral Kumar}.}
+  \bibinfo{year}{2025}\natexlab{}.
+\newblock \showarticletitle{Scaling {LLM} Test-Time Compute Optimally Can be
+  More Effective than Scaling Parameters for Reasoning}. In
+  \bibinfo{booktitle}{\emph{International Conference on Learning
+  Representations (ICLR)}}.
+\newblock
+
+
+\bibitem[Willard and Louf(2023)]%
+        {willard2023outlines}
+\bibfield{author}{\bibinfo{person}{Brandon~T. Willard} {and}
+  \bibinfo{person}{R{\'e}mi Louf}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Efficient Guided Generation for Large Language
+  Models}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2307.09702}}
+  (\bibinfo{year}{2023}).
+\newblock
+
+
+\bibitem[Wu et~al\mbox{.}(2024)]%
+        {wu2024uicoder}
+\bibfield{author}{\bibinfo{person}{Jason Wu}, \bibinfo{person}{Eldon Schoop},
+  \bibinfo{person}{Valerie Le}, \bibinfo{person}{Titus Barik},
+  \bibinfo{person}{Sebastian Burckhardt}, {and} \bibinfo{person}{Bj{\"o}rn
+  Hartmann}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{UICoder}: Automating {UI} Code Generation with
+  Compiler Feedback}. In \bibinfo{booktitle}{\emph{Proceedings of the CHI
+  Conference on Human Factors in Computing Systems (CHI)}}.
+\newblock
+\href{https://doi.org/10.1145/3613904.3642492}{doi:\nolinkurl{10.1145/3613904.3642492}}
+
+
+\bibitem[Xiao et~al\mbox{.}(2024)]%
+        {xiao2024interaction2code}
+\bibfield{author}{\bibinfo{person}{Jingyu Xiao}, \bibinfo{person}{Yuxuan Wan},
+  \bibinfo{person}{Yintong Huo}, \bibinfo{person}{Zixin Wang},
+  \bibinfo{person}{Xinyi Xu}, \bibinfo{person}{Wenxuan Wang},
+  \bibinfo{person}{Zhiyao Xu}, \bibinfo{person}{Yuhang Wang}, {and}
+  \bibinfo{person}{Michael~R. Lyu}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{Interaction2Code}: Benchmarking {MLLM}-based
+  Interactive Webpage Code Generation from Interactive Prototyping}.
+\newblock \bibinfo{journal}{\emph{arXiv preprint arXiv:2411.03292}}
+  (\bibinfo{year}{2024}).
+\newblock
+
+
+\bibitem[Yun et~al\mbox{.}(2024)]%
+        {yun2024web2code}
+\bibfield{author}{\bibinfo{person}{Sukmin Yun}, \bibinfo{person}{Haokun Lin},
+  \bibinfo{person}{Rusiru Thushara}, \bibinfo{person}{Mohammad~Qazim Bhat},
+  \bibinfo{person}{Yongxin Wang}, \bibinfo{person}{Zutao Jiang},
+  \bibinfo{person}{Mingkai Deng}, \bibinfo{person}{Jinhong Wang},
+  \bibinfo{person}{Tianhua Tao}, \bibinfo{person}{Junbo Li},
+  \bibinfo{person}{Haonan Li}, \bibinfo{person}{Preslav Nakov},
+  \bibinfo{person}{Timothy Baldwin}, \bibinfo{person}{Zhengzhong Liu},
+  \bibinfo{person}{Eric~P. Xing}, \bibinfo{person}{Xiaodan Liang}, {and}
+  \bibinfo{person}{Zhiqiang Shen}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \showarticletitle{{Web2Code}: A Large-scale Webpage-to-Code Dataset
+  and Evaluation Framework for Multimodal {LLMs}}. In
+  \bibinfo{booktitle}{\emph{Advances in Neural Information Processing Systems
+  (NeurIPS), Datasets and Benchmarks Track}}.
+\newblock
+
+
+\bibitem[Zhai et~al\mbox{.}(2023)]%
+        {zhai2023siglip}
+\bibfield{author}{\bibinfo{person}{Xiaohua Zhai}, \bibinfo{person}{Basil
+  Mustafa}, \bibinfo{person}{Alexander Kolesnikov}, {and}
+  \bibinfo{person}{Lucas Beyer}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \showarticletitle{Sigmoid Loss for Language Image Pre-Training}. In
+  \bibinfo{booktitle}{\emph{Proceedings of the IEEE/CVF International
+  Conference on Computer Vision (ICCV)}}. \bibinfo{pages}{11975--11986}.
+\newblock
+
+
+\end{thebibliography}

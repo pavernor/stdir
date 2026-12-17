@@ -1,0 +1,94 @@
+{
+  "evaluatedAt": "2026-12-17T06:52:15.854Z",
+  "arm": "experiments/design-lora-03/results_v31/zeroshot_glm45flash",
+  "armMeta": {
+    "arm": "glm-4.5-flash",
+    "apiBase": "https://api.z.ai/api/paas/v4",
+    "samples": 4,
+    "temperature": 0.7,
+    "briefs": 21,
+    "greedyFailures": 0,
+    "sampleFailures": 0,
+    "errors": [],
+    "generatedAt": "2026-12-17T06:00:40Z"
+  },
+  "priorSource": "train-jsonl (122)",
+  "nDomains": 21,
+  "nGreedyResolved": 21,
+  "nSamplesResolved": 82,
+  "nSamplesTotal": 84,
+  "greedyMeanDistToRef": 0.4636,
+  "selectionSummary": {
+    "schema valid": {
+      "greedy": 1,
+      "random": 1,
+      "oracle": 1,
+      "brief-fit (pure)": 1,
+      "brief-fit + AG": 1
+    },
+    "font (exact)": {
+      "greedy": 0.047619047619047616,
+      "random": 0.05952380952380952,
+      "oracle": 0.14285714285714285,
+      "brief-fit (pure)": 0.09523809523809523,
+      "brief-fit + AG": 0.09523809523809523
+    },
+    "font class": {
+      "greedy": 0.2857142857142857,
+      "random": 0.2976190476190476,
+      "oracle": 0.38095238095238093,
+      "brief-fit (pure)": 0.38095238095238093,
+      "brief-fit + AG": 0.38095238095238093
+    },
+    "no font override": {
+      "greedy": 0.9523809523809523,
+      "random": 0.8055555555555555,
+      "oracle": 0.9047619047619048,
+      "brief-fit (pure)": 0.8571428571428571,
+      "brief-fit + AG": 0.8571428571428571
+    },
+    "no override (any)": {
+      "greedy": 0.7142857142857143,
+      "random": 0.6507936507936508,
+      "oracle": 0.8571428571428571,
+      "brief-fit (pure)": 0.7619047619047619,
+      "brief-fit + AG": 0.7619047619047619
+    }
+  },
+  "health": {
+    "reference": {
+      "bpMeanDist": 0.4782,
+      "bpTwins": "1/210",
+      "effFonts": 7.83,
+      "meanOverrides": 1.48
+    },
+    "greedy": {
+      "bpMeanDist": 0.292,
+      "bpTwins": "10/210",
+      "effFonts": 4.01,
+      "meanOverrides": 0.33
+    },
+    "brief-fit (pure)": {
+      "bpMeanDist": 0.3135,
+      "bpTwins": "3/210",
+      "effFonts": 4.66,
+      "meanOverrides": 0.24
+    },
+    "brief-fit + AG": {
+      "bpMeanDist": 0.3135,
+      "bpTwins": "3/210",
+      "effFonts": 4.66,
+      "meanOverrides": 0.24
+    }
+  },
+  "provider": {
+    "fonts": [
+      "Big Shoulders",
+      "Crimson Pro",
+      "Space Grotesk",
+      "Syne",
+      "Work Sans",
+      "Young Serif"
+    ]
+  }
+}

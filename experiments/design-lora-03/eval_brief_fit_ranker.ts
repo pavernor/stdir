@@ -20,9 +20,11 @@ import {
   DEFAULT_BRIEF_FIT_WEIGHTS,
   briefFitComponentValue,
   combineWithinPool,
+  deserializeBriefDesignPrior,
   evaluateBriefFit,
   fitBriefDesignPrior,
   type BriefFitBreakdown,
+  type SerializedBriefDesignPrior,
 } from '../../src/eval/brief-fit.js';
 import { blueprintDiversityReport } from '../../src/eval/design-diversity.js';
 
@@ -30,6 +32,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const EXP = path.join(ROOT, 'experiments', 'design-lora-03');
 const DATA = path.join(EXP, 'data_v31');
 const RESULTS = path.join(EXP, 'results_v31');
+const FROZEN_PRIOR = path.join(ROOT, 'models', 'brief-fit-prior-v31.json');
 
 interface HeldoutRow {
   domain: string;
@@ -106,6 +109,10 @@ function parseBp(raw: string): DesignBlueprint | null {
   }
 }
 
+/** When set, no domain is passed anywhere: measures how much the `.shop`/`.dev`/`.app` TLD hint leaks. */
+const NO_DOMAIN_HINT = process.argv.includes('--no-domain-hint');
+const hintFor = (domain: string): string | undefined => (NO_DOMAIN_HINT ? undefined : domain);
+
 function arg(name: string, def: string): string {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : def;
@@ -133,24 +140,46 @@ function main(): void {
   const pcbPath = path.resolve(EXP, arg('--pcb', 'results_v31/rank_probe_legacy_pcb.json'));
   const outPath = path.resolve(EXP, arg('--out', 'results_v31/rank_brief_fit_pcb.json'));
 
-  // 1) Fit prior STRICTLY on the 122 training briefs (zero held-out access)
-  const trainExamples = readJsonl<{ task: string; domain: string; messages: Array<{ role: string; content: string }> }>(
-    path.join(DATA, 'sft_train.jsonl'),
-  )
-    .filter((r) => r.task === 'brief_to_blueprint')
-    .map((r) => ({
-      domain: r.domain,
-      brief: r.messages[1]!.content,
-      blueprint: parseBp(r.messages[2]!.content)!,
-    }))
-    .filter((e) => Boolean(e.blueprint));
-  const prior = fitBriefDesignPrior(trainExamples);
+  // 1) Prior, fitted STRICTLY on the 122 training briefs (zero held-out access).
+  //    A fresh clone has no `data_v31/sft_train.jsonl`, so fall back to the frozen prior exported by
+  //    `export_brief_fit_prior.ts`. Without this fallback every `designFit` probability is uniform
+  //    (trainCount = 0) and the script silently reproduces a different ranker than the paper.
+  const trainPath = path.join(DATA, 'sft_train.jsonl');
+  let prior: ReturnType<typeof fitBriefDesignPrior>;
+  let priorSource: string;
+  if (fs.existsSync(trainPath)) {
+    const trainExamples = readJsonl<{ task: string; domain: string; messages: Array<{ role: string; content: string }> }>(trainPath)
+      .filter((r) => r.task === 'brief_to_blueprint')
+      .map((r) => ({
+        domain: r.domain,
+        brief: r.messages[1]!.content,
+        blueprint: parseBp(r.messages[2]!.content)!,
+      }))
+      .filter((e) => Boolean(e.blueprint));
+    prior = fitBriefDesignPrior(trainExamples);
+    priorSource = `train-jsonl (${trainExamples.length})`;
+  } else if (fs.existsSync(FROZEN_PRIOR)) {
+    prior = deserializeBriefDesignPrior(JSON.parse(fs.readFileSync(FROZEN_PRIOR, 'utf-8')) as SerializedBriefDesignPrior);
+    priorSource = `frozen-json (${prior.rows.length})`;
+  } else {
+    console.error(`eval_brief_fit_ranker: no prior available (${path.relative(ROOT, trainPath)} and ${path.relative(ROOT, FROZEN_PRIOR)} both missing)`);
+    process.exit(1);
+  }
 
-  // 2) Load held-out briefs + raw candidate blueprints (T=0.7 samples + T=0 greedy + reference)
-  const heldout = readJsonl<HeldoutRow>(path.join(DATA, 'heldout_test.jsonl'));
+  // 2) Load held-out briefs + raw candidate blueprints (T=0.7 samples + T=0 greedy + reference).
+  //    The full `heldout_test.jsonl` carries restricted `reference_blueprint` objects; a fresh clone
+  //    uses the brief-only release (`export_heldout_briefs.ts`) and the run degrades cleanly to the
+  //    metrics that do not need a reference (override-free, Gloock bias, diversity, concordance is
+  //    skipped because it is defined against the reference distance).
+  const fullHeldout = path.join(DATA, 'heldout_test.jsonl');
+  const releasedHeldout = path.join(EXP, 'heldout_briefs_v31.jsonl');
+  const hasReferences = fs.existsSync(fullHeldout);
+  const heldout: HeldoutRow[] = hasReferences
+    ? readJsonl<HeldoutRow>(fullHeldout)
+    : readJsonl<{ domain: string; brief: string }>(releasedHeldout).map((r) => ({ ...r, reference_blueprint: null }) as unknown as HeldoutRow);
   const briefByDomain = new Map(heldout.map((h) => [h.domain, h.brief]));
   const bpMap = new Map<string, DesignBlueprint>();
-  for (const h of heldout) bpMap.set(`${h.domain}::ref`, h.reference_blueprint);
+  if (hasReferences) for (const h of heldout) bpMap.set(`${h.domain}::ref`, h.reference_blueprint);
   for (const g of readJsonl<GreedyRow>(path.join(RESULTS, 'eval_v3_dpo_offline_7b.jsonl'))) {
     const bp = parseBp(g.raw_output);
     if (bp) bpMap.set(`${g.domain}::greedy`, bp);
@@ -168,7 +197,7 @@ function main(): void {
     const bp = bpMap.get(`${row.domain}::${row.id}`);
     const brief = briefByDomain.get(row.domain);
     if (!bp || !brief) continue;
-    const bf = evaluateBriefFit({ brief, blueprint: bp, prior, domain: row.domain });
+    const bf = evaluateBriefFit({ brief, blueprint: bp, prior, domain: hintFor(row.domain) });
     const enriched: EnrichedRow = {
       ...row,
       bp,
@@ -210,7 +239,7 @@ function main(): void {
       });
       return { domain, ref, greedy, sampled, pool };
     })
-    .filter((b) => b.sampled.length > 0 && b.ref !== null)
+    .filter((b) => b.sampled.length > 0 && (hasReferences ? b.ref !== null : true))
     .sort((a, b) => a.domain.localeCompare(b.domain));
 
   const RANKERS = ['anti-Goodhart', 'grammarFit', 'designFit', 'brief-fit (pure)', 'brief-fit + AG'] as const;
@@ -223,7 +252,7 @@ function main(): void {
     'no font override': (r) => !r.bf.grammar.overrides.includes('displayFamily'),
   };
 
-  console.log(`\neval_brief_fit_ranker — Prior fitted on ${trainExamples.length} train briefs (dims=${JSON.stringify(prior.dims)}); evaluated on ${briefs.length} PC-B held-out briefs`);
+  console.log(`\neval_brief_fit_ranker — Prior: ${priorSource} (dims=${JSON.stringify(prior.dims)}); evaluated on ${briefs.length} PC-B held-out briefs; references: ${hasReferences ? "full (restricted)" : "briefs only"}`);
   console.log('\n=== 1. Top-1 Selection Accuracy (share of 21 briefs; ties split) ===');
   const cols = ['greedy', 'random', 'oracle', ...RANKERS];
   console.log(`${'criterion'.padEnd(20)}${cols.map((c) => c.padEnd(18)).join('')}`);
@@ -254,15 +283,18 @@ function main(): void {
   const health: Record<string, Record<string, number | string>> = {};
 
   // Baseline rows: reference & greedy
-  const refDiv = blueprintDiversityReport(briefs.map((b) => ({ domain: b.domain, blueprint: b.ref!.bp })));
+  const withRef = briefs.filter((b) => b.ref !== null);
+  if (withRef.length > 0) {
+    const refDiv = blueprintDiversityReport(withRef.map((b) => ({ domain: b.domain, blueprint: b.ref!.bp })));
+    health['reference'] = {
+      gloockPicks: `${withRef.filter((b) => isGloock(b.ref!)).length}/${withRef.length}`,
+      meanOverrides: Number(mean(withRef.map((b) => b.ref!.bf.grammar.overrides.length)).toFixed(2)),
+      bpMeanDist: refDiv.meanPairwiseDistance,
+      bpTwins: `${refDiv.twinPairCount}/${refDiv.pairs}`,
+      effFonts: refDiv.dimensions.displayFont.effectiveCount,
+    };
+  }
   const greedyDiv = blueprintDiversityReport(briefs.filter((b) => b.greedy).map((b) => ({ domain: b.domain, blueprint: b.greedy!.bp })));
-  health['reference'] = {
-    gloockPicks: `${briefs.filter((b) => isGloock(b.ref!)).length}/${briefs.length}`,
-    meanOverrides: Number(mean(briefs.map((b) => b.ref!.bf.grammar.overrides.length)).toFixed(2)),
-    bpMeanDist: refDiv.meanPairwiseDistance,
-    bpTwins: `${refDiv.twinPairCount}/${refDiv.pairs}`,
-    effFonts: refDiv.dimensions.displayFont.effectiveCount,
-  };
   health['greedy (T=0)'] = {
     gloockPicks: `${briefs.filter((b) => b.greedy && isGloock(b.greedy)).length}/${briefs.filter((b) => b.greedy).length}`,
     meanOverrides: Number(mean(briefs.filter((b) => b.greedy).map((b) => b.greedy!.bf.grammar.overrides.length)).toFixed(2)),

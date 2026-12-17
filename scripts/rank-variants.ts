@@ -26,6 +26,7 @@ import { runBlueprintQa, type BlueprintQaReport } from '../src/compiler/blueprin
 import { applyAssetManifest, syncLocalAssets, writeReactProject, type AssetManifest } from '../src/compiler/react-compiler.js';
 import {
   DEFAULT_BRIEF_FIT_WEIGHTS,
+  deserializeBriefDesignPrior,
   fitBriefDesignPrior,
   rankCandidates,
   selectDiverseTopK,
@@ -33,12 +34,15 @@ import {
   type BriefFitExample,
   type RankCandidateInput,
   type RankedCandidate,
+  type SerializedBriefDesignPrior,
 } from '../src/eval/brief-fit.js';
 import { scoreCraftFromTrace } from '../src/eval/craft-verifier.js';
 import { blueprintDistance } from '../src/eval/design-diversity.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_PRIOR_TRAIN = path.join(ROOT, 'experiments', 'design-lora-03', 'data_v31', 'sft_train.jsonl');
+/** Frozen prior exported from the 122-domain corpus, committed so a fresh clone ranks identically. */
+const DEFAULT_PRIOR_JSON = path.join(ROOT, 'models', 'brief-fit-prior-v31.json');
 
 function escHtml(s: unknown): string {
   return String(s ?? '')
@@ -83,31 +87,53 @@ function usage(): never {
   process.exit(2);
 }
 
-/** Fit the brief-conditional design prior from the training JSONL when present; degrades cleanly to empty prior. */
-export function loadDefaultPrior(trainPath: string = DEFAULT_PRIOR_TRAIN): { prior: BriefDesignPrior; trainCount: number } {
-  if (!trainPath || !fs.existsSync(trainPath)) {
-    return { prior: fitBriefDesignPrior([]), trainCount: 0 };
-  }
-  const examples: BriefFitExample[] = [];
-  const lines = fs.readFileSync(trainPath, 'utf-8').split('\n');
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) continue;
-    try {
-      const row = JSON.parse(line) as { task?: string; domain?: string; messages?: Array<{ role: string; content: string }> };
-      if (row.task !== 'brief_to_blueprint' || !row.messages || row.messages.length < 3) continue;
-      const val = validateBlueprint(extractJsonObject(row.messages[2]!.content));
-      if (!val.ok || !val.blueprint) continue;
-      examples.push({
-        domain: String(row.domain ?? ''),
-        brief: String(row.messages[1]!.content ?? ''),
-        blueprint: val.blueprint,
-      });
-    } catch {
-      /* skip malformed training line */
+/**
+ * Load the brief-conditional design prior.
+ *
+ * Resolution order: an explicit `--prior-train` JSONL (research path) → the committed frozen prior
+ * `models/brief-fit-prior-v31.json` → an empty prior. The frozen JSON matters: on a fresh clone the
+ * training JSONL is absent, and an empty prior silently zeroes every `designFit` z-score, which is
+ * not the ranker the paper evaluated.
+ */
+export function loadDefaultPrior(trainPath: string = DEFAULT_PRIOR_TRAIN): {
+  prior: BriefDesignPrior;
+  trainCount: number;
+  source: 'train-jsonl' | 'frozen-json' | 'empty';
+} {
+  if (trainPath && fs.existsSync(trainPath)) {
+    const examples: BriefFitExample[] = [];
+    const lines = fs.readFileSync(trainPath, 'utf-8').split('\n');
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      try {
+        const row = JSON.parse(line) as { task?: string; domain?: string; messages?: Array<{ role: string; content: string }> };
+        if (row.task !== 'brief_to_blueprint' || !row.messages || row.messages.length < 3) continue;
+        const val = validateBlueprint(extractJsonObject(row.messages[2]!.content));
+        if (!val.ok || !val.blueprint) continue;
+        examples.push({
+          domain: String(row.domain ?? ''),
+          brief: String(row.messages[1]!.content ?? ''),
+          blueprint: val.blueprint,
+        });
+      } catch {
+        /* skip malformed training line */
+      }
+    }
+    if (examples.length > 0) {
+      return { prior: fitBriefDesignPrior(examples), trainCount: examples.length, source: 'train-jsonl' };
     }
   }
-  return { prior: fitBriefDesignPrior(examples), trainCount: examples.length };
+  if (fs.existsSync(DEFAULT_PRIOR_JSON)) {
+    try {
+      const frozen = JSON.parse(fs.readFileSync(DEFAULT_PRIOR_JSON, 'utf-8')) as SerializedBriefDesignPrior;
+      const prior = deserializeBriefDesignPrior(frozen);
+      return { prior, trainCount: prior.rows.length, source: 'frozen-json' };
+    } catch (err) {
+      console.error(`[rank-variants] ignoring unreadable ${path.relative(ROOT, DEFAULT_PRIOR_JSON)}: ${String(err)}`);
+    }
+  }
+  return { prior: fitBriefDesignPrior([]), trainCount: 0, source: 'empty' };
 }
 
 export interface VariantSummary {
@@ -378,7 +404,7 @@ async function main(): Promise<void> {
   const briefText = briefPath ? fs.readFileSync(path.resolve(briefPath), 'utf-8') : briefTextArg;
   const absAssetsPath = assetsPath ? path.resolve(assetsPath) : '';
   const manifest = absAssetsPath ? (JSON.parse(fs.readFileSync(absAssetsPath, 'utf-8')) as AssetManifest) : null;
-  const { prior, trainCount } = loadDefaultPrior(priorTrainPath);
+  const { prior, trainCount, source: priorSource } = loadDefaultPrior(priorTrainPath);
 
   const loaded: Array<{ id: string; file: string; assetDir: string; bp: DesignBlueprint }> = [];
   const invalidFiles: Array<{ file: string; errors: string[] }> = [];
@@ -584,6 +610,7 @@ async function main(): Promise<void> {
     invalidCount: invalidFiles.length,
     qaPassedCount,
     priorTrainRows: trainCount,
+    priorSource,
     selectedCount: variantSummaries.length,
     galleryPath: resolvedOut ? path.join(resolvedOut, 'gallery.html') : null,
     winnerHtmlPath: resolvedOut ? path.join(resolvedOut, 'index.html') : null,
@@ -613,7 +640,7 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(manifestOut, null, 2));
   } else {
     console.log(
-      `[rank-variants] Selected ${variantSummaries.length} diverse variant(s) from ${loaded.length} candidates (prior: ${trainCount} train rows)`,
+      `[rank-variants] Selected ${variantSummaries.length} diverse variant(s) from ${loaded.length} candidates (prior: ${trainCount} train rows, via ${priorSource})`,
     );
     for (const v of variantSummaries) {
       const failList = v.qaFailedChecks.length ? `: ${v.qaFailedChecks.join(',')}` : '';

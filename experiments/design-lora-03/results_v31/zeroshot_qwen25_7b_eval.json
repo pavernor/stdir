@@ -1,0 +1,87 @@
+{
+  "evaluatedAt": "2026-12-17T07:15:01.688Z",
+  "arm": "experiments/design-lora-03/results_v31/zeroshot_qwen25_7b",
+  "armMeta": {
+    "arm": "Qwen2.5-7B-Instruct (zero-shot)",
+    "apiBase": "local (design-lora-02 run)",
+    "samples": 0,
+    "temperature": 0,
+    "briefs": 21,
+    "greedyFailures": 0,
+    "sampleFailures": 0,
+    "errors": [],
+    "note": "Reused committed raw outputs; no regeneration."
+  },
+  "priorSource": "train-jsonl (122)",
+  "nDomains": 21,
+  "nGreedyResolved": 16,
+  "nSamplesResolved": 0,
+  "nSamplesTotal": 0,
+  "greedyMeanDistToRef": 0.572,
+  "selectionSummary": {
+    "schema valid": {
+      "greedy": 1,
+      "random": 0,
+      "oracle": 0,
+      "brief-fit (pure)": 0,
+      "brief-fit + AG": 0
+    },
+    "font (exact)": {
+      "greedy": 0.1875,
+      "random": 0,
+      "oracle": 0,
+      "brief-fit (pure)": 0,
+      "brief-fit + AG": 0
+    },
+    "font class": {
+      "greedy": 0.1875,
+      "random": 0,
+      "oracle": 0,
+      "brief-fit (pure)": 0,
+      "brief-fit + AG": 0
+    },
+    "no font override": {
+      "greedy": 0.9375,
+      "random": 0,
+      "oracle": 0,
+      "brief-fit (pure)": 0,
+      "brief-fit + AG": 0
+    },
+    "no override (any)": {
+      "greedy": 0,
+      "random": 0,
+      "oracle": 0,
+      "brief-fit (pure)": 0,
+      "brief-fit + AG": 0
+    }
+  },
+  "health": {
+    "reference": {
+      "bpMeanDist": 0.4782,
+      "bpTwins": "1/210",
+      "effFonts": 7.83,
+      "meanOverrides": 1.48
+    },
+    "greedy": {
+      "bpMeanDist": 0.2729,
+      "bpTwins": "3/120",
+      "effFonts": 1.83,
+      "meanOverrides": 1.06
+    },
+    "brief-fit (pure)": {
+      "bpMeanDist": 0,
+      "bpTwins": "0/0",
+      "effFonts": 1,
+      "meanOverrides": 0
+    },
+    "brief-fit + AG": {
+      "bpMeanDist": 0,
+      "bpTwins": "0/0",
+      "effFonts": 1,
+      "meanOverrides": 0
+    }
+  },
+  "provider": {
+    "fonts": []
+  }
+}

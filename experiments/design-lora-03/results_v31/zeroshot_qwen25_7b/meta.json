@@ -1,0 +1,11 @@
+{
+ "arm": "Qwen2.5-7B-Instruct (zero-shot)",
+ "apiBase": "local (design-lora-02 run)",
+ "samples": 0,
+ "temperature": 0.0,
+ "briefs": 21,
+ "greedyFailures": 0,
+ "sampleFailures": 0,
+ "errors": [],
+ "note": "Reused committed raw outputs; no regeneration."
+}
