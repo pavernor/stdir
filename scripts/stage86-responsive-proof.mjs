@@ -18,7 +18,9 @@ import { chromium } from 'playwright';
 
 const ROOT = process.cwd();
 const OUT = path.resolve('runs/stage86-responsive');
-const DEMO_NM = path.resolve('playground-demo/node_modules');
+const DEMO_NM = fs.existsSync(path.resolve('playground/node_modules/.bin/vite'))
+  ? path.resolve('playground/node_modules')
+  : path.resolve('playground-demo/node_modules');
 const R3F_THREE = path.resolve('playground-r3f/node_modules/three');
 const VITE_BIN = path.join(DEMO_NM, '.bin', 'vite');
 

@@ -54,7 +54,7 @@ Closing all four root causes simultaneously — real `capturedAssets.fonts` in [
 - **`v3_dpo_offline_7b` vs `v2_dpo_online_7b` (`AntiGoodhartDiv`):** **`+0.196`**, `20/1` wins, **`p = 2.10e-5`**.
 - **`v3_dpo_online_7b` vs `v2_dpo_online_7b` (`AntiGoodhartDiv`):** **`+0.164`**, `19/2` wins, **`p_holm_primary = 0.0022`** (`p_holm_all = 0.0044`).
 - **`v3.1_dpo_upgrade_7b` vs `generic_input` (`AntiGoodhartDiv` / `craft-v1` / `siglip_full`):** **`+0.539` / `+0.280` / `+0.517`**, **`20/1` wins (`p = 2.10e-5`) on all three metrics**, with **`95.0%`** clean `brandName` (up from `47.6%`) and **`100%`** `real_fonts_loaded` on valid upgrades!
-- **End-to-End Kuro Studio (`v3.1` live on PC-B `http://100.94.221.7:8787`):**
+- **End-to-End Kuro Studio (`v3.1` live on remote GPU `http://<gpu-host>:8787`):**
   - `#1 Kuro brief`: **8/8 QA PASS**, `Gloock + Work Sans`, populated 3 pavilions, `0 px` scroll error, `390/390` mobile.
   - `#2 Kuro --upgrade` (without `--title`): **8/8 QA PASS**, **ZERO CLI repair** (raw model emitted `brandName: "Kuro Studio"`, `Gloock + Work Sans`, `monumental_type_stage`, 3 concrete pavilions!).
   - `#3 Kuro with Real Architectural Photography + React/Tailwind`: **8/8 QA PASS**, compiled into static HTML + full Vite/React 19/Tailwind v4 project (`experiments/design-lora-03/rendered/kuro-showcase-real/`).

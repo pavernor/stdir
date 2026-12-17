@@ -3,8 +3,8 @@
 **Status:** **TUTUP — 3/3 APLIKASI PRODUKSI 1-PERINTAH PASS ×2 OFFLINE** (2026-11-22, lanjutan STAGE86 `0688456`; bukti: `runs/stage87-export/proof.json`).
 
 ## 0. Celah Produksi yang Ditutup
-1. **Kebocoran bundler media di [src/compiler/run.ts](file:///home/alvn/Documents/Riset/OpenCode/src/compiler/run.ts):** sebelumnya hanya menyalin `/assets/media/...` dari `visual.src` dan `visual.poster`, melewatkan `visual.canvasFrames[*].src`, `<image href="/assets/media/...">` pada `visual.svgInline`, dan `url('/assets/media/...')` pada `visual.backgroundImage`, serta tidak memirror media ke `--public-dir`.
-2. **Lokalisasi `backgroundImage` parsial di [src/dsl/build-stdir.ts](file:///home/alvn/Documents/Riset/OpenCode/src/dsl/build-stdir.ts):** `backgroundImage` sebelumnya mencocokkan URL mentah ke `capturedMedia` tanpa resolusi origin (`localizeMediaUrl`), sehingga `url('/images/...')` relatif tidak terlokalisasi.
+1. **Kebocoran bundler media di [src/compiler/run.ts](../src/compiler/run.ts):** sebelumnya hanya menyalin `/assets/media/...` dari `visual.src` dan `visual.poster`, melewatkan `visual.canvasFrames[*].src`, `<image href="/assets/media/...">` pada `visual.svgInline`, dan `url('/assets/media/...')` pada `visual.backgroundImage`, serta tidak memirror media ke `--public-dir`.
+2. **Lokalisasi `backgroundImage` parsial di [src/dsl/build-stdir.ts](../src/dsl/build-stdir.ts):** `backgroundImage` sebelumnya mencocokkan URL mentah ke `capturedMedia` tanpa resolusi origin (`localizeMediaUrl`), sehingga `url('/images/...')` relatif tidak terlokalisasi.
 3. **Alur produksi terpecah & `demo-run` belum mengenal `SceneStage`:** pengguna harus menjalankan 4–5 perintah manual; `scripts/demo-run.ts` belum menyalin `SceneStage.tsx` / `assets/scene/`.
 
 ## 1. Kontrak STAGE87 (BEKU)

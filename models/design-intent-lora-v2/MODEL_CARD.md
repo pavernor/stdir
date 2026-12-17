@@ -15,6 +15,6 @@
   - **`craft-v2 siglip_hero`:** **`0.762`** uncond / **`0.800`** cond (`+0.195` vs Offline DPO, `18/2` wins, `p_holm16 = 0.0056`)
   - **`craft-v2 siglip_full`:** **`0.691`** uncond / **`0.726`** cond
   - **Known Trade-Offs:** RLHF style collapse onto `Gloock` + `Work Sans` (`11.2x` scale) and reduced showcase `items[]` coverage (`55.0%` held-out vs `82.4%` in `dpo_offline_7b`).
-  - Warm PC-B HTTP Server: `http://100.94.221.7:8787` (`5.25 GB` VRAM, `--remote http://100.94.221.7:8787`)
+  - Warm GPU HTTP Server: `http://<gpu-host>:8787` (`5.25 GB` VRAM, `--remote http://<gpu-host>:8787`)
 
 See full corrected 6-arm ablation, measurement-audit errata, and Holm–Bonferroni statistics in [`experiments/design-lora-02/REPORT-LORA-02.md`](../../experiments/design-lora-02/REPORT-LORA-02.md).

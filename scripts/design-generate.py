@@ -10,7 +10,7 @@ Generates or upgrades high-craft web design blueprints from either:
 Supported generation backends:
   1. OpenAI-compatible API (`--api-base`, `--api-model`, `--api-key` / `OPENAI_API_KEY` — works with
      OpenAI, OpenRouter, DeepSeek, Groq, Together, vLLM, Ollama, LM Studio, etc.)
-  2. Remote PC-B LoRA HTTP server (`--remote http://100.94.221.7:8787`)
+  2. Remote GPU LoRA HTTP server (`--remote http://<gpu-host>:8787`)
   3. Local QLoRA adapter (`--adapter models/design-intent-lora-v3/`)
 
 Multi-variant Best-of-N workflow (`--variants K` / `--pool N`):
@@ -1413,7 +1413,7 @@ def _append_compile_flags(cmd: list[str], args: argparse.Namespace) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generate or upgrade design-intent/1.0 blueprints (local LoRA, remote GPU, or OpenAI-compatible API)")
     ap.add_argument("--adapter", type=Path, default=DEFAULT_ADAPTER)
-    ap.add_argument("--remote", type=str, default=None, help="Remote LoRA GPU server URL (e.g. http://100.94.221.7:8787)")
+    ap.add_argument("--remote", type=str, default=None, help="Remote LoRA GPU server URL (e.g. http://<gpu-host>:8787)")
     ap.add_argument("--api-base", type=str, default=None, help="OpenAI-compatible API base URL (e.g. https://api.openai.com/v1 or http://localhost:11434/v1; env DESIGN_API_BASE)")
     ap.add_argument("--api-model", type=str, default=None, help="Model name for --api-base (e.g. gpt-4o-mini, deepseek-chat, qwen2.5:7b; env DESIGN_API_MODEL)")
     ap.add_argument("--api-key", type=str, default=None, help="Bearer API key (defaults to DESIGN_API_KEY or OPENAI_API_KEY; optional for local servers)")

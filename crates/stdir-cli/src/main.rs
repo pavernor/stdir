@@ -21,16 +21,16 @@ use theme::{ColorPref, Painter, Tone};
 #[command(
     name = "stdir",
     version,
-    about = "ST-DIR production CLI — probe / export / verify / report mesin TypeScript (hybrid, anti-zombie)",
+    about = "ST-DIR production CLI — probe, export, verify, and report from the TypeScript engine",
     long_about = None,
     styles = theme::CLAP_STYLES
 )]
 struct Cli {
-    /// Warna output: auto (ikut TTY, NO_COLOR, CLICOLOR), always, atau never
+    /// Output color mode: auto (TTY, NO_COLOR, CLICOLOR), always, or never
     #[arg(long, global = true, value_enum, default_value_t = ColorPref::Auto)]
     color: ColorPref,
 
-    /// Path eksplisit ke engine root ST-DIR (prioritas tertinggi; bila tidak, pakai STDIR_HOME / ancestor exe / CWD)
+    /// Explicit path to ST-DIR engine root (overrides STDIR_HOME, executable ancestor, config, and CWD)
     #[arg(long, global = true)]
     engine_dir: Option<PathBuf>,
 
@@ -80,51 +80,66 @@ impl Profile {
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// Verifikasi cepat kesiapan mesin (engine root, node>=20, npm/npx, Playwright/Chromium, cache build)
+    /// Verify environment prerequisites (engine root, Node >= 20, npm/npx, Playwright/Chromium, build cache)
     Doctor {
+        /// Emit machine-readable JSON output (no ANSI escapes)
         #[arg(long)]
         json: bool,
     },
-    /// Probe situs live ke trace.json (preset profil strict/fast)
+    /// Probe a live URL into trace.json using a strict or fast profile
     Probe {
+        /// Live URL to capture
         #[arg(long)]
         url: String,
+        /// Output directory for trace.json, assets/, and screenshots/
         #[arg(long)]
         out: PathBuf,
+        /// Probe preset profile (strict or fast)
         #[arg(long, value_enum, default_value_t = Profile::Strict)]
         profile: Profile,
+        /// Browser channel (default: chrome; falls back to bundled Playwright Chromium if unavailable)
         #[arg(long)]
         channel: Option<String>,
+        /// Hard timeout in seconds before terminating the process group
         #[arg(long)]
         timeout: Option<u64>,
     },
-    /// Export app standalone: --url | --trace | --spec (mutually exclusive) + REPORT.md & REPORT.html otomatis
+    /// Export a standalone React + Vite app (--url | --trace | --spec) and generate REPORT.md & REPORT.html
     #[command(group = ArgGroup::new("source").required(true).multiple(false).args(["url", "trace", "spec"]))]
     Export(ExportArgs),
-    /// Verifikasi ulang pada trace yang sudah ada (temp dir bila --out tidak diisi)
+    /// Re-verify an existing trace.json (uses a temporary directory when --out is omitted)
     Verify {
+        /// Path to an existing probe trace.json
         #[arg(long)]
         trace: PathBuf,
+        /// Optional output directory (defaults to a temporary directory cleaned up on exit)
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Run offline multi-viewport verification only
         #[arg(long)]
         offline_only: bool,
+        /// Run scroll visual contract verification only
         #[arg(long)]
         visual_only: bool,
+        /// Browser channel for visual verification (e.g. chrome; falls back to bundled Chromium)
         #[arg(long)]
         channel: Option<String>,
+        /// Emit machine-readable JSON summary to stdout
         #[arg(long)]
         json: bool,
+        /// Hard timeout in seconds before terminating the process group
         #[arg(long)]
         timeout: Option<u64>,
     },
-    /// Ubah export-manifest.json menjadi REPORT.md (+ REPORT.html mandiri dengan --html)
+    /// Render export-manifest.json into REPORT.md (and self-contained REPORT.html with --html)
     Report {
+        /// Path to export-manifest.json
         #[arg(long)]
         manifest: PathBuf,
+        /// Output path for REPORT.md (defaults to REPORT.md next to the manifest)
         #[arg(long)]
         out: Option<PathBuf>,
-        /// Tulis juga REPORT.html: satu berkas mandiri (font tertanam, tema terang/gelap ikuti sistem)
+        /// Also write a self-contained REPORT.html (embedded fonts, system light/dark theme)
         #[arg(long)]
         html: bool,
     },
@@ -132,30 +147,43 @@ enum Command {
 
 #[derive(Args, Debug)]
 struct ExportArgs {
+    /// Capture and export directly from a live URL
     #[arg(long)]
     url: Option<String>,
+    /// Export from an existing probe trace.json
     #[arg(long)]
     trace: Option<PathBuf>,
+    /// Export from an existing ST-DIR v2 stdir.json spec
     #[arg(long)]
     spec: Option<PathBuf>,
+    /// Output directory for the generated standalone app and reports
     #[arg(long)]
     out: PathBuf,
+    /// Probe preset profile used with --url (strict or fast)
     #[arg(long, value_enum, default_value_t = Profile::Strict)]
     profile: Profile,
+    /// Automatically generate hybrid 3D/band Scene IR when canvas/GLB assets are present
     #[arg(long)]
     auto_scene: bool,
+    /// Run production Vite build (dist/) after generating the app
     #[arg(long)]
     build: bool,
+    /// Verify the built app offline in headless Chromium across desktop/tablet/mobile (implies --build)
     #[arg(long)]
     verify_offline: bool,
+    /// Run full scroll visual contract verification against reference trace screenshots (implies --build)
     #[arg(long)]
     verify_visual: bool,
+    /// Emit a portable app without host-absolute paths and remove temporary node_modules symlink
     #[arg(long)]
     portable: bool,
+    /// Browser channel for probing/visual verification (e.g. chrome; falls back to bundled Chromium)
     #[arg(long)]
     channel: Option<String>,
+    /// Emit machine-readable JSON summary to stdout
     #[arg(long)]
     json: bool,
+    /// Hard timeout in seconds before terminating the process group
     #[arg(long)]
     timeout: Option<u64>,
 }
@@ -426,8 +454,18 @@ fn cmd_doctor(p: &Painter, root: &Path, json: bool) -> Result<ExitCode, String> 
     let chromium_ok = !chromium_path.is_empty() && std::path::Path::new(&chromium_path).is_file();
     checks.push(Check { name: "chromium_executable", pass: chromium_ok, detail: chromium_path, required: true });
 
-    let demo_nm = root.join("playground-demo/node_modules").is_dir();
-    checks.push(Check { name: "build_cache_playground_demo", pass: demo_nm, detail: if demo_nm { "ada".into() } else { "tidak ada — build pertama lebih lama".into() }, required: false });
+    let vite_bin = if cfg!(windows) { "vite.cmd" } else { "vite" };
+    let pg_vite = root.join("playground/node_modules/.bin").join(vite_bin).exists();
+    let demo_vite = root.join("playground-demo/node_modules/.bin").join(vite_bin).exists();
+    let cache_ok = pg_vite || demo_vite;
+    let cache_detail = if pg_vite {
+        "playground/node_modules".into()
+    } else if demo_vite {
+        "playground-demo/node_modules (legacy fallback)".into()
+    } else {
+        "not installed — first --build will run npm install (slower)".into()
+    };
+    checks.push(Check { name: "build_cache", pass: cache_ok, detail: cache_detail, required: false });
 
     let ok = checks.iter().filter(|c| c.required).all(|c| c.pass);
     if json {
@@ -813,12 +851,12 @@ mod tests {
         let checks = vec![
             Check { name: "engine_root", pass: true, detail: "/e".into(), required: true },
             Check { name: "node>=20", pass: true, detail: "v25.4.0".into(), required: true },
-            Check { name: "build_cache_playground_demo", pass: false, detail: "tidak ada — build pertama lebih lama".into(), required: false },
+            Check { name: "build_cache", pass: false, detail: "not installed — first --build will run npm install (slower)".into(), required: false },
         ];
         let text = doctor_text(&p, "/e", &checks, true);
         assert!(!text.contains('\x1b'));
         // kolom nama selebar pemeriksaan dengan nama terpanjang
-        let w = "build_cache_playground_demo".len();
+        let w = "build_cache".len();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines, vec![
             "stdir doctor",
@@ -826,7 +864,7 @@ mod tests {
             "",
             &format!("  ✓ {:<w$} {}", "engine_root", "/e"),
             &format!("  ✓ {:<w$} {}", "node>=20", "v25.4.0"),
-            &format!("  ! {:<w$} {}", "build_cache_playground_demo", "tidak ada — build pertama lebih lama"),
+            &format!("  ! {:<w$} {}", "build_cache", "not installed — first --build will run npm install (slower)"),
             "",
             "● ok  2/2 prasyarat lolos",
             "  lingkup : prasyarat lingkungan saja — capture, integritas halaman, dan fidelitas TIDAK diuji di sini (gunakan `stdir probe --url <url>`)",
@@ -841,5 +879,23 @@ mod tests {
         assert!(text.contains(&format!("  ✗ {:<3} ", "npm")), "{text}");
         assert!(text.contains("● not ok  0/1 prasyarat lolos"));
         assert!(text.ends_with('\n') && !text.ends_with("\n\n"), "diakhiri satu newline");
+    }
+
+    #[test]
+    fn all_subcommand_flags_have_help_text() {
+        let cmd = Cli::command();
+        for sub in cmd.get_subcommands() {
+            for arg in sub.get_arguments() {
+                if arg.get_id() == "help" || arg.get_id() == "version" {
+                    continue;
+                }
+                assert!(
+                    arg.get_help().is_some(),
+                    "flag `--{}` on subcommand `{}` must have help text",
+                    arg.get_long().unwrap_or(arg.get_id().as_str()),
+                    sub.get_name()
+                );
+            }
+        }
     }
 }

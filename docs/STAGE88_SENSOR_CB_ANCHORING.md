@@ -3,7 +3,7 @@
 **Status:** **TUTUP — SENSOR `cb`/`sc` AKTIF + `cb`-AWARE ANCHORING PASS ×2 DETERMINISTIK** (2026-11-22, lanjutan STAGE87 `a4dcd6f`; bukti: `runs/stage88-sensor-cb/proof.json`).
 
 ## 0. Masalah yang Ditutup
-Audit `runs/cohort75/*/trace.json` menemukan bahwa Playwright probe (`src/probe/`) sudah merekam `style.pos` (`cuberto: 105`, `locomotive: 53`, `pudding-ew: 38`, `lume-land: 24`), **tetapi `cb` (containing-block efektif) = `0` di seluruh situs** karena perekaman `cb`/`sc` (Invarian I3, `docs/MEASUREMENT_CONTRACT.md` §2) sebelumnya baru ada di ekstensi Chrome lama (`01-sensor.js`). Akibatnya [build-stdir.ts](file:///home/alvn/Documents/Riset/OpenCode/src/dsl/build-stdir.ts) terpaksa menahan klasifikasi sensor-anchored sebagai opt-in shadow-mode dan jatuh ke heuristik `strict` (yang menolak elemen `fixed` ber-animasi transform dan bergantung pada `s.p === 1` yang rawan FP saat `fixed` berada di dalam leluhur ber-transform).
+Audit `runs/cohort75/*/trace.json` menemukan bahwa Playwright probe (`src/probe/`) sudah merekam `style.pos` (`cuberto: 105`, `locomotive: 53`, `pudding-ew: 38`, `lume-land: 24`), **tetapi `cb` (containing-block efektif) = `0` di seluruh situs** karena perekaman `cb`/`sc` (Invarian I3, `docs/MEASUREMENT_CONTRACT.md` §2) sebelumnya baru ada di ekstensi Chrome lama (`01-sensor.js`). Akibatnya [build-stdir.ts](../src/dsl/build-stdir.ts) terpaksa menahan klasifikasi sensor-anchored sebagai opt-in shadow-mode dan jatuh ke heuristik `strict` (yang menolak elemen `fixed` ber-animasi transform dan bergantung pada `s.p === 1` yang rawan FP saat `fixed` berada di dalam leluhur ber-transform).
 
 ## 1. Kontrak STAGE88 (BEKU)
 1. **Sensor Playwright (`src/probe/dom-pruner.ts`, `src/probe/extractor.ts`, `src/probe/types.ts`):**

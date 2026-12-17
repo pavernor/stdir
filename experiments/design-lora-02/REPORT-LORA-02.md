@@ -4,7 +4,7 @@
 **Hardware:** PC-B NVIDIA GeForce RTX 5080 16GB (Blackwell `CC 12.0`, native `bfloat16`, `torch 2.11.0+cu128`, `bitsandbytes 0.50.2`)  
 **Base Model:** `Qwen/Qwen2.5-7B-Instruct` (4-bit NF4 QLoRA, `r=8, alpha=16`, `20,185,088` trainable params = `0.2643%`, peak VRAM `11.03 GB`)  
 **Final Adapter:** [`models/design-intent-lora-v2/`](../../models/design-intent-lora-v2/) (`78 MB`)  
-**Live PC-B Inference Endpoint:** `http://100.94.221.7:8787` (`5.25 GB` VRAM warm, `12.5 tok/s` over Tailscale)
+**Live GPU Inference Endpoint:** `http://<gpu-host>:8787` (`5.25 GB` VRAM warm, `12.5 tok/s` over Tailscale)
 
 ---
 
@@ -116,7 +116,7 @@ Two-sided exact binomial sign tests across all `N = 21` unseen domains (invalid 
 ```bash
 # 1) Generate Kuro Studio via warm PC-B RTX 5080 server (~60s, 0 local GPU/RAM!) + compile + 8-Gate QA
 npm run design:generate -- \
-  --remote http://100.94.221.7:8787 \
+  --remote http://<gpu-host>:8787 \
   --title "Kuro Studio" \
   --category "editorial studio" \
   --sections "Hero: Architecture of Light :: Kuro Studio is an architecture practice working between Zurich and Kyoto, shaping quiet buildings around daylight, mass, and material.|Showcase: Selected Pavilions :: Concrete, timber, and glass pavilion studies anchored to alpine and temple landscapes.|Editorial: Material Craft :: Patient construction rooted in raw timber joinery, board-formed concrete, and calibrated apertures.|Footer: Zurich & Kyoto :: Studio visits by appointment. Write to hello@kuro.studio." \
@@ -126,7 +126,7 @@ npm run design:generate -- \
 
 # 2) Upgrade any generic blueprint via PC-B RTX 5080 server (pass --title if input omits brandName)
 npm run design:generate -- \
-  --remote http://100.94.221.7:8787 \
+  --remote http://<gpu-host>:8787 \
   --title "Kuro Studio" \
   --upgrade generic.json \
   --out out/upgraded-blueprint.json \

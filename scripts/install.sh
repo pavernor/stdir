@@ -96,9 +96,9 @@ if [[ "${SKIP_DEPS}" -eq 0 ]]; then
     echo "[install] installing root npm dependencies..."
     (cd "${ENGINE_ROOT}" && npm install)
   fi
-  if [[ -f "${ENGINE_ROOT}/playground-demo/package.json" && ! -d "${ENGINE_ROOT}/playground-demo/node_modules" ]]; then
-    echo "[install] installing playground-demo build cache dependencies..."
-    (cd "${ENGINE_ROOT}/playground-demo" && npm install)
+  if [[ -f "${ENGINE_ROOT}/playground/package.json" && ! -d "${ENGINE_ROOT}/playground/node_modules" ]]; then
+    echo "[install] installing playground build cache dependencies..."
+    (cd "${ENGINE_ROOT}/playground" && npm install)
   fi
   if [[ "${INSTALL_BROWSERS}" -eq 1 ]]; then
     echo "[install] installing Playwright Chromium browser..."

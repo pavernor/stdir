@@ -20,7 +20,9 @@ const ROOT = process.cwd();
 const OUT = path.resolve('runs/stage84-hybrid');
 const SCENE_OUT = path.join(OUT, 'scene-ir-out');
 const APP_DIR = path.join(OUT, 'app');
-const DEMO_NM = path.resolve('playground-demo/node_modules');
+const DEMO_NM = fs.existsSync(path.resolve('playground/node_modules/.bin/vite'))
+  ? path.resolve('playground/node_modules')
+  : path.resolve('playground-demo/node_modules');
 const R3F_THREE = path.resolve('playground-r3f/node_modules/three');
 const PORT = 4447;
 const BASE = `http://127.0.0.1:${PORT}`;

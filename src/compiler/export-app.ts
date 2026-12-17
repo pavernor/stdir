@@ -28,6 +28,7 @@ import { compileReact } from './react-generator.js';
 import { buildFontScaffold } from './font-scaffold.js';
 import { bundleLocalizedMedia } from './media-bundle.js';
 import { resolveSourceIdentity } from './source-url.js';
+import { resolveBuildCacheNodeModules, viteBinPath } from './build-cache.js';
 import { produceSceneIR } from '../scene/producer.js';
 import { isBandModeSceneIR, validateSceneIR } from '../scene/validate.js';
 import { copyLocalDracoDecoders, glbUsesDraco, resolveLocalThreeDir } from '../scene/draco.js';
@@ -421,7 +422,7 @@ const program = new Command()
   .option('--verify-visual', 'run full offline visual scroll contract (demo-run.ts --offline) from the sibling trace screenshots (implies --build)', false)
   .option('--portable', 'emit a portable app: vite.config.ts without host-absolute paths, temp node_modules symlink removed after build/verify', false)
   .option('--profile <name>', 'probe profile used with --url: strict (default, stage-tested) or fast', 'strict')
-  .option('--channel <name>', 'browser channel when probing --url (e.g. chrome)');
+  .option('--channel <name>', 'browser channel when probing --url (e.g. chrome; falls back to bundled Chromium if unavailable)');
 
 program.parse(process.argv);
 const opts = program.opts<ExportOptions>();
@@ -660,18 +661,32 @@ async function main(): Promise<void> {
     ].join('\n'),
   );
 
-  const demoNm = path.resolve('playground-demo/node_modules');
-  const viteBin = path.join(demoNm, '.bin', 'vite');
   // STAGE102: --verify-visual mengimplikasikan --build.
   const shouldBuild = opts.build || opts.verifyOffline || opts.verifyVisual;
   let nmSymlinked = false;
+  let viteBin = '';
   let offlineVerification: Awaited<ReturnType<typeof verifyOfflineApp>> | undefined;
   let visualVerification: VisualVerificationSummary | undefined;
   try {
     if (shouldBuild) {
-      if ((await fs.pathExists(demoNm)) && !(await fs.pathExists(path.join(outDir, 'node_modules')))) {
-        await fs.symlink(demoNm, path.join(outDir, 'node_modules'), 'dir');
-        nmSymlinked = true;
+      const outNm = path.join(outDir, 'node_modules');
+      const localVite = viteBinPath(outNm);
+      if (await fs.pathExists(localVite)) {
+        viteBin = localVite;
+      } else {
+        const cache = await resolveBuildCacheNodeModules();
+        if (cache) {
+          if (!(await fs.pathExists(outNm))) {
+            await fs.symlink(cache.nodeModulesDir, outNm, 'dir');
+            nmSymlinked = true;
+          }
+          viteBin = cache.viteBin;
+        } else {
+          console.log('[export] build cache not found (playground/node_modules); running npm install in output directory...');
+          const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+          await runCmd(npmCmd, ['install', '--no-audit', '--no-fund'], outDir);
+          viteBin = localVite;
+        }
       }
       await runCmd(viteBin, ['build'], outDir);
     }
@@ -705,7 +720,7 @@ async function main(): Promise<void> {
   } finally {
     // STAGE102 --portable: symlink node_modules sementara dihapus SETELAH
     // --build, --verify-offline, dan --verify-visual selesai (hanya bila ia
-    // memang symlink ke playground-demo/node_modules).
+    // memang symlink ke cache build playground/node_modules).
     if (opts.portable && nmSymlinked) {
       try {
         const nmPath = path.join(outDir, 'node_modules');

@@ -239,12 +239,27 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
     console.log(`[probe] gpu-angle: ${angleArgs.join(' ')}`);
   }
   const gpuArgs = ['--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist', ...angleArgs];
-  const browser = await chromium.launch({
-    headless: config.headless,
-    channel: config.channel ?? undefined,
-    args: config.showScrollbars ? gpuArgs : ['--hide-scrollbars', ...gpuArgs],
-    ...(config.showScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
-  });
+  const launchArgs = config.showScrollbars ? gpuArgs : ['--hide-scrollbars', ...gpuArgs];
+  const ignoreArgs = config.showScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {};
+  let browser: Browser;
+  try {
+    browser = await chromium.launch({
+      headless: config.headless,
+      channel: config.channel ?? undefined,
+      args: launchArgs,
+      ...ignoreArgs,
+    });
+  } catch (error) {
+    if (!config.channel) throw error;
+    console.warn(
+      `[probe] channel "${config.channel}" unavailable (${error instanceof Error ? error.message.slice(0, 160) : String(error)}); falling back to bundled Playwright Chromium — install Google Chrome if you need proprietary media codecs`,
+    );
+    browser = await chromium.launch({
+      headless: config.headless,
+      args: launchArgs,
+      ...ignoreArgs,
+    });
+  }
   activeBrowsers.add(browser);
 
   try {

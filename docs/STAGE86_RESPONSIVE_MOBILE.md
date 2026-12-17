@@ -3,7 +3,7 @@
 **Status:** **TUTUP — 4/4 SITUS NYATA PASS ×2 DETERMINISTIK (0,0 px DESKTOP DRIFT)** (2026-11-22, lanjutan STAGE85 `11eb38b`; bukti: `runs/stage86-responsive/proof.json`).
 
 ## 0. Masalah Produksi yang Ditutup
-Pada compiler sebelumnya ([react-generator.ts](file:///home/alvn/Documents/Riset/OpenCode/src/compiler/react-generator.ts)), halaman `measured` hanya mengandalkan koordinat piksel absolut desktop (`left-[...] top-[...] w-[...] max-w-none`) dan `scale(window.innerWidth / DESIGN_W)`:
+Pada compiler sebelumnya ([react-generator.ts](../src/compiler/react-generator.ts)), halaman `measured` hanya mengandalkan koordinat piksel absolut desktop (`left-[...] top-[...] w-[...] max-w-none`) dan `scale(window.innerWidth / DESIGN_W)`:
 - Di lebar ponsel `390px`, teks `16px` pada desain `1911px` menyusut menjadi `~3,2px` (tidak terbaca sebagai situs mobile produksi) dan/atau elemen absolut/fixed meluber secara horizontal (`spill@390` ~77–90% pada baseline Fase 4.6).
 - Track GSAP ScrollTrigger desktop berbasis koordinat piksel absolut tetap mendorong elemen keluar layar pada viewport sempit.
 

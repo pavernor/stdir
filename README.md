@@ -35,6 +35,7 @@ Live URL
 
 - **Node.js** 22+ and **npm**
 - **Playwright Chromium** (`npx playwright install chromium`)
+- **Optional (proprietary H.264/AAC video codecs):** Google Chrome (used when `--channel chrome` is passed; automatically falls back to bundled Playwright Chromium if not installed)
 - **Rust toolchain** (`cargo`, stable) — required only to build the native `stdir` CLI
 - **Optional (for `src/figma/` asset & font prep)**: `magick` (ImageMagick), `ffmpeg`, `rsvg-convert`, and `fonttools` (Python) for AVIF/WebP → JPEG/PNG conversion, video frame-0 stills, SVG rasterisation fallback, and `.woff2` → `.ttf`/`.otf` decompression
 
@@ -51,8 +52,8 @@ npm --prefix playground-r3f install      # R3F harness used by scene tests
 npx playwright install chromium
 
 npm run typecheck                        # TypeScript strict check (tsc --noEmit)
-npm test                                 # 40 TypeScript & Chromium fixture test suites
-cargo test --manifest-path crates/stdir-cli/Cargo.toml   # 35 Rust CLI unit tests
+npm test                                 # 41 TypeScript & Chromium fixture test suites
+cargo test --manifest-path crates/stdir-cli/Cargo.toml   # 36 Rust CLI unit tests
 ```
 
 ### 2. One-Command Export via the Rust CLI (`stdir`)
@@ -166,7 +167,7 @@ All benchmarks enforce frozen strict tolerances (`MIN_LIFT = 0.25`, `VACUOUS_BAS
 
 | Benchmark | Scope | Result | Reference |
 |---|---|---|---|
-| **CI Gate** | `npm run typecheck` + `npm test` + `cargo test` | **40 TS suites + 35 Rust CLI tests PASS** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| **CI Gate** | `npm run typecheck` + `npm test` + `cargo test` | **41 TS suites + 36 Rust CLI tests PASS** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | **STAGE95 Fresh Cohort** | 6 sites, deterministic ×2 (`lume-land`, `howvideo`, `locomotive`, `brittanychiang`, `overreacted`, `cuberto`) | **6/6 FULL PASS** | [`docs/STAGE95_COHORT_FULL_PASS.md`](docs/STAGE95_COHORT_FULL_PASS.md) |
 | **STAGE96 Awwwards Held-Out** | 4 sites (`two26`, `linear`, `resend`, `14islands`), multi-viewport + offline export | **4/4 FULL PASS** (mobile/tablet spill `0.0–0.7%`) | [`docs/STAGE96_AWWWARDS_HELDOUT.md`](docs/STAGE96_AWWWARDS_HELDOUT.md) |
 | **STAGE114 Hybrid & Mega-Page** | `sondaven`, `floema` | `sondaven` **26/0 FULL PASS**, `floema` **80/0/0/2** | [`docs/STAGE114_CLOSURE.md`](docs/STAGE114_CLOSURE.md) |

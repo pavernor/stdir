@@ -4,7 +4,7 @@
 **Hardware:** PC-B NVIDIA GeForce RTX 5080 16GB (Blackwell `CC 12.0`, native `bfloat16`, `lm_head` 128-token chunked backward, peak VRAM `11.0 GB`)  
 **Base Model:** `Qwen/Qwen2.5-7B-Instruct` (4-bit NF4 QLoRA, `r=8, alpha=16`, `20,185,088` trainable params = `0.2643%`)  
 **Flagship Adapter:** [`models/design-intent-lora-v3/`](../../models/design-intent-lora-v3/) (`v3_dpo_offline_7b`, `78 MB`)  
-**Live PC-B Inference Endpoint:** `http://100.94.221.7:8787` (`5.25 GB` VRAM warm, `12.8–13.6 tok/s`)
+**Live GPU Inference Endpoint:** `http://<gpu-host>:8787` (`5.25 GB` VRAM warm, `12.8–13.6 tok/s`)
 
 ---
 

@@ -26,7 +26,7 @@
  * failures are retried with backoff (an unattended worker must not stop for a temporary condition).
  *
  * Usage (the endpoint is the user's GPU; nothing runs until you call this):
- *   npx tsx experiments/design-lora-03/probe_temperature.ts --url http://100.94.221.7:8787 \
+ *   npx tsx experiments/design-lora-03/probe_temperature.ts --url http://<gpu-host>:8787 \
  *     --k 4 --t 0.7 --out results_v31/probe_t07_v31_dpo.jsonl
  *   npx tsx experiments/design-lora-03/probe_temperature.ts --report results_v31/probe_t07_v31_dpo.jsonl
  *   (add --resume to the sampling command to keep the samples already in --out and generate only the
@@ -181,7 +181,7 @@ async function main(): Promise<void> {
   const out = path.resolve(EXP, reportOnly ?? arg('--out', 'results_v31/probe_temperature.jsonl'));
   const k = Number(arg('--k', '4'));
   const t = Number(arg('--t', '0.7'));
-  const url = arg('--url', 'http://100.94.221.7:8787')!;
+  const url = arg('--url', process.env.STDIR_GPU_URL ?? 'http://127.0.0.1:8787')!;
   const greedyFile = arg('--greedy');
   const resume = process.argv.includes('--resume');
 
