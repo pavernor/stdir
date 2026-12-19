@@ -52,6 +52,14 @@ Catatan:
   GSAP yang memang sudah akan diemit, dan hanya bila semua pivot sudah
   berada di dalamnya.
 
+- `--deep-webgl` (opsional, default mati) membuka halaman kedua untuk kanal
+  tangkapan WebGL dalam: GLSL penuh tiap shader, inventaris tekstur/FBO, log
+  pass per frame, dan dump piksel akhir-frame → `webgl-deep.json`,
+  `WEBGL-DEEP.md`, `assets/webgl/`. Halaman utama tidak disentuh; dengan flag
+  mati tidak ada satu berkas pun yang berubah. Biaya: satu page load tambahan
+  per target. Ringkasan masuk `trace.json` level atas (`webglDeep`, bukan
+  `metadata` — tidak masuk prompt LLM). Lihat `docs/STAGE129_DEEP_WEBGL.md`.
+
 - `--offline` memblokir semua request eksternal; kontrak gagal bila halaman
   ternyata butuh jaringan.
 - `demo-run` menolak playground yang sudah ada, memeriksa port, dan

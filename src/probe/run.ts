@@ -62,6 +62,7 @@ interface CliOptions {
   gpuAngle?: string;
   dismissCookies: boolean;
   exportDense: boolean;
+  deepWebgl: boolean;
 }
 
 const program = new Command();
@@ -112,7 +113,8 @@ program
   .option('--channel <name>', 'browser channel with proprietary codecs (e.g. chrome, msedge)')
   .option('--gpu-angle <backend>', 'opt-in WebGL ANGLE backend (gl-egl, vulkan, gl, swiftshader; also via STDIR_GPU_ANGLE)')
   .option('--no-dismiss-cookies', 'skip automatic cookie/consent dismissal')
-  .option('--export-dense', 'write dense trajectory samples to dense.json (external evaluators)', false);
+  .option('--export-dense', 'write dense trajectory samples to dense.json (external evaluators)', false)
+  .option('--deep-webgl', 'deep WebGL capture on a separate page: full GLSL, texture/FBO inventory, pass log, end-of-frame pixel dumps (webgl-deep.json + WEBGL-DEEP.md; opt-in, adds one page load)', false);
 
 function parseSteps(csv: string): number[] {
   const parsed = csv
@@ -154,6 +156,7 @@ function commonOverrides(options: CliOptions) {
     gpuAngle: options.gpuAngle && options.gpuAngle.length > 0 ? options.gpuAngle : null,
     dismissCookies: options.dismissCookies,
     exportDense: options.exportDense,
+    deepWebgl: options.deepWebgl,
   };
 }
 
@@ -212,6 +215,9 @@ async function runReplicateGate(
           ...commonOverrides(options),
           captureScreenshots: false,
           denseScan: true,
+          // STAGE129: gerbang Δrep hanya mengukur replikasi — kanal deep WebGL (dua page
+          // load tambahan per target) tidak diperlukan di sini.
+          deepWebgl: false,
         }),
       ),
     );

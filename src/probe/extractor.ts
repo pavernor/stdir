@@ -27,6 +27,7 @@ import { validateProbeTrace } from './trace-contract.js';
 import { classifyArmParityExclusions, computeArmParity, describeArmParity, describeArmParityExclusions } from './arm-parity.js';
 import { captureBandFrames, freezePage, freezeVideosOnPage, pumpFrames, pumpUntilSynthetic, syntheticTargetMs, unfreezePage, VIDEO_FREEZE_SEC } from './determinism.js';
 import { PROBE_INIT_SCRIPT } from './init-script.js';
+import { captureDeepWebgl, mergeDeepIntoWebglIntelligence, summarizeDeepWebgl } from './webgl-deep.js';
 import {
   PageIntegrityError,
   assessPageIntegrity,
@@ -218,6 +219,7 @@ export function createConfig(partial: Partial<ProbeConfig> & { url: string }): P
     hpass: partial.hpass ?? false,
     hStepPx: partial.hStepPx ?? 25,
     exportDense: partial.exportDense ?? false,
+    deepWebgl: partial.deepWebgl ?? false,
   };
 }
 
@@ -540,6 +542,32 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       renderingParadigm = webglReport.renderingParadigm;
     } else if (postSweepParadigm?.paradigm) {
       renderingParadigm = postSweepParadigm.paradigm;
+    }
+
+    // STAGE129: kanal opsional "deep WebGL" — halaman sendiri + hook level-halaman,
+    // jadi halaman utama dan lengan lain tidak disentuh. Tidak pernah membatalkan run.
+    let webglDeep: ProbeOutput['webglDeep'];
+    if (config.deepWebgl) {
+      try {
+        const deep = await captureDeepWebgl({
+          context,
+          url: config.url,
+          outDir: config.outDir,
+          viewport: config.viewport,
+          timeoutMs: config.timeoutMs,
+          dismissCookies: config.dismissCookies,
+        });
+        if (deep) {
+          webglDeep = summarizeDeepWebgl(deep);
+          await mergeDeepIntoWebglIntelligence(config.outDir, deep);
+          console.log(
+            `[probe] deep-webgl: contexts=${webglDeep.contexts} programs=${webglDeep.programs} paradigm=${webglDeep.paradigm} ` +
+              `passes=${deep.frameWindow.recordedPasses} frames=${deep.frameWindow.framesAdvanced ?? 'real-time'} report=${webglDeep.report}`,
+          );
+        }
+      } catch (error) {
+        console.warn(`[probe] deep-webgl: skipped (${error instanceof Error ? error.message : String(error)})`);
+      }
     }
 
     await page.evaluate(installDomPruner);
@@ -1188,6 +1216,7 @@ export async function runProbe(config: ProbeConfig): Promise<ProbeRunResult> {
       ...(interactions.length || interactionSource ? { interactions, ...(interactionSource ? { interactionSource } : {}) } : {}),
       ...(interactionDiscoveryEvidence ? { interactionDiscovery: interactionDiscoveryEvidence } : {}),
       ...(timeObservations.length ? { timeObservations } : {}),
+      ...(webglDeep ? { webglDeep } : {}),
       screenshots: visual.map((sample) => ({
         progress: sample.progress,
         path: sample.screenshot,

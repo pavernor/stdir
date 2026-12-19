@@ -52,7 +52,7 @@ npm --prefix playground-r3f install      # R3F harness used by scene tests
 npx playwright install chromium
 
 npm run typecheck                        # TypeScript strict check (tsc --noEmit)
-npm test                                 # 41 TypeScript & Chromium fixture test suites
+npm test                                 # 42 TypeScript & Chromium fixture test suites
 cargo test --manifest-path crates/stdir-cli/Cargo.toml   # 36 Rust CLI unit tests
 ```
 
@@ -107,6 +107,8 @@ npx tsx src/compiler/run.ts --spec runs/demo/example/stdir.json --out src/genera
 # 4. Serve & run strict visual + layout + pin + occlusion verification
 npm run demo:run -- --slug example --spec-dir runs/demo/example --generated-dir src/generated/example --suffix "" --port 4190
 ```
+
+- **Deep WebGL capture (opt-in):** add `--deep-webgl` to step 1 to record, on a separate page, every GLSL shader, the texture/FBO inventory, a per-frame pass log and end-of-frame pixel dumps (`webgl-deep.json`, `WEBGL-DEEP.md`, `assets/webgl/`) for shader-driven sites. The main page is not touched; with the flag off nothing changes at all. See [`docs/STAGE129_DEEP_WEBGL.md`](docs/STAGE129_DEEP_WEBGL.md).
 
 ### 4. Convert an Exported App to Figma
 
@@ -167,7 +169,7 @@ All benchmarks enforce frozen strict tolerances (`MIN_LIFT = 0.25`, `VACUOUS_BAS
 
 | Benchmark | Scope | Result | Reference |
 |---|---|---|---|
-| **CI Gate** | `npm run typecheck` + `npm test` + `cargo test` | **41 TS suites + 36 Rust CLI tests PASS** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| **CI Gate** | `npm run typecheck` + `npm test` + `cargo test` | **42 TS suites + 36 Rust CLI tests PASS** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | **STAGE95 Fresh Cohort** | 6 sites, deterministic ×2 (`lume-land`, `howvideo`, `locomotive`, `brittanychiang`, `overreacted`, `cuberto`) | **6/6 FULL PASS** | [`docs/STAGE95_COHORT_FULL_PASS.md`](docs/STAGE95_COHORT_FULL_PASS.md) |
 | **STAGE96 Awwwards Held-Out** | 4 sites (`two26`, `linear`, `resend`, `14islands`), multi-viewport + offline export | **4/4 FULL PASS** (mobile/tablet spill `0.0–0.7%`) | [`docs/STAGE96_AWWWARDS_HELDOUT.md`](docs/STAGE96_AWWWARDS_HELDOUT.md) |
 | **STAGE114 Hybrid & Mega-Page** | `sondaven`, `floema` | `sondaven` **26/0 FULL PASS**, `floema` **80/0/0/2** | [`docs/STAGE114_CLOSURE.md`](docs/STAGE114_CLOSURE.md) |
@@ -182,6 +184,7 @@ All benchmarks enforce frozen strict tolerances (`MIN_LIFT = 0.25`, `VACUOUS_BAS
 - [`docs/FIGMA_CONVERTER.md`](docs/FIGMA_CONVERTER.md) — Figma converter architecture, asset/font pipeline, hybrid MCP workflow, and known limits
 - [`docs/MEASUREMENT_CONTRACT.md`](docs/MEASUREMENT_CONTRACT.md) — Formal visual, layout, pin, and determinism contracts
 - [`docs/STAGE127_PAGE_INTEGRITY.md`](docs/STAGE127_PAGE_INTEGRITY.md) — Page integrity guard and P8 probe contract
+- [`docs/STAGE129_DEEP_WEBGL.md`](docs/STAGE129_DEEP_WEBGL.md) — Optional deep WebGL capture channel (`--deep-webgl`): design, outputs, limits
 - [`docs/PAPER_DRAFT.md`](docs/PAPER_DRAFT.md) & [`docs/PAPER_DESIGN_INTENT.md`](docs/PAPER_DESIGN_INTENT.md) — Research manuscripts
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`SECURITY.md`](SECURITY.md) — Contribution guidelines and vulnerability disclosure
 

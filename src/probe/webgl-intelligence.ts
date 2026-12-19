@@ -61,6 +61,8 @@ export interface WebglIntelligenceReport {
   discoveredAssetUrls: string[];
   shaders: WebglShaderSnippet[];
   paradigmEvidence?: RenderingParadigmSignals;
+  /** STAGE129: hasil kanal deep WebGL (`--deep-webgl`) — disisipkan hanya bila tangkapan berhasil. */
+  deep?: { paradigm: string; report: string };
 }
 
 /**

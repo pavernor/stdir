@@ -867,6 +867,12 @@ export interface ProbeOutput {
    */
   interactionDiscovery?: { graphs: number; edges: number; skipped: string[] };
   timeObservations?: TimeObservation[];
+  /**
+   * STAGE129: bukti bahwa kanal deep WebGL (`--deep-webgl`) SUDAH diukur. Ringkasan
+   * level atas — sengaja BUKAN di `metadata` (yang diserialisasi ke prompt LLM).
+   * Detail lengkap: `webgl-deep.json` + `WEBGL-DEEP.md`.
+   */
+  webglDeep?: { paradigm: string; contexts: number; programs: number; maxDrawCount: number; report: string };
 }
 
 export interface ProbeConfig {
@@ -931,6 +937,12 @@ export interface ProbeConfig {
   hStepPx: number;
   /** Tulis trajektori dense ke `dense.json` (konsumen di luar proses probe). */
   exportDense?: boolean;
+  /**
+   * STAGE129: kanal tangkapan "deep WebGL" opsional — halaman sendiri di konteks
+   * yang sama + hook level-halaman; halaman utama dan lengan lain tidak disentuh.
+   * Default false = tidak ada satu baris pun kanal ini yang berjalan.
+   */
+  deepWebgl?: boolean;
 }
 
 export interface DenseScrollSample {
